@@ -1,0 +1,55 @@
+# Private CV data and generated outputs
+data/raw/*
+data/anonymized/*
+data/labeled/*
+!data/.gitkeep
+!data/raw/.gitkeep
+!data/anonymized/.gitkeep
+!data/labeled/.gitkeep
+private_inputs/
+private_outputs/
+private_extractions/
+inputs/
+outputs/
+
+# Local environments, caches, and logs
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+*.log
+
+# Secrets
+.env
+.env.*
+!.env.example
+credentials*
+*.key
+*.pem
+
+# Large models and temporary processing files
+models/
+tmp/
+ocr_tmp/
+
+# Office/PDF files and rendered assets may contain personal data or be large
+*.pdf
+*.docx
+*.pptx
+*.xlsx
+*.png
+*.jpg
+*.jpeg
+*.webp
+
+# Keep only source-control-safe placeholders in report folders
+report/*
+!report/.gitkeep
+!report/slides/
+!report/slides/.gitkeep
+!report/figures/
+!report/figures/.gitkeep

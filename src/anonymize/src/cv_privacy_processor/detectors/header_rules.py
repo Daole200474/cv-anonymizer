@@ -1,0 +1,332 @@
+from __future__ import annotations
+
+import re
+
+from .base import EntityDetector
+from ..models import Detection, ExtractedBlock
+
+
+class HeaderContactDetector(EntityDetector):
+    """Medium-confidence PII around contact icons at the top of a CV.
+
+    It intentionally does not scan free prose. Findings are still review-required unless
+    all independent quality gates pass.
+    """
+
+    available = True
+    # Font Awesome location markers vary by CV template.  U+F124 is
+    # ``location-arrow``; visually it can look like a paper plane.
+    LOCATION_ICONS = {"📍", "", "", "\uf041", "\uf3c5", "\uf124"}
+    CALENDAR_ICONS = {"📅", "", "\uf133", "\uf073"}
+    CONTACT_ICONS = LOCATION_ICONS | CALENDAR_ICONS | {"👤", "", "\uf007", "📞", "", "\uf095"}
+    GENDER = re.compile(r"^(?:male|female|other|non-binary|nam|nữ)$", re.I)
+    DATE = re.compile(
+        r"(?ix)^(?:\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[/-]\d{1,2}[/-]\d{2,5}|"
+        r"\d{1,2}\s+(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|"
+        r"aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+\d{4}|"
+        r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|"
+        r"sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+\d{1,2},?\s+\d{4})$"
+    )
+    ROLE = re.compile(r"\b(tester|engineer|developer|designer|manager|analyst|intern|quality\s*control|qa)\b", re.I)
+    NAME_LINE = re.compile(r"^[A-Za-zÀ-ỹĐđ'’.-]+(?:\s+[A-Za-zÀ-ỹĐđ'’.-]+){0,3}$")
+    SECTION_HEADING = re.compile(
+        r"^(?:objective|career\s+objective|summary|profile|education|experience|work\s+experience|"
+        r"skills?|technical\s+skills?|projects?|certifications?|references?|"
+        r"mục\s+tiêu(?:\s+(?:nghề\s+nghiệp|công\s+việc))?|định\s+hướng\s+nghề\s+nghiệp|"
+        r"tóm\s+tắt|giới\s+thiệu\s+bản\s+thân|thông\s+tin\s+(?:cá\s+nhân|liên\s+hệ)|"
+        r"học\s+vấn|trình\s+độ\s+học\s+vấn|kinh\s+nghiệm(?:\s+làm\s+việc)?|"
+        r"kỹ\s+năng(?:\s+(?:chuyên\s+môn|kỹ\s+thuật))?|dự\s+án(?:\s+nổi\s+bật)?|"
+        r"chứng\s+chỉ|giải\s+thưởng|hoạt\s+động)$",
+        re.I,
+    )
+    CONTACT_FIELD_LABEL = re.compile(
+        r"^(?:"
+        r"họ\s*(?:và\s*)?tên|full\s*name|name|"
+        r"ngày\s*(?:tháng\s*)?(?:năm\s*)?sinh|năm\s*sinh|date\s*of\s*birth|birth\s*date|dob|"
+        r"giới\s*tính|gender|sex|"
+        r"(?:số\s*)?điện\s*thoại|sđt|sdt|phone|telephone|tel|mobile|"
+        r"e-?mail|thư\s*(?:điện\s*)?tử|"
+        r"địa\s*chỉ|address|location|nơi\s*ở|residential\s*address|"
+        r"website|portfolio|linkedin|github|gitlab|"
+        r"cccd|cmnd|căn\s*cước(?:\s*công\s*dân)?|citizen\s*id|national\s*id|passport"
+        r")$",
+        re.I,
+    )
+    ADDRESS_PART = re.compile(r"^[A-Za-zÀ-ỹĐđ0-9'’./ -]{2,}$")
+
+    @staticmethod
+    def _lines(text: str):
+        offset = 0
+        lines = []
+        for raw in text.splitlines(keepends=True):
+            line = raw.rstrip("\r\n")
+            lines.append((offset, line))
+            offset += len(raw)
+        return lines
+
+    @staticmethod
+    def _value_span(offset: int, line: str) -> tuple[int, int, str]:
+        lead = len(line) - len(line.lstrip())
+        value = line.strip()
+        return offset + lead, offset + lead + len(value), value
+
+    @classmethod
+    def _is_name_candidate(cls, value: str) -> bool:
+        """Avoid treating a one-word or common section heading as a person's name."""
+        return (
+            bool(cls.NAME_LINE.fullmatch(value))
+            and 2 <= len(value.split()) <= 4
+            and not cls.SECTION_HEADING.fullmatch(value)
+            and not cls.is_contact_field_label(value)
+        )
+
+    @classmethod
+    def is_contact_field_label(cls, value: str) -> bool:
+        """Match labels independent of capitalization, typography and a trailing colon."""
+        normalized = value.strip().rstrip(":：").strip()
+        return bool(cls.CONTACT_FIELD_LABEL.fullmatch(normalized))
+
+    def detect(self, text: str, context: dict | None = None) -> list[Detection]:
+        lines = self._lines(text)
+        findings: list[Detection] = []
+        contact_positions = [index for index, (_, line) in enumerate(lines[:20]) if line.strip() in self.CONTACT_ICONS]
+        first_contact = min(contact_positions) if contact_positions else None
+
+        for index, (offset, line) in enumerate(lines):
+            value_start, value_end, value = self._value_span(offset, line)
+            previous = lines[index - 1][1].strip() if index else ""
+            # Standalone gender requires top/contact context; it avoids words in prose.
+            gender_value = value.rstrip(",")
+            if index < 20 and self.GENDER.fullmatch(gender_value):
+                findings.append(Detection(start=value_start, end=value_start + len(gender_value), entity_type="GENDER", confidence=0.76, source="header_context"))
+            if previous in self.CALENDAR_ICONS and self.DATE.fullmatch(value):
+                findings.append(Detection(start=value_start, end=value_end, entity_type="DOB", confidence=0.78, source="header_context"))
+            if previous in self.LOCATION_ICONS and value:
+                findings.append(Detection(start=value_start, end=value_end, entity_type="EXACT_ADDRESS", confidence=0.76, source="header_context"))
+            # Name immediately before a role line, e.g. "Name\nMANUAL TESTER".
+            if (
+                index + 1 < len(lines)
+                and index < 20
+                # An all-caps owner name is common in the first header lines,
+                # while all-caps project headings appear later in the document.
+                and (not value.isupper() or index == 0)
+                and self._is_name_candidate(value)
+                and self.ROLE.search(lines[index + 1][1])
+            ):
+                findings.append(Detection(start=value_start, end=value_end, entity_type="PERSON_NAME", confidence=0.74, source="header_context"))
+            # Name and generic job title on one contact-header line, e.g. "Name - QA Engineer".
+            # A hyphen inside a compound job title (e.g. "Full-Stack") is
+            # not a name/title separator. Require surrounding whitespace.
+            inline = re.match(r"^(.+?)\s+[-|–—]\s+(.+)$", value)
+            if index < 20 and inline and self._is_name_candidate(inline.group(1).strip()) and self.ROLE.search(inline.group(2)):
+                name = inline.group(1).strip()
+                findings.append(Detection(start=value_start, end=value_start + len(name), entity_type="PERSON_NAME", confidence=0.75, source="header_context"))
+
+            # A standalone date in the visual header is treated as DOB even when
+            # the PDF does not preserve its neighbouring calendar icon.
+            if index < 20 and self.DATE.fullmatch(value):
+                findings.append(Detection(start=value_start, end=value_end, entity_type="DOB", confidence=0.74, source="header_context"))
+
+            # Addresses are often plain text in the top-right header without an
+            # Address label or location icon, e.g. "Ward, District, City".
+            # This fallback is only for compact, unlabelled header addresses.
+            # A Summary paragraph can also contain commas, especially in a
+            # design where the summary follows the header in reading order.
+            if index < 8 and len(value) <= 70 and len(value.split()) <= 8 and value.count(",") >= 1:
+                parts = [part.strip() for part in value.split(",")]
+                if 2 <= len(parts) <= 4 and all(self.ADDRESS_PART.fullmatch(part) for part in parts):
+                    findings.append(Detection(start=value_start, end=value_end, entity_type="EXACT_ADDRESS", confidence=0.78, source="header_address"))
+
+        # A two-line upper-case name before contact icons, e.g. "FIRST MIDDLE\nLAST".
+        if first_contact is not None:
+            candidate_lines = lines[:first_contact]
+            for index in range(len(candidate_lines) - 1):
+                first_offset, first = candidate_lines[index]
+                second_offset, second = candidate_lines[index + 1]
+                first_value = first.strip()
+                second_value = second.strip()
+                joined = f"{first_value} {second_value}"
+                if (
+                    first_value.isupper() and second_value.isupper()
+                    and self.NAME_LINE.fullmatch(first_value.title()) and self.NAME_LINE.fullmatch(second_value.title())
+                    and not self.SECTION_HEADING.fullmatch(first_value)
+                    and not self.SECTION_HEADING.fullmatch(second_value)
+                    # A pair of one-word all-caps section headings is common in
+                    # two-column PDFs. A split personal name normally has at
+                    # least two words on its first line (e.g. "FIRST MIDDLE").
+                    and len(first_value.split()) >= 2
+                    and 2 <= len(joined.split()) <= 5
+                ):
+                    start = first_offset + len(first) - len(first.lstrip())
+                    end = second_offset + len(second.rstrip())
+                    findings.append(Detection(start=start, end=end, entity_type="PERSON_NAME", confidence=0.68, source="header_context"))
+
+        # Some design-heavy CVs store the name in separate upper-case blocks and
+        # omit contact icons from the text layer. Detect a two-line name only in
+        # the first header lines, never in the body content.
+        # Without contact icons, PDF column ordering can place contact labels
+        # next to each other. Only permit this text-only fallback at the very
+        # beginning; geometry-based detection handles later header blocks.
+        for index in range(min(1, len(lines) - 1)):
+            first_offset, first = lines[index]
+            second_offset, second = lines[index + 1]
+            first_value = first.strip()
+            second_value = second.strip()
+            joined = f"{first_value} {second_value}".strip()
+            if (
+                first_value.isupper()
+                and second_value.isupper()
+                and self.NAME_LINE.fullmatch(first_value.title())
+                and self.NAME_LINE.fullmatch(second_value.title())
+                and not self.SECTION_HEADING.fullmatch(first_value)
+                and not self.SECTION_HEADING.fullmatch(second_value)
+                # Do not join independent one-word all-caps section headings
+                # emitted next to each other by a PDF's reading order.
+                and len(first_value.split()) >= 2
+                and 2 <= len(joined.split()) <= 5
+            ):
+                start = first_offset + len(first) - len(first.lstrip())
+                end = second_offset + len(second.rstrip())
+                findings.append(Detection(start=start, end=end, entity_type="PERSON_NAME", confidence=0.72, source="header_uppercase"))
+
+        # PDF reading order can interleave phone/email blocks between the name
+        # and title. A short person-name line followed soon by a role is still a
+        # strong header signal.
+        for index, (offset, line) in enumerate(lines[:8]):
+            value_start, value_end, value = self._value_span(offset, line)
+            # Display names written all-caps are covered by the dedicated
+            # upper-case/layout rules.  Excluding them here prevents project
+            # headings such as "FEATURED TESTING PROJECT" from becoming names
+            # merely because a role appears in nearby body text.
+            if not self._is_name_candidate(value) or value.isupper() or self.ROLE.search(value):
+                continue
+            nearby_lines = (candidate for _, candidate in lines[index + 1 : min(index + 5, len(lines))])
+            if any(self.ROLE.search(candidate) for candidate in nearby_lines):
+                findings.append(Detection(start=value_start, end=value_end, entity_type="PERSON_NAME", confidence=0.80, source="header_nearby_role"))
+        return findings
+
+
+class HeaderLayoutNameDetector:
+    """Detect a CV owner's all-caps name from the first-page header geometry."""
+
+    def detect_ranges(self, ranges: list[tuple[ExtractedBlock, int, int]]) -> list[Detection]:
+        findings: list[Detection] = []
+        for block, start, end in ranges:
+            if block.page != 1 or block.source_region is None or block.page_height is None:
+                continue
+            leading_space = len(block.text) - len(block.text.lstrip())
+            value = block.text.strip()
+            word_count = len(value.split())
+            is_top_header = block.source_region[1] <= block.page_height * 0.22
+            is_display_name = (
+                value.isupper()
+                and 2 <= word_count <= 4
+                and HeaderContactDetector.NAME_LINE.fullmatch(value.title())
+                and not HeaderContactDetector.SECTION_HEADING.fullmatch(value)
+                and not HeaderContactDetector.ROLE.search(value)
+                and (block.font_size or 0) >= 14
+            )
+            # A display header may wrap its job title: "NAME - MANUAL\nTESTER".
+            # The name remains on the left of a spaced separator and is the
+            # only portion that must be redacted.
+            inline = re.match(r"^(.+?)\s+[-|–—]\s+(.+)$", value, re.S)
+            inline_name = inline.group(1).strip() if inline else ""
+            is_wrapped_name_title = (
+                bool(inline)
+                and HeaderContactDetector._is_name_candidate(inline_name)
+                and HeaderContactDetector.ROLE.search(inline.group(2))
+            )
+            # Many templates store a large name and a smaller title as two
+            # lines in the same text block, with no separator between them.
+            first_line = value.splitlines()[0].strip() if value else ""
+            uppercase_name_lines: list[str] = []
+            uppercase_name_words = 0
+            for line in value.splitlines():
+                candidate = line.strip()
+                if (
+                    not candidate
+                    or not candidate.isupper()
+                    or HeaderContactDetector.ROLE.search(candidate)
+                    or HeaderContactDetector.SECTION_HEADING.fullmatch(candidate)
+                    or not HeaderContactDetector.NAME_LINE.fullmatch(candidate.title())
+                ):
+                    break
+                next_count = uppercase_name_words + len(candidate.split())
+                if next_count > 4:
+                    break
+                uppercase_name_lines.append(candidate)
+                uppercase_name_words = next_count
+            uppercase_name = "\n".join(uppercase_name_lines)
+            is_first_line_display_name = (
+                "\n" in value
+                and HeaderContactDetector._is_name_candidate(first_line)
+                and (block.font_size or 0) >= 18
+            )
+            is_split_uppercase_display_name = (
+                len(uppercase_name_lines) >= 2
+                and 2 <= uppercase_name_words <= 4
+                and (block.font_size or 0) >= 18
+            )
+            if is_top_header and (is_display_name or is_wrapped_name_title or is_first_line_display_name or is_split_uppercase_display_name):
+                trailing_space = len(block.text) - len(block.text.rstrip())
+                name_start = leading_space
+                name_end = len(block.text) - trailing_space
+                if is_wrapped_name_title:
+                    name_start += inline.start(1) + (len(inline.group(1)) - len(inline.group(1).lstrip()))
+                    name_end = leading_space + inline.start(1) + len(inline.group(1).rstrip())
+                elif is_split_uppercase_display_name:
+                    name_end = leading_space + len(uppercase_name)
+                elif is_first_line_display_name:
+                    name_end = leading_space + len(first_line)
+                findings.append(
+                    Detection(
+                        start=start + name_start,
+                        end=start + name_end,
+                        entity_type="PERSON_NAME",
+                        confidence=0.90 if is_wrapped_name_title else 0.88,
+                        source="header_layout_name",
+                    )
+                )
+        return findings
+
+
+class HeaderLayoutContactDetector:
+    """Map a contact label and its value when a PDF stores header columns separately."""
+
+    ADDRESS_LABEL = re.compile(r"^(?:địa\s*chỉ|address|location|based\s+in)$", re.I)
+
+    def detect_ranges(self, ranges: list[tuple[ExtractedBlock, int, int]]) -> list[Detection]:
+        findings: list[Detection] = []
+        for label_block, _label_start, _label_end in ranges:
+            if label_block.page != 1 or label_block.source_region is None or label_block.page_height is None:
+                continue
+            if label_block.source_region[1] > label_block.page_height * 0.45:
+                continue
+            if not self.ADDRESS_LABEL.fullmatch(label_block.text.strip()):
+                continue
+            label_x0, _label_y0, _label_x1, label_y1 = label_block.source_region
+            candidates = []
+            for value_block, value_start, value_end in ranges:
+                if value_block.page != label_block.page or value_block.source_region is None:
+                    continue
+                value_x0, value_y0, _value_x1, _value_y1 = value_block.source_region
+                same_column = abs(value_x0 - label_x0) <= 24
+                directly_below = label_y1 <= value_y0 <= label_y1 + 48
+                value = value_block.text.strip()
+                if same_column and directly_below and value and not self.ADDRESS_LABEL.fullmatch(value):
+                    candidates.append((value_y0 - label_y1, value_block, value_start, value_end))
+            if not candidates:
+                continue
+            _distance, value_block, value_start, value_end = min(candidates, key=lambda item: item[0])
+            leading_space = len(value_block.text) - len(value_block.text.lstrip())
+            trailing_space = len(value_block.text) - len(value_block.text.rstrip())
+            findings.append(
+                Detection(
+                    start=value_start + leading_space,
+                    end=value_end - trailing_space,
+                    entity_type="EXACT_ADDRESS",
+                    confidence=0.84,
+                    source="header_layout_address",
+                )
+            )
+        return findings

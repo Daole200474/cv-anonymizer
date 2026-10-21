@@ -1,0 +1,133 @@
+from __future__ import annotations
+
+import argparse
+import json
+from collections import Counter
+from pathlib import Path
+import sys
+
+from .intake import IntakeError
+from .models import Status
+from .pdf_redaction import PdfRedactionError
+from .pipeline import create_anonymized_pdf, create_protected_review, process_file
+from .policy import load_policy
+from .review import write_review_artifact
+
+
+def _write_output(result, output: Path) -> None:
+    output.mkdir(parents=True, exist_ok=True)
+    (output / f"{result.document_id}.json").write_text(result.model_dump_json(indent=2, exclude_none=True), encoding="utf-8")
+
+
+def process_command(args: argparse.Namespace) -> int:
+    source, output = Path(args.input), Path(args.output)
+    policy = load_policy(Path(args.policy) if args.policy else None)
+    if not source.exists() or (not source.is_file() and not source.is_dir()):
+        print("processing_error=INPUT_NOT_FOUND", file=sys.stderr)
+        return 1
+    files = [source] if source.is_file() else [item for item in source.iterdir() if item.is_file()]
+    counts: Counter[str] = Counter()
+    for item in files:
+        try:
+            result = process_file(item, policy, allowed_root=source.parent if source.is_file() else source)
+            _write_output(result, output)
+            counts[result.processing.status.value] += 1
+        except IntakeError as exc:
+            counts["errors"] += 1
+            print(f"processing_error={exc.code}", file=sys.stderr)
+    print(" ".join(f"{key}={counts[key]}" for key in ("approved", "review_required", "blocked", "errors")))
+    return 1 if counts["errors"] or counts["blocked"] else 0
+
+
+def validate_command(args: argparse.Namespace) -> int:
+    try:
+        from .models import CVOutput
+        CVOutput.model_validate(json.loads(Path(args.input).read_text(encoding="utf-8")))
+    except Exception:
+        print("validation_error=INVALID_OUTPUT", file=sys.stderr)
+        return 1
+    return 0
+
+
+def review_command(args: argparse.Namespace) -> int:
+    try:
+        source = Path(args.input)
+        artifact = create_protected_review(source, load_policy(Path(args.policy) if args.policy else None), allowed_root=source.parent)
+        write_review_artifact(artifact, Path(args.output))
+    except IntakeError as exc:
+        print(f"review_error={exc.code}", file=sys.stderr)
+        return 1
+    print(f"review_created=1 status={artifact.processing.status.value}")
+    return 0 if artifact.processing.status != Status.BLOCKED else 1
+
+
+def anonymize_pdf_command(args: argparse.Namespace) -> int:
+    source, output = Path(args.input), Path(args.output)
+    policy = load_policy(Path(args.policy) if args.policy else None)
+    if not source.is_file():
+        print("anonymize_error=PDF_INPUT_REQUIRED", file=sys.stderr)
+        return 1
+    try:
+        from .intake import inspect_file
+        intake = inspect_file(source, policy, source.parent)
+        if intake.source_format != "pdf":
+            raise PdfRedactionError("PDF_INPUT_REQUIRED")
+        result = create_anonymized_pdf(source, output / f"{intake.document_id}.pdf", policy, allowed_root=source.parent)
+    except (IntakeError, PdfRedactionError) as exc:
+        print(f"anonymize_error={exc}", file=sys.stderr)
+        return 1
+    print(f"anonymized_pdf_created=1 redacted_regions={result.redacted_regions} fallback_regions={result.fallback_regions} embedded_images_redacted={result.embedded_images_redacted}")
+    return 0
+
+
+def quick_anonymize_command(args: argparse.Namespace) -> int:
+    requested = Path(args.filename)
+    if requested.is_absolute() or requested.parent != Path(".") or requested.suffix not in {"", ".pdf", ".PDF"}:
+        print("anonymize_error=SHORTCUT_FILENAME_REQUIRED", file=sys.stderr)
+        return 1
+    input_dir = Path("private_inputs")
+    matches = [item for item in input_dir.glob("*.pdf") if item.stem.casefold() == requested.stem.casefold()]
+    if len(matches) != 1:
+        print("anonymize_error=INPUT_NOT_FOUND" if not matches else "anonymize_error=AMBIGUOUS_INPUT_FILENAME", file=sys.stderr)
+        return 1
+    return anonymize_pdf_command(argparse.Namespace(input=str(matches[0]), output="private_outputs", policy=args.policy))
+
+
+def anonymize_all_command(args: argparse.Namespace) -> int:
+    input_dir, output_dir = Path("private_inputs"), Path("private_outputs")
+    if not input_dir.is_dir():
+        print("anonymize_error=PRIVATE_INPUTS_DIRECTORY_REQUIRED", file=sys.stderr)
+        return 1
+    counts: Counter[str] = Counter()
+    for source in sorted(input_dir.glob("*.pdf"), key=lambda item: item.name.casefold()):
+        code = anonymize_pdf_command(argparse.Namespace(input=str(source), output=str(output_dir), policy=args.policy))
+        counts["created" if code == 0 else "errors"] += 1
+    print(f"anonymized_pdfs_created={counts['created']} errors={counts['errors']}")
+    return 1 if counts["errors"] else 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="cv-anonymize")
+    sub = parser.add_subparsers(dest="command", required=True)
+    for name, func in (("process", process_command), ("review", review_command), ("anonymize-pdf", anonymize_pdf_command)):
+        command = sub.add_parser(name)
+        command.add_argument("--input", required=True)
+        command.add_argument("--output", required=True)
+        command.add_argument("--policy")
+        command.set_defaults(func=func)
+    validate = sub.add_parser("validate")
+    validate.add_argument("--input", required=True)
+    validate.set_defaults(func=validate_command)
+    quick = sub.add_parser("anonymize", help="Redact one PDF from private_inputs by filename")
+    quick.add_argument("filename")
+    quick.add_argument("--policy")
+    quick.set_defaults(func=quick_anonymize_command)
+    batch = sub.add_parser("anonymize-all", help="Redact all PDFs in private_inputs")
+    batch.add_argument("--policy")
+    batch.set_defaults(func=anonymize_all_command)
+    args = parser.parse_args(argv)
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CV Privacy Processor Output",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "document_id", "processing"],
+  "properties": {
+    "schema_version": {"const": "1.0.0"},
+    "document_id": {"type": "string", "format": "uuid"},
+    "processing": {
+      "type": "object", "additionalProperties": false,
+      "required": ["status", "source_format", "risk_flags", "pii_replacement_counts", "detected_languages", "language_detection_uncertain"],
+      "properties": {
+        "status": {"enum": ["approved", "review_required", "blocked"]},
+        "source_format": {"enum": ["pdf", "docx", "png", "txt"]},
+        "extraction_methods": {"type": "array", "items": {"type": "string"}},
+        "ocr_used": {"type": "boolean"},
+        "manual_review_completed": {"type": "boolean"},
+        "risk_flags": {"type": "array", "items": {"type": "string", "pattern": "^[A-Z0-9_]+$"}},
+        "pii_replacement_counts": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 0}},
+        "detected_languages": {"type": "array", "items": {"enum": ["vi", "en"]}, "uniqueItems": true},
+        "language_detection_uncertain": {"type": "boolean"}
+      }
+    },
+    "cv": {
+      "type": "object", "additionalProperties": false, "required": ["redacted_text", "skills", "education", "experience"],
+      "properties": {
+        "redacted_text": {"type": "string"},
+        "skills": {"type": "array", "items": {"type": "string"}},
+        "education": {"type": "array", "items": {"type": "string"}},
+        "experience": {"type": "array", "items": {"type": "object"}}
+      }
+    }
+  },
+  "allOf": [{"if": {"properties": {"processing": {"properties": {"status": {"const": "approved"}}}}}, "then": {"required": ["cv"]}, "else": {"not": {"required": ["cv"]}}}]
+}

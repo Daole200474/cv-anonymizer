@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cv-anonymizer"
+version = "0.1.0"
+description = "Offline, fail-closed CV privacy minimization"
+requires-python = ">=3.11"
+dependencies = ["pydantic>=2.7,<3", "PyYAML>=6.0,<7", "PyMuPDF>=1.24,<2", "python-docx>=1.1,<2", "Pillow>=10,<12"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8,<9", "pytest-cov>=5,<7", "jsonschema>=4.22,<5"]
+ocr = ["pytesseract>=0.3.10,<1"]
+ner = ["transformers>=4.45,<5", "torch>=2.5", "huggingface-hub>=0.26,<1"]
+
+[project.scripts]
+cv-anonymize = "cv_privacy_processor.cli:main"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100

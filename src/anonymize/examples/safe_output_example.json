@@ -1,0 +1,15 @@
+{
+  "schema_version": "1.0.0",
+  "document_id": "c6b384ff-7902-419b-9d74-689e93a4b5d1",
+  "processing": {
+    "status": "review_required",
+    "source_format": "pdf",
+    "extraction_methods": ["pdf_text"],
+    "ocr_used": false,
+    "manual_review_completed": false,
+    "risk_flags": ["LOCAL_NER_UNAVAILABLE", "MANUAL_REVIEW_REQUIRED"],
+    "pii_replacement_counts": {"PERSON_NAME": 1, "PHONE": 1, "EMAIL": 1},
+    "detected_languages": ["vi", "en"],
+    "language_detection_uncertain": true
+  }
+}

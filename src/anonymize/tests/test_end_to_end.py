@@ -1,0 +1,73 @@
+from pathlib import Path
+import json
+import jsonschema
+import uuid
+from cv_privacy_processor.cli import _write_output
+from cv_privacy_processor.cli import main
+from cv_privacy_processor.models import CVOutput, Processing, Status
+from cv_privacy_processor.pipeline import process_file
+from cv_privacy_processor.pipeline import create_protected_review
+from cv_privacy_processor.policy import Policy
+
+
+def test_invalid_input_never_creates_output(tmp_path: Path):
+    bad = tmp_path / "suspect.pdf"
+    bad.write_bytes(b"not a pdf")
+    try:
+        process_file(bad, Policy(), tmp_path)
+    except Exception as exc:
+        assert getattr(exc, "code", None) == "SIGNATURE_MISMATCH"
+    else:
+        raise AssertionError("invalid input must fail closed")
+
+
+def test_review_audit_json_omits_cv_and_matches_schema(tmp_path: Path):
+    output = CVOutput(document_id=uuid.uuid4(), processing=Processing(status=Status.REVIEW_REQUIRED, source_format="pdf", risk_flags=["LOCAL_NER_UNAVAILABLE"]))
+    _write_output(output, tmp_path)
+    payload = json.loads(next(tmp_path.glob("*.json")).read_text(encoding="utf-8"))
+    assert "cv" not in payload
+    schema = json.loads((Path(__file__).parents[1] / "schemas" / "cv_output.schema.json").read_text(encoding="utf-8"))
+    jsonschema.validate(payload, schema)
+
+
+def test_protected_review_contains_only_redacted_synthetic_text(tmp_path: Path):
+    import pymupdf
+    source = tmp_path / "synthetic.pdf"
+    document = pymupdf.open()
+    page = document.new_page()
+    page.insert_text((72, 72), "Name: John Smith\nEmail: john.synthetic@example.test\nSkills: Python")
+    document.save(source)
+    document.close()
+    artifact = create_protected_review(source, Policy(), tmp_path)
+    serialized = artifact.model_dump_json()
+    assert "John Smith" not in serialized
+    assert "john.synthetic@example.test" not in serialized
+    assert "[FULL_NAME]" in artifact.review.redacted_text
+    assert artifact.review.redacted_blocks
+    assert artifact.review.redacted_blocks[0].band == 1
+    assert artifact.review.redacted_blocks[0].reading_order >= 0
+    assert all("John Smith" not in block.text for block in artifact.review.redacted_blocks)
+    assert all("john.synthetic@example.test" not in block.text for block in artifact.review.redacted_blocks)
+    assert artifact.processing.status.value == "review_required"
+
+
+def test_cli_missing_input_returns_safe_error(tmp_path: Path, capsys):
+    assert main(["process", "--input", str(tmp_path / "missing"), "--output", str(tmp_path / "out")]) == 1
+    assert "INPUT_NOT_FOUND" in capsys.readouterr().err
+
+
+def test_quick_anonymize_resolves_pdf_name_from_private_inputs(tmp_path: Path, monkeypatch, capsys):
+    import pymupdf
+
+    input_dir = tmp_path / "private_inputs"
+    input_dir.mkdir()
+    source = input_dir / "synthetic_cv.PDF"
+    document = pymupdf.open()
+    document.new_page().insert_text((72, 72), "Email: synthetic@example.test")
+    document.save(source)
+    document.close()
+    monkeypatch.chdir(tmp_path)
+
+    assert main(["anonymize", "synthetic_cv"]) == 0
+    assert "anonymized_pdf_created=1" in capsys.readouterr().out
+    assert list((tmp_path / "private_outputs").glob("*.pdf"))

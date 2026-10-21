@@ -1,0 +1,333 @@
+from cv_privacy_processor.detectors import ContextDetector, EducationDetector, HeaderContactDetector, HeaderLayoutContactDetector, HeaderLayoutNameDetector, ReferenceDetector, RegexDetector, VietnameseNameDetector
+from cv_privacy_processor.models import ExtractedBlock
+from cv_privacy_processor.redactor import redact
+
+
+def _redact(text: str) -> str:
+    hits = RegexDetector().detect(text) + ContextDetector().detect(text) + HeaderContactDetector().detect(text)
+    return redact(text, hits)[0]
+
+
+def test_label_without_colon_natural_language_dob_gender_and_address_are_redacted():
+    text = "Ngày sinh 04 July 2004\nGiới tính  Male\nĐịa chỉ  Ho Chi Minh City, Vietnam"
+    redacted = _redact(text)
+    assert "04 July 2004" not in redacted
+    assert "Male" not in redacted
+    assert "Ho Chi Minh City, Vietnam" not in redacted
+    assert "[DATE_OF_BIRTH]" in redacted
+    assert "[GENDER]" in redacted
+    assert "[ADDRESS]" in redacted
+
+
+def test_name_next_line_and_name_with_role_are_redacted_without_role():
+    text = "Họ và tên\nLê Thành Đạo\nFull name: John Smith - QA Engineer"
+    redacted = _redact(text)
+    assert "Lê Thành Đạo" not in redacted
+    assert "John Smith" not in redacted
+    assert "QA Engineer" in redacted
+
+
+def test_experience_date_is_retained_but_birth_year_with_label_is_redacted():
+    text = "Experience: 2022 - 2024 Software Tester\nNăm sinh: 2004"
+    redacted = _redact(text)
+    assert "2022 - 2024" in redacted
+    assert "2004" not in redacted
+    assert "[DATE_OF_BIRTH]" in redacted
+
+
+def test_phone_formats_id_label_and_url_are_redacted():
+    text = "Mobile: (+84) 901 234 567\nPhone: 0901.234.567\nPassport No.: A12345678\nwww.example-portfolio.test/path"
+    redacted = _redact(text)
+    assert "901 234 567" not in redacted
+    assert "0901.234.567" not in redacted
+    assert "A12345678" not in redacted
+    assert "www.example-portfolio.test/path" not in redacted
+    assert "[PHONE]" in redacted and "[NATIONAL_ID]" in redacted and "[PROFILE_URL]" in redacted
+
+
+def test_company_location_without_contact_label_is_preserved():
+    text = "Company location: Ho Chi Minh City\nSkills: Python, SQL"
+    redacted = _redact(text)
+    assert redacted == text
+
+
+def test_icon_contact_header_redacts_medium_confidence_fields():
+    text = (
+        "SYNTHETIC PERSON\nLASTNAME\n👤\nFemale\n\n123 Example Street, Hanoi\n"
+        "\nJan 04, 1997\nhttps://github.com/\nsynthetic-user/"
+    )
+    redacted = _redact(text)
+    assert "SYNTHETIC PERSON" not in redacted
+    assert "LASTNAME" not in redacted
+    assert "Female" not in redacted
+    assert "123 Example Street, Hanoi" not in redacted
+    assert "Jan 04, 1997" not in redacted
+    assert "synthetic-user" not in redacted
+    assert "[FULL_NAME]" in redacted and "[GENDER]" in redacted
+    assert "[ADDRESS]" in redacted and "[DATE_OF_BIRTH]" in redacted and "[PROFILE_URL]" in redacted
+
+
+def test_font_awesome_location_arrow_marks_the_following_header_value_as_an_address():
+    text = "\uf0e0\nsynthetic@example.test\n\uf124\nSynthetic City, Test Country"
+    redacted = _redact(text)
+    assert "Synthetic City, Test Country" not in redacted
+    assert redacted.endswith("[ADDRESS]")
+
+
+def test_name_before_role_is_redacted_without_removing_role():
+    text = "Synthetic Name\nMANUAL TESTER / QUALITY CONTROL\nSkills: Python"
+    redacted = _redact(text)
+    assert "Synthetic Name" not in redacted
+    assert "MANUAL TESTER / QUALITY CONTROL" in redacted
+
+
+def test_objective_heading_is_not_mistaken_for_a_name_before_role_text():
+    text = "OBJECTIVE\nSeeking a backend developer internship."
+    redacted = _redact(text)
+    assert redacted == text
+
+
+def test_uppercase_name_rule_does_not_merge_a_name_with_objective_heading():
+    text = "NGO VAN NINH\nOBJECTIVE\nSeeking an AI engineer internship."
+    hits = HeaderContactDetector().detect(text)
+    assert not any("OBJECTIVE" in text[item.start:item.end] for item in hits if item.entity_type == "PERSON_NAME")
+
+
+def test_medium_size_uppercase_header_name_is_detected_without_masking_objective():
+    name = ExtractedBlock(
+        page=1, block_type="text", text="NGO VAN NINH", extraction_method="pdf_text",
+        source_region=(64, 36, 177, 55), page_height=842, font_size=15,
+    )
+    objective = ExtractedBlock(
+        page=1, block_type="text", text="OBJECTIVE", extraction_method="pdf_text",
+        source_region=(280, 36, 348, 51), page_height=842, font_size=12,
+    )
+    hits = HeaderLayoutNameDetector().detect_ranges([(name, 0, len(name.text)), (objective, 12, 12 + len(objective.text))])
+    assert len(hits) == 1
+    assert hits[0].start == 0 and hits[0].end == len(name.text)
+
+
+def test_vietnamese_section_heading_is_not_mistaken_for_a_name_before_role_text():
+    text = "MỤC TIÊU NGHỀ NGHIỆP\nTìm vị trí software developer intern."
+    redacted = _redact(text)
+    assert redacted == text
+
+
+def test_contact_field_labels_are_never_name_candidates_regardless_of_case():
+    labels = [
+        "NGÀY SINH", "Ngày sinh", "Giới tính", "ĐIỆN THOẠI", "Email",
+        "ĐỊA CHỈ", "Website", "WEBSITE", "website:", "HỌ VÀ TÊN", "Full Name", "CCCD",
+    ]
+    assert all(HeaderContactDetector.is_contact_field_label(label) for label in labels)
+    assert all(not HeaderContactDetector._is_name_candidate(label) for label in labels)
+
+
+def test_address_label_does_not_consume_a_neighbouring_column_label_as_its_value():
+    hits = ContextDetector().detect("Address\nWEBSITE\nhttps://example.test")
+    assert not any(hit.entity_type == "EXACT_ADDRESS" for hit in hits)
+
+
+def test_inline_name_with_role_is_redacted_without_removing_role():
+    text = "Synthetic Name - MANUAL TESTER\nSkills: SQL"
+    redacted = _redact(text)
+    assert "Synthetic Name" not in redacted
+    assert "MANUAL TESTER" in redacted
+
+
+def test_compound_role_title_is_not_mistaken_for_an_inline_name():
+    text = "Seeking a Full-Stack Developer internship"
+    redacted = _redact(text)
+    assert redacted == text
+
+
+def test_uppercase_two_line_header_name_and_unlabelled_header_date_are_redacted():
+    text = "SYNTHETIC PERSON\nLASTNAME\nMobile: 0901 234 567\n01/02/1999\nMANUAL TESTER"
+    redacted = _redact(text)
+    assert "SYNTHETIC PERSON" not in redacted
+    assert "LASTNAME" not in redacted
+    assert "01/02/1999" not in redacted
+    assert "[FULL_NAME]" in redacted and "[DATE_OF_BIRTH]" in redacted
+
+
+def test_header_date_with_an_extraction_artifact_is_redacted():
+    text = "SYNTHETIC PERSON\nLASTNAME\n01/11/11997\nMANUAL TESTER"
+    redacted = _redact(text)
+    assert "01/11/11997" not in redacted
+    assert "[DATE_OF_BIRTH]" in redacted
+
+
+def test_social_profile_split_across_two_lines_is_redacted():
+    text = "https://facebook.com/\nsynthetic.profile/"
+    redacted = _redact(text)
+    assert "synthetic.profile" not in redacted
+    assert redacted == "[PROFILE_URL]"
+
+
+def test_social_profile_wrapped_inside_its_handle_is_redacted_in_full():
+    text = "https://www.facebook.com/synthetic.user\nname/"
+    redacted = _redact(text)
+    assert "synthetic.user" not in redacted
+    assert "name/" not in redacted
+    assert redacted == "[PROFILE_URL]"
+
+
+def test_social_profile_does_not_consume_the_next_section_heading():
+    text = "github.com/synthetic-user\nSUMMARY"
+    redacted = _redact(text)
+    assert redacted == "[PROFILE_URL]\nSUMMARY"
+
+
+def test_name_with_interleaved_contact_fields_and_header_address_are_redacted():
+    text = (
+        "Synthetic Ward, Example District, Test City\n"
+        "Jane Synthetic\n"
+        "synthetic@example.test\n"
+        "0901 234 567\n"
+        "Middle Manual Tester"
+    )
+    redacted = _redact(text)
+    assert "Synthetic Ward" not in redacted
+    assert "Jane Synthetic" not in redacted
+    assert "Middle Manual Tester" in redacted
+    assert "[ADDRESS]" in redacted and "[FULL_NAME]" in redacted
+
+
+def test_summary_paragraph_is_not_mistaken_for_an_unlabelled_header_address():
+    text = (
+        "Synthetic Person - Manual Tester\n"
+        "Final-year student with skills in testing methodology, SQL, and API testing. "
+        "Seeking a Manual Tester position.\n"
+        "Skills: Python"
+    )
+    hits = HeaderContactDetector().detect(text)
+    assert not any(item.entity_type == "EXACT_ADDRESS" for item in hits)
+
+
+def test_all_caps_project_heading_is_not_mistaken_for_a_name_near_a_role():
+    text = "FEATURED TESTING PROJECT\nPRODUCT MANAGEMENT SYSTEM\nRole: Manual Tester"
+    hits = HeaderContactDetector().detect(text)
+    assert not any(item.entity_type == "PERSON_NAME" for item in hits)
+
+
+def test_all_caps_name_at_the_start_of_a_header_is_redacted_before_its_role():
+    text = "SYNTHETIC PERSON NAME\nFullstack Developer\nPROFILE"
+    hits = HeaderContactDetector().detect(text)
+    assert any(item.entity_type == "PERSON_NAME" for item in hits)
+
+
+def test_large_multiline_header_block_redacts_only_its_first_name_line():
+    text = "PHAN VIỆT TUẤN\nThực tập sinh Backend Node.js"
+    block = ExtractedBlock(
+        page=1, block_type="text", text=text, extraction_method="pdf_text",
+        source_region=(32, 39, 245, 79), page_height=842, font_size=24,
+    )
+    findings = HeaderLayoutNameDetector().detect_ranges([(block, 0, len(text))])
+    assert len(findings) == 1
+    assert text[findings[0].start:findings[0].end] == "PHAN VIỆT TUẤN"
+
+
+def test_large_header_name_split_across_two_uppercase_lines_is_redacted_in_full():
+    text = "TRAN HUONG\nQUYNH"
+    block = ExtractedBlock(
+        page=1, block_type="text", text=text, extraction_method="pdf_text",
+        source_region=(164, 29, 310, 90), page_height=842, font_size=22,
+    )
+    findings = HeaderLayoutNameDetector().detect_ranges([(block, 0, len(text))])
+    assert len(findings) == 1
+    assert text[findings[0].start:findings[0].end] == text
+
+
+def test_vietnamese_name_pattern_detects_names_and_skips_street_contexts():
+    text = "Nguyễn Thị Minh Anh\nĐường Trần Hưng Đạo, Quận 1\nLÊ NA"
+    hits = VietnameseNameDetector().detect(text)
+    values = [text[item.start:item.end] for item in hits]
+    assert "Nguyễn Thị Minh Anh" in values
+    assert "LÊ NA" in values
+    assert not any("Trần Hưng Đạo" in value for value in values)
+
+
+def test_vietnamese_name_pattern_does_not_consume_a_role_on_the_next_line():
+    text = "PHAN VIỆT TUẤN\nThực tập sinh Backend"
+    hits = VietnameseNameDetector().detect(text)
+    assert [text[item.start:item.end] for item in hits] == ["PHAN VIỆT TUẤN"]
+
+
+def test_vietnamese_name_pattern_does_not_treat_lowercase_prose_as_a_name():
+    assert not VietnameseNameDetector().detect("Lưu đệm Redis để tăng tốc")
+
+
+def test_reference_section_redacts_an_unaccented_vietnamese_referee_name():
+    text = "References\nMr. Doan Nguyen Duc Anh\nSotatek Test Leader\nPhone: 090 223 8195"
+    hits = ReferenceDetector().detect(text)
+    assert len(hits) == 1
+    assert text[hits[0].start:hits[0].end] == "Mr. Doan Nguyen Duc Anh"
+
+
+def test_reference_detector_stops_when_the_next_cv_section_begins():
+    text = "References\nMr. Doan Nguyen Duc Anh\nSkills\nJohn Smith"
+    hits = ReferenceDetector().detect(text)
+    assert [text[item.start:item.end] for item in hits] == ["Mr. Doan Nguyen Duc Anh"]
+
+
+def test_large_uppercase_name_in_first_page_header_is_detected_from_layout():
+    block = ExtractedBlock(
+        page=1,
+        block_type="text",
+        text="SYNTHETIC PERSON NAME",
+        extraction_method="pdf_text",
+        source_region=(40, 35, 260, 65),
+        page_height=842,
+        font_size=24,
+    )
+    findings = HeaderLayoutNameDetector().detect_ranges([(block, 0, len(block.text))])
+    assert len(findings) == 1
+    assert findings[0].entity_type == "PERSON_NAME"
+    assert findings[0].source == "header_layout_name"
+
+
+def test_wrapped_header_title_redacts_only_the_name_from_layout():
+    text = "SYNTHETIC PERSON NAME - MANUAL\nTESTER"
+    block = ExtractedBlock(
+        page=1,
+        block_type="text",
+        text=text,
+        extraction_method="pdf_text",
+        source_region=(40, 35, 420, 90),
+        page_height=842,
+        font_size=24,
+    )
+    findings = HeaderLayoutNameDetector().detect_ranges([(block, 0, len(text))])
+    assert len(findings) == 1
+    assert findings[0].entity_type == "PERSON_NAME"
+    assert text[findings[0].start:findings[0].end] == "SYNTHETIC PERSON NAME"
+
+
+def test_header_address_value_in_a_separate_column_block_is_detected():
+    label = ExtractedBlock(
+        page=1, block_type="text", text="ĐỊA CHỈ", extraction_method="pdf_text",
+        source_region=(210, 200, 270, 214), page_height=842, font_size=11,
+    )
+    value = ExtractedBlock(
+        page=1, block_type="text", text="Synthetic Street, Test City", extraction_method="pdf_text",
+        source_region=(210, 222, 370, 236), page_height=842, font_size=11,
+    )
+    findings = HeaderLayoutContactDetector().detect_ranges([(label, 0, len(label.text)), (value, 9, 9 + len(value.text))])
+    assert len(findings) == 1
+    assert findings[0].entity_type == "EXACT_ADDRESS"
+    assert findings[0].start == 9 and findings[0].end == 9 + len(value.text)
+
+
+def test_high_privacy_redacts_school_and_education_period_but_keeps_degree():
+    text = "Education\nBachelor of Information Technology\nExample University\n2018 - 2022"
+    hits = EducationDetector().detect(text)
+    redacted, _ = redact(text, hits, high_privacy=True)
+    assert "Example University" not in redacted
+    assert "2018 - 2022" not in redacted
+    assert "Bachelor of Information Technology" in redacted
+    assert "[SCHOOL]" in redacted and "[EDUCATION_PERIOD]" in redacted
+
+
+def test_balanced_policy_keeps_indirect_education_identifiers():
+    text = "Education\nExample University\n2018 - 2022"
+    redacted, _ = redact(text, EducationDetector().detect(text), high_privacy=False)
+    assert redacted == text
