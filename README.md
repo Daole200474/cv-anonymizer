@@ -10,6 +10,24 @@ Raw CV → Anonymize → Extract → Score with JD → Recruiter UI
 
 Original CVs, generated anonymized files, and credentials must stay local. They are excluded by `.gitignore` and must never be committed.
 
+## Repository safety rules
+
+> **Before every commit:** run `git status` and `git diff --cached`. If you see a real CV, personal information, a secret, or a generated document, remove it from staging before committing.
+
+### Never upload to GitHub
+
+- Real CVs or any real personal information: name, phone number, email, address, CCCD/CMND, date of birth, portrait, QR code, or reference contact.
+- Secrets: `.env`, API key, access token, password, connection string, or credentials file.
+- Partner/client data covered by an NDA (non-disclosure agreement).
+
+### Keep local because they are large or generated
+
+- `data/raw/`, `data/anonymized/`, `data/labeled/`
+- `src/anonymize/private_inputs/`, `src/anonymize/private_outputs/`, `tmp/`, `models/`, `.venv/`
+- PDF, Word, PowerPoint, Excel, image files, logs, caches, and build outputs.
+
+`.gitignore` already blocks these paths. Do not use `git add -f` to bypass it.
+
 ## Quick start
 
 The anonymization module is implemented in `src/anonymize`.
@@ -33,15 +51,31 @@ The result is written to `src/anonymize/private_outputs/`; both folders are igno
 
 ## Project map
 
-| Folder | Purpose |
-| --- | --- |
-| `src/anonymize/` | Detect and redact direct personal identifiers in CVs. |
-| `src/extract/` | Extract text, layout, and structured candidate data. |
-| `src/scoring/` | Score anonymized candidate data against a JD. |
-| `src/ui/` | Recruiter-facing interface. |
-| `data/` | Local raw, anonymized, and labeled datasets; never commit real data. |
-| `docs/` | Design, rules, extraction, and dataset documentation. |
-| `tests/` | Cross-module tests. |
+```text
+cv-anonymizer/
+├── README.md                     # Project overview and safety rules
+├── .gitignore                    # Blocks private/generated files
+├── docs/                         # Detailed project documentation
+│   ├── pipeline.md
+│   ├── architecture.md
+│   ├── anonymization-rules.md
+│   ├── extraction-plan.md
+│   ├── dataset.md
+│   └── papers/
+├── src/
+│   ├── anonymize/                # Existing CV anonymization module
+│   ├── extract/                  # Text/layout extraction (planned)
+│   ├── scoring/                  # JD matching and scoring (planned)
+│   └── ui/                       # Recruiter UI (planned)
+├── data/                         # Local only: never commit real datasets
+│   ├── raw/                      # Original CVs — ignored
+│   ├── anonymized/               # Generated anonymized CVs — ignored
+│   └── labeled/                  # Labeled datasets — ignored
+├── report/                       # Local report/slides/figures — ignored
+│   ├── slides/
+│   └── figures/
+└── tests/                        # Cross-module tests (planned)
+```
 
 ## Documentation
 
