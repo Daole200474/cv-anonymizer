@@ -90,3 +90,48 @@ cv-anonymizer/
 The GitHub repository is private. Work on a feature branch and open a pull request (PR) to merge into `main`; do not push directly to `main`.
 
 Before every commit, run `git status` and check that no real CV, personal information, `.env`, token, or generated document is staged.
+
+## Git workflow for contributors / Quy trình Git cho thành viên
+
+`main` chứa phiên bản code chung và mới nhất. Mỗi người tạo một feature branch riêng, sau đó tạo Pull Request (PR) để merge vào `main`.
+
+### Bắt đầu một task mới
+
+Chạy các lệnh sau từ thư mục project. Các lệnh này cập nhật `main` local từ GitHub, tạo branch mới từ bản code mới nhất, rồi tạo branch tương ứng trên GitHub.
+
+```powershell
+git switch main
+git pull origin main
+git switch -c feature/ten-task-moi
+git push -u origin feature/ten-task-moi
+```
+
+Thay `ten-task-moi` bằng tên ngắn mô tả công việc, ví dụ: `feature/extract-skills` hoặc `feature/ui-upload`.
+
+### Hoàn thành task và tạo Pull Request
+
+```powershell
+git status
+git add <file-da-sua>
+git commit -m "Mô tả ngắn thay đổi"
+git push
+```
+
+Sau đó vào GitHub và tạo Pull Request từ branch của bạn vào `main`. PR (Pull Request) trên GitHub có cùng mục đích với MR (Merge Request) trên GitLab: yêu cầu gộp code từ một branch vào `main`.
+
+> Không chạy `git push origin main`. Branch `main` được bảo vệ và chỉ nhận thay đổi qua Pull Request.
+
+### Sau khi Pull Request đã merge
+
+Chuyển về `main`, lấy code chung mới nhất, rồi xóa branch cũ ở local nếu không còn dùng:
+
+```powershell
+git switch main
+git pull origin main
+git branch -d feature/ten-task-da-xong
+git fetch --prune
+```
+
+- `git branch -d ...` xóa branch cũ trên máy local.
+- `git fetch --prune` xóa các remote branch đã bị xóa trên GitHub khỏi danh sách local.
+- Khi làm task tiếp theo, quay lại phần **Bắt đầu một task mới**. Không cần tạo branch trước trên GitHub.
