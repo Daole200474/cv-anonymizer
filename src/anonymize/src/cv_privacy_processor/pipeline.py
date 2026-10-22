@@ -1,7 +1,20 @@
 from __future__ import annotations
 
 from pathlib import Path
-from .detectors import ContextDetector, EducationDetector, EnglishEntityDetector, HeaderContactDetector, HeaderLayoutContactDetector, HeaderLayoutNameDetector, ReferenceDetector, RegexDetector, VietnameseEntityDetector, VietnameseNameDetector, exclude_public_tool_false_positives
+from .detectors import (
+    ContextDetector,
+    EducationDetector,
+    EnglishEntityDetector,
+    HeaderContactDetector,
+    HeaderLayoutContactDetector,
+    HeaderLayoutNameDetector,
+    ProjectConfidentialityDetector,
+    ReferenceDetector,
+    RegexDetector,
+    VietnameseEntityDetector,
+    VietnameseNameDetector,
+    exclude_public_tool_false_positives,
+)
 from .extractors import extract_docx, extract_pdf, extract_png, extract_text
 from .extractors.image import ExtractionError
 from .intake import IntakeError, inspect_file
@@ -99,7 +112,15 @@ def _analyze_file(path: Path, policy: Policy, allowed_root: Path | None = None, 
         )
     text, text_ranges = _normalized_text_with_ranges(blocks)
     languages, uncertain_language = language_hints(text)
-    detectors = [RegexDetector(), ContextDetector(), HeaderContactDetector(), VietnameseNameDetector(), ReferenceDetector(), EducationDetector()]
+    detectors = [
+        RegexDetector(),
+        ContextDetector(),
+        HeaderContactDetector(),
+        VietnameseNameDetector(),
+        ReferenceDetector(),
+        EducationDetector(),
+        ProjectConfidentialityDetector(),
+    ]
     vi_ner, en_ner = VietnameseEntityDetector(), EnglishEntityDetector()
     # Both adapters are invoked for vi/en/mixed/unknown input; no language guess disables a detector.
     detectors.extend([vi_ner, en_ner])

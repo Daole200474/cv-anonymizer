@@ -325,3 +325,35 @@ def test_text_pdf_with_social_handle_is_redacted(tmp_path: Path):
     assert "in/synthetic-profile" not in text
     assert "[PROFILE_URL]" in text
     assert "Skills: Python, Git" in text
+
+
+def test_text_pdf_with_client_and_codename_is_redacted(tmp_path: Path):
+    source = tmp_path / "project.pdf"
+    destination = tmp_path / "safe.pdf"
+    document = pymupdf.open()
+    page = document.new_page()
+    page.insert_text(
+        (72, 72),
+        "Email: tester@example.test\n"
+        "Project Codename: Phoenix\n"
+        "Client: Techcombank\n"
+        "Project: E-commerce Website\n"
+        "Skills: Python, Docker",
+    )
+    document.save(source)
+    document.close()
+
+    result = create_anonymized_pdf(source, destination, Policy(require_ner_for_auto_approval=False), tmp_path)
+
+    assert destination.exists()
+    assert result.redacted_regions >= 3
+    output = pymupdf.open(destination)
+    text = "\n".join(p.get_text() for p in output)
+    output.close()
+    assert "Phoenix" not in text
+    assert "Techcombank" not in text
+    assert "[CODENAME]" in text
+    assert "[CLIENT]" in text
+    # Generic project description is preserved for scoring
+    assert "E-commerce Website" in text
+    assert "Skills: Python, Docker" in text

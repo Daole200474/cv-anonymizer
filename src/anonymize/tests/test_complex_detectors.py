@@ -1,10 +1,25 @@
-from cv_privacy_processor.detectors import ContextDetector, EducationDetector, HeaderContactDetector, HeaderLayoutContactDetector, HeaderLayoutNameDetector, ReferenceDetector, RegexDetector, VietnameseNameDetector
+from cv_privacy_processor.detectors import (
+    ContextDetector,
+    EducationDetector,
+    HeaderContactDetector,
+    HeaderLayoutContactDetector,
+    HeaderLayoutNameDetector,
+    ProjectConfidentialityDetector,
+    ReferenceDetector,
+    RegexDetector,
+    VietnameseNameDetector,
+)
 from cv_privacy_processor.models import ExtractedBlock
 from cv_privacy_processor.redactor import redact
 
 
 def _redact(text: str) -> str:
-    hits = RegexDetector().detect(text) + ContextDetector().detect(text) + HeaderContactDetector().detect(text)
+    hits = (
+        RegexDetector().detect(text)
+        + ContextDetector().detect(text)
+        + HeaderContactDetector().detect(text)
+        + ProjectConfidentialityDetector().detect(text)
+    )
     return redact(text, hits)[0]
 
 
@@ -439,3 +454,55 @@ def test_social_tools_in_skills_or_actions_are_not_mistaken_for_handles():
     assert "GitLab" in redacted
     assert "GitHub Actions" in redacted
     assert "[PROFILE_URL]" not in redacted
+
+
+def test_client_and_partner_names_are_redacted_with_client_placeholder():
+    text = (
+        "Project: Payment Gateway\n"
+        "Client: Techcombank | Team size: 5\n"
+        "Khách hàng: VinFast\n"
+        "Partner: Shopee Pte Ltd\n"
+        "Dự án cho khách hàng Sacombank\n"
+        "Client:\n"
+        "Vietcombank"
+    )
+    redacted = _redact(text)
+    assert "Techcombank" not in redacted
+    assert "VinFast" not in redacted
+    assert "Shopee Pte Ltd" not in redacted
+    assert "Sacombank" not in redacted
+    assert "Vietcombank" not in redacted
+    assert "Team size: 5" in redacted
+    assert redacted.count("[CLIENT]") == 5
+
+
+def test_internal_project_codenames_are_redacted_with_codename_placeholder():
+    text = (
+        "Project Codename: Phoenix\n"
+        "Codename: Titan Core\n"
+        "Mã dự án: PRJ-2024-X\n"
+        "Dự án nội bộ: Chim Lạc\n"
+        "Project: Pegasus"
+    )
+    redacted = _redact(text)
+    assert "Phoenix" not in redacted
+    assert "Titan Core" not in redacted
+    assert "PRJ-2024-X" not in redacted
+    assert "Chim Lạc" not in redacted
+    assert "Pegasus" not in redacted
+    assert redacted.count("[CODENAME]") == 5
+
+
+def test_generic_project_descriptions_are_preserved_for_scoring():
+    text = (
+        "Project: E-commerce Website\n"
+        "Dự án: Hệ thống quản lý bán hàng\n"
+        "Project: Mobile Banking Application\n"
+        "Dự án: Ứng dụng khám chữa bệnh từ xa"
+    )
+    redacted = _redact(text)
+    assert "E-commerce Website" in redacted
+    assert "Hệ thống quản lý bán hàng" in redacted
+    assert "Mobile Banking Application" in redacted
+    assert "Ứng dụng khám chữa bệnh từ xa" in redacted
+    assert "[CODENAME]" not in redacted

@@ -5,7 +5,22 @@ from .header_rules import HeaderContactDetector, HeaderLayoutContactDetector, He
 from .vietnamese_name_rules import VietnameseNameDetector
 from .reference_rules import ReferenceDetector
 from .education_rules import EducationDetector
+from .project_rules import ProjectConfidentialityDetector
 from .vietnamese_ner import VietnameseEntityDetector, EnglishEntityDetector
 from .organization_guard import exclude_public_tool_false_positives
 
-__all__ = ["EntityDetector", "RegexDetector", "ContextDetector", "HeaderContactDetector", "HeaderLayoutContactDetector", "HeaderLayoutNameDetector", "VietnameseNameDetector", "ReferenceDetector", "EducationDetector", "VietnameseEntityDetector", "EnglishEntityDetector", "exclude_public_tool_false_positives"]
+__all__ = [
+    "EntityDetector",
+    "RegexDetector",
+    "ContextDetector",
+    "HeaderContactDetector",
+    "HeaderLayoutContactDetector",
+    "HeaderLayoutNameDetector",
+    "VietnameseNameDetector",
+    "ReferenceDetector",
+    "EducationDetector",
+    "ProjectConfidentialityDetector",
+    "VietnameseEntityDetector",
+    "EnglishEntityDetector",
+    "exclude_public_tool_false_positives",
+]
