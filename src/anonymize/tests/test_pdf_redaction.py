@@ -297,3 +297,31 @@ def test_verification_allows_an_identical_city_value_in_work_history(tmp_path: P
         source="header_city",
     )
     assert verify_pdf_redaction(output, source, [detection])
+
+
+def test_text_pdf_with_social_handle_is_redacted(tmp_path: Path):
+    source = tmp_path / "social.pdf"
+    destination = tmp_path / "safe.pdf"
+    document = pymupdf.open()
+    page = document.new_page()
+    page.insert_text(
+        (72, 72),
+        "Email: test.dev@example.test\n"
+        "GitHub: synthetic-coder\n"
+        "LinkedIn: in/synthetic-profile\n"
+        "Skills: Python, Git",
+    )
+    document.save(source)
+    document.close()
+
+    result = create_anonymized_pdf(source, destination, Policy(require_ner_for_auto_approval=False), tmp_path)
+
+    assert destination.exists()
+    assert result.redacted_regions >= 3
+    output = pymupdf.open(destination)
+    text = "\n".join(p.get_text() for p in output)
+    output.close()
+    assert "synthetic-coder" not in text
+    assert "in/synthetic-profile" not in text
+    assert "[PROFILE_URL]" in text
+    assert "Skills: Python, Git" in text

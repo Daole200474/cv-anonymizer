@@ -47,7 +47,7 @@ class HeaderContactDetector(EntityDetector):
         r"(?:số\s*)?điện\s*thoại|sđt|sdt|phone|telephone|tel|mobile|"
         r"e-?mail|thư\s*(?:điện\s*)?tử|"
         r"địa\s*chỉ|address|location|nơi\s*ở|residential\s*address|"
-        r"website|portfolio|linkedin|github|gitlab|"
+        r"website|portfolio|linkedin|github|gitlab|facebook|fb|instagram|tiktok|telegram|zalo|twitter|x|skype|"
         r"cccd|cmnd|căn\s*cước(?:\s*công\s*dân)?|citizen\s*id|national\s*id|passport"
         r")$",
         re.I,

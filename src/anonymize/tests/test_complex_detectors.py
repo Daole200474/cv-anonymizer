@@ -385,3 +385,57 @@ def test_balanced_policy_keeps_indirect_education_identifiers():
     text = "Education\nExample University\n2018 - 2022"
     redacted, _ = redact(text, EducationDetector().detect(text), high_privacy=False)
     assert redacted == text
+
+
+def test_social_handles_without_url_are_detected_and_redacted():
+    text = (
+        "GitHub: dao-le\n"
+        "LinkedIn: in/dao-le\n"
+        "GitLab: daole-tester\n"
+        "Facebook: dao.le.99\n"
+        "Telegram: @daole_tg\n"
+        "Skype: live:daole_skype\n"
+        "Twitter @daole_x"
+    )
+    redacted = _redact(text)
+    assert "dao-le" not in redacted
+    assert "in/dao-le" not in redacted
+    assert "daole-tester" not in redacted
+    assert "dao.le.99" not in redacted
+    assert "@daole_tg" not in redacted
+    assert "live:daole_skype" not in redacted
+    assert "@daole_x" not in redacted
+    assert redacted.count("[PROFILE_URL]") == 7
+
+
+def test_pipe_separated_social_handles_in_contact_line_are_redacted():
+    text = "Email: candidate@example.test | Phone: 0901 234 567 | GitHub: dao-le | LinkedIn: in/dao-le"
+    redacted = _redact(text)
+    assert "candidate@example.test" not in redacted
+    assert "0901 234 567" not in redacted
+    assert "dao-le" not in redacted
+    assert "in/dao-le" not in redacted
+    assert "[EMAIL]" in redacted and "[PHONE]" in redacted
+    assert redacted.count("[PROFILE_URL]") == 2
+
+
+def test_two_line_social_handle_is_redacted():
+    text = "GitHub:\ndao-le\nLinkedIn:\nin/dao-le"
+    redacted = _redact(text)
+    assert "dao-le" not in redacted
+    assert "in/dao-le" not in redacted
+    assert redacted.count("[PROFILE_URL]") == 2
+
+
+def test_social_tools_in_skills_or_actions_are_not_mistaken_for_handles():
+    text = (
+        "Skills: Git, GitHub, GitLab, Docker, Python\n"
+        "CI/CD: GitHub Actions, Workflows\n"
+        "Experience\n"
+        "Software Engineer at GitHub - 2022 to 2024"
+    )
+    redacted = _redact(text)
+    assert "GitHub" in redacted
+    assert "GitLab" in redacted
+    assert "GitHub Actions" in redacted
+    assert "[PROFILE_URL]" not in redacted
