@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+from collections import Counter
 
 from .models import Detection, ExtractedBlock
 from .normalize import normalize_text
@@ -64,10 +65,14 @@ def _detection_regions(
             phrase = fragment[local_start:local_end].strip()
             page_index = block.page - 1
             page = document[page_index]
+            # OCR lines have no PDF text layer to search. Their coordinates are
+            # supplied by Tesseract and are the only safe redaction evidence.
+            if block.extraction_method == "ocr":
+                rects = [page.rect.__class__(block.source_region)]
             # A PDF may store one visible line as several adjacent text runs.
             # If the complete extracted block is sensitive, redact its known
             # bounding box once rather than adding one placeholder per run.
-            if local_start == 0 and local_end == len(fragment):
+            elif local_start == 0 and local_end == len(fragment):
                 rects = [page.rect.__class__(block.source_region)]
             else:
                 rects = _rectangles_for_detection(page, phrase, block.source_region)
@@ -219,7 +224,13 @@ def redact_pdf(
 
 
 def verify_pdf_redaction(path: Path, source_text: str, detections: list[Detection]) -> bool:
-    """Return false if any originally detected direct identifier remains searchable."""
+    """Return false if a detected direct identifier remains more often than allowed.
+
+    A city can legitimately occur in both the contact header and a work-history
+    entry. If only the header occurrence was detected as PII, one identical
+    value may remain in the PDF. Count the detected occurrences rather than
+    rejecting every identical string left elsewhere in the document.
+    """
     try:
         import pymupdf
     except ImportError as exc:  # pragma: no cover
@@ -229,10 +240,21 @@ def verify_pdf_redaction(path: Path, source_text: str, detections: list[Detectio
         output_text = normalize_text("\n".join(page.get_text() for page in document)).casefold()
     finally:
         document.close()
+    normalized_source = normalize_text(source_text).casefold()
+    required_removals: Counter[str] = Counter()
     for item in resolve_spans(detections):
         if item.entity_type not in SENSITIVE:
             continue
         source_value = normalize_text(source_text[item.start:item.end]).casefold()
-        if source_value and source_value in output_text:
+        if source_value:
+            required_removals[source_value] += 1
+    for source_value, removal_count in required_removals.items():
+        source_count = normalized_source.count(source_value)
+        output_count = output_text.count(source_value)
+        # If an identical value exists in a non-sensitive context, it may stay.
+        # Never allow more values in output than source occurrences not selected
+        # for redaction.
+        allowed_remaining = max(0, source_count - removal_count)
+        if output_count > allowed_remaining:
             return False
     return True

@@ -192,6 +192,29 @@ def test_name_with_interleaved_contact_fields_and_header_address_are_redacted():
     assert "[ADDRESS]" in redacted and "[FULL_NAME]" in redacted
 
 
+def test_standalone_city_in_the_header_is_redacted_but_job_city_is_retained():
+    text = (
+        "Synthetic Person\n"
+        "Backend Developer\n"
+        "Hanoi, Vietnam\n"
+        "Experience\n"
+        "Example Company - Hanoi"
+    )
+    redacted = _redact(text)
+    assert "Hanoi, Vietnam" not in redacted
+    assert "Example Company - Hanoi" in redacted
+    assert "[ADDRESS]" in redacted
+
+
+def test_city_in_a_pipe_separated_header_contact_line_is_redacted():
+    text = "synthetic.person@example.test | 0901 234 567 | Hanoi, Vietnam"
+    redacted = _redact(text)
+    assert "synthetic.person@example.test" not in redacted
+    assert "0901 234 567" not in redacted
+    assert "Hanoi, Vietnam" not in redacted
+    assert "[EMAIL]" in redacted and "[PHONE]" in redacted and "[ADDRESS]" in redacted
+
+
 def test_summary_paragraph_is_not_mistaken_for_an_unlabelled_header_address():
     text = (
         "Synthetic Person - Manual Tester\n"
@@ -315,6 +338,37 @@ def test_header_address_value_in_a_separate_column_block_is_detected():
     assert len(findings) == 1
     assert findings[0].entity_type == "EXACT_ADDRESS"
     assert findings[0].start == 9 and findings[0].end == 9 + len(value.text)
+
+
+def test_header_layout_redacts_a_city_without_an_address_label():
+    city = ExtractedBlock(
+        page=1,
+        block_type="text",
+        text="Ho Chi Minh City, Vietnam",
+        extraction_method="pdf_text",
+        source_region=(360, 52, 510, 66),
+        page_height=842,
+        font_size=10,
+    )
+    findings = HeaderLayoutContactDetector().detect_ranges([(city, 0, len(city.text))])
+    assert len(findings) == 1
+    assert findings[0].entity_type == "EXACT_ADDRESS"
+    assert findings[0].source == "header_layout_city"
+
+
+def test_header_layout_redacts_a_city_in_a_lower_contact_sidebar():
+    city = ExtractedBlock(
+        page=1,
+        block_type="text",
+        text="TP. Ho Chi Minh",
+        extraction_method="pdf_text",
+        source_region=(36, 360, 150, 374),
+        page_height=842,
+        font_size=10,
+    )
+    findings = HeaderLayoutContactDetector().detect_ranges([(city, 0, len(city.text))])
+    assert len(findings) == 1
+    assert findings[0].entity_type == "EXACT_ADDRESS"
 
 
 def test_high_privacy_redacts_school_and_education_period_but_keeps_degree():

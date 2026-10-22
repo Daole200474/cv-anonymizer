@@ -72,7 +72,13 @@ def anonymize_pdf_command(args: argparse.Namespace) -> int:
         intake = inspect_file(source, policy, source.parent)
         if intake.source_format != "pdf":
             raise PdfRedactionError("PDF_INPUT_REQUIRED")
-        result = create_anonymized_pdf(source, output / f"{intake.document_id}.pdf", policy, allowed_root=source.parent)
+        result = create_anonymized_pdf(
+            source,
+            output / f"{intake.document_id}.pdf",
+            policy,
+            allowed_root=source.parent,
+            manual_review_completed=getattr(args, "manual_review_completed", False),
+        )
     except (IntakeError, PdfRedactionError) as exc:
         print(f"anonymize_error={exc}", file=sys.stderr)
         return 1
@@ -90,7 +96,12 @@ def quick_anonymize_command(args: argparse.Namespace) -> int:
     if len(matches) != 1:
         print("anonymize_error=INPUT_NOT_FOUND" if not matches else "anonymize_error=AMBIGUOUS_INPUT_FILENAME", file=sys.stderr)
         return 1
-    return anonymize_pdf_command(argparse.Namespace(input=str(matches[0]), output="private_outputs", policy=args.policy))
+    return anonymize_pdf_command(
+        argparse.Namespace(
+            input=str(matches[0]), output="private_outputs", policy=args.policy,
+            manual_review_completed=args.manual_review_completed,
+        )
+    )
 
 
 def anonymize_all_command(args: argparse.Namespace) -> int:
@@ -100,7 +111,12 @@ def anonymize_all_command(args: argparse.Namespace) -> int:
         return 1
     counts: Counter[str] = Counter()
     for source in sorted(input_dir.glob("*.pdf"), key=lambda item: item.name.casefold()):
-        code = anonymize_pdf_command(argparse.Namespace(input=str(source), output=str(output_dir), policy=args.policy))
+        code = anonymize_pdf_command(
+            argparse.Namespace(
+                input=str(source), output=str(output_dir), policy=args.policy,
+                manual_review_completed=args.manual_review_completed,
+            )
+        )
         counts["created" if code == 0 else "errors"] += 1
     print(f"anonymized_pdfs_created={counts['created']} errors={counts['errors']}")
     return 1 if counts["errors"] else 0
@@ -114,6 +130,8 @@ def main(argv: list[str] | None = None) -> int:
         command.add_argument("--input", required=True)
         command.add_argument("--output", required=True)
         command.add_argument("--policy")
+        if name == "anonymize-pdf":
+            command.add_argument("--manual-review-completed", action="store_true")
         command.set_defaults(func=func)
     validate = sub.add_parser("validate")
     validate.add_argument("--input", required=True)
@@ -121,9 +139,11 @@ def main(argv: list[str] | None = None) -> int:
     quick = sub.add_parser("anonymize", help="Redact one PDF from private_inputs by filename")
     quick.add_argument("filename")
     quick.add_argument("--policy")
+    quick.add_argument("--manual-review-completed", action="store_true")
     quick.set_defaults(func=quick_anonymize_command)
     batch = sub.add_parser("anonymize-all", help="Redact all PDFs in private_inputs")
     batch.add_argument("--policy")
+    batch.add_argument("--manual-review-completed", action="store_true")
     batch.set_defaults(func=anonymize_all_command)
     args = parser.parse_args(argv)
     return args.func(args)

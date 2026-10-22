@@ -157,16 +157,30 @@ def create_anonymized_pdf(
     allowed_root: Path | None = None,
     *,
     redact_embedded_images: bool = True,
+    manual_review_completed: bool = False,
 ) -> PdfRedactionResult:
-    """Create an anonymized text-PDF and verify direct identifiers are not extractable."""
+    """Create an anonymized PDF, including reviewed scan pages with reliable OCR geometry."""
     intake, blocks, _redacted_text, _processing, ranges, detections = _analyze_file(
         path, policy, allowed_root, manual_review_completed=False
     )
     if intake.source_format != "pdf":
         raise PdfRedactionError("PDF_INPUT_REQUIRED")
-    has_text_layer = any(block.extraction_method == "pdf_text" for block in blocks)
-    if not has_text_layer or any(block.extraction_method in {"ocr_required", "unreadable"} for block in blocks):
+    if any(block.extraction_method in {"ocr_required", "unreadable"} for block in blocks):
         raise PdfRedactionError("PDF_TEXT_LAYER_REQUIRED")
+    pages = {block.page for block in blocks if block.extraction_method not in {"visual_review_required", "blank_page"}}
+    scan_pages = {
+        page
+        for page in pages
+        if any(block.page == page and block.block_type == "scan_ocr_line" for block in blocks)
+    }
+    if scan_pages and not manual_review_completed:
+        raise PdfRedactionError("PDF_SCAN_MANUAL_REVIEW_REQUIRED")
+    if any(
+        block.block_type == "scan_ocr_line"
+        and (block.quality is None or block.quality < policy.minimum_ocr_confidence)
+        for block in blocks
+    ):
+        raise PdfRedactionError("OCR_CONFIDENCE_TOO_LOW")
     result = redact_pdf(
         intake.resolved_path,
         destination,

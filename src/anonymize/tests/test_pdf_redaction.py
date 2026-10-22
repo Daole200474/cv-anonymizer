@@ -1,9 +1,14 @@
 from pathlib import Path
 
 import pymupdf
+import pytest
 
 from cv_privacy_processor.pipeline import create_anonymized_pdf
 from cv_privacy_processor.policy import Policy
+from cv_privacy_processor.extractors.ocr import OcrResult, OcrWord
+from cv_privacy_processor.pdf_redaction import PdfRedactionError
+from cv_privacy_processor.pdf_redaction import verify_pdf_redaction
+from cv_privacy_processor.models import Detection
 
 
 def test_text_pdf_is_redacted_and_original_values_are_not_extractable(tmp_path: Path):
@@ -187,3 +192,108 @@ def test_multiline_name_keeps_the_adjacent_job_title(tmp_path: Path):
     assert "SYNTHETIC PERSON" not in text
     assert "LASTNAME" not in text
     assert "MANUAL TESTER" in text
+
+
+def _synthetic_scan(path: Path):
+    """Create an image-only PDF; the test never contains personal data."""
+    from PIL import Image, ImageDraw
+
+    image = Image.new("RGB", (612, 792), "white")
+    ImageDraw.Draw(image).text((72, 72), "Email: scan.synthetic@example.test", fill="black")
+    png = path.with_suffix(".png")
+    image.save(png)
+    document = pymupdf.open()
+    page = document.new_page(width=612, height=792)
+    page.insert_image(page.rect, filename=png)
+    document.save(path)
+    document.close()
+
+
+def _scan_ocr_result() -> OcrResult:
+    # PDF pages are rendered at 2x before OCR, so these coordinates map to a
+    # redaction rectangle around the image text at roughly (72, 72).
+    words = (
+        OcrWord("Email:", 144, 144, 70, 24, 0.99, (1, 1, 1)),
+        OcrWord("scan.synthetic@example.test", 220, 144, 270, 24, 0.99, (1, 1, 1)),
+    )
+    return OcrResult(
+        text="Email: scan.synthetic@example.test", quality=0.99, word_count=2, words=words
+    )
+
+
+def test_scan_pdf_requires_explicit_manual_review(tmp_path: Path, monkeypatch):
+    source = tmp_path / "scan.pdf"
+    _synthetic_scan(source)
+    monkeypatch.setattr("cv_privacy_processor.extractors.pdf.run_local_ocr", lambda *_args: _scan_ocr_result())
+
+    with pytest.raises(PdfRedactionError, match="PDF_SCAN_MANUAL_REVIEW_REQUIRED"):
+        create_anonymized_pdf(source, tmp_path / "safe.pdf", Policy(require_ner_for_auto_approval=False), tmp_path)
+
+
+def test_reviewed_scan_pdf_redacts_ocr_coordinates(tmp_path: Path, monkeypatch):
+    source = tmp_path / "scan.pdf"
+    destination = tmp_path / "safe.pdf"
+    _synthetic_scan(source)
+    monkeypatch.setattr("cv_privacy_processor.extractors.pdf.run_local_ocr", lambda *_args: _scan_ocr_result())
+
+    result = create_anonymized_pdf(
+        source,
+        destination,
+        Policy(require_ner_for_auto_approval=False),
+        tmp_path,
+        manual_review_completed=True,
+    )
+
+    assert destination.exists()
+    assert result.redacted_regions >= 1
+    # Image-only source has no searchable text layer; render to ensure the
+    # redaction annotation was permanently applied to the scan image.
+    output = pymupdf.open(destination)
+    rendered = output[0].get_pixmap(matrix=pymupdf.Matrix(2, 2), alpha=False)
+    output.close()
+    # The redacted line is filled white, unlike the black synthetic OCR text.
+    assert rendered.samples[144 * rendered.stride + 144 * 3] > 230
+
+
+def test_scan_pdf_with_low_ocr_confidence_is_not_exported(tmp_path: Path, monkeypatch):
+    source = tmp_path / "scan.pdf"
+    _synthetic_scan(source)
+    low_confidence = OcrResult(
+        text="Email: scan.synthetic@example.test",
+        quality=0.40,
+        word_count=2,
+        words=tuple(
+            OcrWord(word.text, word.left, word.top, word.width, word.height, 0.40, word.line_key)
+            for word in _scan_ocr_result().words
+        ),
+    )
+    monkeypatch.setattr("cv_privacy_processor.extractors.pdf.run_local_ocr", lambda *_args: low_confidence)
+
+    with pytest.raises(PdfRedactionError, match="OCR_CONFIDENCE_TOO_LOW"):
+        create_anonymized_pdf(
+            source,
+            tmp_path / "safe.pdf",
+            Policy(require_ner_for_auto_approval=False),
+            tmp_path,
+            manual_review_completed=True,
+        )
+
+
+def test_verification_allows_an_identical_city_value_in_work_history(tmp_path: Path):
+    output = tmp_path / "output.pdf"
+    document = pymupdf.open()
+    page = document.new_page()
+    # The output retains only the non-sensitive work-history occurrence.
+    page.insert_text((72, 72), "Experience: Example Company - Example City, Test Country")
+    document.save(output)
+    document.close()
+
+    source = "Example City, Test Country\nExperience: Example Company - Example City, Test Country"
+    detection = Detection(
+        start=0,
+        end=len("Example City, Test Country"),
+        entity_type="EXACT_ADDRESS",
+        confidence=0.82,
+        source="header_city",
+    )
+    assert verify_pdf_redaction(output, source, [detection])

@@ -10,10 +10,24 @@ from .errors import ExtractionError
 
 
 @dataclass(frozen=True)
+class OcrWord:
+    """One OCR token and its pixel rectangle in the prepared image."""
+
+    text: str
+    left: int
+    top: int
+    width: int
+    height: int
+    confidence: float | None
+    line_key: tuple[int, int, int]
+
+
+@dataclass(frozen=True)
 class OcrResult:
     text: str
     quality: float | None
     word_count: int
+    words: tuple[OcrWord, ...]
 
 
 def preprocess_for_ocr(image):
@@ -58,7 +72,24 @@ def run_local_ocr(image, languages: str) -> OcrResult:
         )
     except Exception as exc:
         raise ExtractionError("OCR_FAILED") from exc
-    words = [str(word).strip() for word in data["text"] if str(word).strip()]
+    words: list[OcrWord] = []
+    for index, raw_word in enumerate(data["text"]):
+        word = str(raw_word).strip()
+        if not word:
+            continue
+        raw_confidence = str(data["conf"][index])
+        confidence = float(raw_confidence) / 100 if raw_confidence not in {"-1", ""} and float(raw_confidence) >= 0 else None
+        words.append(
+            OcrWord(
+                text=word,
+                left=int(data["left"][index]),
+                top=int(data["top"][index]),
+                width=int(data["width"][index]),
+                height=int(data["height"][index]),
+                confidence=confidence,
+                line_key=(int(data["block_num"][index]), int(data["par_num"][index]), int(data["line_num"][index])),
+            )
+        )
     scores = [
         float(score) / 100
         for score in data["conf"]
@@ -72,4 +103,4 @@ def run_local_ocr(image, languages: str) -> OcrResult:
     low_decile = ordered[max(0, len(ordered) // 10 - 1)] if ordered else None
     average = sum(scores) / len(scores) if scores else None
     quality = min(average, low_decile) if average is not None and low_decile is not None else average
-    return OcrResult(text=" ".join(words), quality=quality, word_count=len(words))
+    return OcrResult(text=" ".join(word.text for word in words), quality=quality, word_count=len(words), words=tuple(words))

@@ -53,6 +53,21 @@ class HeaderContactDetector(EntityDetector):
         re.I,
     )
     ADDRESS_PART = re.compile(r"^[A-Za-zÀ-ỹĐđ0-9'’./ -]{2,}$")
+    # A city/country value is often placed alone beside the candidate's phone
+    # and email. It is still location data even when the template omits an
+    # Address label or location icon. Keep this list deliberately narrow and
+    # restrict its use to the visual header so job locations stay intact.
+    HEADER_CITY = re.compile(
+        r"^(?:"
+        r"(?:tp\.?\s*)?(?:hồ\s*chí\s*minh|ho\s*chi\s*minh)(?:\s*city)?|hcmc?(?:\s*city)?|"
+        r"hà\s*nội|ha\s*noi|hanoi|"
+        r"đà\s*nẵng|da\s*nang|danang|"
+        r"hải\s*phòng|hai\s*phong|haiphong|"
+        r"cần\s*thơ|can\s*tho|cantho|"
+        r"nha\s*trang"
+        r")(?:\s*,?\s*(?:việt\s*nam|viet\s*nam|vietnam))?$",
+        re.I,
+    )
 
     @staticmethod
     def _lines(text: str):
@@ -103,6 +118,30 @@ class HeaderContactDetector(EntityDetector):
                 findings.append(Detection(start=value_start, end=value_end, entity_type="DOB", confidence=0.78, source="header_context"))
             if previous in self.LOCATION_ICONS and value:
                 findings.append(Detection(start=value_start, end=value_end, entity_type="EXACT_ADDRESS", confidence=0.76, source="header_context"))
+            # Location values are commonly shown as a standalone short line in
+            # a header, for example "Hanoi, Vietnam". Do not apply this rule
+            # to body prose or job-history locations.
+            if index < 8:
+                # Some templates merge contact fields into one PDF text block:
+                # ``email | phone | city, country``. Check each visual field
+                # separately instead of requiring the entire extracted line to
+                # be a city value.
+                for segment in re.finditer(r"[^|•·]+", value):
+                    raw_city = segment.group()
+                    city = raw_city.strip()
+                    if not self.HEADER_CITY.fullmatch(city):
+                        continue
+                    leading = len(raw_city) - len(raw_city.lstrip())
+                    city_start = value_start + segment.start() + leading
+                    findings.append(
+                        Detection(
+                            start=city_start,
+                            end=city_start + len(city),
+                            entity_type="EXACT_ADDRESS",
+                            confidence=0.84,
+                            source="header_city",
+                        )
+                    )
             # Name immediately before a role line, e.g. "Name\nMANUAL TESTER".
             if (
                 index + 1 < len(lines)
@@ -327,6 +366,30 @@ class HeaderLayoutContactDetector:
                     entity_type="EXACT_ADDRESS",
                     confidence=0.84,
                     source="header_layout_address",
+                )
+            )
+        # PDF reading order can put header fields into independent blocks. Use
+        # geometry to detect a standalone city in the header/contact area. A
+        # sidebar often continues well below a compact top header, so include
+        # the upper half of page one. The exact-city requirement avoids
+        # treating a prose sentence or a company line as an address.
+        for block, start, end in ranges:
+            if block.page != 1 or block.source_region is None or block.page_height is None:
+                continue
+            if block.source_region[1] > block.page_height * 0.55:
+                continue
+            value = block.text.strip()
+            if not HeaderContactDetector.HEADER_CITY.fullmatch(value):
+                continue
+            leading_space = len(block.text) - len(block.text.lstrip())
+            trailing_space = len(block.text) - len(block.text.rstrip())
+            findings.append(
+                Detection(
+                    start=start + leading_space,
+                    end=end - trailing_space,
+                    entity_type="EXACT_ADDRESS",
+                    confidence=0.86,
+                    source="header_layout_city",
                 )
             )
         return findings
