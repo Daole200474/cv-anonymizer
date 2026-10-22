@@ -66,27 +66,36 @@ class HeaderContactDetector(EntityDetector):
         r"(?:số\s*)?điện\s*thoại|sđt|sdt|phone|telephone|tel|mobile|"
         r"e-?mail|thư\s*(?:điện\s*)?tử|"
         r"địa\s*chỉ|address|location|nơi\s*ở|residential\s*address|"
+        r"quê\s*quán|nguyên\s*quán|hometown|nơi\s*sinh|place\s*of\s*birth|tạm\s*trú|thường\s*trú|"
+        r"tình\s*trạng\s*hôn\s*nhân|hôn\s*nhân|marital\s*status|"
         r"website|portfolio|linkedin|github|gitlab|facebook|fb|instagram|tiktok|telegram|zalo|twitter|x|skype|"
         r"cccd|cmnd|căn\s*cước(?:\s*công\s*dân)?|citizen\s*id|national\s*id|passport"
         r")$",
         re.I,
     )
     ADDRESS_PART = re.compile(r"^[A-Za-zÀ-ỹĐđ0-9'’./ -]{2,}$")
-    # A city/country value is often placed alone beside the candidate's phone
-    # and email. It is still location data even when the template omits an
-    # Address label or location icon. Keep this list deliberately narrow and
-    # restrict its use to the visual header so job locations stay intact.
+    # All 63 Vietnamese provinces, centrally-governed cities, and major provincial cities
+    PROVINCE_NAMES = (
+        r"(?:tp\.?\s*)?(?:hồ\s*chí\s*minh|ho\s*chi\s*minh)(?:\s*city)?|hcmc?(?:\s*city)?|sài\s*gòn|sai\s*gon|"
+        r"hà\s*nội|ha\s*noi|hanoi|đà\s*nẵng|da\s*nang|danang|hải\s*phòng|hai\s*phong|haiphong|cần\s*thơ|can\s*tho|cantho|"
+        r"an\s*giang|bà\s*rịa(?:\s*-\s*vũng\s*tàu)?|ba\s*ria(?:\s*-\s*vung\s*tau)?|vũng\s*tàu|vung\s*tau|"
+        r"bắc\s*giang|bac\s*giang|bắc\s*kạn|bac\s*kan|bạc\s*liêu|bac\s*lieu|bắc\s*ninh|bac\s*ninh|"
+        r"bến\s*tre|ben\s*tre|bình\s*định|binh\s*dinh|bình\s*dương|binh\s*duong|bình\s*phước|binh\s*phuoc|"
+        r"bình\s*thuận|binh\s*thuan|cà\s*mau|ca\s*mau|cao\s*bằng|cao\s*bang|đắk\s*lắk|dak\s*lak|đắc\s*lắc|dac\s*lac|"
+        r"đắk\s*nông|dak\s*nong|điện\s*biên|dien\s*bien|đồng\s*nai|dong\s*nai|đồng\s*tháp|dong\s*thap|"
+        r"gia\s*lai|hà\s*giang|ha\s*giang|hà\s*nam|ha\s*nam|hà\s*tĩnh|ha\s*tinh|hải\s*dương|hai\s*duong|"
+        r"hậu\s*giang|hau\s*giang|hòa\s*bình|hoa\s*binh|hưng\s*yên|hung\s*yen|khánh\s*hòa|khanh\s*hoa|nha\s*trang|"
+        r"kiên\s*giang|kien\s*giang|kon\s*tum|lai\s*châu|lai\s*chau|lâm\s*đồng|lam\s*dong|đà\s*lạt|da\s*lat|"
+        r"lạng\s*sơn|lang\s*son|lào\s*cai|lao\s*cai|long\s*an|nam\s*định|nam\s*dinh|nghệ\s*an|nghe\s*an|vinh|"
+        r"ninh\s*bình|ninh\s*binh|ninh\s*thuận|ninh\s*thuan|phú\s*thọ|phu\s*tho|phú\s*yên|phu\s*yen|"
+        r"quảng\s*bình|quang\s*binh|quảng\s*nam|quang\s*nam|quảng\s*ngãi|quang\s*ngai|quảng\s*ninh|quang\s*ninh|"
+        r"quảng\s*trị|quang\s*tri|sóc\s*trăng|soc\s*trang|sơn\s*la|son\s*la|tây\s*ninh|tay\s*ninh|"
+        r"thái\s*bình|thai\s*binh|thái\s*nguyên|thai\s*nguyen|thanh\s*hóa|thanh\s*hoa|"
+        r"thừa\s*thiên\s*huế|thua\s*thien\s*hue|huế|hue|tiền\s*giang|tien\s*giang|trà\s*vinh|tra\s*vinh|"
+        r"tuyên\s*quang|tuyen\s*quang|vĩnh\s*long|vinh\s*long|vĩnh\s*phúc|vinh\s*phuc|yên\s*bái|yen\s*bai"
+    )
     HEADER_CITY = re.compile(
-        r"^(?:"
-        r"(?:tp\.?\s*)?(?:hồ\s*chí\s*minh|ho\s*chi\s*minh)(?:\s*city)?|hcmc?(?:\s*city)?|"
-        r"hà\s*nội|ha\s*noi|hanoi|"
-        r"đà\s*nẵng|da\s*nang|danang|"
-        r"hải\s*phòng|hai\s*phong|haiphong|"
-        r"cần\s*thơ|can\s*tho|cantho|"
-        r"nha\s*trang|"
-        r"huế|hue|bình\s*dương|binh\s*duong|đồng\s*nai|dong\s*nai|vũng\s*tàu|vung\s*tau|"
-        r"quảng\s*ninh|quang\s*ninh|bắc\s*ninh|bac\s*ninh"
-        r")(?:\s*,?\s*(?:việt\s*nam|viet\s*nam|vietnam))?$",
+        rf"^(?:{PROVINCE_NAMES})(?:\s*,?\s*(?:việt\s*nam|viet\s*nam|vietnam))?$",
         re.I,
     )
     CONTACT_SECTION_HEADING = re.compile(
@@ -102,9 +111,7 @@ class HeaderContactDetector(EntityDetector):
         re.I,
     )
     KNOWN_CITIES = re.compile(
-        r"\b(?:hồ\s*chí\s*minh|ho\s*chi\s*minh|hcmc?|hà\s*nội|ha\s*noi|hanoi|đà\s*nẵng|da\s*nang|danang|"
-        r"hải\s*phòng|hai\s*phong|cần\s*thơ|can\s*tho|nha\s*trang|huế|hue|bình\s*dương|binh\s*duong|"
-        r"đồng\s*nai|dong\s*nai|vũng\s*tàu|vung\s*tau)\b",
+        rf"\b(?:{PROVINCE_NAMES})\b",
         re.I,
     )
     ANCHOR_PII_PATTERN = re.compile(
@@ -423,7 +430,11 @@ class HeaderLayoutNameDetector:
 class HeaderLayoutContactDetector:
     """Map a contact label and its value when a PDF stores header columns separately."""
 
-    ADDRESS_LABEL = re.compile(r"^(?:địa\s*chỉ|address|location|based\s+in)$", re.I)
+    ADDRESS_LABEL = re.compile(
+        r"^(?:địa\s*chỉ|address|location|based\s+in|"
+        r"quê\s*quán|nguyên\s*quán|hometown|nơi\s*sinh|place\s*of\s*birth|tạm\s*trú|thường\s*trú)$",
+        re.I,
+    )
 
     def detect_ranges(self, ranges: list[tuple[ExtractedBlock, int, int]]) -> list[Detection]:
         findings: list[Detection] = []

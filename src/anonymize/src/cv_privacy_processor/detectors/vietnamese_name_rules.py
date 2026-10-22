@@ -4,6 +4,7 @@ import re
 
 from .base import EntityDetector
 from .header_rules import HeaderContactDetector
+from .organization_guard import is_vietnam_province
 from ..models import Detection
 
 
@@ -74,6 +75,8 @@ class VietnameseNameDetector(EntityDetector):
             before = text[max(0, match.start() - 32):match.start()]
             after = text[match.end():match.end() + 32]
             if HeaderContactDetector.is_contact_field_label(value):
+                continue
+            if is_vietnam_province(value):
                 continue
             if HeaderContactDetector.ROLE.search(value):
                 continue

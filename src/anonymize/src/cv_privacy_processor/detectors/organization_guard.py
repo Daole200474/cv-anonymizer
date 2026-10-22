@@ -79,6 +79,38 @@ def is_public_domain(url_or_domain: str) -> bool:
     return False
 
 
+VIETNAM_PROVINCES = {
+    # 5 centrally-governed cities
+    "hà nội", "hồ chí minh", "tp.hcm", "tphcm", "sài gòn", "đà nẵng", "hải phòng", "cần thơ",
+    # 58 provinces & major provincial cities
+    "an giang", "bà rịa - vũng tàu", "bà rịa", "vũng tàu", "bắc giang", "bắc kạn", "bạc liêu",
+    "bắc ninh", "bến tre", "bình định", "bình dương", "bình phước", "bình thuận", "cà mau",
+    "cao bằng", "đắk lắk", "đắc lắc", "đắk nông", "điện biên", "đồng nai", "đồng tháp",
+    "gia lai", "hà giang", "hà nam", "hà tĩnh", "hải dương", "hậu giang", "hòa bình",
+    "hưng yên", "khánh hòa", "nha trang", "kiên giang", "kon tum", "lai châu", "lâm đồng",
+    "đà lạt", "lạng sơn", "lào cai", "long an", "nam định", "nghệ an", "vinh", "ninh bình",
+    "ninh thuận", "phú thọ", "phú yên", "quảng bình", "quảng nam", "quảng ngãi", "quảng ninh",
+    "quảng trị", "sóc trăng", "sơn la", "tây ninh", "thái bình", "thái nguyên", "thanh hóa",
+    "thừa thiên huế", "huế", "tiền giang", "trà vinh", "tuyên quang", "vĩnh long", "vĩnh phúc", "yên bái",
+    # unaccented
+    "ha noi", "ho chi minh", "sai gon", "da nang", "hai phong", "can tho",
+    "an giang", "ba ria - vung tau", "ba ria", "vung tau", "bac giang", "bac kan", "bac lieu",
+    "bac ninh", "ben tre", "binh dinh", "binh duong", "binh phuoc", "binh thuan", "ca mau",
+    "cao bang", "dak lak", "dac lac", "dak nong", "dien bien", "dong nai", "dong thap",
+    "gia lai", "ha giang", "ha nam", "ha tinh", "hai duong", "hau giang", "hoa binh",
+    "hung yen", "khanh hoa", "nha trang", "kien giang", "kon tum", "lai chau", "lam dong",
+    "da lat", "lang son", "lao cai", "long an", "nam dinh", "nghe an", "ninh binh",
+    "ninh thuan", "phu tho", "phu yen", "quang binh", "quang nam", "quang ngai", "quang ninh",
+    "quang tri", "soc trang", "son la", "tay ninh", "thai binh", "thai nguyen", "thanh hoa",
+    "thua thien hue", "tien giang", "tra vinh", "tuyen quang", "vinh long", "vinh phuc", "yen bai",
+}
+
+
+def is_vietnam_province(val: str) -> bool:
+    clean = val.strip().lower()
+    return clean in VIETNAM_PROVINCES
+
+
 def _tool_ranges(text: str) -> list[tuple[int, int]]:
     ranges: list[tuple[int, int]] = []
     for term in PUBLIC_TOOL_TERMS:

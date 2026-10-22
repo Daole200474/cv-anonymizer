@@ -93,6 +93,36 @@ class OrganizationDetector(EntityDetector):
         (?P<tail>[ \t]*[|•·].*)?$
         """
     )
+    DATE_PREFIX = (
+        r"(?:"
+        r"(?:(?:tháng\s*)?\d{1,2}[/-])?\d{4}"
+        r"|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{4}"
+        r")"
+        r"\s*(?:-|–|—|to|đến)\s*"
+        r"(?:"
+        r"(?:(?:tháng\s*)?\d{1,2}[/-])?\d{4}"
+        r"|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{4}"
+        r"|present|current|now|hiện\s*tại|nay"
+        r")"
+    )
+    DATE_SEP_COMPANY = re.compile(
+        rf"""(?ix)
+        ^(?P<date>{DATE_PREFIX})
+        \s*[:：|•·–—-]\s*
+        (?P<org>[A-ZÀ-ỸĐ0-9][A-Za-zÀ-ỹĐđ0-9&\'’.-]+(?:\s+[A-ZÀ-ỸĐ0-9][A-Za-zÀ-ỹĐđ0-9&\'’.-]+){{0,5}})
+        (?P<tail>\s*[|•·].*)?$
+        """
+    )
+    DATE_LINE = re.compile(rf"^\s*(?:{DATE_PREFIX})\s*$", re.I)
+
+    TECH_COMPANIES = {
+        "vng", "fpt", "viettel", "vnpt", "mobifone", "momo", "vnpay", "zalo",
+        "tiki", "shopee", "lazada", "grab", "gojek", "one mount", "onemount",
+        "kms", "tma", "nashtech", "dek", "bosch", "dxc", "axon", "nab",
+        "cmc", "framgia", "sun*", "sun asterisk", "sendo", "haravan",
+        "vietcombank", "techcombank", "vpbank", "mbbank", "tpb", "tpbank",
+        "acb", "bidv", "agribank", "sacombank", "vib",
+    }
     COMPANY_DOMAIN = re.compile(
         r"""(?ix)(?<![\w@.-])
         (?:https?://|www\.)?
@@ -217,14 +247,52 @@ class OrganizationDetector(EntityDetector):
                     add_hit(val_start, val_start + len(org_val), 0.90, "company_sep_role")
                     continue
 
-            # Standalone line with company suffix if adjacent to a role line
+            # Date [sep] Company (e.g. "04/2023 - 11/2023: DTS Group" or "2021 - 2023: VNG")
+            m_dc = self.DATE_SEP_COMPANY.match(line)
+            if m_dc:
+                remainder = m_dc.group("org").strip()
+                # Could the remainder be "Role - Company"? Check ROLE_SEP_COMPANY
+                m_rc = self.ROLE_SEP_COMPANY.match(remainder)
+                if m_rc:
+                    role_val = m_rc.group("role").strip()
+                    org_val = self._clean_value(m_rc.group("org"))
+                    if (
+                        self.ROLE_KEYWORD.search(role_val)
+                        and not self.ROLE_KEYWORD.search(org_val)
+                        and org_val.casefold() not in self.NON_ORGANIZATION_TERMS
+                        and org_val.casefold() not in self.NON_COMPANY_HEADINGS
+                    ):
+                        lead = len(raw_line) - len(raw_line.lstrip())
+                        val_start = offset + lead + m_dc.start("org") + m_rc.start("org")
+                        add_hit(val_start, val_start + len(org_val), 0.90, "date_sep_role_company")
+                        continue
+                org_val = self._clean_value(remainder)
+                if (
+                    not self.ROLE_KEYWORD.search(org_val)
+                    and org_val.casefold() not in self.NON_ORGANIZATION_TERMS
+                    and org_val.casefold() not in self.NON_COMPANY_HEADINGS
+                ):
+                    lead = len(raw_line) - len(raw_line.lstrip())
+                    val_start = offset + lead + m_dc.start("org")
+                    add_hit(val_start, val_start + len(org_val), 0.90, "date_sep_company")
+                    continue
+
+            # Standalone line with company suffix if adjacent to a role line (within 2 lines)
             m_suf = self.COMPANY_SUFFIX_LINE.match(line)
             if m_suf:
                 org_val = self._clean_value(m_suf.group("org"))
-                prev_line = lines[index - 1][1].strip() if index > 0 else ""
-                next_line = lines[index + 1][1].strip() if index + 1 < len(lines) else ""
+                nearby_lines = []
+                if index > 0:
+                    nearby_lines.append(lines[index - 1][1].strip())
+                if index > 1:
+                    nearby_lines.append(lines[index - 2][1].strip())
+                if index + 1 < len(lines):
+                    nearby_lines.append(lines[index + 1][1].strip())
+                if index + 2 < len(lines):
+                    nearby_lines.append(lines[index + 2][1].strip())
+                has_nearby_role = any(self.ROLE_KEYWORD.search(nl) for nl in nearby_lines)
                 if (
-                    (self.ROLE_KEYWORD.search(prev_line) or self.ROLE_KEYWORD.search(next_line))
+                    has_nearby_role
                     and not self.ROLE_KEYWORD.search(org_val)
                     and org_val.casefold() not in self.NON_ORGANIZATION_TERMS
                     and org_val.casefold() not in self.NON_COMPANY_HEADINGS
@@ -232,6 +300,29 @@ class OrganizationDetector(EntityDetector):
                     lead = len(raw_line) - len(raw_line.lstrip())
                     val_start = offset + lead + m_suf.start("org")
                     add_hit(val_start, val_start + len(org_val), 0.88, "company_suffix_adjacent_role")
+                    continue
+
+            # Standalone known tech company brand in experience section
+            cleaned_line = self._clean_value(line)
+            if index >= first_section and cleaned_line.casefold() in self.TECH_COMPANIES:
+                nearby_lines = []
+                if index > 0:
+                    nearby_lines.append(lines[index - 1][1].strip())
+                if index > 1:
+                    nearby_lines.append(lines[index - 2][1].strip())
+                if index + 1 < len(lines):
+                    nearby_lines.append(lines[index + 1][1].strip())
+                if index + 2 < len(lines):
+                    nearby_lines.append(lines[index + 2][1].strip())
+                has_role_or_date = any(
+                    self.ROLE_KEYWORD.search(nl) or self.DATE_LINE.match(nl) or self.DATE_SEP_COMPANY.match(nl)
+                    for nl in nearby_lines
+                )
+                if has_role_or_date:
+                    lead = len(raw_line) - len(raw_line.lstrip())
+                    val_start = offset + lead
+                    add_hit(val_start, val_start + len(cleaned_line), 0.90, "known_tech_company")
+                    continue
 
         # 6. Company and internal project domains (e.g. "mis.dts.com.vn", "dts.com.vn", "portal.fpt.vn")
         for match in self.COMPANY_DOMAIN.finditer(text):

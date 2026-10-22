@@ -12,14 +12,21 @@ class ContextDetector(EntityDetector):
     available = True
     LABELS = {
         "PERSON_NAME": r"họ\s*và\s*tên|họ\s*tên|full\s*name|name",
-        "EXACT_ADDRESS": r"địa\s*chỉ|address|location|based\s+in",
+        "EXACT_ADDRESS": (
+            r"địa\s*chỉ|address|location|based\s+in|"
+            r"quê\s*quán|nguyên\s*quán|hometown|nơi\s*sinh|place\s*of\s*birth|"
+            r"tạm\s*trú|thường\s*trú|chỗ\s*ở\s*hiện\s*(?:nay|tại)|nơi\s*ở"
+        ),
         "GENDER": r"giới\s*tính|gender|sex",
+        "MARITAL_STATUS": r"tình\s*trạng\s*hôn\s*nhân|hôn\s*nhân|marital\s*status",
     }
     FIELD_LABEL = re.compile(
         r"^(?:họ\s*(?:và\s*)?tên|full\s*name|name|"
         r"ngày\s*(?:tháng\s*)?(?:năm\s*)?sinh|năm\s*sinh|date\s*of\s*birth|birth\s*date|dob|"
         r"giới\s*tính|gender|sex|(?:số\s*)?điện\s*thoại|sđt|sdt|phone|telephone|tel|mobile|"
         r"e-?mail|thư\s*(?:điện\s*)?tử|địa\s*chỉ|address|location|nơi\s*ở|"
+        r"quê\s*quán|nguyên\s*quán|hometown|nơi\s*sinh|place\s*of\s*birth|"
+        r"tình\s*trạng\s*hôn\s*nhân|hôn\s*nhân|marital\s*status|"
         r"website|portfolio|linkedin|github|gitlab|facebook|fb|instagram|tiktok|telegram|zalo|"
         r"twitter|x|behance|dribbble|medium|skype)\s*[:：]?$",
         re.I,
@@ -27,6 +34,7 @@ class ContextDetector(EntityDetector):
     ROLE_TAIL = re.compile(r"\s*(?:[-|–—])\s*(?:[A-Za-z ]*(?:tester|engineer|developer|designer|manager|analyst|intern|specialist))\s*$", re.I)
     NAME = re.compile(r"[A-Za-zÀ-ỹĐđ'’.-]+(?:\s+[A-Za-zÀ-ỹĐđ'’.-]+){1,5}$")
     GENDER = re.compile(r"(?:nam|nữ|male|female|other|non-binary)$", re.I)
+    MARITAL_STATUS_VALUE = re.compile(r"(?:độc\s*thân|đã\s*kết\s*hôn|kết\s*hôn|ly\s*hôn|single|married|divorced)$", re.I)
 
     SOCIAL_LABEL_PATTERN = (
         r"github|gitlab|linkedin|facebook|fb|instagram|tiktok|telegram|zalo|"
@@ -151,6 +159,10 @@ class ContextDetector(EntityDetector):
                     end = value_offset + len(extracted)
                 elif entity == "GENDER":
                     if not self.GENDER.fullmatch(value):
+                        continue
+                    end = value_offset + len(value)
+                elif entity == "MARITAL_STATUS":
+                    if not self.MARITAL_STATUS_VALUE.fullmatch(value):
                         continue
                     end = value_offset + len(value)
                 else:

@@ -842,3 +842,54 @@ def test_public_tech_and_documentation_domains_are_preserved():
     assert "[ORGANIZATION]" not in redacted
 
 
+def test_vietnam_provinces_are_not_mistaken_for_person_names():
+    text = (
+        "Nơi sinh: Thái Bình\n"
+        "Quê quán: Nam Định\n"
+        "Hometown: Hải Dương\n"
+        "Họ và tên: Thái Bình Dương\n"
+    )
+    redacted = _redact(text)
+    assert "Thái Bình" not in redacted
+    assert "Nam Định" not in redacted
+    assert "Hải Dương" not in redacted
+    assert "Thái Bình Dương" not in redacted
+    assert "Nơi sinh: [ADDRESS]" in redacted
+    assert "Quê quán: [ADDRESS]" in redacted
+    assert "Hometown: [ADDRESS]" in redacted
+    assert "Họ và tên: [FULL_NAME]" in redacted
+
+
+def test_marital_status_is_redacted():
+    text = (
+        "Tình trạng hôn nhân: Độc thân\n"
+        "Marital status: Single\n"
+    )
+    redacted = _redact(text)
+    assert "Độc thân" not in redacted
+    assert "Single" not in redacted
+    assert "Tình trạng hôn nhân: [MARITAL_STATUS]" in redacted
+    assert "Marital status: [MARITAL_STATUS]" in redacted
+
+
+def test_date_company_separator_and_multiline_experience_are_redacted():
+    text = (
+        "KINH NGHIỆM LÀM VIỆC\n"
+        "04/2023 - 11/2023: DTS Group\n"
+        "Manual Tester\n"
+        "01/2022 - 03/2023: VNG\n"
+        "QA Engineer\n"
+        "FPT Software\n"
+        "2020 - 2021\n"
+        "Software Engineer\n"
+    )
+    redacted = _redact(text)
+    assert "DTS Group" not in redacted
+    assert "VNG" not in redacted
+    assert "FPT Software" not in redacted
+    assert "04/2023 - 11/2023: [ORGANIZATION]" in redacted
+    assert "01/2022 - 03/2023: [ORGANIZATION]" in redacted
+    assert "[ORGANIZATION]\n2020 - 2021\nSoftware Engineer" in redacted
+
+
+
