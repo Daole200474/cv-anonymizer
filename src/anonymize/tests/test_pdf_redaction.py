@@ -357,3 +357,31 @@ def test_text_pdf_with_client_and_codename_is_redacted(tmp_path: Path):
     # Generic project description is preserved for scoring
     assert "E-commerce Website" in text
     assert "Skills: Python, Docker" in text
+
+
+def test_text_pdf_with_company_name_is_redacted(tmp_path: Path):
+    source = tmp_path / "company.pdf"
+    destination = tmp_path / "safe.pdf"
+    document = pymupdf.open()
+    page = document.new_page()
+    page.insert_text(
+        (72, 72),
+        "Email: tester@example.test\n"
+        "Company: Acme Software Corp\n"
+        "Role: Senior QA Engineer\n"
+        "Skills: Python, Selenium",
+    )
+    document.save(source)
+    document.close()
+
+    result = create_anonymized_pdf(source, destination, Policy(require_ner_for_auto_approval=False), tmp_path)
+
+    assert destination.exists()
+    assert result.redacted_regions >= 2
+    output = pymupdf.open(destination)
+    text = "\n".join(p.get_text() for p in output)
+    output.close()
+    assert "Acme Software Corp" not in text
+    assert "[ORGANIZATION]" in text
+    assert "Senior QA Engineer" in text
+    assert "Skills: Python, Selenium" in text

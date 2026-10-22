@@ -101,7 +101,7 @@ class ProjectConfidentialityDetector(EntityDetector):
             if len(val) >= 2:
                 lead = len(raw_val) - len(raw_val.lstrip())
                 val_start = match.start("value") + lead
-                add_hit(val_start, val_start + len(val), "CLIENT", 0.88, "client_label")
+                add_hit(val_start, val_start + len(val), "CLIENT", 0.95, "client_label")
 
         # 2. Phrase Client, e.g. "Dự án cho khách hàng Techcombank"
         for match in self.CLIENT_PHRASE.finditer(text):

@@ -4,6 +4,7 @@ from cv_privacy_processor.detectors import (
     HeaderContactDetector,
     HeaderLayoutContactDetector,
     HeaderLayoutNameDetector,
+    OrganizationDetector,
     ProjectConfidentialityDetector,
     ReferenceDetector,
     RegexDetector,
@@ -19,6 +20,7 @@ def _redact(text: str) -> str:
         + ContextDetector().detect(text)
         + HeaderContactDetector().detect(text)
         + ProjectConfidentialityDetector().detect(text)
+        + OrganizationDetector().detect(text)
     )
     return redact(text, hits)[0]
 
@@ -217,7 +219,8 @@ def test_standalone_city_in_the_header_is_redacted_but_job_city_is_retained():
     )
     redacted = _redact(text)
     assert "Hanoi, Vietnam" not in redacted
-    assert "Example Company - Hanoi" in redacted
+    assert "Example Company" not in redacted
+    assert "[ORGANIZATION] - Hanoi" in redacted
     assert "[ADDRESS]" in redacted
 
 
@@ -506,3 +509,27 @@ def test_generic_project_descriptions_are_preserved_for_scoring():
     assert "Mobile Banking Application" in redacted
     assert "Ứng dụng khám chữa bệnh từ xa" in redacted
     assert "[CODENAME]" not in redacted
+
+
+def test_company_names_are_redacted_with_organization_placeholder():
+    text = (
+        "Company: Acme Tech | Role: QA Engineer\n"
+        "Công ty: Shopee | Chức danh: Manual Tester\n"
+        "Employer: Viettel Solutions\n"
+        "Làm việc tại FPT Software\n"
+        "Worked at Nexus Technologies LLC\n"
+        "Công ty Cổ phần VNG\n"
+        "Company:\n"
+        "VNG Corporation"
+    )
+    redacted = _redact(text)
+    assert "Acme Tech" not in redacted
+    assert "Shopee" not in redacted
+    assert "Viettel Solutions" not in redacted
+    assert "FPT Software" not in redacted
+    assert "Nexus Technologies LLC" not in redacted
+    assert "Công ty Cổ phần VNG" not in redacted
+    assert "VNG Corporation" not in redacted
+    assert "QA Engineer" in redacted
+    assert "Manual Tester" in redacted
+    assert redacted.count("[ORGANIZATION]") == 7

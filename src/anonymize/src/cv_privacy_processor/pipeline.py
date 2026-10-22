@@ -8,6 +8,7 @@ from .detectors import (
     HeaderContactDetector,
     HeaderLayoutContactDetector,
     HeaderLayoutNameDetector,
+    OrganizationDetector,
     ProjectConfidentialityDetector,
     ReferenceDetector,
     RegexDetector,
@@ -120,6 +121,7 @@ def _analyze_file(path: Path, policy: Policy, allowed_root: Path | None = None, 
         ReferenceDetector(),
         EducationDetector(),
         ProjectConfidentialityDetector(),
+        OrganizationDetector(),
     ]
     vi_ner, en_ner = VietnameseEntityDetector(), EnglishEntityDetector()
     # Both adapters are invoked for vi/en/mixed/unknown input; no language guess disables a detector.
