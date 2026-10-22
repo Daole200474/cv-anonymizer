@@ -62,7 +62,10 @@ PLACEHOLDERS = {
 
 
 def resolve_spans(detections: list[Detection]) -> list[Detection]:
-    ordered = sorted(detections, key=lambda d: (d.start, -PRIORITY.get(d.entity_type, 0), -(d.end - d.start), -d.confidence))
+    ordered = sorted(
+        detections,
+        key=lambda d: (-PRIORITY.get(d.entity_type, 0), -(d.end - d.start), -d.confidence, d.start),
+    )
     kept: list[Detection] = []
     for candidate in ordered:
         if candidate.start >= candidate.end:

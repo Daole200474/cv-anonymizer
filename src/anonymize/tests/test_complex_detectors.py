@@ -21,6 +21,8 @@ def _redact(text: str) -> str:
         RegexDetector().detect(text)
         + ContextDetector().detect(text)
         + HeaderContactDetector().detect(text)
+        + VietnameseNameDetector().detect(text)
+        + ReferenceDetector().detect(text)
         + ProjectConfidentialityDetector().detect(text)
         + OrganizationDetector().detect(text)
         + PublicationDetector().detect(text)
@@ -771,6 +773,41 @@ def test_contact_sidebar_without_label_redacts_city_and_neighbor_address():
     assert "[EMAIL]" in redacted
     assert "[PHONE]" in redacted
     assert "[PROFILE_URL]" in redacted
+
+
+def test_resolve_spans_priority_inversion_direct_pii_wins_when_indirect_starts_earlier():
+    from cv_privacy_processor.models import Detection
+    from cv_privacy_processor.redactor import resolve_spans
+
+    # Organization starts at 0, Name starts at 3 and is nested/overlapping
+    org = Detection(start=0, end=20, entity_type="ORGANIZATION", confidence=0.95, source="test")
+    name = Detection(start=3, end=18, entity_type="PERSON_NAME", confidence=0.80, source="test")
+
+    resolved = resolve_spans([org, name])
+    assert len(resolved) == 1
+    assert resolved[0].entity_type == "PERSON_NAME"
+
+
+def test_vietnamese_unaccented_names_are_redacted():
+    text = (
+        "Reference: Mr. Nguyen Van Hung - Engineering Manager\n"
+        "Contact: Mr. Tran Thi Ngoc Anh\n"
+        "Mentored by Do Van Binh.\n"
+    )
+    redacted = _redact(text)
+    assert "Nguyen Van Hung" not in redacted
+    assert "Tran Thi Ngoc Anh" not in redacted
+    assert "Do Van Binh" not in redacted
+    assert "[FULL_NAME]" in redacted
+
+
+def test_dev_portfolio_url_is_redacted():
+    text = "Portfolio: anhdesign.dev | Website: hungnguyen.me"
+    redacted = _redact(text)
+    assert "anhdesign.dev" not in redacted
+    assert "hungnguyen.me" not in redacted
+    assert "[PROFILE_URL]" in redacted
+
 
 
 

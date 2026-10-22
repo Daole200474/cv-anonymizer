@@ -23,6 +23,12 @@ class RegexDetector(EntityDetector):
         """
     )
     URL = re.compile(r"(?i)(?<!\w)(?:https?://|www\.)[^\s<>()]+")
+    DEV_PORTFOLIO_URL = re.compile(
+        r"""(?ix)(?<![\w@])
+        [a-z0-9][a-z0-9-]{2,30}\.(?:dev|me|site|tech|online)
+        (?:/[^\s<>()]*)?
+        (?=$|[ \t,;|•·\n\r])"""
+    )
     SOCIAL_URL = re.compile(
         r"""(?ix)\b(?:https?://)?(?:www\.)?
         (?:linkedin\.com/in|github\.com|gitlab\.com|facebook\.com|fb\.com|instagram\.com|
@@ -81,6 +87,8 @@ class RegexDetector(EntityDetector):
             findings.append(Detection(start=match.start(), end=match.end(), entity_type="PERSONAL_URL", confidence=0.98, source="regex_social_continued"))
         for match in self.URL.finditer(text):
             findings.append(Detection(start=match.start(), end=match.end(), entity_type="PERSONAL_URL", confidence=0.93, source="regex"))
+        for match in self.DEV_PORTFOLIO_URL.finditer(text):
+            findings.append(Detection(start=match.start(), end=match.end(), entity_type="PERSONAL_URL", confidence=0.91, source="regex_portfolio"))
         for match in self.PROFILE_URL_SPLIT.finditer(text):
             findings.append(Detection(start=match.start(), end=match.end(), entity_type="PERSONAL_URL", confidence=0.96, source="regex_profile_split"))
         for match in self.PHONE.finditer(text):
