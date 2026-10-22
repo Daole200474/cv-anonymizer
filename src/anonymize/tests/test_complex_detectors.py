@@ -809,9 +809,36 @@ def test_dev_portfolio_url_is_redacted():
     assert "[PROFILE_URL]" in redacted
 
 
+def test_company_and_internal_system_domains_are_redacted_as_organization():
+    text = (
+        "04/2023 - 11/2023: DTS Group\n"
+        "mis.dts.com.vn (Tester cum BA support)\n"
+        "Company portal: portal.dts.com.vn | Website: https://dts.com.vn\n"
+        "Contact: hr@dts.com.vn\n"
+    )
+    redacted = _redact(text)
+    assert "mis.dts.com.vn" not in redacted
+    assert "portal.dts.com.vn" not in redacted
+    assert "https://dts.com.vn" not in redacted
+    assert "hr@dts.com.vn" not in redacted
+    assert "[ORGANIZATION] (Tester cum BA support)" in redacted
+    assert "Company portal: [ORGANIZATION] | Website: [ORGANIZATION]" in redacted
+    assert "Contact: [EMAIL]" in redacted
 
 
-
-
+def test_public_tech_and_documentation_domains_are_preserved():
+    text = (
+        "Documentation: python.org and https://python.org\n"
+        "Skills: react.dev, docker.com, w3schools.com/sql, socket.io\n"
+    )
+    redacted = _redact(text)
+    assert "python.org" in redacted
+    assert "https://python.org" in redacted
+    assert "react.dev" in redacted
+    assert "docker.com" in redacted
+    assert "w3schools.com/sql" in redacted
+    assert "socket.io" in redacted
+    assert "[PROFILE_URL]" not in redacted
+    assert "[ORGANIZATION]" not in redacted
 
 

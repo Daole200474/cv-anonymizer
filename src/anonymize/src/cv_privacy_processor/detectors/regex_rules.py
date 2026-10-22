@@ -3,6 +3,8 @@ from __future__ import annotations
 import re
 
 from .base import EntityDetector
+from .organization_guard import is_public_domain
+from .organization_rules import OrganizationDetector
 from ..models import Detection
 
 
@@ -86,8 +88,16 @@ class RegexDetector(EntityDetector):
         for match in self.SOCIAL_URL_CONTINUED.finditer(text):
             findings.append(Detection(start=match.start(), end=match.end(), entity_type="PERSONAL_URL", confidence=0.98, source="regex_social_continued"))
         for match in self.URL.finditer(text):
+            val = match.group()
+            if is_public_domain(val):
+                continue
+            if OrganizationDetector.COMPANY_DOMAIN.search(val):
+                continue
             findings.append(Detection(start=match.start(), end=match.end(), entity_type="PERSONAL_URL", confidence=0.93, source="regex"))
         for match in self.DEV_PORTFOLIO_URL.finditer(text):
+            val = match.group()
+            if is_public_domain(val):
+                continue
             findings.append(Detection(start=match.start(), end=match.end(), entity_type="PERSONAL_URL", confidence=0.91, source="regex_portfolio"))
         for match in self.PROFILE_URL_SPLIT.finditer(text):
             findings.append(Detection(start=match.start(), end=match.end(), entity_type="PERSONAL_URL", confidence=0.96, source="regex_profile_split"))

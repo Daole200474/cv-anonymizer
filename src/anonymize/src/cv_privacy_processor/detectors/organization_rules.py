@@ -3,6 +3,7 @@ from __future__ import annotations
 import re
 
 from .base import EntityDetector
+from .organization_guard import is_public_domain
 from ..models import Detection
 
 
@@ -91,6 +92,15 @@ class OrganizationDetector(EntityDetector):
         (?i:labs?|services?|solutions?|studios?|technologies|technology|tech|software|systems?|consulting|group|ventures|holdings?|enterprises?|networks?|digital|media|agency|interactive|global))
         (?P<tail>[ \t]*[|•·].*)?$
         """
+    )
+    COMPANY_DOMAIN = re.compile(
+        r"""(?ix)(?<![\w@.-])
+        (?:https?://|www\.)?
+        [a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?
+        (?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*
+        \.(?:com\.vn|edu\.vn|gov\.vn|org\.vn|net\.vn|vn|com|net|org|co|biz|ai|io)
+        (?:/(?:[^\s<>()]*[^\s<>().,;:!?])?)?
+        (?=$|[ \t,;:()|•·\n\r.])"""
     )
     NON_ORGANIZATION_TERMS = {
         "present", "current", "now", "hiện tại", "nay",
@@ -222,5 +232,11 @@ class OrganizationDetector(EntityDetector):
                     lead = len(raw_line) - len(raw_line.lstrip())
                     val_start = offset + lead + m_suf.start("org")
                     add_hit(val_start, val_start + len(org_val), 0.88, "company_suffix_adjacent_role")
+
+        # 6. Company and internal project domains (e.g. "mis.dts.com.vn", "dts.com.vn", "portal.fpt.vn")
+        for match in self.COMPANY_DOMAIN.finditer(text):
+            val = match.group()
+            if not is_public_domain(val):
+                add_hit(match.start(), match.end(), 0.92, "company_domain")
 
         return findings
