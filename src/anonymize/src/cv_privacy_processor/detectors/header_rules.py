@@ -83,10 +83,54 @@ class HeaderContactDetector(EntityDetector):
         r"đà\s*nẵng|da\s*nang|danang|"
         r"hải\s*phòng|hai\s*phong|haiphong|"
         r"cần\s*thơ|can\s*tho|cantho|"
-        r"nha\s*trang"
+        r"nha\s*trang|"
+        r"huế|hue|bình\s*dương|binh\s*duong|đồng\s*nai|dong\s*nai|vũng\s*tàu|vung\s*tau|"
+        r"quảng\s*ninh|quang\s*ninh|bắc\s*ninh|bac\s*ninh"
         r")(?:\s*,?\s*(?:việt\s*nam|viet\s*nam|vietnam))?$",
         re.I,
     )
+    CONTACT_SECTION_HEADING = re.compile(
+        r"^(?:"
+        r"contact(?:\s+(?:info|information|details|me))?|"
+        r"thông\s+tin\s+liên\s+hệ|liên\s+hệ|"
+        r"personal\s+info(?:rmation)?|thông\s+tin\s+cá\s+nhân"
+        r")$",
+        re.I,
+    )
+    ADDRESS_INDICATOR = re.compile(
+        r"\b(?:quận|huyện|thị\s*xã|thành\s*phố|tp\.?|tỉnh|phường|xã|district|ward|city|province|đường|street)\b",
+        re.I,
+    )
+    KNOWN_CITIES = re.compile(
+        r"\b(?:hồ\s*chí\s*minh|ho\s*chi\s*minh|hcmc?|hà\s*nội|ha\s*noi|hanoi|đà\s*nẵng|da\s*nang|danang|"
+        r"hải\s*phòng|hai\s*phong|cần\s*thơ|can\s*tho|nha\s*trang|huế|hue|bình\s*dương|binh\s*duong|"
+        r"đồng\s*nai|dong\s*nai|vũng\s*tàu|vung\s*tau)\b",
+        re.I,
+    )
+    ANCHOR_PII_PATTERN = re.compile(
+        r"(?:[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+|"
+        r"(?:\+84|0)(?:\d[\s.-]?){8,11}\d|"
+        r"(?:linkedin\.com|github\.com|gitlab\.com|behance\.net)\S*)",
+        re.I,
+    )
+
+    @classmethod
+    def _is_address_candidate(cls, text: str, is_top_header: bool = False) -> bool:
+        trimmed = text.strip()
+        if not trimmed or len(trimmed) > 85 or len(trimmed.split()) > 12:
+            return False
+        if cls.DATE.fullmatch(trimmed) or cls.GENDER.fullmatch(trimmed):
+            return False
+        if cls.HEADER_CITY.fullmatch(trimmed):
+            return True
+        if "," in trimmed:
+            parts = [p.strip() for p in trimmed.split(",")]
+            if 2 <= len(parts) <= 5 and all(cls.ADDRESS_PART.fullmatch(p) for p in parts):
+                if cls.ADDRESS_INDICATOR.search(trimmed) or cls.KNOWN_CITIES.search(trimmed):
+                    return True
+                if is_top_header and len(parts) <= 4 and len(trimmed.split()) <= 8:
+                    return True
+        return False
 
     @staticmethod
     def _lines(text: str):
@@ -139,6 +183,28 @@ class HeaderContactDetector(EntityDetector):
         contact_positions = [index for index, (_, line) in enumerate(lines[:20]) if line.strip() in self.CONTACT_ICONS]
         first_contact = min(contact_positions) if contact_positions else None
 
+        contact_section_indices: set[int] = set()
+        in_contact = False
+        contact_line_count = 0
+        for index, (_, line) in enumerate(lines):
+            stripped = line.strip()
+            if self.CONTACT_SECTION_HEADING.fullmatch(stripped):
+                in_contact = True
+                contact_line_count = 0
+            elif in_contact:
+                if self.SECTION_HEADING.fullmatch(stripped):
+                    in_contact = False
+                else:
+                    contact_section_indices.add(index)
+                    contact_line_count += 1
+                    if contact_line_count > 10:
+                        in_contact = False
+
+        anchor_pii_lines = {
+            index for index, (_, line) in enumerate(lines)
+            if self.ANCHOR_PII_PATTERN.search(line) or line.strip() in self.CONTACT_ICONS
+        }
+
         for index, (offset, line) in enumerate(lines):
             value_start, value_end, value = self._value_span(offset, line)
             previous = lines[index - 1][1].strip() if index else ""
@@ -150,30 +216,33 @@ class HeaderContactDetector(EntityDetector):
                 findings.append(Detection(start=value_start, end=value_end, entity_type="DOB", confidence=0.78, source="header_context"))
             if previous in self.LOCATION_ICONS and value:
                 findings.append(Detection(start=value_start, end=value_end, entity_type="EXACT_ADDRESS", confidence=0.76, source="header_context"))
-            # Location values are commonly shown as a standalone short line in
-            # a header, for example "Hanoi, Vietnam". Do not apply this rule
-            # to body prose or job-history locations.
-            if index < 8:
-                # Some templates merge contact fields into one PDF text block:
-                # ``email | phone | city, country``. Check each visual field
-                # separately instead of requiring the entire extracted line to
-                # be a city value.
-                for segment in re.finditer(r"[^|•·]+", value):
-                    raw_city = segment.group()
-                    city = raw_city.strip()
-                    if not self.HEADER_CITY.fullmatch(city):
-                        continue
-                    leading = len(raw_city) - len(raw_city.lstrip())
-                    city_start = value_start + segment.start() + leading
-                    findings.append(
-                        Detection(
-                            start=city_start,
-                            end=city_start + len(city),
-                            entity_type="EXACT_ADDRESS",
-                            confidence=0.84,
-                            source="header_city",
+
+            # Location values can appear as standalone lines, in bullet lists,
+            # or alongside other contact fields (e.g. "email | phone | address").
+            # They are detected if within the top visual header, inside a contact section,
+            # or adjacent to anchor PII fields (email, phone, URL, contact icons).
+            is_contact_context = (
+                index in contact_section_indices
+                or index < min(12, first_section)
+                or any(abs(anchor_idx - index) <= 2 for anchor_idx in anchor_pii_lines)
+            )
+            if is_contact_context:
+                for segment in re.finditer(r"[^|•·]+", line):
+                    raw_seg = segment.group()
+                    seg_text = raw_seg.strip()
+                    if self._is_address_candidate(seg_text, is_top_header=(index < 8)):
+                        leading = len(raw_seg) - len(raw_seg.lstrip())
+                        seg_start = offset + segment.start() + leading
+                        findings.append(
+                            Detection(
+                                start=seg_start,
+                                end=seg_start + len(seg_text),
+                                entity_type="EXACT_ADDRESS",
+                                confidence=0.84,
+                                source="header_address",
+                            )
                         )
-                    )
+
             # Name immediately before a role line, e.g. "Name\nMANUAL TESTER".
             if (
                 index + 1 < len(lines)
@@ -197,16 +266,6 @@ class HeaderContactDetector(EntityDetector):
             # the PDF does not preserve its neighbouring calendar icon.
             if index < 20 and self.DATE.fullmatch(value):
                 findings.append(Detection(start=value_start, end=value_end, entity_type="DOB", confidence=0.74, source="header_context"))
-
-            # Addresses are often plain text in the top-right header without an
-            # Address label or location icon, e.g. "Ward, District, City".
-            # This fallback is only for compact, unlabelled header addresses.
-            # A Summary paragraph can also contain commas, especially in a
-            # design where the summary follows the header in reading order.
-            if index < 8 and len(value) <= 70 and len(value.split()) <= 8 and value.count(",") >= 1:
-                parts = [part.strip() for part in value.split(",")]
-                if 2 <= len(parts) <= 4 and all(self.ADDRESS_PART.fullmatch(part) for part in parts):
-                    findings.append(Detection(start=value_start, end=value_end, entity_type="EXACT_ADDRESS", confidence=0.78, source="header_address"))
 
         # A two-line upper-case name before contact icons, e.g. "FIRST MIDDLE\nLAST".
         if first_contact is not None:

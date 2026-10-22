@@ -725,6 +725,55 @@ def test_header_name_with_role_separator_is_redacted_as_full_name():
     assert "[ORGANIZATION] - Software Tester" in redacted
 
 
+def test_pipe_separated_contact_with_administrative_address_is_redacted():
+    text = (
+        "NGUYEN VAN HUNG\n"
+        "Backend Developer (Python/Django)\n"
+        "0903 456 789  |  nguyen.van.hung@example.com  |  Quận Bình Thạnh, TP. Hồ Chí Minh\n"
+        "linkedin.com/in/nguyenvanhung-dev\n"
+        "Mục tiêu nghề nghiệp\n"
+        "Backend developer với 5 năm kinh nghiệm.\n"
+    )
+    redacted = _redact(text)
+    assert "Quận Bình Thạnh, TP. Hồ Chí Minh" not in redacted
+    assert "nguyen.van.hung@example.com" not in redacted
+    assert "0903 456 789" not in redacted
+    assert "[ADDRESS]" in redacted
+    assert "[EMAIL]" in redacted
+    assert "[PHONE]" in redacted
+    assert "Backend Developer (Python/Django)" in redacted
+
+
+def test_contact_sidebar_without_label_redacts_city_and_neighbor_address():
+    text = (
+        "TRAN THI NGOC ANH\n"
+        "PROFILE\n"
+        "UI/UX Designer with 4+ years of experience.\n"
+        "UI/UX Designer\n"
+        "CONTACT\n"
+        "•\n"
+        "tran.ngoc.anh@example.com\n"
+        "•\n"
+        "0912 345 678\n"
+        "•\n"
+        "Ho Chi Minh City\n"
+        "•\n"
+        "behance.net/anhdesign\n"
+        "EXPERIENCE\n"
+        "UI/UX Designer | NovaTech Vietnam\n"
+    )
+    redacted = _redact(text)
+    assert "Ho Chi Minh City" not in redacted
+    assert "tran.ngoc.anh@example.com" not in redacted
+    assert "0912 345 678" not in redacted
+    assert "behance.net/anhdesign" not in redacted
+    assert "[ADDRESS]" in redacted
+    assert "[EMAIL]" in redacted
+    assert "[PHONE]" in redacted
+    assert "[PROFILE_URL]" in redacted
+
+
+
 
 
 

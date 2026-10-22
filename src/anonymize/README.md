@@ -45,23 +45,23 @@ Nếu PowerShell chặn file `Activate.ps1`, vẫn có thể chạy lệnh trự
 
 ## Run one CV / Chạy một CV
 
-Put one source PDF in `private_inputs`, then anonymize it by filename. The filename may include or omit the `.pdf` extension:
+Put one source PDF or DOCX in `private_inputs`, then anonymize it by filename. The filename may include or omit the `.pdf` or `.docx` extension:
 
 ```powershell
 .\.venv\Scripts\cv-anonymize.exe anonymize "synthetic_cv"
 ```
 
-Đặt một CV PDF vào thư mục `private_inputs`, sau đó chạy lệnh theo tên file. Có thể ghi hoặc không ghi đuôi `.pdf`.
+Đặt một CV PDF hoặc Word (.docx) vào thư mục `private_inputs`, sau đó chạy lệnh theo tên file. Có thể ghi hoặc không ghi đuôi `.pdf` / `.docx`.
 
 ## Run all input CVs / Chạy toàn bộ CV đầu vào
 
-To anonymize every PDF in `private_inputs`:
+To anonymize every PDF and DOCX in `private_inputs`:
 
 ```powershell
 .\.venv\Scripts\cv-anonymize.exe anonymize-all
 ```
 
-Chạy lệnh trên để xử lý toàn bộ file PDF trong `private_inputs`.
+Chạy lệnh trên để xử lý toàn bộ file PDF và Word (.docx) trong `private_inputs`.
 
 Both commands write anonymized PDF files to `private_outputs`. The output uses a UUID filename. Copy that anonymized PDF into `..\cv-layout-extractor\anonymized_inputs\` before extracting its text and layout.
 

@@ -76,3 +76,35 @@ def test_quick_anonymize_resolves_pdf_name_from_private_inputs(tmp_path: Path, m
     content = mapping_csv.read_text(encoding="utf-8-sig")
     assert "synthetic_cv.PDF" in content
     assert "anonymized_file,original_file" in content
+
+
+def test_quick_anonymize_resolves_docx_from_private_inputs(tmp_path: Path, monkeypatch, capsys):
+    import docx
+    import pymupdf
+
+    input_dir = tmp_path / "private_inputs"
+    input_dir.mkdir()
+    source = input_dir / "candidate_cv.docx"
+
+    doc = docx.Document()
+    doc.add_heading("Nguyen Van A - Software Engineer", 0)
+    doc.add_paragraph("Email: candidate@example.test | Phone: 0912345678")
+    doc.save(source)
+
+    monkeypatch.chdir(tmp_path)
+
+    assert main(["anonymize", "candidate_cv"]) == 0
+    assert "anonymized_pdf_created=1" in capsys.readouterr().out
+    outputs = list((tmp_path / "private_outputs").glob("*.pdf"))
+    assert len(outputs) == 1
+
+    mapping_csv = tmp_path / "mapping.csv"
+    assert mapping_csv.is_file()
+    content = mapping_csv.read_text(encoding="utf-8-sig")
+    assert "candidate_cv.docx" in content
+
+    redacted_pdf = pymupdf.open(outputs[0])
+    text = redacted_pdf[0].get_text()
+    redacted_pdf.close()
+    assert "candidate@example.test" not in text
+

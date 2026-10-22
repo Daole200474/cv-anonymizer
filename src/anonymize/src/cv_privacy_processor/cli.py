@@ -93,36 +93,54 @@ def anonymize_pdf_command(args: argparse.Namespace) -> int:
     source, output = Path(args.input), Path(args.output)
     policy = load_policy(Path(args.policy) if args.policy else None)
     if not source.is_file():
-        print("anonymize_error=PDF_INPUT_REQUIRED", file=sys.stderr)
+        print("anonymize_error=INPUT_NOT_FOUND", file=sys.stderr)
         return 1
+    temp_dir_to_clean: Path | None = None
     try:
         from .intake import inspect_file
         intake = inspect_file(source, policy, source.parent)
-        if intake.source_format != "pdf":
-            raise PdfRedactionError("PDF_INPUT_REQUIRED")
+        pdf_source = source
+        if intake.source_format == "docx":
+            import tempfile
+            from .docx_converter import convert_docx_to_pdf
+            temp_dir = Path(tempfile.mkdtemp(prefix="cv_docx_"))
+            temp_pdf = temp_dir / f"{source.stem}.pdf"
+            convert_docx_to_pdf(source, temp_pdf)
+            pdf_source = temp_pdf
+            temp_dir_to_clean = temp_dir
+        elif intake.source_format != "pdf":
+            raise PdfRedactionError("PDF_OR_DOCX_INPUT_REQUIRED")
+
         out_file = output / f"{intake.document_id}.pdf"
         result = create_anonymized_pdf(
-            source,
+            pdf_source,
             out_file,
             policy,
-            allowed_root=source.parent,
+            allowed_root=pdf_source.parent,
             manual_review_completed=getattr(args, "manual_review_completed", False),
         )
         _record_mapping(source, out_file, intake.document_id)
-    except (IntakeError, PdfRedactionError) as exc:
+    except (IntakeError, PdfRedactionError, Exception) as exc:
         print(f"anonymize_error={exc}", file=sys.stderr)
         return 1
+    finally:
+        if temp_dir_to_clean and temp_dir_to_clean.exists():
+            import shutil
+            shutil.rmtree(temp_dir_to_clean, ignore_errors=True)
     print(f"anonymized_pdf_created=1 redacted_regions={result.redacted_regions} fallback_regions={result.fallback_regions} embedded_images_redacted={result.embedded_images_redacted}")
     return 0
 
 
 def quick_anonymize_command(args: argparse.Namespace) -> int:
     requested = Path(args.filename)
-    if requested.is_absolute() or requested.parent != Path(".") or requested.suffix not in {"", ".pdf", ".PDF"}:
+    if requested.is_absolute() or requested.parent != Path(".") or requested.suffix.lower() not in {"", ".pdf", ".docx"}:
         print("anonymize_error=SHORTCUT_FILENAME_REQUIRED", file=sys.stderr)
         return 1
     input_dir = Path("private_inputs")
-    matches = [item for item in input_dir.glob("*.pdf") if item.stem.casefold() == requested.stem.casefold()]
+    matches = [
+        item for item in input_dir.iterdir()
+        if item.is_file() and item.suffix.lower() in {".pdf", ".docx"} and item.stem.casefold() == requested.stem.casefold()
+    ]
     if len(matches) != 1:
         print("anonymize_error=INPUT_NOT_FOUND" if not matches else "anonymize_error=AMBIGUOUS_INPUT_FILENAME", file=sys.stderr)
         return 1
@@ -140,7 +158,11 @@ def anonymize_all_command(args: argparse.Namespace) -> int:
         print("anonymize_error=PRIVATE_INPUTS_DIRECTORY_REQUIRED", file=sys.stderr)
         return 1
     counts: Counter[str] = Counter()
-    for source in sorted(input_dir.glob("*.pdf"), key=lambda item: item.name.casefold()):
+    sources = [
+        item for item in input_dir.iterdir()
+        if item.is_file() and item.suffix.lower() in {".pdf", ".docx"}
+    ]
+    for source in sorted(sources, key=lambda item: item.name.casefold()):
         code = anonymize_pdf_command(
             argparse.Namespace(
                 input=str(source), output=str(output_dir), policy=args.policy,
@@ -166,12 +188,12 @@ def main(argv: list[str] | None = None) -> int:
     validate = sub.add_parser("validate")
     validate.add_argument("--input", required=True)
     validate.set_defaults(func=validate_command)
-    quick = sub.add_parser("anonymize", help="Redact one PDF from private_inputs by filename")
+    quick = sub.add_parser("anonymize", help="Redact one PDF/DOCX from private_inputs by filename")
     quick.add_argument("filename")
     quick.add_argument("--policy")
     quick.add_argument("--manual-review-completed", action="store_true")
     quick.set_defaults(func=quick_anonymize_command)
-    batch = sub.add_parser("anonymize-all", help="Redact all PDFs in private_inputs")
+    batch = sub.add_parser("anonymize-all", help="Redact all PDFs and DOCX in private_inputs")
     batch.add_argument("--policy")
     batch.add_argument("--manual-review-completed", action="store_true")
     batch.set_defaults(func=anonymize_all_command)
