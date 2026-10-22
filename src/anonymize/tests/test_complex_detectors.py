@@ -892,4 +892,28 @@ def test_date_company_separator_and_multiline_experience_are_redacted():
     assert "[ORGANIZATION]\n2020 - 2021\nSoftware Engineer" in redacted
 
 
+def test_awards_section_does_not_leak_into_work_experience_bullets():
+    text = (
+        "HONORS & AWARDS\n"
+        "Best performance QC by Quarter 3, by QC department.\n"
+        "CSTEC VIETNAM\n"
+        "Manual Tester - QC\n"
+        "May 2024 - March 2025\n"
+        "• Project: Highland Internal Barista - Internal Mobile application.\n"
+        "• Project description: The Highland Internal Barista is a mobile application\n"
+        "• Team size: 7 members.\n"
+        "Main responsibilities:\n"
+        "• Work as a Manual Tester for Vietnamese customer Agile ODC-project.\n"
+        "• Adhere to the Test Plan to clarify the system requirements.\n"
+        "• Create, update, review, and execute test cases to ensure product quality.\n"
+    )
+    redacted = _redact(text)
+    assert "[AWARD]" not in redacted
+    assert "[ORGANIZATION]" in redacted
+    assert "Highland Internal Barista" in redacted
+    assert "Main responsibilities:" in redacted
+    assert "Manual Tester" in redacted
+
+
+
 

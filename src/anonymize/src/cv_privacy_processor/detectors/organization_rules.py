@@ -89,7 +89,7 @@ class OrganizationDetector(EntityDetector):
         r"""(?x)
         ^(?P<org>[A-ZÀ-ỸĐ][A-Za-zÀ-ỹĐđ0-9&'’.-]+(?:\s+[A-ZÀ-ỸĐ][A-Za-zÀ-ỹĐđ0-9&'’.-]+){0,4}
         [ \t]+
-        (?i:labs?|services?|solutions?|studios?|technologies|technology|tech|software|systems?|consulting|group|ventures|holdings?|enterprises?|networks?|digital|media|agency|interactive|global))
+        (?i:vietnam|việt\s*nam|labs?|services?|solutions?|studios?|technologies|technology|tech|software|systems?|consulting|group|ventures|holdings?|enterprises?|networks?|digital|media|agency|interactive|global))
         (?P<tail>[ \t]*[|•·].*)?$
         """
     )

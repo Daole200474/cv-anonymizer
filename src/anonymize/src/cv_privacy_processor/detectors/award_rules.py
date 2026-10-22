@@ -28,6 +28,28 @@ class AwardDetector(EntityDetector):
         r"(?:\s*[:：\-–—].*)?$",
         re.I,
     )
+    SECTION_EXIT = re.compile(
+        r"(?i)^(?:"
+        r"main\s*responsibilities|responsibilities|nhiệm\s*vụ|trách\s*nhiệm|"
+        r"project\s*description|mô\s*tả\s*dự\s*án|project(?:\s*name)?|dự\s*án|"
+        r"team\s*size|quy\s*mô\s*nhóm|client|customer|khách\s*hàng|"
+        r"company|employer|công\s*ty"
+        r")(?:[:：\s]|$)"
+    )
+    WORK_TASK_TERMS = re.compile(
+        r"(?i)\b(?:"
+        r"test|tester|testing|testcase|bug|jira|postman|swagger|sql|database|api|deploy|deployment|"
+        r"client|customer|stakeholder|responsibilit|responsibilities|develop|developer|engineer|"
+        r"system|framework|team\s*size|crm|odc|requirement|requirements"
+        r")\b"
+    )
+    AWARD_KEYWORD = re.compile(
+        r"(?i)\b(?:"
+        r"award|honor|prize|giải|khen|thưởng|thành\s*tích|danh\s*hiệu|học\s*bổng|scholarship|"
+        r"champion|winner|runner-up|valedictorian|thủ\s*khoa|tiêu\s*biểu|xuất\s*sắc|"
+        r"best\s*performance|employee\s*of|star\s*of|medal|huy\s*chương|bằng\s*khen|giấy\s*khen"
+        r")\b"
+    )
     AWARD_LABEL = re.compile(
         rf"""(?ix)
         (?<![A-Za-z0-9])
@@ -86,6 +108,7 @@ class AwardDetector(EntityDetector):
 
         # 3. Awards Section scanning
         in_section = False
+        item_count = 0
         for offset, line in lines:
             trimmed = line.strip()
             if not trimmed:
@@ -93,12 +116,19 @@ class AwardDetector(EntityDetector):
 
             if self.HEADING.fullmatch(trimmed):
                 in_section = True
+                item_count = 0
                 continue
-            elif in_section and self.SECTION_BOUNDARY.fullmatch(trimmed):
-                in_section = False
-                continue
+            elif in_section:
+                if self.SECTION_BOUNDARY.fullmatch(trimmed) or self.SECTION_EXIT.match(trimmed):
+                    in_section = False
+                    continue
 
             if not in_section:
+                continue
+
+            # If line clearly describes work responsibilities or technical tasks, exit awards section immediately
+            if self.WORK_TASK_TERMS.search(trimmed):
+                in_section = False
                 continue
 
             # Check if line has a generic prize level
@@ -112,13 +142,18 @@ class AwardDetector(EntityDetector):
                     val_start = offset + prize_match.end() + rest_lead
                     val_end = val_start + len(clean_rest.rstrip())
                     add_hit(val_start, val_end, 0.88, "award_competition")
+                    item_count += 1
             elif self.ITEM_BULLET.match(line):
-                # If no generic prize prefix, redact the whole specific award item
+                # Only redact bullet items that actually contain award keywords and are not work tasks
                 clean_line = trimmed.lstrip("-*•·0123456789.[]() ")
-                if len(clean_line) >= 4:
+                if len(clean_line) >= 4 and self.AWARD_KEYWORD.search(clean_line) and not self.WORK_TASK_TERMS.search(clean_line):
                     bullet_lead = len(line) - len(line.lstrip()) + (len(trimmed) - len(trimmed.lstrip("-*•·0123456789.[]() ")))
                     val_start = offset + bullet_lead
                     val_end = val_start + len(clean_line)
                     add_hit(val_start, val_end, 0.82, "award_item")
+                    item_count += 1
+
+            if item_count >= 8:
+                in_section = False
 
         return findings

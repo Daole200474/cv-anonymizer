@@ -28,6 +28,21 @@ class PublicationDetector(EntityDetector):
         r"(?:\s*[:：\-–—].*)?$",
         re.I,
     )
+    SECTION_EXIT = re.compile(
+        r"(?i)^(?:"
+        r"main\s*responsibilities|responsibilities|nhiệm\s*vụ|trách\s*nhiệm|"
+        r"project\s*description|mô\s*tả\s*dự\s*án|project(?:\s*name)?|dự\s*án|"
+        r"team\s*size|quy\s*mô\s*nhóm|client|customer|khách\s*hàng|"
+        r"company|employer|công\s*ty"
+        r")(?:[:：\s]|$)"
+    )
+    WORK_TASK_TERMS = re.compile(
+        r"(?i)\b(?:"
+        r"test|tester|testing|testcase|bug|jira|postman|swagger|sql|database|api|deploy|deployment|"
+        r"client|customer|stakeholder|responsibilit|responsibilities|develop|developer|engineer|"
+        r"system|framework|team\s*size|crm|odc|requirement|requirements"
+        r")\b"
+    )
     PUB_LABEL = re.compile(
         rf"""(?ix)
         (?<![A-Za-z0-9])
@@ -90,6 +105,7 @@ class PublicationDetector(EntityDetector):
 
         # 4. Publications Section scanning
         in_section = False
+        item_count = 0
         for offset, line in lines:
             trimmed = line.strip()
             if not trimmed:
@@ -97,12 +113,19 @@ class PublicationDetector(EntityDetector):
 
             if self.HEADING.fullmatch(trimmed):
                 in_section = True
+                item_count = 0
                 continue
-            elif in_section and self.SECTION_BOUNDARY.fullmatch(trimmed):
-                in_section = False
-                continue
+            elif in_section:
+                if self.SECTION_BOUNDARY.fullmatch(trimmed) or self.SECTION_EXIT.match(trimmed):
+                    in_section = False
+                    continue
 
             if not in_section:
+                continue
+
+            # If line clearly describes work responsibilities or technical tasks, exit publication section immediately
+            if self.WORK_TASK_TERMS.search(trimmed):
+                in_section = False
                 continue
 
             # Within publication section: check for quoted titles
@@ -110,14 +133,19 @@ class PublicationDetector(EntityDetector):
             for match in self.QUOTED_TITLE.finditer(line):
                 add_hit(offset + match.start(1), offset + match.end(1), 0.90, "publication_quoted_title")
                 quoted_matched = True
+                item_count += 1
 
-            # If not quoted, only consider bulleted item lines that are not pure role lines
-            if not quoted_matched and self.ITEM_BULLET.match(line) and not self.ROLE_KEYWORD.search(line):
+            # If not quoted, only consider bulleted item lines that are not pure role lines or work tasks
+            if not quoted_matched and self.ITEM_BULLET.match(line) and not self.ROLE_KEYWORD.search(line) and not self.WORK_TASK_TERMS.search(line):
                 clean_line = trimmed.lstrip("-*•·0123456789.[]() ")
                 if len(clean_line) >= 5:
                     bullet_lead = len(line) - len(line.lstrip()) + (len(trimmed) - len(trimmed.lstrip("-*•·0123456789.[]() ")))
                     val_start = offset + bullet_lead
                     val_end = val_start + len(clean_line)
                     add_hit(val_start, val_end, 0.85, "publication_item")
+                    item_count += 1
+
+            if item_count >= 8:
+                in_section = False
 
         return findings
