@@ -54,6 +54,49 @@ class OrganizationDetector(EntityDetector):
         "experience", "work experience", "kinh nghiệm", "kinh nghiệm làm việc",
         "education", "học vấn", "skills", "kỹ năng", "projects", "dự án",
         "summary", "objective", "certifications", "chứng chỉ",
+        "professional summary", "professional experience", "technical skills",
+        "work history", "employment history", "career history",
+    }
+
+    ROLE_KEYWORD = re.compile(
+        r"\b(?:"
+        r"senior|junior|lead|principal|staff|head|chief|intern|"
+        r"ai/ml|machine\s*learning|nlp|computer\s*vision|data\s*scientist|"
+        r"engineer|developer|architect|specialist|consultant|analyst|manager|director|"
+        r"designer|tester|qa|qc|programmer|scientist|administrator|officer|"
+        r"kỹ\s*sư|lập\s*trình\s*viên|chuyên\s*viên|trưởng\s*nhóm|quản\s*lý|thực\s*tập\s*sinh"
+        r")\b",
+        re.I,
+    )
+    ROLE_SEP_COMPANY = re.compile(
+        r"""(?x)
+        ^(?P<role>[A-Za-zÀ-ỹĐđ0-9/&'’.\s-]{2,50})
+        [ \t]+(?P<sep>[-–—|]|(?i:\bat\b|@))[ \t]+
+        (?P<org>[A-ZÀ-ỸĐ][A-Za-zÀ-ỹĐđ0-9&'’.-]+(?:\s+[A-ZÀ-ỸĐ][A-Za-zÀ-ỹĐđ0-9&'’.-]+){0,5})
+        (?P<tail>[ \t]*[|•·].*)?$
+        """
+    )
+    COMPANY_SEP_ROLE = re.compile(
+        r"""(?x)
+        ^(?P<org>[A-ZÀ-ỸĐ][A-Za-zÀ-ỹĐđ0-9&'’.-]+(?:\s+[A-ZÀ-ỸĐ][A-Za-zÀ-ỹĐđ0-9&'’.-]+){0,5})
+        [ \t]+(?P<sep>[-–—|]|(?i:\bat\b|@))[ \t]+
+        (?P<role>[A-Za-zÀ-ỹĐđ0-9/&'’.\s-]{2,50})
+        (?P<tail>[ \t]*[|•·].*)?$
+        """
+    )
+    COMPANY_SUFFIX_LINE = re.compile(
+        r"""(?x)
+        ^(?P<org>[A-ZÀ-ỸĐ][A-Za-zÀ-ỹĐđ0-9&'’.-]+(?:\s+[A-ZÀ-ỸĐ][A-Za-zÀ-ỹĐđ0-9&'’.-]+){0,4}
+        [ \t]+
+        (?i:labs?|services?|solutions?|studios?|technologies|technology|tech|software|systems?|consulting|group|ventures|holdings?|enterprises?|networks?|digital|media|agency|interactive|global))
+        (?P<tail>[ \t]*[|•·].*)?$
+        """
+    )
+    NON_ORGANIZATION_TERMS = {
+        "present", "current", "now", "hiện tại", "nay",
+        "hanoi", "ha noi", "ho chi minh", "hcm", "danang", "da nang", "vietnam",
+        "remote", "hybrid", "onsite", "on-site",
+        "full-time", "fulltime", "part-time", "parttime", "contract", "freelance", "internship",
     }
 
     @staticmethod
@@ -112,5 +155,72 @@ class OrganizationDetector(EntityDetector):
                 lead = len(next_line) - len(next_line.lstrip())
                 val_start = next_offset + lead
                 add_hit(val_start, val_start + len(val), 0.88, "company_twoline")
+
+        # 5. Role and Company on the same line or adjacent lines in experience sections
+        section_indices = [
+            idx for idx, (_, r_line) in enumerate(lines)
+            if any(r_line.strip().casefold() == h for h in self.NON_COMPANY_HEADINGS)
+        ]
+        first_section = min(section_indices) if section_indices else len(lines)
+
+        for index, (offset, raw_line) in enumerate(lines):
+            line = raw_line.strip()
+            if not line:
+                continue
+
+            # Role [sep] Company (e.g. "Senior AI/ML Engineer — Saigon Digital Labs")
+            m_rc = self.ROLE_SEP_COMPANY.match(line)
+            if m_rc:
+                role_val = m_rc.group("role").strip()
+                org_val = self._clean_value(m_rc.group("org"))
+                if (
+                    self.ROLE_KEYWORD.search(role_val)
+                    and not self.ROLE_KEYWORD.search(org_val)
+                    and org_val.casefold() not in self.NON_ORGANIZATION_TERMS
+                    and org_val.casefold() not in self.NON_COMPANY_HEADINGS
+                ):
+                    lead = len(raw_line) - len(raw_line.lstrip())
+                    val_start = offset + lead + m_rc.start("org")
+                    add_hit(val_start, val_start + len(org_val), 0.90, "role_sep_company")
+                    continue
+
+            # Company [sep] Role (e.g. "Saigon Digital Labs — Senior AI/ML Engineer")
+            m_cr = self.COMPANY_SEP_ROLE.match(line)
+            if m_cr:
+                role_val = m_cr.group("role").strip()
+                org_val = self._clean_value(m_cr.group("org"))
+                # In the CV header (before any section heading), "X - Role" is candidate name - role (e.g. "NAME - MANUAL TESTER"),
+                # unless X contains an explicit company indicator (e.g. Labs, Services, Solutions, Corp, Inc).
+                is_header_area = index < min(15, first_section)
+                has_company_indicator = bool(self.COMPANY_SUFFIX_LINE.match(org_val) or self.LEGAL_ENTITY.search(org_val))
+                if is_header_area and not has_company_indicator:
+                    continue
+
+                if (
+                    self.ROLE_KEYWORD.search(role_val)
+                    and not self.ROLE_KEYWORD.search(org_val)
+                    and org_val.casefold() not in self.NON_ORGANIZATION_TERMS
+                    and org_val.casefold() not in self.NON_COMPANY_HEADINGS
+                ):
+                    lead = len(raw_line) - len(raw_line.lstrip())
+                    val_start = offset + lead + m_cr.start("org")
+                    add_hit(val_start, val_start + len(org_val), 0.90, "company_sep_role")
+                    continue
+
+            # Standalone line with company suffix if adjacent to a role line
+            m_suf = self.COMPANY_SUFFIX_LINE.match(line)
+            if m_suf:
+                org_val = self._clean_value(m_suf.group("org"))
+                prev_line = lines[index - 1][1].strip() if index > 0 else ""
+                next_line = lines[index + 1][1].strip() if index + 1 < len(lines) else ""
+                if (
+                    (self.ROLE_KEYWORD.search(prev_line) or self.ROLE_KEYWORD.search(next_line))
+                    and not self.ROLE_KEYWORD.search(org_val)
+                    and org_val.casefold() not in self.NON_ORGANIZATION_TERMS
+                    and org_val.casefold() not in self.NON_COMPANY_HEADINGS
+                ):
+                    lead = len(raw_line) - len(raw_line.lstrip())
+                    val_start = offset + lead + m_suf.start("org")
+                    add_hit(val_start, val_start + len(org_val), 0.88, "company_suffix_adjacent_role")
 
         return findings

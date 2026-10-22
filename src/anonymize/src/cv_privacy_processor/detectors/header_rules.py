@@ -27,16 +27,35 @@ class HeaderContactDetector(EntityDetector):
         r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|"
         r"sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+\d{1,2},?\s+\d{4})$"
     )
-    ROLE = re.compile(r"\b(tester|engineer|developer|designer|manager|analyst|intern|quality\s*control|qa)\b", re.I)
+    ROLE = re.compile(
+        r"\b(?:"
+        r"tester|engineer|developer|designer|manager|analyst|intern|quality\s*control|qa|qc|"
+        r"architect|specialist|consultant|lead|director|head|scientist|programmer|administrator|"
+        r"kỹ\s*sư|lập\s*trình\s*viên|chuyên\s*viên|trưởng\s*nhóm|quản\s*lý|thực\s*tập\s*sinh"
+        r")\b",
+        re.I,
+    )
     NAME_LINE = re.compile(r"^[A-Za-zÀ-ỹĐđ'’.-]+(?:\s+[A-Za-zÀ-ỹĐđ'’.-]+){0,3}$")
     SECTION_HEADING = re.compile(
-        r"^(?:objective|career\s+objective|summary|profile|education|experience|work\s+experience|"
-        r"skills?|technical\s+skills?|projects?|certifications?|references?|"
+        r"^(?:"
+        r"(?:professional\s+|executive\s+|career\s+|personal\s+)?(?:summary|profile|objective|overview|statement|bio)|"
+        r"(?:professional\s+|work\s+|employment\s+|career\s+|relevant\s+)?experience|"
+        r"(?:work|employment|career)\s+history|"
+        r"(?:academic\s+|educational\s+)?(?:background|education|qualifications)|"
+        r"education\s*(?:&|and)\s*training|"
+        r"(?:technical\s+|core\s+|key\s+|professional\s+)?skills?(?:\s*(?:&|and)\s*(?:competencies|abilities|expertise|tools))?|"
+        r"core\s+competencies|areas\s+of\s+expertise|"
+        r"(?:personal\s+|key\s+|selected\s+|academic\s+|technical\s+)?projects?|"
+        r"certifications?|certificates?|licenses?|"
+        r"honors?(?:\s*(?:&|and)\s*awards?)?|awards?|achievements?|publications?|references?|activities|interests?|"
         r"mục\s+tiêu(?:\s+(?:nghề\s+nghiệp|công\s+việc))?|định\s+hướng\s+nghề\s+nghiệp|"
-        r"tóm\s+tắt|giới\s+thiệu\s+bản\s+thân|thông\s+tin\s+(?:cá\s+nhân|liên\s+hệ)|"
-        r"học\s+vấn|trình\s+độ\s+học\s+vấn|kinh\s+nghiệm(?:\s+làm\s+việc)?|"
-        r"kỹ\s+năng(?:\s+(?:chuyên\s+môn|kỹ\s+thuật))?|dự\s+án(?:\s+nổi\s+bật)?|"
-        r"chứng\s+chỉ|giải\s+thưởng|hoạt\s+động)$",
+        r"tóm\s+tắt(?:\s+(?:bản\s+thân|chuyên\s+môn|tiểu\s+sử))?|giới\s+thiệu(?:\s+bản\s+thân)?|"
+        r"thông\s+tin\s+(?:cá\s+nhân|liên\s+hệ)|"
+        r"học\s+vấn|trình\s+độ\s+học\s+vấn|quá\s+trình\s+học\s+tập|bằng\s+cấp|"
+        r"kinh\s+nghiệm(?:\s+(?:làm\s+việc|chuyên\s+môn|thực\s+tế))?|quá\s+trình\s*(?:làm\s+việc|công\s+tác)|lịch\s+sử\s+làm\s+việc|"
+        r"kỹ\s+năng(?:\s+(?:chuyên\s+môn|kỹ\s+thuật|nghề\s+nghiệp|chính))?|dự\s+án(?:\s+(?:tiêu\s+biểu|nổi\s+bật|cá\s+nhân))?|"
+        r"chứng\s+chỉ|giải\s+thưởng|thành\s+tích|hoạt\s+động"
+        r")$",
         re.I,
     )
     CONTACT_FIELD_LABEL = re.compile(
@@ -87,13 +106,21 @@ class HeaderContactDetector(EntityDetector):
 
     @classmethod
     def _is_name_candidate(cls, value: str) -> bool:
-        """Avoid treating a one-word or common section heading as a person's name."""
+        """Avoid treating a one-word, role title, or common section heading as a person's name."""
         return (
             bool(cls.NAME_LINE.fullmatch(value))
             and 2 <= len(value.split()) <= 4
             and not cls.SECTION_HEADING.fullmatch(value)
             and not cls.is_contact_field_label(value)
+            and not cls.ROLE.search(value)
         )
+
+    @classmethod
+    def _is_role_line(cls, line: str) -> bool:
+        """Check if a line represents a job title/role, ignoring emails and web links."""
+        cleaned = re.sub(r"\S+@\S+", "", line)
+        cleaned = re.sub(r"https?://\S+", "", cleaned)
+        return bool(cls.ROLE.search(cleaned))
 
     @classmethod
     def is_contact_field_label(cls, value: str) -> bool:
@@ -104,6 +131,11 @@ class HeaderContactDetector(EntityDetector):
     def detect(self, text: str, context: dict | None = None) -> list[Detection]:
         lines = self._lines(text)
         findings: list[Detection] = []
+        section_indices = [
+            index for index, (_, line) in enumerate(lines)
+            if self.SECTION_HEADING.fullmatch(line.strip())
+        ]
+        first_section = min(section_indices) if section_indices else len(lines)
         contact_positions = [index for index, (_, line) in enumerate(lines[:20]) if line.strip() in self.CONTACT_ICONS]
         first_contact = min(contact_positions) if contact_positions else None
 
@@ -145,19 +177,19 @@ class HeaderContactDetector(EntityDetector):
             # Name immediately before a role line, e.g. "Name\nMANUAL TESTER".
             if (
                 index + 1 < len(lines)
-                and index < 20
+                and index < min(20, first_section)
                 # An all-caps owner name is common in the first header lines,
                 # while all-caps project headings appear later in the document.
                 and (not value.isupper() or index == 0)
                 and self._is_name_candidate(value)
-                and self.ROLE.search(lines[index + 1][1])
+                and self._is_role_line(lines[index + 1][1])
             ):
                 findings.append(Detection(start=value_start, end=value_end, entity_type="PERSON_NAME", confidence=0.74, source="header_context"))
             # Name and generic job title on one contact-header line, e.g. "Name - QA Engineer".
             # A hyphen inside a compound job title (e.g. "Full-Stack") is
             # not a name/title separator. Require surrounding whitespace.
             inline = re.match(r"^(.+?)\s+[-|–—]\s+(.+)$", value)
-            if index < 20 and inline and self._is_name_candidate(inline.group(1).strip()) and self.ROLE.search(inline.group(2)):
+            if index < min(20, first_section) and inline and self._is_name_candidate(inline.group(1).strip()) and self._is_role_line(inline.group(2)):
                 name = inline.group(1).strip()
                 findings.append(Detection(start=value_start, end=value_start + len(name), entity_type="PERSON_NAME", confidence=0.75, source="header_context"))
 
@@ -231,7 +263,7 @@ class HeaderContactDetector(EntityDetector):
         # PDF reading order can interleave phone/email blocks between the name
         # and title. A short person-name line followed soon by a role is still a
         # strong header signal.
-        for index, (offset, line) in enumerate(lines[:8]):
+        for index, (offset, line) in enumerate(lines[:min(8, first_section)]):
             value_start, value_end, value = self._value_span(offset, line)
             # Display names written all-caps are covered by the dedicated
             # upper-case/layout rules.  Excluding them here prevents project
@@ -240,7 +272,7 @@ class HeaderContactDetector(EntityDetector):
             if not self._is_name_candidate(value) or value.isupper() or self.ROLE.search(value):
                 continue
             nearby_lines = (candidate for _, candidate in lines[index + 1 : min(index + 5, len(lines))])
-            if any(self.ROLE.search(candidate) for candidate in nearby_lines):
+            if any(self._is_role_line(candidate) for candidate in nearby_lines):
                 findings.append(Detection(start=value_start, end=value_end, entity_type="PERSON_NAME", confidence=0.80, source="header_nearby_role"))
         return findings
 

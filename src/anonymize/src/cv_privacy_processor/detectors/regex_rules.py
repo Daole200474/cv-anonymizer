@@ -35,14 +35,14 @@ class RegexDetector(EntityDetector):
         (?:linkedin\.com/in|github\.com|gitlab\.com|facebook\.com|fb\.com|instagram\.com|
         tiktok\.com|x\.com|twitter\.com|zalo\.me|t\.me|telegram\.me|behance\.net|
         dribbble\.com|medium\.com|stackoverflow\.com/users)
-        /[^\s<>()]*\r?\n[ \t]*[a-z0-9][a-z0-9._-]{1,}/?"""
+        /[^\s<>()]*\r?\n[ \t]*(?!(?:https?://|www\.))[a-z0-9][a-z0-9._-]{1,}/?"""
     )
     PROFILE_URL_SPLIT = re.compile(
-        r"""(?imx)(?<!\w)(?:https?://)?(?:www\.)?
+        r"""(?mx)(?<!\w)(?:https?://)?(?:www\.)?
         (?:github\.com|gitlab\.com|linkedin\.com/in|facebook\.com|fb\.com|instagram\.com|
         tiktok\.com|x\.com|twitter\.com|zalo\.me|t\.me|telegram\.me|behance\.net|
         dribbble\.com|medium\.com|stackoverflow\.com/users)
-        /[ \t]*\r?\n[ \t]*[a-z0-9][a-z0-9._-]{1,}/?"""
+        /[ \t]*\r?\n[ \t]*(?!(?:https?://|www\.))[a-z0-9][a-z0-9._-]{1,}/?"""
     )
     PHONE = re.compile(
         r"""(?x)(?<!\d)

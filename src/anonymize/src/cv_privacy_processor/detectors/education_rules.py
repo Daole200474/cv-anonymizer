@@ -7,17 +7,63 @@ from ..models import Detection
 
 
 class EducationDetector(EntityDetector):
-    """Detect indirect education identifiers only in explicit education context."""
+    """Detect indirect education identifiers while strictly preserving degrees and majors."""
 
     available = True
-    HEADING = re.compile(r"\b(education|academic\s+background|qualifications|học\s*vấn|trình\s*độ\s*học\s*vấn|bằng\s*cấp)\b", re.I)
+    HEADING = re.compile(
+        r"^(?:education|academic\s+background|qualifications|"
+        r"học\s*vấn|trình\s*độ\s*học\s*vấn|bằng\s*cấp|"
+        r"quá\s*trình\s*học\s*tập|lịch\s*sử\s*học\s*tập|học\s*tập|"
+        r"đào\s*tạo|quá\s*trình\s*đào\s*tạo|học\s*vấn\s*(?:&|và)\s*đào\s*tạo)"
+        r"(?:\s*[:：\-–—].*)?$"
+        r"|"
+        r"\b(?:education|academic\s+background|học\s*vấn|trình\s*độ\s*học\s*vấn|quá\s*trình\s*học\s*tập)\b",
+        re.I,
+    )
+    DEGREE_WORDS = (
+        r"cử\s*nhân|kỹ\s*sư|thạc\s*sĩ|tiến\s*sĩ|bachelor|master|phd|b\.?s\.?|m\.?s\.?|"
+        r"major|chuyên\s*ngành|ngành|faculty|department|gpa|xếp\s*loại"
+    )
+    WORD = r"[A-Za-zÀ-ỹĐđ0-9&'’]+(?:\.[A-Za-zÀ-ỹĐđ0-9]+)*\.?"
+
     SCHOOL = re.compile(
-        r"(?i)(?:\b(?:university|college|institute|academy)\s+of\s+[A-Za-zÀ-ỹĐđ .&'’-]+\b|"
-        r"\b[A-Za-zÀ-ỹĐđ .&'’-]+\s+(?:university|college|institute|academy)\b|"
-        r"\b(?:trường\s+)?(?:đại\s*học|cao\s*đẳng)\s+[A-Za-zÀ-ỹĐđ .&'’-]+\b)"
+        rf"(?ix)(?:"
+        rf"\b(?:trường[ \t]+)?(?:đại[ \t]*học|đh|cao[ \t]*đẳng|học[ \t]*viện)[ \t]+"
+        rf"(?!(?:{DEGREE_WORDS})\b)"
+        rf"{WORD}(?:[ \t]+(?!(?:{DEGREE_WORDS})\b){WORD}){{0,8}}"
+        rf"(?:[ \t]*[-–—][ \t]*(?!(?:{DEGREE_WORDS})\b){WORD}(?:[ \t]+(?!(?:{DEGREE_WORDS})\b){WORD}){{0,5}})?"
+        rf"(?:[ \t]*\([A-Za-z0-9&\'’.\s-]{{2,15}}\))?"
+        rf"|\b(?:university|college|institute|academy)[ \t]+of[ \t]+"
+        rf"(?!(?:{DEGREE_WORDS})\b)"
+        rf"{WORD}(?:[ \t]+(?!(?:{DEGREE_WORDS})\b){WORD}){{0,8}}"
+        rf"(?:[ \t]*\([A-Za-z0-9&\'’.\s-]{{2,15}}\))?"
+        rf"|\b{WORD}(?:[ \t]+{WORD}){{0,5}}[ \t]+(?:university|college|institute|academy)"
+        rf"(?:[ \t]+of[ \t]+(?!(?:{DEGREE_WORDS})\b){WORD}(?:[ \t]+(?!(?:{DEGREE_WORDS})\b){WORD}){{0,5}})?"
+        rf"(?:[ \t]*\([A-Za-z0-9&\'’.\s-]{{2,15}}\))?"
+        rf")"
+    )
+    ACRONYM_NAMES = (
+        r"hust|uet|vnu(?:[-_]?(?:hcm|hn))?|vnuhcm|vnuhn|hcmut|hcmus|uit|ptit|dut|neu|ftu|rmit|buv|"
+        r"đhbk|đhqg(?:[-_]?(?:hcm|hn))?|khtn|iuh|ueh|hcm[-_]?ute|hutech|vlu|tdtu|sgu|ou|gdu|hiu|siu|ute|"
+        r"nttu|vhu|huflit|hanu|tmu|bav|aof|dav|ajc|hau|utc|nuce|huce|vnua|ulis|ussh|hus|vju|usth|"
+        r"hnue|dlu|ctu|uel|hsu|hcmue|ump|pntu|vgu|dthu|tvu|agu|udn|due|utehy"
+    )
+    ACRONYMS = re.compile(
+        rf"(?i)(?:\((?:{ACRONYM_NAMES})\)|\b(?:{ACRONYM_NAMES})\b)"
+    )
+    SCHOOL_LABEL = re.compile(
+        rf"""(?ix)
+        (?<![A-Za-z0-9])
+        (?P<label>school(?:\s*code)?|university(?:\s*code)?|college|academy|trường(?:\s+học)?|đại\s*học|mã\s*trường)
+        [ \t]*[:：][ \t]*
+        (?P<value>[A-Za-zÀ-ỹĐđ0-9&'’./ -]{{2,60}})
+        (?=$|[|•·\n\r])
+        """
     )
     PERIOD = re.compile(r"\b(?:19|20)\d{2}\s*(?:-|–|—|to)\s*(?:19|20)\d{2}\b", re.I)
-    GRADUATION = re.compile(r"(?i)(?:graduation(?:\s*year)?|year\s*of\s*graduation|năm\s*tốt\s*nghiệp|niên\s*khóa)\s*[:\-]?\s*((?:19|20)\d{2})")
+    GRADUATION = re.compile(
+        r"(?i)(?:graduation(?:\s*year)?|year\s*of\s*graduation|năm\s*tốt\s*nghiệp|niên\s*khóa)\s*[:\-]?\s*((?:19|20)\d{2})"
+    )
     DEGREE = re.compile(r"\b(bachelor|master|phd|cử\s*nhân|thạc\s*sĩ|kỹ\s*sư)\b", re.I)
 
     @staticmethod
@@ -31,20 +77,55 @@ class EducationDetector(EntityDetector):
     def detect(self, text: str, context: dict | None = None) -> list[Detection]:
         lines = list(self._lines(text))
         findings: list[Detection] = []
+        seen: set[tuple[int, int]] = set()
+
+        def add_hit(start: int, end: int, entity_type: str, confidence: float, source: str):
+            span = (start, end)
+            if start < end and span not in seen:
+                seen.add(span)
+                findings.append(Detection(start=start, end=end, entity_type=entity_type, confidence=confidence, source=source))
+
         education_until = -1
         school_lines: set[int] = set()
+
+        # Step 1: Scan for headings and full school patterns or labels
         for index, (offset, line) in enumerate(lines):
             if self.HEADING.search(line):
                 education_until = index + 8
+
+            # Check explicit school label
+            for match in self.SCHOOL_LABEL.finditer(line):
+                raw_val = match.group("value").strip().rstrip(",;.- ")
+                if len(raw_val) >= 2:
+                    lead = len(match.group("value")) - len(match.group("value").lstrip())
+                    val_start = offset + match.start("value") + lead
+                    add_hit(val_start, val_start + len(raw_val), "SCHOOL", 0.90, "school_label")
+                    school_lines.add(index)
+
+            # Check full school names
             for match in self.SCHOOL.finditer(line):
-                # A school-name pattern is enough context itself; preserve degrees around it.
-                findings.append(Detection(start=offset + match.start(), end=offset + match.end(), entity_type="SCHOOL", confidence=0.78, source="education_context"))
+                val = match.group().rstrip(",;.- ")
+                add_hit(offset + match.start(), offset + match.start() + len(val), "SCHOOL", 0.88, "school_pattern")
                 school_lines.add(index)
-            in_education = index <= education_until or index in school_lines or (index > 0 and index - 1 in school_lines) or self.DEGREE.search(line) is not None
+
+        # Step 2: In education context, match acronyms, periods, graduation years
+        for index, (offset, line) in enumerate(lines):
+            in_education = (
+                index <= education_until
+                or index in school_lines
+                or (index > 0 and index - 1 in school_lines)
+                or self.DEGREE.search(line) is not None
+            )
             if not in_education:
                 continue
+
+            for match in self.ACRONYMS.finditer(line):
+                add_hit(offset + match.start(), offset + match.end(), "SCHOOL", 0.85, "school_acronym")
+
             for match in self.PERIOD.finditer(line):
-                findings.append(Detection(start=offset + match.start(), end=offset + match.end(), entity_type="EDUCATION_PERIOD", confidence=0.80, source="education_context"))
+                add_hit(offset + match.start(), offset + match.end(), "EDUCATION_PERIOD", 0.80, "education_context")
+
             for match in self.GRADUATION.finditer(line):
-                findings.append(Detection(start=offset + match.start(1), end=offset + match.end(1), entity_type="EDUCATION_PERIOD", confidence=0.85, source="education_context"))
+                add_hit(offset + match.start(1), offset + match.end(1), "EDUCATION_PERIOD", 0.85, "education_context")
+
         return findings

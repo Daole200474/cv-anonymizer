@@ -22,7 +22,7 @@ class ProjectConfidentialityDetector(EntityDetector):
         rf"""(?ix)
         (?<![A-Za-z0-9])
         (?P<label>{CLIENT_LABELS})
-        \s*[:：\-]\s*
+        (?:[ \t]*[:：][ \t]*|[ \t]+[-–—][ \t]+)
         (?P<value>[A-Za-zÀ-ỹĐđ0-9&'’./ -]{{2,60}})
         (?=$|[|•·\n\r])
         """
@@ -43,7 +43,7 @@ class ProjectConfidentialityDetector(EntityDetector):
         rf"""(?ix)
         (?<![A-Za-z0-9])
         (?P<label>{CODENAME_LABELS})
-        \s*[:：\-]\s*
+        (?:[ \t]*[:：][ \t]*|[ \t]+[-–—][ \t]+)
         (?P<value>[A-Za-zÀ-ỹĐđ0-9_\-./ ]{{2,50}})
         (?=$|[|•·\n\r])
         """

@@ -385,3 +385,65 @@ def test_text_pdf_with_company_name_is_redacted(tmp_path: Path):
     assert "[ORGANIZATION]" in text
     assert "Senior QA Engineer" in text
     assert "Skills: Python, Selenium" in text
+
+
+def test_text_pdf_with_publication_and_award_is_redacted(tmp_path: Path):
+    source = tmp_path / "academic.pdf"
+    destination = tmp_path / "safe.pdf"
+    document = pymupdf.open()
+    page = document.new_page()
+    page.insert_text(
+        (72, 72),
+        "Email: researcher@example.test\n"
+        "Paper: Privacy-Preserving Neural Networks\n"
+        "Award: Top 3 Vietnam AI Contest\n"
+        "Role: First Author\n"
+        "Skills: Python, PyTorch",
+    )
+    document.save(source)
+    document.close()
+
+    result = create_anonymized_pdf(source, destination, Policy(require_ner_for_auto_approval=False), tmp_path)
+
+    assert destination.exists()
+    assert result.redacted_regions >= 3
+    output = pymupdf.open(destination)
+    text = "\n".join(p.get_text() for p in output)
+    output.close()
+    assert "Privacy-Preserving Neural Networks" not in text
+    assert "Top 3 Vietnam AI Contest" not in text
+    assert "[PUBLICATION]" in text
+    assert "[AWARD]" in text
+    assert "First Author" in text
+    assert "Skills: Python, PyTorch" in text
+
+
+def test_text_pdf_with_school_is_redacted(tmp_path: Path):
+    source = tmp_path / "school.pdf"
+    destination = tmp_path / "safe.pdf"
+    document = pymupdf.open()
+    page = document.new_page()
+    page.insert_text(
+        (72, 72),
+        "Email: student@example.test\n"
+        "Education\n"
+        "School: Stanford University\n"
+        "Degree: Bachelor of Computer Science\n"
+        "Skills: Python, SQL",
+    )
+    document.save(source)
+    document.close()
+
+    result = create_anonymized_pdf(source, destination, Policy(require_ner_for_auto_approval=False), tmp_path)
+
+    assert destination.exists()
+    assert result.redacted_regions >= 2
+    output = pymupdf.open(destination)
+    text = "\n".join(p.get_text() for p in output)
+    output.close()
+    assert "Stanford University" not in text
+    assert "[SCHOOL]" in text
+    assert "Bachelor of Computer Science" in text
+    assert "Skills: Python, SQL" in text
+
+

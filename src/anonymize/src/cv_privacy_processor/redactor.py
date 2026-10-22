@@ -3,6 +3,18 @@ from __future__ import annotations
 from collections import Counter
 from .models import Detection
 
+DIRECT = {
+    "PERSON_NAME",
+    "EMAIL",
+    "PHONE",
+    "DOB",
+    "GENDER",
+    "EXACT_ADDRESS",
+    "NATIONAL_ID",
+    "PASSPORT",
+    "PERSONAL_URL",
+    "SOCIAL_HANDLE",
+}
 SENSITIVE = {
     "PERSON_NAME",
     "EMAIL",
@@ -17,9 +29,16 @@ SENSITIVE = {
     "CLIENT",
     "PROJECT_CODENAME",
     "ORGANIZATION",
+    "PUBLICATION",
+    "AWARD",
+    "SCHOOL",
 }
-INDIRECT = {"SCHOOL", "PROJECT", "AWARD", "PRECISE_DATE", "EDUCATION_PERIOD", "LOCATION"}
-PRIORITY = {name: 2 for name in SENSITIVE} | {name: 1 for name in INDIRECT}
+INDIRECT = {"PROJECT", "PRECISE_DATE", "EDUCATION_PERIOD", "LOCATION"}
+PRIORITY = (
+    {name: 3 for name in DIRECT}
+    | {name: 2 for name in SENSITIVE if name not in DIRECT}
+    | {name: 1 for name in INDIRECT}
+)
 PLACEHOLDERS = {
     "PERSON_NAME": "[FULL_NAME]",
     "EMAIL": "[EMAIL]",
@@ -37,6 +56,8 @@ PLACEHOLDERS = {
     "PROJECT_CODENAME": "[CODENAME]",
     "PROJECT": "[PROJECT]",
     "ORGANIZATION": "[ORGANIZATION]",
+    "PUBLICATION": "[PUBLICATION]",
+    "AWARD": "[AWARD]",
 }
 
 

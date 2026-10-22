@@ -19,3 +19,5 @@ ocr_tmp/
 .env
 credentials*
 models/
+mapping.csv
+*.csv

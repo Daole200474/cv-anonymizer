@@ -71,3 +71,8 @@ def test_quick_anonymize_resolves_pdf_name_from_private_inputs(tmp_path: Path, m
     assert main(["anonymize", "synthetic_cv"]) == 0
     assert "anonymized_pdf_created=1" in capsys.readouterr().out
     assert list((tmp_path / "private_outputs").glob("*.pdf"))
+    mapping_csv = tmp_path / "mapping.csv"
+    assert mapping_csv.is_file()
+    content = mapping_csv.read_text(encoding="utf-8-sig")
+    assert "synthetic_cv.PDF" in content
+    assert "anonymized_file,original_file" in content

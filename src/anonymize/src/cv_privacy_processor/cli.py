@@ -19,6 +19,33 @@ def _write_output(result, output: Path) -> None:
     (output / f"{result.document_id}.json").write_text(result.model_dump_json(indent=2, exclude_none=True), encoding="utf-8")
 
 
+def _resolve_mapping_file() -> Path:
+    if Path("private_inputs").is_dir() or Path("mapping.csv").is_file():
+        return Path("mapping.csv")
+    anonymize_dir = Path("src/anonymize")
+    if anonymize_dir.is_dir():
+        return anonymize_dir / "mapping.csv"
+    return Path(__file__).resolve().parents[2] / "mapping.csv"
+
+
+def _record_mapping(source_file: Path, anonymized_file: Path, document_id) -> None:
+    import csv
+    from datetime import datetime
+
+    mapping_path = _resolve_mapping_file()
+    file_exists = mapping_path.is_file()
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+    try:
+        with mapping_path.open("a", newline="", encoding="utf-8-sig") as f:
+            writer = csv.writer(f)
+            if not file_exists or mapping_path.stat().st_size == 0:
+                writer.writerow(["anonymized_file", "original_file", "document_id", "timestamp"])
+            writer.writerow([anonymized_file.name, source_file.name, str(document_id), now_str])
+    except OSError:
+        pass
+
+
 def process_command(args: argparse.Namespace) -> int:
     source, output = Path(args.input), Path(args.output)
     policy = load_policy(Path(args.policy) if args.policy else None)
@@ -31,6 +58,7 @@ def process_command(args: argparse.Namespace) -> int:
         try:
             result = process_file(item, policy, allowed_root=source.parent if source.is_file() else source)
             _write_output(result, output)
+            _record_mapping(item, output / f"{result.document_id}.json", result.document_id)
             counts[result.processing.status.value] += 1
         except IntakeError as exc:
             counts["errors"] += 1
@@ -72,13 +100,15 @@ def anonymize_pdf_command(args: argparse.Namespace) -> int:
         intake = inspect_file(source, policy, source.parent)
         if intake.source_format != "pdf":
             raise PdfRedactionError("PDF_INPUT_REQUIRED")
+        out_file = output / f"{intake.document_id}.pdf"
         result = create_anonymized_pdf(
             source,
-            output / f"{intake.document_id}.pdf",
+            out_file,
             policy,
             allowed_root=source.parent,
             manual_review_completed=getattr(args, "manual_review_completed", False),
         )
+        _record_mapping(source, out_file, intake.document_id)
     except (IntakeError, PdfRedactionError) as exc:
         print(f"anonymize_error={exc}", file=sys.stderr)
         return 1

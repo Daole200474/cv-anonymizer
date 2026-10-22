@@ -1,4 +1,5 @@
 from cv_privacy_processor.detectors import (
+    AwardDetector,
     ContextDetector,
     EducationDetector,
     HeaderContactDetector,
@@ -6,6 +7,7 @@ from cv_privacy_processor.detectors import (
     HeaderLayoutNameDetector,
     OrganizationDetector,
     ProjectConfidentialityDetector,
+    PublicationDetector,
     ReferenceDetector,
     RegexDetector,
     VietnameseNameDetector,
@@ -21,6 +23,8 @@ def _redact(text: str) -> str:
         + HeaderContactDetector().detect(text)
         + ProjectConfidentialityDetector().detect(text)
         + OrganizationDetector().detect(text)
+        + PublicationDetector().detect(text)
+        + AwardDetector().detect(text)
     )
     return redact(text, hits)[0]
 
@@ -402,7 +406,9 @@ def test_high_privacy_redacts_school_and_education_period_but_keeps_degree():
 def test_balanced_policy_keeps_indirect_education_identifiers():
     text = "Education\nExample University\n2018 - 2022"
     redacted, _ = redact(text, EducationDetector().detect(text), high_privacy=False)
-    assert redacted == text
+    assert "Example University" not in redacted
+    assert "[SCHOOL]" in redacted
+    assert "2018 - 2022" in redacted
 
 
 def test_social_handles_without_url_are_detected_and_redacted():
@@ -533,3 +539,193 @@ def test_company_names_are_redacted_with_organization_placeholder():
     assert "QA Engineer" in redacted
     assert "Manual Tester" in redacted
     assert redacted.count("[ORGANIZATION]") == 7
+
+
+def test_school_acronyms_and_labels_are_redacted_while_degrees_are_preserved():
+    text = (
+        "Education\n"
+        "Trường Đại học Bách Khoa Hà Nội - Cử nhân Công nghệ thông tin\n"
+        "HUST (2020 - 2024) | GPA: 3.6/4.0\n"
+        "ĐH FPT - Kỹ sư Kỹ thuật phần mềm\n"
+        "School: Stanford University | Major: Computer Science"
+    )
+    hits = EducationDetector().detect(text)
+    redacted, _ = redact(text, hits, high_privacy=True)
+    assert "Trường Đại học Bách Khoa Hà Nội" not in redacted
+    assert "HUST" not in redacted
+    assert "ĐH FPT" not in redacted
+    assert "Stanford University" not in redacted
+    assert "Cử nhân Công nghệ thông tin" in redacted
+    assert "Kỹ sư Kỹ thuật phần mềm" in redacted
+    assert "GPA: 3.6/4.0" in redacted
+    assert "Computer Science" in redacted
+    assert "[SCHOOL]" in redacted
+
+
+def test_scientific_publications_patents_and_dois_are_redacted():
+    text = (
+        "Publications\n"
+        '- Dao Le, Nguyen Van A. "Deep Learning for Automated Screening". IEEE Access, 2024.\n'
+        "- Paper: Empirical Study on Privacy-Preserving Recruitment | Role: First Author\n"
+        "- Patent: Automated Document Anonymizer, No: US-2024-9988\n"
+        "Research Article: https://doi.org/10.1109/ACCESS.2024.1234567\n"
+        "Skills: Python, Machine Learning"
+    )
+    redacted = _redact(text)
+    assert "Deep Learning for Automated Screening" not in redacted
+    assert "Empirical Study on Privacy-Preserving Recruitment" not in redacted
+    assert "US-2024-9988" not in redacted
+    assert "10.1109/ACCESS.2024.1234567" not in redacted
+    assert "First Author" in redacted
+    assert "Skills: Python, Machine Learning" in redacted
+    assert "[PUBLICATION]" in redacted
+
+
+def test_unique_awards_and_competition_names_are_redacted_while_prizes_are_retained():
+    text = (
+        "Honors & Awards\n"
+        "- Giải Nhất - Olympic Tin học Sinh viên Trường Đại học Bách Khoa\n"
+        "- First Prize in National AI Hackathon 2023\n"
+        "- Top 3 Tech Challenge 2022\n"
+        "- Học bổng tài năng Vingroup 2022\n"
+        "Thủ khoa Đại học Bách Khoa năm 2023\n"
+        "Skills: Python, PyTorch"
+    )
+    redacted = _redact(text)
+    assert "Olympic Tin học Sinh viên Trường Đại học Bách Khoa" not in redacted
+    assert "National AI Hackathon 2023" not in redacted
+    assert "Học bổng tài năng Vingroup 2022" not in redacted
+    assert "Thủ khoa Đại học Bách Khoa năm 2023" not in redacted
+    assert "Giải Nhất" in redacted
+    assert "First Prize" in redacted
+    assert "Top 3" in redacted
+    assert "Skills: Python, PyTorch" in redacted
+    assert "[AWARD]" in redacted
+
+
+def test_vietnamese_education_history_redacts_school_while_retaining_degree_and_gpa():
+    text = (
+        "Quá trình học tập\n"
+        "• 2013 – 2017: Cử nhân Hệ thống Thông tin — ĐH Kinh tế TP.HCM, GPA 3.2/4.0.\n"
+        "• 2019: Chứng chỉ CBAP (Certified Business Analysis Professional) — IIBA."
+    )
+    hits = EducationDetector().detect(text)
+    redacted, counts = redact(text, hits)
+    assert "ĐH Kinh tế TP.HCM" not in redacted
+    assert "[SCHOOL]" in redacted
+    assert "Cử nhân Hệ thống Thông tin" in redacted
+    assert "GPA 3.2/4.0" in redacted
+    assert "Chứng chỉ CBAP" in redacted
+    assert "IIBA" in redacted
+
+
+def test_university_long_names_and_acronyms_redacted_while_gpa_and_qa_preserved():
+    text = (
+        "HỌC VẤN\n"
+        "07/2022 - Hiện tại | Dự kiến tốt nghiệp: Đầu năm 2027\n"
+        "Trường Đại học Công nghiệp TP. Hồ Chí Minh (IUH)\n"
+        "Chuyên ngành: Cử nhân Khoa học Máy tính\n"
+        "Điểm trung bình (GPA): 3.35 / 4.0 (8.1 / 10.0)\n"
+        "MỤC TIÊU NGHỀ NGHIỆP\n"
+        "Đam mê lĩnh vực đảm bảo chất lượng phần mềm (QA) và kiểm thử (UAT)."
+    )
+    hits = EducationDetector().detect(text)
+    redacted, counts = redact(text, hits)
+    assert "Trường Đại học Công nghiệp TP. Hồ Chí Minh (IUH)" not in redacted
+    assert "IUH" not in redacted
+    assert "Hồ Chí Minh" not in redacted
+    assert "[SCHOOL]" in redacted
+    assert "Chuyên ngành: Cử nhân Khoa học Máy tính" in redacted
+    assert "Điểm trung bình (GPA): 3.35 / 4.0 (8.1 / 10.0)" in redacted
+    assert "(QA)" in text and "(QA)" in redacted
+    assert "(UAT)" in text and "(UAT)" in redacted
+
+
+def test_english_university_compounds_and_hyphenated_codes():
+    text = (
+        "EDUCATION\n"
+        "Ho Chi Minh City University of Technology and Engineering (HCM-UTE)\n"
+        "Industrial University of Ho Chi Minh City\n"
+        "Mã trường: IUH\n"
+        "GPA: 3.3/4.00"
+    )
+    hits = EducationDetector().detect(text)
+    redacted, counts = redact(text, hits)
+    assert "Ho Chi Minh City University of Technology and Engineering (HCM-UTE)" not in redacted
+    assert "HCM-UTE" not in redacted
+    assert "Industrial University of Ho Chi Minh City" not in redacted
+    assert "IUH" not in redacted
+    assert "GPA: 3.3/4.00" in redacted
+
+
+def test_cv_section_headings_and_experience_roles_with_companies():
+    text = (
+        "Professional Summary\n"
+        "Senior AI/ML engineer with 7 years of experience shipping machine learning systems.\n"
+        "Technical Skills\n"
+        "Languages & Frameworks: Python, PyTorch\n"
+        "Professional Experience\n"
+        "Senior AI/ML Engineer — Saigon Digital Labs\n"
+        "06/2022 – Present | Ho Chi Minh City\n"
+        "- Fine-tuned transformer models achieving 92% F1 on in-house customer-support benchmarks.\n"
+        "Machine Learning Engineer — VietCloud Services\n"
+        "03/2020 – 05/2022 | Hanoi\n"
+    )
+    redacted = _redact(text)
+    # Headings must be preserved, not converted to [FULL_NAME]
+    assert "Professional Summary" in redacted
+    assert "Professional Experience" in redacted
+    assert "Technical Skills" in redacted
+    assert "[FULL_NAME]" not in redacted
+
+    # Companies must be redacted with [ORGANIZATION]
+    assert "Saigon Digital Labs" not in redacted
+    assert "VietCloud Services" not in redacted
+    assert "[ORGANIZATION]" in redacted
+
+    # Hyphenated word 'customer-support' must not be converted to [CLIENT]
+    assert "customer-support" in redacted
+    assert "[CLIENT]" not in redacted
+
+
+def test_header_job_title_is_preserved_while_name_is_redacted():
+    text = (
+        "Hoang Thi Lan\n"
+        "QA Automation Engineer\n"
+        "thi.lan.qa@example.com · 0913456789 · Ho Chi Minh City\n"
+        "Summary\n"
+        "QA automation engineer with 4 years of experience.\n"
+    )
+    redacted = _redact(text)
+    assert "Hoang Thi Lan" not in redacted
+    assert "[FULL_NAME]" in redacted
+    assert "QA Automation Engineer" in redacted
+    assert redacted.count("[FULL_NAME]") == 1
+    assert "thi.lan.qa@example.com" not in redacted
+    assert "0913456789" not in redacted
+    assert "Ho Chi Minh City" not in redacted
+
+
+def test_header_name_with_role_separator_is_redacted_as_full_name():
+    text = (
+        "LE TIEN TIEN - MANUAL TESTER\n"
+        "tien.le@example.com | 0987654321\n"
+        "Summary\n"
+        "Manual tester with experience in web and mobile testing.\n"
+        "Experience\n"
+        "FPT Software - Software Tester\n"
+        "Projects\n"
+        "Banking app for Shinhan Bank\n"
+    )
+    redacted = _redact(text)
+    assert "LE TIEN TIEN" not in redacted
+    assert "[FULL_NAME] - MANUAL TESTER" in redacted
+    assert "[ORGANIZATION] - MANUAL TESTER" not in redacted
+    assert "MANUAL TESTER" in redacted
+    assert "[ORGANIZATION] - Software Tester" in redacted
+
+
+
+
+
+

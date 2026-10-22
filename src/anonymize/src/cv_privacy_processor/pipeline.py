@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 from .detectors import (
+    AwardDetector,
     ContextDetector,
     EducationDetector,
     EnglishEntityDetector,
@@ -10,6 +11,7 @@ from .detectors import (
     HeaderLayoutNameDetector,
     OrganizationDetector,
     ProjectConfidentialityDetector,
+    PublicationDetector,
     ReferenceDetector,
     RegexDetector,
     VietnameseEntityDetector,
@@ -122,6 +124,8 @@ def _analyze_file(path: Path, policy: Policy, allowed_root: Path | None = None, 
         EducationDetector(),
         ProjectConfidentialityDetector(),
         OrganizationDetector(),
+        PublicationDetector(),
+        AwardDetector(),
     ]
     vi_ner, en_ner = VietnameseEntityDetector(), EnglishEntityDetector()
     # Both adapters are invoked for vi/en/mixed/unknown input; no language guess disables a detector.
