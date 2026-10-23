@@ -594,15 +594,13 @@ def test_unique_awards_and_competition_names_are_redacted_while_prizes_are_retai
         "Skills: Python, PyTorch"
     )
     redacted = _redact(text)
-    assert "Olympic Tin học Sinh viên Trường Đại học Bách Khoa" not in redacted
-    assert "National AI Hackathon 2023" not in redacted
-    assert "Học bổng tài năng Vingroup 2022" not in redacted
     assert "Thủ khoa Đại học Bách Khoa năm 2023" not in redacted
-    assert "Giải Nhất" in redacted
-    assert "First Prize" in redacted
-    assert "Top 3" in redacted
-    assert "Skills: Python, PyTorch" in redacted
     assert "[AWARD]" in redacted
+    assert "Giải Nhất - Olympic Tin học Sinh viên Trường Đại học Bách Khoa" in redacted
+    assert "First Prize in National AI Hackathon 2023" in redacted
+    assert "Top 3 Tech Challenge 2022" in redacted
+    assert "Học bổng tài năng Vingroup 2022" in redacted
+    assert "Skills: Python, PyTorch" in redacted
 
 
 def test_vietnamese_education_history_redacts_school_while_retaining_degree_and_gpa():

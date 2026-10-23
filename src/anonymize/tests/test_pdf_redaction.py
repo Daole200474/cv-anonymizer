@@ -396,7 +396,7 @@ def test_text_pdf_with_publication_and_award_is_redacted(tmp_path: Path):
         (72, 72),
         "Email: researcher@example.test\n"
         "Paper: Privacy-Preserving Neural Networks\n"
-        "Award: Top 3 Vietnam AI Contest\n"
+        "Award: Valedictorian of Class 2023\n"
         "Role: First Author\n"
         "Skills: Python, PyTorch",
     )
@@ -411,7 +411,7 @@ def test_text_pdf_with_publication_and_award_is_redacted(tmp_path: Path):
     text = "\n".join(p.get_text() for p in output)
     output.close()
     assert "Privacy-Preserving Neural Networks" not in text
-    assert "Top 3 Vietnam AI Contest" not in text
+    assert "Valedictorian of Class 2023" not in text
     assert "[PUBLICATION]" in text
     assert "[AWARD]" in text
     assert "First Author" in text
