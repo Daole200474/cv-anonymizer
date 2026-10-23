@@ -447,3 +447,29 @@ def test_text_pdf_with_school_is_redacted(tmp_path: Path):
     assert "Skills: Python, SQL" in text
 
 
+def test_pdf_metadata_is_sanitized_to_prevent_author_name_leak(tmp_path: Path):
+    source = tmp_path / "metadata_cv.pdf"
+    destination = tmp_path / "safe.pdf"
+    document = pymupdf.open()
+    document.set_metadata({
+        "author": "Nguyen Van A",
+        "title": "CV Nguyen Van A - Software Engineer",
+        "subject": "Confidential CV",
+    })
+    page = document.new_page()
+    page.insert_text((72, 72), "Email: candidate@example.test\nSkills: Python")
+    document.save(source)
+    document.close()
+
+    create_anonymized_pdf(source, destination, Policy(require_ner_for_auto_approval=False), tmp_path)
+
+    output = pymupdf.open(destination)
+    meta = output.metadata
+    output.close()
+    assert meta["author"] == "Anonymized"
+    assert "Nguyen Van A" not in meta["author"]
+    assert "Nguyen Van A" not in meta["title"]
+    assert meta["subject"] == ""
+
+
+

@@ -35,7 +35,7 @@ class HeaderContactDetector(EntityDetector):
         r")\b",
         re.I,
     )
-    NAME_LINE = re.compile(r"^[A-Za-zÀ-ỹĐđ'’.-]+(?:\s+[A-Za-zÀ-ỹĐđ'’.-]+){0,3}$")
+    NAME_LINE = re.compile(r"^[A-Za-zÀ-ỹĐđ'’.-]+(?:\s+[A-Za-zÀ-ỹĐđ'’.-]+){0,4}$")
     SECTION_HEADING = re.compile(
         r"^(?:"
         r"(?:professional\s+|executive\s+|career\s+|personal\s+)?(?:summary|profile|objective|overview|statement|bio)|"
@@ -160,7 +160,7 @@ class HeaderContactDetector(EntityDetector):
         """Avoid treating a one-word, role title, or common section heading as a person's name."""
         return (
             bool(cls.NAME_LINE.fullmatch(value))
-            and 2 <= len(value.split()) <= 4
+            and 2 <= len(value.split()) <= 5
             and not cls.SECTION_HEADING.fullmatch(value)
             and not cls.is_contact_field_label(value)
             and not cls.ROLE.search(value)
@@ -385,7 +385,7 @@ class HeaderLayoutNameDetector:
             is_top_header = block.source_region[1] <= block.page_height * 0.22
             is_display_name = (
                 value.isupper()
-                and 2 <= word_count <= 4
+                and 2 <= word_count <= 5
                 and HeaderContactDetector.NAME_LINE.fullmatch(value.title())
                 and not HeaderContactDetector.SECTION_HEADING.fullmatch(value)
                 and not HeaderContactDetector.ROLE.search(value)
@@ -417,7 +417,7 @@ class HeaderLayoutNameDetector:
                 ):
                     break
                 next_count = uppercase_name_words + len(candidate.split())
-                if next_count > 4:
+                if next_count > 5:
                     break
                 uppercase_name_lines.append(candidate)
                 uppercase_name_words = next_count
@@ -429,7 +429,7 @@ class HeaderLayoutNameDetector:
             )
             is_split_uppercase_display_name = (
                 len(uppercase_name_lines) >= 2
-                and 2 <= uppercase_name_words <= 4
+                and 2 <= uppercase_name_words <= 5
                 and (block.font_size or 0) >= 18
             )
             if is_top_header and (is_display_name or is_wrapped_name_title or is_first_line_display_name or is_split_uppercase_display_name):

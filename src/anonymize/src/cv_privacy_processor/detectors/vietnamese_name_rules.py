@@ -54,10 +54,10 @@ class VietnameseNameDetector(EntityDetector):
     )
     _WORD = r"(?:[A-ZÀ-ỴĐ][a-zà-ỹđ]+|[A-ZÀ-ỴĐ]{2,})"
 
-    # Standard names: 2-4 syllables starting with standard surname
-    PATTERN_MAIN = re.compile(rf"\b(?:{_SURNAME_MAIN})[ \t]+{_WORD}(?:[ \t]+{_WORD}){{0,2}}\b")
+    # Standard names: 2-5 syllables starting with standard surname
+    PATTERN_MAIN = re.compile(rf"\b(?:{_SURNAME_MAIN})[ \t]+{_WORD}(?:[ \t]+{_WORD}){{0,3}}\b")
     # Short ambiguous surnames: require a recognized Vietnamese middle name
-    PATTERN_SHORT = re.compile(rf"\b(?:{_SURNAME_SHORT})[ \t]+(?:{_MIDDLE_PATTERN})[ \t]+{_WORD}(?:[ \t]+{_WORD}){{0,1}}\b")
+    PATTERN_SHORT = re.compile(rf"\b(?:{_SURNAME_SHORT})[ \t]+(?:{_MIDDLE_PATTERN})[ \t]+{_WORD}(?:[ \t]+{_WORD}){{0,2}}\b")
     LOCATION_BEFORE = re.compile(
         r"(?:đường|phố|quận|phường|thành\s*phố|tp\.?|tỉnh|huyện|xã)\s*$", re.I
     )

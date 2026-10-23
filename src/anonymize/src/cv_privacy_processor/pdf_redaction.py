@@ -213,6 +213,15 @@ def redact_pdf(
                 _add_placeholder(page, rect, label)
 
         destination.parent.mkdir(parents=True, exist_ok=True)
+        # Sanitize metadata to prevent leaking candidate name or document author/title
+        document.set_metadata({
+            "author": "Anonymized",
+            "title": "Anonymized CV",
+            "subject": "",
+            "keywords": "",
+            "creator": "CV Anonymizer",
+            "producer": "CV Anonymizer",
+        })
         document.save(destination, garbage=4, deflate=True)
         return PdfRedactionResult(
             redacted_regions=len(unique),

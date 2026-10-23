@@ -54,7 +54,8 @@ class RegexDetector(EntityDetector):
     )
     PHONE = re.compile(
         r"""(?x)(?<!\d)
-        (?:\+?[ \t]*8[ \t]*4|0)[ \t.()\-]*[35789](?:[ \t.()\-]*\d){8}(?!\d)
+        (?:\(\+?[ \t]*8[ \t]*4[ \t]*\)[ \t]*(?:0|\([ \t]*0[ \t]*\))?|(?:\+?[ \t]*8[ \t]*4[ \t]*(?:\([ \t]*0[ \t]*\)|0)?|0))
+        [ \t.()\-]*[35789](?:[ \t.()\-]*\d){8}(?!\d)
         """
     )
     PHONE_LABELLED = re.compile(
@@ -103,7 +104,7 @@ class RegexDetector(EntityDetector):
             findings.append(Detection(start=match.start(), end=match.end(), entity_type="PERSONAL_URL", confidence=0.96, source="regex_profile_split"))
         for match in self.PHONE.finditer(text):
             digits = re.sub(r"\D", "", match.group())
-            if len(digits) in {10, 11}:
+            if 10 <= len(digits) <= 12:
                 findings.append(Detection(start=match.start(), end=match.end(), entity_type="PHONE", confidence=0.92, source="regex"))
         for match in self.PHONE_LABELLED.finditer(text):
             value = match.group("value")

@@ -961,6 +961,37 @@ def test_experience_and_education_cities_are_redacted_as_address_not_organizatio
     assert "[SCHOOL]" in redacted
 
 
+def test_five_word_vietnamese_names_are_fully_redacted():
+    text1 = "NGUYỄN THỊ HOÀNG YẾN NHI\nManual Tester\n0901234567"
+    redacted1 = _redact(text1)
+    assert "NGUYỄN THỊ HOÀNG YẾN NHI" not in redacted1
+    assert "NHI" not in redacted1
+    assert "[FULL_NAME]\nManual Tester" in redacted1
+
+    text2 = "Trần Lê Hoàng Kim Cương\nQA Engineer\n0901234567"
+    redacted2 = _redact(text2)
+    assert "Trần Lê Hoàng Kim Cương" not in redacted2
+    assert "Cương" not in redacted2
+    assert "[FULL_NAME]\nQA Engineer" in redacted2
+
+
+def test_phone_with_complex_country_code_and_zero_is_fully_redacted():
+    text = (
+        "Candidate Name\n"
+        "Phone 1: (+84) 0901 234 567\n"
+        "Phone 2: +84 (0) 901 234 567\n"
+        "Phone 3: (+84) 901 234 567"
+    )
+    redacted = _redact(text)
+    assert "(+84)" not in redacted
+    assert "+84" not in redacted
+    assert "901 234 567" not in redacted
+    assert "Phone 1: [PHONE]" in redacted
+    assert "Phone 2: [PHONE]" in redacted
+    assert "Phone 3: [PHONE]" in redacted
+
+
+
 
 
 
