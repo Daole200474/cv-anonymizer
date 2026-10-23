@@ -64,6 +64,13 @@ class VietnameseNameDetector(EntityDetector):
     LOCATION_AFTER = re.compile(
         r"^[ \t]*(?:,|-)?[ \t]*(?:đường|phố|quận|phường|thành\s*phố|tp\.?|tỉnh|huyện|xã)\b", re.I
     )
+    ORG_OR_SCHOOL_BEFORE = re.compile(
+        r"(?:trường|đại\s*học|đh|cao\s*đẳng|cđ|học\s*viện|viện|tiểu\s*học|thcs|thpt|"
+        r"công\s*ty|cong\s*ty|tập\s*đoàn|tap\s*doan|doanh\s*nghiệp|chi\s*nhánh|ngân\s*hàng|"
+        r"university|college|academy|institute|school|corp(?:oration)?|inc|ltd|company|bank|"
+        r"kỹ\s*thuật|ky\s*thuat)\s*$",
+        re.I,
+    )
 
     def detect(self, text: str, context: dict | None = None) -> list[Detection]:
         findings: list[Detection] = []
@@ -81,6 +88,8 @@ class VietnameseNameDetector(EntityDetector):
             if HeaderContactDetector.ROLE.search(value):
                 continue
             if self.LOCATION_BEFORE.search(before) or self.LOCATION_AFTER.search(after):
+                continue
+            if self.ORG_OR_SCHOOL_BEFORE.search(before):
                 continue
             findings.append(
                 Detection(

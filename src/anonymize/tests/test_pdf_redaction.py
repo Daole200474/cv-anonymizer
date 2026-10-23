@@ -170,8 +170,8 @@ def test_narrow_contact_fields_keep_their_placeholders(tmp_path: Path):
     output = pymupdf.open(destination)
     text = "\n".join(page.get_text() for page in output)
     output.close()
-    assert "[DATE_OF_BIRTH]" in text
-    assert "[GENDER]" in text
+    assert "[DOB]" in text
+    assert "[GEN]" in text
     assert "[ADDRESS]" in text
 
 

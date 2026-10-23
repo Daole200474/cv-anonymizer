@@ -82,6 +82,7 @@ def is_public_domain(url_or_domain: str) -> bool:
 VIETNAM_PROVINCES = {
     # 5 centrally-governed cities
     "hà nội", "hồ chí minh", "tp.hcm", "tphcm", "sài gòn", "đà nẵng", "hải phòng", "cần thơ",
+    "hanoi", "danang", "ho chi minh city", "hcmc", "saigon", "vietnam", "viet nam", "việt nam",
     # 58 provinces & major provincial cities
     "an giang", "bà rịa - vũng tàu", "bà rịa", "vũng tàu", "bắc giang", "bắc kạn", "bạc liêu",
     "bắc ninh", "bến tre", "bình định", "bình dương", "bình phước", "bình thuận", "cà mau",

@@ -21,14 +21,14 @@ class EducationDetector(EntityDetector):
         re.I,
     )
     DEGREE_WORDS = (
-        r"cử\s*nhân|kỹ\s*sư|thạc\s*sĩ|tiến\s*sĩ|bachelor|master|phd|b\.?s\.?|m\.?s\.?|"
+        r"cử\s*nhân|kỹ\s*sư|thạc\s*sĩ|tiến\s*sĩ|cao\s*đẳng|trung\s*cấp|bachelor|master|phd|b\.?s\.?|m\.?s\.?|"
         r"major|chuyên\s*ngành|ngành|faculty|department|gpa|xếp\s*loại"
     )
     WORD = r"[A-Za-zÀ-ỹĐđ0-9&'’]+(?:\.[A-Za-zÀ-ỹĐđ0-9]+)*\.?"
 
     SCHOOL = re.compile(
         rf"(?ix)(?:"
-        rf"\b(?:trường[ \t]+)?(?:đại[ \t]*học|đh|cao[ \t]*đẳng|học[ \t]*viện)[ \t]+"
+        rf"\b(?:trường[ \t]+(?:đại[ \t]*học|đh|cao[ \t]*đẳng|cđ|trung\s*cấp|học[ \t]*viện|viện)|đại[ \t]*học|đh|học[ \t]*viện|cđ[ \t]+(?:kỹ[ \t]*thuật|công[ \t]*nghệ|nghề))[ \t]+"
         rf"(?!(?:{DEGREE_WORDS})\b)"
         rf"{WORD}(?:[ \t]+(?!(?:{DEGREE_WORDS})\b){WORD}){{0,8}}"
         rf"(?:[ \t]*[-–—][ \t]*(?!(?:{DEGREE_WORDS})\b){WORD}(?:[ \t]+(?!(?:{DEGREE_WORDS})\b){WORD}){{0,5}})?"

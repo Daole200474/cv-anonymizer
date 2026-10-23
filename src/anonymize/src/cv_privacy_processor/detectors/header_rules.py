@@ -250,6 +250,34 @@ class HeaderContactDetector(EntityDetector):
                             )
                         )
 
+            # City / province locations (e.g. "Da Nang", "Hanoi", "Ho Chi Minh City")
+            # anywhere in the CV (header, experience, education).
+            for part in re.finditer(r"[^|•·;()–—\n\r]+", line):
+                raw_part = part.group()
+                part_text = raw_part.strip()
+                if part_text and self.HEADER_CITY.fullmatch(part_text):
+                    leading = len(raw_part) - len(raw_part.lstrip())
+                    val_start = offset + part.start() + leading
+                    findings.append(Detection(start=val_start, end=val_start + len(part_text), entity_type="EXACT_ADDRESS", confidence=0.88, source="city_location"))
+                elif "," in raw_part or " - " in raw_part:
+                    for sub in re.finditer(r"[^,]+", raw_part):
+                        raw_sub = sub.group()
+                        sub_text = raw_sub.strip()
+                        if sub_text and self.HEADER_CITY.fullmatch(sub_text):
+                            leading = len(raw_sub) - len(raw_sub.lstrip())
+                            val_start = offset + part.start() + sub.start() + leading
+                            findings.append(Detection(start=val_start, end=val_start + len(sub_text), entity_type="EXACT_ADDRESS", confidence=0.88, source="city_location"))
+                        elif " - " in raw_sub:
+                            dash_idx = 0
+                            for item in raw_sub.split(" - "):
+                                item_text = item.strip()
+                                if item_text and self.HEADER_CITY.fullmatch(item_text):
+                                    pos = raw_sub.find(item, dash_idx)
+                                    leading = len(item) - len(item.lstrip())
+                                    val_start = offset + part.start() + sub.start() + pos + leading
+                                    findings.append(Detection(start=val_start, end=val_start + len(item_text), entity_type="EXACT_ADDRESS", confidence=0.88, source="city_location"))
+                                dash_idx += len(item) + 3
+
             # Name immediately before a role line, e.g. "Name\nMANUAL TESTER".
             if (
                 index + 1 < len(lines)

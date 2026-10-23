@@ -3,7 +3,7 @@ from __future__ import annotations
 import re
 
 from .base import EntityDetector
-from .organization_guard import is_public_domain
+from .organization_guard import is_public_domain, is_vietnam_province
 from ..models import Detection
 
 
@@ -16,7 +16,9 @@ class OrganizationDetector(EntityDetector):
     available = True
 
     COMPANY_LABELS = (
-        r"company(?!\s+location)|employer|workplace|công\s*ty|doanh\s*nghiệp|nơi\s*làm\s*việc"
+        r"company(?!\s+location)|employer|workplace|"
+        r"công\s*ty|cong\s*ty|doanh\s*nghiệp|doanh\s*nghiep|"
+        r"tập\s*đoàn|tap\s*doan|nơi\s*làm\s*việc|noi\s*lam\s*viec"
     )
     COMPANY_LINE = re.compile(
         rf"""(?ix)
@@ -30,8 +32,8 @@ class OrganizationDetector(EntityDetector):
     LEGAL_ENTITY = re.compile(
         r"""(?x)
         \b(?:
-            (?i:(?:công[ \t]*ty[ \t]*(?:cổ[ \t]*phần|cp|tnhh(?:[ \t]*mtv)?|trách[ \t]*nhiệm[ \t]*hữu[ \t]*hạn)?|tập[ \t]*đoàn))[ \t]+
-            [A-Za-zÀ-ỹĐđ0-9&'’.-]+(?:[ \t]+[A-Za-zÀ-ỹĐđ0-9&'’.-]+){0,5}
+            (?i:(?:(?:công|cong)[ \t]*(?:ty|ti)[ \t]*(?:cổ[ \t]*phần|co[ \t]*phan|cp|tnhh(?:[ \t]*mtv)?|trách[ \t]*nhiệm[ \t]*hữu[ \t]*hạn|trach[ \t]*nhiem[ \t]*huu[ \t]*han)?|tập[ \t]*đoàn|tap\s*doan))[ \t]+
+            [A-Za-zÀ-ỹĐđ0-9&'’.-]+(?:[ \t]+[A-Za-zÀ-ỹĐđ0-9&'’.-]+){0,7}
             |
             (?<!\bat[ \t])(?<!\bfor[ \t])
             [A-ZÀ-ỸĐ][A-Za-zÀ-ỹĐđ0-9&'’.-]*(?:[ \t]+[A-ZÀ-ỸĐ][A-Za-zÀ-ỹĐđ0-9&'’.-]*){0,3}[ \t]+
@@ -73,13 +75,13 @@ class OrganizationDetector(EntityDetector):
         r"""(?x)
         ^(?P<role>[A-Za-zÀ-ỹĐđ0-9/&'’.\s-]{2,50})
         [ \t]+(?P<sep>[-–—|]|(?i:\bat\b|@))[ \t]+
-        (?P<org>[A-ZÀ-ỸĐ][A-Za-zÀ-ỹĐđ0-9&'’.-]+(?:\s+[A-ZÀ-ỸĐ][A-Za-zÀ-ỹĐđ0-9&'’.-]+){0,5})
+        (?P<org>[A-ZÀ-ỸĐ][A-Za-zÀ-ỹĐđ0-9&'’.-]+(?:\s+[A-ZÀ-ỸĐ][A-Za-zÀ-ỹĐđ0-9&'’.-]+){0,8})
         (?P<tail>[ \t]*[|•·].*)?$
         """
     )
     COMPANY_SEP_ROLE = re.compile(
         r"""(?x)
-        ^(?P<org>[A-ZÀ-ỸĐ][A-Za-zÀ-ỹĐđ0-9&'’.-]+(?:\s+[A-ZÀ-ỸĐ][A-Za-zÀ-ỹĐđ0-9&'’.-]+){0,5})
+        ^(?P<org>[A-ZÀ-ỸĐ][A-Za-zÀ-ỹĐđ0-9&'’.-]+(?:\s+[A-ZÀ-ỸĐ][A-Za-zÀ-ỹĐđ0-9&'’.-]+){0,8})
         [ \t]+(?P<sep>[-–—|]|(?i:\bat\b|@))[ \t]+
         (?P<role>[A-Za-zÀ-ỹĐđ0-9/&'’.\s-]{2,50})
         (?P<tail>[ \t]*[|•·].*)?$
@@ -109,7 +111,7 @@ class OrganizationDetector(EntityDetector):
         rf"""(?ix)
         ^(?P<date>{DATE_PREFIX})
         \s*[:：|•·–—-]\s*
-        (?P<org>[A-ZÀ-ỸĐ0-9][A-Za-zÀ-ỹĐđ0-9&\'’.-]+(?:\s+[A-ZÀ-ỸĐ0-9][A-Za-zÀ-ỹĐđ0-9&\'’.-]+){{0,5}})
+        (?P<org>[A-ZÀ-ỸĐ0-9][A-Za-zÀ-ỹĐđ0-9&\'’.-]+(?:\s+[A-ZÀ-ỸĐ0-9][A-Za-zÀ-ỹĐđ0-9&\'’.-]+){{0,8}})
         (?P<tail>\s*[|•·].*)?$
         """
     )
@@ -218,6 +220,7 @@ class OrganizationDetector(EntityDetector):
                     and not self.ROLE_KEYWORD.search(org_val)
                     and org_val.casefold() not in self.NON_ORGANIZATION_TERMS
                     and org_val.casefold() not in self.NON_COMPANY_HEADINGS
+                    and not is_vietnam_province(org_val)
                 ):
                     lead = len(raw_line) - len(raw_line.lstrip())
                     val_start = offset + lead + m_rc.start("org")
@@ -241,6 +244,7 @@ class OrganizationDetector(EntityDetector):
                     and not self.ROLE_KEYWORD.search(org_val)
                     and org_val.casefold() not in self.NON_ORGANIZATION_TERMS
                     and org_val.casefold() not in self.NON_COMPANY_HEADINGS
+                    and not is_vietnam_province(org_val)
                 ):
                     lead = len(raw_line) - len(raw_line.lstrip())
                     val_start = offset + lead + m_cr.start("org")
@@ -261,6 +265,7 @@ class OrganizationDetector(EntityDetector):
                         and not self.ROLE_KEYWORD.search(org_val)
                         and org_val.casefold() not in self.NON_ORGANIZATION_TERMS
                         and org_val.casefold() not in self.NON_COMPANY_HEADINGS
+                        and not is_vietnam_province(org_val)
                     ):
                         lead = len(raw_line) - len(raw_line.lstrip())
                         val_start = offset + lead + m_dc.start("org") + m_rc.start("org")
@@ -271,6 +276,7 @@ class OrganizationDetector(EntityDetector):
                     not self.ROLE_KEYWORD.search(org_val)
                     and org_val.casefold() not in self.NON_ORGANIZATION_TERMS
                     and org_val.casefold() not in self.NON_COMPANY_HEADINGS
+                    and not is_vietnam_province(org_val)
                 ):
                     lead = len(raw_line) - len(raw_line.lstrip())
                     val_start = offset + lead + m_dc.start("org")

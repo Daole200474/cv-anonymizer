@@ -27,6 +27,7 @@ def _redact(text: str) -> str:
         + OrganizationDetector().detect(text)
         + PublicationDetector().detect(text)
         + AwardDetector().detect(text)
+        + EducationDetector().detect(text)
     )
     return redact(text, hits)[0]
 
@@ -37,8 +38,8 @@ def test_label_without_colon_natural_language_dob_gender_and_address_are_redacte
     assert "04 July 2004" not in redacted
     assert "Male" not in redacted
     assert "Ho Chi Minh City, Vietnam" not in redacted
-    assert "[DATE_OF_BIRTH]" in redacted
-    assert "[GENDER]" in redacted
+    assert "[DOB]" in redacted
+    assert "[GEN]" in redacted
     assert "[ADDRESS]" in redacted
 
 
@@ -55,7 +56,7 @@ def test_experience_date_is_retained_but_birth_year_with_label_is_redacted():
     redacted = _redact(text)
     assert "2022 - 2024" in redacted
     assert "2004" not in redacted
-    assert "[DATE_OF_BIRTH]" in redacted
+    assert "[DOB]" in redacted
 
 
 def test_phone_formats_id_label_and_url_are_redacted():
@@ -86,8 +87,8 @@ def test_icon_contact_header_redacts_medium_confidence_fields():
     assert "123 Example Street, Hanoi" not in redacted
     assert "Jan 04, 1997" not in redacted
     assert "synthetic-user" not in redacted
-    assert "[FULL_NAME]" in redacted and "[GENDER]" in redacted
-    assert "[ADDRESS]" in redacted and "[DATE_OF_BIRTH]" in redacted and "[PROFILE_URL]" in redacted
+    assert "[FULL_NAME]" in redacted and "[GEN]" in redacted
+    assert "[ADDRESS]" in redacted and "[DOB]" in redacted and "[PROFILE_URL]" in redacted
 
 
 def test_font_awesome_location_arrow_marks_the_following_header_value_as_an_address():
@@ -169,14 +170,14 @@ def test_uppercase_two_line_header_name_and_unlabelled_header_date_are_redacted(
     assert "SYNTHETIC PERSON" not in redacted
     assert "LASTNAME" not in redacted
     assert "01/02/1999" not in redacted
-    assert "[FULL_NAME]" in redacted and "[DATE_OF_BIRTH]" in redacted
+    assert "[FULL_NAME]" in redacted and "[DOB]" in redacted
 
 
 def test_header_date_with_an_extraction_artifact_is_redacted():
     text = "SYNTHETIC PERSON\nLASTNAME\n01/11/11997\nMANUAL TESTER"
     redacted = _redact(text)
     assert "01/11/11997" not in redacted
-    assert "[DATE_OF_BIRTH]" in redacted
+    assert "[DOB]" in redacted
 
 
 def test_social_profile_split_across_two_lines_is_redacted():
@@ -215,7 +216,7 @@ def test_name_with_interleaved_contact_fields_and_header_address_are_redacted():
     assert "[ADDRESS]" in redacted and "[FULL_NAME]" in redacted
 
 
-def test_standalone_city_in_the_header_is_redacted_but_job_city_is_retained():
+def test_standalone_city_in_the_header_and_job_city_are_both_redacted():
     text = (
         "Synthetic Person\n"
         "Backend Developer\n"
@@ -226,7 +227,7 @@ def test_standalone_city_in_the_header_is_redacted_but_job_city_is_retained():
     redacted = _redact(text)
     assert "Hanoi, Vietnam" not in redacted
     assert "Example Company" not in redacted
-    assert "[ORGANIZATION] - Hanoi" in redacted
+    assert "[ORGANIZATION] - [ADDRESS]" in redacted
     assert "[ADDRESS]" in redacted
 
 
@@ -596,7 +597,8 @@ def test_unique_awards_and_competition_names_are_redacted_while_prizes_are_retai
     redacted = _redact(text)
     assert "Thủ khoa Đại học Bách Khoa năm 2023" not in redacted
     assert "[AWARD]" in redacted
-    assert "Giải Nhất - Olympic Tin học Sinh viên Trường Đại học Bách Khoa" in redacted
+    assert "Giải Nhất - Olympic Tin học Sinh viên" in redacted
+    assert "[SCHOOL]" in redacted
     assert "First Prize in National AI Hackathon 2023" in redacted
     assert "Top 3 Tech Challenge 2022" in redacted
     assert "Học bổng tài năng Vingroup 2022" in redacted
@@ -911,6 +913,53 @@ def test_awards_section_does_not_leak_into_work_experience_bullets():
     assert "Highland Internal Barista" in redacted
     assert "Main responsibilities:" in redacted
     assert "Manual Tester" in redacted
+
+
+def test_technical_college_with_historical_name_is_redacted_as_school_not_person_name():
+    text = (
+        "HỌC VẤN\n"
+        "Cao đẳng Công nghệ Thông tin — Trường CĐ Kỹ thuật Cao Thắng (2015 – 2018)."
+    )
+    redacted = _redact(text)
+    assert "[FULL_NAME]" not in redacted
+    assert "Trường CĐ Kỹ thuật Cao Thắng" not in redacted
+    assert "Cao Thắng" not in redacted
+    assert "[SCHOOL]" in redacted
+    assert "Cao đẳng Công nghệ Thông tin" in redacted
+
+
+def test_unaccented_company_name_is_redacted_as_organization():
+    text = (
+        "Professional Experience\n"
+        "Data Scientist — Cong ty Co phan Cong nghe Sao Mai\n"
+        "07/2018 - 02/2020 | Hanoi"
+    )
+    redacted = _redact(text)
+    assert "Cong ty Co phan Cong nghe Sao Mai" not in redacted
+    assert "[ORGANIZATION]" in redacted
+    assert "Data Scientist" in redacted
+    assert "Hanoi" not in redacted
+    assert "[ADDRESS]" in redacted
+
+
+def test_experience_and_education_cities_are_redacted_as_address_not_organization():
+    text = (
+        "Professional Experience\n"
+        "Full-stack Developer — Tech Corp\n"
+        "04/2021 - Present | Da Nang\n"
+        "Backend Developer — Data Labs\n"
+        "09/2019 - 03/2021 | Ho Chi Minh City\n"
+        "Education\n"
+        "B.Sc. Software Engineering — Stanford University, Da Nang, 2015 - 2019"
+    )
+    redacted = _redact(text)
+    assert "Da Nang" not in redacted
+    assert "Ho Chi Minh City" not in redacted
+    assert "04/2021 - Present | [ADDRESS]" in redacted
+    assert "09/2019 - 03/2021 | [ADDRESS]" in redacted
+    assert "[ORGANIZATION]" in redacted
+    assert "[SCHOOL]" in redacted
+
 
 
 

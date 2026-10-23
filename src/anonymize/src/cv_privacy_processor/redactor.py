@@ -45,8 +45,8 @@ PLACEHOLDERS = {
     "PERSON_NAME": "[FULL_NAME]",
     "EMAIL": "[EMAIL]",
     "PHONE": "[PHONE]",
-    "DOB": "[DATE_OF_BIRTH]",
-    "GENDER": "[GENDER]",
+    "DOB": "[DOB]",
+    "GENDER": "[GEN]",
     "MARITAL_STATUS": "[MARITAL_STATUS]",
     "EXACT_ADDRESS": "[ADDRESS]",
     "NATIONAL_ID": "[NATIONAL_ID]",
@@ -61,6 +61,7 @@ PLACEHOLDERS = {
     "ORGANIZATION": "[ORGANIZATION]",
     "PUBLICATION": "[PUBLICATION]",
     "AWARD": "[AWARD]",
+    "LOCATION": "[ADDRESS]",
 }
 
 

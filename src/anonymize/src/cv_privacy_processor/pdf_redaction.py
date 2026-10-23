@@ -152,7 +152,7 @@ def _add_placeholder(page, rect, label: str) -> None:
     label_width_at_one_point = pymupdf.get_text_length(label, fontname="helv", fontsize=1)
     width_limited_size = available_width / label_width_at_one_point if label_width_at_one_point else 9.0
     height_limited_size = available_height / 1.25
-    # 2.5pt remains extractable while allowing [DATE_OF_BIRTH] in narrow CV fields.
+    # 2.5pt remains extractable while allowing [DOB] in narrow CV fields.
     font_size = max(2.5, min(9.0, width_limited_size, height_limited_size))
     target = pymupdf.Rect(rect.x0 + padding, rect.y0 + padding, rect.x1 - padding, rect.y1 - padding)
     inserted = page.insert_textbox(target, label, fontname="helv", fontsize=font_size, color=(0, 0, 0), align=0)

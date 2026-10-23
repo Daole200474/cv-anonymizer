@@ -44,8 +44,8 @@ flowchart LR
 | Số điện thoại | Regex | `[PHONE]` |
 | LinkedIn/GitHub/portfolio | Regex URL | `[PROFILE_URL]` |
 | Địa chỉ | Keyword + regex + review | `[ADDRESS]` |
-| Ngày sinh | Keyword + regex + review | `[DATE_OF_BIRTH]` |
-| Giới tính | Keyword + regex + review | `[GENDER]` |
+| Ngày sinh | Keyword + regex + review | `[DOB]` |
+| Giới tính | Keyword + regex + review | `[GEN]` |
 | Ảnh chân dung | Image detection + review | `[IMAGE-PERSONAL]` |
 | QR code | Image detection + review | `[QR_CODE]` |
 
