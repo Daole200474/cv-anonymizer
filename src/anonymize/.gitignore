@@ -10,6 +10,7 @@ outputs/
 private_inputs/
 private_outputs/
 private_extractions/
+private_reviews/
 *.pdf
 *.docx
 *.png

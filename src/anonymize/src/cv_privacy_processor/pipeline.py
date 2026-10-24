@@ -5,7 +5,6 @@ from .detectors import (
     AwardDetector,
     ContextDetector,
     EducationDetector,
-    EnglishEntityDetector,
     HeaderContactDetector,
     HeaderLayoutContactDetector,
     HeaderLayoutNameDetector,
@@ -14,7 +13,6 @@ from .detectors import (
     PublicationDetector,
     ReferenceDetector,
     RegexDetector,
-    VietnameseEntityDetector,
     VietnameseNameDetector,
     exclude_public_tool_false_positives,
 )
@@ -24,7 +22,7 @@ from .intake import IntakeError, inspect_file
 from .models import CVData, CVOutput, Detection, ExtractedBlock, Processing, Status
 from .normalize import language_hints, normalize_text
 from .policy import Policy
-from .redactor import INDIRECT, SENSITIVE, redact, resolve_spans
+from .redactor import INDIRECT, SENSITIVE, redact, resolve_spans, should_redact
 from .review import ProtectedReviewArtifact, RedactedReviewBlock, ReviewBody
 from .validator import quality_gate
 from datetime import datetime, timezone
@@ -62,12 +60,16 @@ def _normalized_text_with_ranges(
 
 
 def _redacted_review_blocks(
-    ranges: list[tuple[ExtractedBlock, int, int]], detections: list[Detection], high_privacy: bool
+    ranges: list[tuple[ExtractedBlock, int, int]],
+    detections: list[Detection],
+    high_privacy: bool,
+    policy: Policy | None = None,
 ) -> list[RedactedReviewBlock]:
     """Apply selected spans to each layout fragment without raw-text leakage."""
     selected = [
         item for item in resolve_spans(detections)
-        if item.entity_type in SENSITIVE or (high_privacy and item.entity_type in INDIRECT)
+        if (item.entity_type in SENSITIVE or (high_privacy and item.entity_type in INDIRECT))
+        and should_redact(item, policy)
     ]
     result: list[RedactedReviewBlock] = []
     for block, start, end in ranges:
@@ -82,7 +84,7 @@ def _redacted_review_blocks(
             for item in selected
             if item.start < end and item.end > start
         ]
-        redacted_block, _ = redact(normalize_text(block.text), local, high_privacy=high_privacy)
+        redacted_block, _ = redact(normalize_text(block.text), local, high_privacy=high_privacy, policy=policy)
         result.append(
             RedactedReviewBlock(
                 page=block.page,
@@ -127,14 +129,10 @@ def _analyze_file(path: Path, policy: Policy, allowed_root: Path | None = None, 
         PublicationDetector(),
         AwardDetector(),
     ]
-    vi_ner, en_ner = VietnameseEntityDetector(), EnglishEntityDetector()
-    # Both adapters are invoked for vi/en/mixed/unknown input; no language guess disables a detector.
-    detectors.extend([vi_ner, en_ner])
     detections = [item for detector in detectors for item in detector.detect(text, {"languages": languages})]
     detections.extend(HeaderLayoutNameDetector().detect_ranges(text_ranges))
     detections.extend(HeaderLayoutContactDetector().detect_ranges(text_ranges))
-    # A label itself must never be converted to [FULL_NAME], even if a local
-    # NER adapter classifies an unusual all-caps layout incorrectly.
+    # A label itself must never be converted to [FULL_NAME].
     detections = [
         item for item in detections
         if not (
@@ -143,9 +141,9 @@ def _analyze_file(path: Path, policy: Policy, allowed_root: Path | None = None, 
         )
     ]
     detections = exclude_public_tool_false_positives(text, detections)
-    redacted, counts = redact(text, detections, high_privacy=policy.high_privacy)
-    status, flags = quality_gate(redacted, blocks, policy, vi_ner.available and en_ner.available, manual_review_completed)
-    if any(item.entity_type in {"SCHOOL", "EDUCATION_PERIOD"} for item in detections):
+    redacted, counts = redact(text, detections, high_privacy=policy.high_privacy, policy=policy)
+    status, flags = quality_gate(redacted, blocks, policy, manual_review_completed)
+    if policy.redact_school and any(item.entity_type in {"SCHOOL", "EDUCATION_PERIOD"} for item in detections):
         flags = sorted(set(flags) | {"INDIRECT_EDUCATION_IDENTIFIER"})
     methods = sorted({block.extraction_method for block in blocks})
     processing = Processing(status=status, source_format=intake.source_format, extraction_methods=methods, ocr_used="ocr" in methods, manual_review_completed=manual_review_completed, risk_flags=flags, pii_replacement_counts=counts, detected_languages=languages, language_detection_uncertain=uncertain_language)
@@ -172,7 +170,7 @@ def create_protected_review(path: Path, policy: Policy, allowed_root: Path | Non
         processing=processing,
         review=ReviewBody(
             redacted_text=redacted,
-            redacted_blocks=_redacted_review_blocks(ranges, detections, policy.high_privacy),
+            redacted_blocks=_redacted_review_blocks(ranges, detections, policy.high_privacy, policy=policy),
         ),
     )
 
@@ -202,12 +200,12 @@ def create_anonymized_pdf(
     }
     if scan_pages and not manual_review_completed:
         raise PdfRedactionError("PDF_SCAN_MANUAL_REVIEW_REQUIRED")
-    if any(
-        block.block_type == "scan_ocr_line"
-        and (block.quality is None or block.quality < policy.minimum_ocr_confidence)
-        for block in blocks
-    ):
-        raise PdfRedactionError("OCR_CONFIDENCE_TOO_LOW")
+    scan_blocks = [b for b in blocks if b.block_type == "scan_ocr_line"]
+    if scan_blocks:
+        valid_qualities = [b.quality for b in scan_blocks if b.quality is not None]
+        avg_quality = sum(valid_qualities) / len(valid_qualities) if valid_qualities else 0.0
+        if not valid_qualities or avg_quality < policy.minimum_ocr_confidence:
+            raise PdfRedactionError("OCR_CONFIDENCE_TOO_LOW")
     result = redact_pdf(
         intake.resolved_path,
         destination,
@@ -215,9 +213,10 @@ def create_anonymized_pdf(
         ranges,
         detections,
         redact_embedded_images=redact_embedded_images,
+        policy=policy,
     )
     source_text, _source_ranges = _normalized_text_with_ranges(blocks)
-    if not verify_pdf_redaction(destination, source_text, detections):
+    if not verify_pdf_redaction(destination, source_text, detections, policy=policy):
         destination.unlink(missing_ok=True)
         raise PdfRedactionError("PDF_REDACTION_VERIFICATION_FAILED")
     return result

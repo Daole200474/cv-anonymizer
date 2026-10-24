@@ -66,7 +66,7 @@ def test_phone_formats_id_label_and_url_are_redacted():
     assert "0901.234.567" not in redacted
     assert "A12345678" not in redacted
     assert "www.example-portfolio.test/path" not in redacted
-    assert "[PHONE]" in redacted and "[NATIONAL_ID]" in redacted and "[PROFILE_URL]" in redacted
+    assert "[+84_PHONE]" in redacted and "[NATIONAL_ID]" in redacted and "[PROFILE_URL]" in redacted
 
 
 def test_company_location_without_contact_label_is_preserved():
@@ -237,7 +237,7 @@ def test_city_in_a_pipe_separated_header_contact_line_is_redacted():
     assert "synthetic.person@example.test" not in redacted
     assert "0901 234 567" not in redacted
     assert "Hanoi, Vietnam" not in redacted
-    assert "[EMAIL]" in redacted and "[PHONE]" in redacted and "[ADDRESS]" in redacted
+    assert "[EMAIL]" in redacted and "[+84_PHONE]" in redacted and "[ADDRESS]" in redacted
 
 
 def test_summary_paragraph_is_not_mistaken_for_an_unlabelled_header_address():
@@ -442,7 +442,7 @@ def test_pipe_separated_social_handles_in_contact_line_are_redacted():
     assert "0901 234 567" not in redacted
     assert "dao-le" not in redacted
     assert "in/dao-le" not in redacted
-    assert "[EMAIL]" in redacted and "[PHONE]" in redacted
+    assert "[EMAIL]" in redacted and "[+84_PHONE]" in redacted
     assert redacted.count("[PROFILE_URL]") == 2
 
 
@@ -742,7 +742,7 @@ def test_pipe_separated_contact_with_administrative_address_is_redacted():
     assert "0903 456 789" not in redacted
     assert "[ADDRESS]" in redacted
     assert "[EMAIL]" in redacted
-    assert "[PHONE]" in redacted
+    assert "[+84_PHONE]" in redacted
     assert "Backend Developer (Python/Django)" in redacted
 
 
@@ -771,7 +771,7 @@ def test_contact_sidebar_without_label_redacts_city_and_neighbor_address():
     assert "behance.net/anhdesign" not in redacted
     assert "[ADDRESS]" in redacted
     assert "[EMAIL]" in redacted
-    assert "[PHONE]" in redacted
+    assert "[+84_PHONE]" in redacted
     assert "[PROFILE_URL]" in redacted
 
 
@@ -786,6 +786,15 @@ def test_resolve_spans_priority_inversion_direct_pii_wins_when_indirect_starts_e
     resolved = resolve_spans([org, name])
     assert len(resolved) == 1
     assert resolved[0].entity_type == "PERSON_NAME"
+
+
+def test_school_acronym_supersedes_sub_address_without_fragmentation():
+    text = "Sinh viên năm 4 ngành Công nghệ Thông tin tại HCM-UTE (GPA: 3.3/4.0)"
+    redacted = _redact(text)
+    assert "HCM-UTE" not in redacted
+    assert "-UTE" not in redacted
+    assert "[SCHOOL]" in redacted
+    assert "[ADDRESS]" not in redacted
 
 
 def test_vietnamese_unaccented_names_are_redacted():
@@ -984,11 +993,137 @@ def test_phone_with_complex_country_code_and_zero_is_fully_redacted():
     )
     redacted = _redact(text)
     assert "(+84)" not in redacted
-    assert "+84" not in redacted
+    assert "+84 (" not in redacted
     assert "901 234 567" not in redacted
-    assert "Phone 1: [PHONE]" in redacted
-    assert "Phone 2: [PHONE]" in redacted
-    assert "Phone 3: [PHONE]" in redacted
+    assert "Phone 1: [+84_PHONE]" in redacted
+    assert "Phone 2: [+84_PHONE]" in redacted
+    assert "Phone 3: [+84_PHONE]" in redacted
+
+
+def test_vietnam_phone_placeholder_is_plus_84_and_intl_is_phone():
+    text = (
+        "Candidate Contact\n"
+        "VN Mobile: 0912 345 678\n"
+        "VN Code: +84 901 234 567\n"
+        "Contact: +123-456-7890\n"
+        "Phone: +1 (555) 123-4567"
+    )
+    redacted = _redact(text)
+    assert "0912 345 678" not in redacted
+    assert "+84 901 234 567" not in redacted
+    assert "+123-456-7890" not in redacted
+    assert "+1 (555) 123-4567" not in redacted
+    assert "VN Mobile: [+84_PHONE]" in redacted
+    assert "VN Code: [+84_PHONE]" in redacted
+    assert "Contact: [PHONE]" in redacted
+    assert "Phone: [PHONE]" in redacted
+
+
+def test_contact_header_with_icon_garbage_gender_and_dob_are_redacted():
+    text = (
+        "Lê Tiên Tiến\n"
+        "MANUAL TESTER/QUALITY CONTROL\n"
+        "& Male\n"
+        "f§ Jan 04, 1997\n"
+        "035.548.9780\n"
+        "letientientien1997@gmail.com\n"
+        "9 Gia Lam, Hanoi, Vietnam"
+    )
+    redacted = _redact(text)
+    assert "Male" not in redacted
+    assert "Jan 04, 1997" not in redacted
+    assert "Lê Tiên Tiến" not in redacted
+    assert "035.548.9780" not in redacted
+    assert "[GEN]" in redacted
+    assert "[DOB]" in redacted
+    assert "MANUAL TESTER/QUALITY CONTROL" in redacted
+
+
+def test_split_multiline_vietnamese_name_is_fully_redacted():
+    text = (
+        "TRAN HUONG\n"
+        "QUYNH\n"
+        "MANUAL TESTER\n"
+        "Email: quynh@example.com"
+    )
+    redacted = _redact(text)
+    assert "TRAN HUONG" not in redacted
+    assert "QUYNH" not in redacted
+    assert "[FULL_NAME]" in redacted
+    assert "MANUAL TESTER" in redacted
+
+
+def test_ocr_single_line_header_separates_vietnamese_name_from_job_role():
+    text = "PHAM THI DUNG Quality Control Date of birth: August 3, 2000"
+    redacted = _redact(text)
+    assert "PHAM THI DUNG" not in redacted
+    assert "[FULL_NAME]" in redacted
+    assert "Quality Control" in redacted
+
+
+def test_ocr_single_line_header_separates_vietnamese_name_from_objective():
+    text = "NGO VAN NINH OBJECTIVE AI ENGINEER INTERN"
+    redacted = _redact(text)
+    assert "NGO VAN NINH" not in redacted
+    assert "[FULL_NAME]" in redacted
+    assert "OBJECTIVE" in redacted
+    assert "AI ENGINEER INTERN" in redacted
+
+
+def test_vietnamese_name_pattern_does_not_mask_street_names_with_english_suffix():
+    text = "Address: Luu Huu Phuoc St., Hanoi, Vietnam\nLe Duc Tho Street, Ward 15"
+    hits = VietnameseNameDetector().detect(text)
+    assert not any(item.entity_type == "PERSON_NAME" for item in hits)
+
+
+def test_address_with_leading_icons_or_ocr_typo():
+    text = "emailcuadao@gmail.com 4 Ho Chi Minh City, Vietnam\nSkills: Python"
+    redacted = _redact(text)
+    assert "Ho Chi Minh City, Vietnam" not in redacted
+    assert "[ADDRESS]" in redacted
+
+    text_typo = "Phone: +84334072027 © to Chiminh city, Vietnam\nSkills: Python"
+    redacted_typo = _redact(text_typo)
+    assert "to Chiminh city, Vietnam" not in redacted_typo
+    assert "[ADDRESS]" in redacted_typo
+
+
+def test_multiline_address_continuation():
+    text = (
+        "Dia chi: Le Duc Tho Street, Ward 15, Go Vap\n"
+        "District, Ho Chi Minh City, Vietnam\n"
+        "Website: https://github.com/Daole200474"
+    )
+    redacted = _redact(text)
+    assert "Le Duc Tho Street, Ward 15, Go Vap" not in redacted
+    assert "District, Ho Chi Minh City, Vietnam" not in redacted
+    assert redacted.count("[ADDRESS]") >= 1
+
+
+def test_dob_year_and_unaccented_label():
+    text1 = "gay sinh: 04 July 2004\nSkills: Python"
+    assert "[DOB]" in _redact(text1)
+
+    text2 = "Nam sinh: 2004\nSkills: Python"
+    assert "[DOB]" in _redact(text2)
+
+    text3 = "Sinh nam: 2004\nSkills: Python"
+    assert "[DOB]" in _redact(text3)
+
+    text4 = "YOB: 2004\nSkills: Python"
+    assert "[DOB]" in _redact(text4)
+
+
+def test_social_url_with_ocr_split_trailing_digits():
+    text = "Website www.linkedin.com/in/daole4 72004\nSkills: Python"
+    redacted = _redact(text)
+    assert "daole4" not in redacted
+    assert "72004" not in redacted
+    assert "[PROFILE_URL]" in redacted
+
+
+
+
 
 
 

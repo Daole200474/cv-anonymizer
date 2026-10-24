@@ -14,7 +14,7 @@ class RegexDetector(EntityDetector):
     available = True
     # The final domain label must contain letters. This prevents technical
     # metrics such as ``mAP@0.5`` from being mistaken for an email address.
-    EMAIL = re.compile(r"(?<![\w.+-])[\w.+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,63}\b")
+    EMAIL = re.compile(r"(?<![\w.+-])[\w.+-]+[(<\[]?@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,63}\b")
     EMAIL_OBFUSCATED = re.compile(
         r"""(?ix)
         \b[A-Z0-9][A-Z0-9._%+\-]{0,63}
@@ -32,11 +32,11 @@ class RegexDetector(EntityDetector):
         (?=$|[ \t,;|•·\n\r])"""
     )
     SOCIAL_URL = re.compile(
-        r"""(?ix)\b(?:https?://)?(?:www\.)?
+        r"""(?ix)\b(?:https?://)?(?:www\.?)?
         (?:linkedin\.com/in|github\.com|gitlab\.com|facebook\.com|fb\.com|instagram\.com|
         tiktok\.com|x\.com|twitter\.com|zalo\.me|t\.me|telegram\.me|behance\.net|
         dribbble\.com|medium\.com|stackoverflow\.com/users)
-        /[^\s<>()]+"""
+        /[^\s<>()]+(?:[ \t]+\d[a-z0-9_.-]{0,11})*"""
     )
     SOCIAL_URL_CONTINUED = re.compile(
         r"""(?mx)\b(?:https?://)?(?:www\.)?
@@ -60,7 +60,7 @@ class RegexDetector(EntityDetector):
     )
     PHONE_LABELLED = re.compile(
         r"""(?ix)
-        \b(?:phone|tel(?:ephone)?|mobile|sđt|số[ \t]*điện[ \t]*thoại)\b[ \t]*[:#-]?[ \t]*
+        \b(?:phone|tel(?:ephone)?|mobile|sđt|số[ \t]*điện[ \t]*thoại|contact)\b[ \t]*[:#-]?[ \t]*
         (?P<value>\+?[ \t]*\d{1,3}(?:[ \t.()\-]*\d){7,14})
         """
     )
@@ -70,12 +70,13 @@ class RegexDetector(EntityDetector):
         (?P<value>[A-Z0-9][A-Z0-9 \t-]{5,31})\s*$"""
     )
     DOB = re.compile(
-        r"(?ix)(?:date\s*of\s*birth|birth\s*date|\bdob\b|ngày\s*sinh|năm\s*sinh)\s*[:\-]?\s*"
+        r"(?ix)(?:[^\w\s]\s*)?(?:date\s*of\s*birth|birth\s*date|\bdob\b|\byob\b|birth\s*year|year\s*of\s*birth|"
+        r"ng[àa]y\s*sinh|n[ăa]m\s*sinh|sinh\s*n[ăa]m|gay\s*sinh)\s*[:\-]?\s*"
         r"(\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[/-]\d{1,2}[/-]\d{2,5}|"
         r"\d{1,2}\s+(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|"
         r"jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+\d{4}|"
         r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|"
-        r"sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+\d{1,2},?\s+\d{4}|\d{4})"
+        r"sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+\d{1,2},?\s+\d{4}|\b(?:19|20)\d{2}\b)"
     )
 
     def detect(self, text: str, context: dict | None = None) -> list[Detection]:

@@ -75,7 +75,7 @@ REGEX_RULES = {
 
 | Dữ liệu | Cách xác định | Placeholder | Lý do cần context |
 |---|---|---|---|
-| Họ tên | Header CV, NER/AI, review | `[FULL_NAME]` | Regex không phân biệt chắc chắn name với title/organization. |
+| Họ tên | Header CV, Vietnamese Name Rules, review | `[FULL_NAME]` | Regex không phân biệt chắc chắn name với title/organization. |
 | Địa chỉ | `Address`/`Địa chỉ` và text block cùng dòng/kế tiếp | `[ADDRESS]` | Không có format duy nhất. |
 | Ngày sinh | Chỉ match date khi gần `DOB`, `Date of Birth`, `Ngày sinh` | `[DOB]` | Không che date của kinh nghiệm làm việc. |
 | Giới tính | Chỉ match value khi gần `Gender`, `Giới tính` | `[GEN]` | `male`, `female` có thể xuất hiện trong nội dung khác. |

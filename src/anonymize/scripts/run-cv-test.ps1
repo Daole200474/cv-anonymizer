@@ -6,8 +6,6 @@ $inputDir = Join-Path $projectRoot "private_inputs"
 $outputDir = Join-Path $projectRoot "private_outputs"
 $reviewDir = Join-Path $projectRoot "protected_reviews"
 $cli = Join-Path $projectRoot ".venv\Scripts\cv-anonymize.exe"
-$viModel = Join-Path $projectRoot "models\ner\vi"
-$enModel = Join-Path $projectRoot "models\ner\en"
 
 if (-not (Test-Path -LiteralPath $cli -PathType Leaf)) {
     Write-Error "SETUP_REQUIRED: virtual environment or cv-anonymize command is missing."
@@ -20,11 +18,6 @@ if (-not (Test-Path -LiteralPath $inputDir -PathType Container)) {
 if (-not (Test-Path -LiteralPath $reviewDir -PathType Container)) {
     Write-Error "PROTECTED_REVIEW_DIR_MISSING: create and restrict protected_reviews before review."
     exit 1
-}
-if ((Test-Path -LiteralPath $viModel -PathType Container) -and (Test-Path -LiteralPath $enModel -PathType Container)) {
-    # These paths are local model weights; this does not enable network access.
-    $env:CV_PRIVACY_VI_NER_MODEL = $viModel
-    $env:CV_PRIVACY_EN_NER_MODEL = $enModel
 }
 
 $files = Get-ChildItem -LiteralPath $inputDir -File | Where-Object {

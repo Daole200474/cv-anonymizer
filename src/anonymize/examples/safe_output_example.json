@@ -7,7 +7,7 @@
     "extraction_methods": ["pdf_text"],
     "ocr_used": false,
     "manual_review_completed": false,
-    "risk_flags": ["LOCAL_NER_UNAVAILABLE", "MANUAL_REVIEW_REQUIRED"],
+    "risk_flags": ["UNCERTAIN_DOCUMENT_LAYOUT", "MANUAL_REVIEW_REQUIRED"],
     "pii_replacement_counts": {"PERSON_NAME": 1, "PHONE": 1, "EMAIL": 1},
     "detected_languages": ["vi", "en"],
     "language_detection_uncertain": true

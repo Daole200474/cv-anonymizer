@@ -5,7 +5,7 @@ from .models import ExtractedBlock, Status
 from .policy import Policy
 
 
-def quality_gate(redacted_text: str, blocks: list[ExtractedBlock], policy: Policy, ner_available: bool, manual_review_completed: bool) -> tuple[Status, list[str]]:
+def quality_gate(redacted_text: str, blocks: list[ExtractedBlock], policy: Policy, manual_review_completed: bool) -> tuple[Status, list[str]]:
     flags: set[str] = set()
     if not redacted_text.strip():
         flags.add("EMPTY_EXTRACTION")
@@ -20,8 +20,6 @@ def quality_gate(redacted_text: str, blocks: list[ExtractedBlock], policy: Polic
             flags.add("VISUAL_IDENTIFIER_REVIEW_REQUIRED")
     if RegexDetector().detect(redacted_text):
         flags.add("RESIDUAL_DIRECT_IDENTIFIER")
-    if policy.require_ner_for_auto_approval and not ner_available:
-        flags.add("LOCAL_NER_UNAVAILABLE")
     if policy.require_manual_review_for_indirect_identifiers and not manual_review_completed:
         flags.add("MANUAL_REVIEW_REQUIRED")
     # Any safety uncertainty prevents automatic approval. "blocked" is reserved for parser/intake errors.

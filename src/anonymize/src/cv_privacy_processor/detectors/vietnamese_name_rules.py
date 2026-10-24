@@ -22,6 +22,8 @@ class VietnameseNameDetector(EntityDetector):
         "Đặng", "Bùi", "Đỗ", "Hồ", "Ngô", "Dương", "Lý", "Trương", "Đinh",
         "Lưu", "Cao", "Mai", "Tô", "Đoàn", "Châu", "Lâm", "La", "Tạ", "Hà",
         "Chu", "Kiều", "Quách", "Thái", "Tăng", "Vi", "Nghiêm", "Mạc",
+        # Common OCR diacritic distortions
+        "Lé", "Lè", "Trán", "Tràn", "Nguyên", "Nguyén", "Dỗ", "Dặng", "Phàm", "Phám",
     )
     SURNAMES_UNACCENTED = (
         "Nguyen", "Tran", "Le", "Pham", "Hoang", "Huynh", "Phan", "Vu", "Vo",
@@ -59,10 +61,24 @@ class VietnameseNameDetector(EntityDetector):
     # Short ambiguous surnames: require a recognized Vietnamese middle name
     PATTERN_SHORT = re.compile(rf"\b(?:{_SURNAME_SHORT})[ \t]+(?:{_MIDDLE_PATTERN})[ \t]+{_WORD}(?:[ \t]+{_WORD}){{0,2}}\b")
     LOCATION_BEFORE = re.compile(
-        r"(?:đường|phố|quận|phường|thành\s*phố|tp\.?|tỉnh|huyện|xã)\s*$", re.I
+        r"(?:đường|phố|quận|phường|thành\s*phố|tp\.?|tỉnh|huyện|xã|st\.?|street|ward|district|city)\s*$", re.I
     )
     LOCATION_AFTER = re.compile(
-        r"^[ \t]*(?:,|-)?[ \t]*(?:đường|phố|quận|phường|thành\s*phố|tp\.?|tỉnh|huyện|xã)\b", re.I
+        r"^[ \t]*(?:,|-)?[ \t]*(?:đường|phố|quận|phường|thành\s*phố|tp\.?|tỉnh|huyện|xã|st\.?|street|ward|district|city)\b", re.I
+    )
+    TRAILING_NON_NAME = re.compile(
+        r"^(?:"
+        r"tester|engineer|developer|designer|manager|analyst|intern|architect|specialist|consultant|programmer|"
+        r"qa|qc|quality|control|"
+        r"junior|senior|middle|fresher|lead|principal|trainee|"
+        r"manual|automation|automated|software|hardware|frontend|backend|fullstack|mobile|devops|embedded|cloud|iot|ai|ml|ui|ux|"
+        r"objective|profile|summary|overview|experience|education|skills|projects|project|certifications?|awards?|activities|interests?|"
+        r"gender|female|male|dob|birth|date|phone|email|address|website|portfolio|career|target|"
+        r"st\.?|street|ward|district|city|đường|phố|quận|phường|tỉnh|huyện|"
+        r"kỹ\s*sư|lập\s*trình|chuyên\s*viên|trưởng\s*nhóm|quản\s*lý|thực\s*tập|"
+        r"mục\s*tiêu|kinh\s*nghiệm|học\s*vấn|kỹ\s*năng|dự\s*án|chứng\s*chỉ|giải\s*thưởng|liên\s*hệ"
+        r")$",
+        re.I,
     )
     ORG_OR_SCHOOL_BEFORE = re.compile(
         r"(?:trường|đại\s*học|đh|cao\s*đẳng|cđ|học\s*viện|viện|tiểu\s*học|thcs|thpt|"
@@ -76,11 +92,51 @@ class VietnameseNameDetector(EntityDetector):
         findings: list[Detection] = []
         matches = list(self.PATTERN_MAIN.finditer(text)) + list(self.PATTERN_SHORT.finditer(text))
         for match in matches:
-            value = match.group(0)
+            raw_value = match.group(0)
+            tokens = list(re.finditer(r"\S+", raw_value))
+            cut_idx = len(tokens)
+            for i in range(1, len(tokens)):
+                tok_str = tokens[i].group(0).strip(":/,-.")
+                rest_phrase = " ".join(t.group(0) for t in tokens[i:])
+                if (
+                    self.TRAILING_NON_NAME.match(tok_str)
+                    or HeaderContactDetector.ROLE.search(tok_str)
+                    or HeaderContactDetector.ROLE.match(rest_phrase)
+                    or HeaderContactDetector.SECTION_HEADING.match(tok_str)
+                    or HeaderContactDetector.is_contact_field_label(tok_str)
+                    or HeaderContactDetector.PROJECT_METADATA_LABEL.match(tok_str)
+                ):
+                    cut_idx = i
+                    break
+
+            if cut_idx < 2:
+                continue
+
+            last_token = tokens[cut_idx - 1]
+            end_pos = match.start() + last_token.end()
+            value = text[match.start():end_pos]
+
+            # If the name is followed by a newline and 1-2 capitalized name words
+            # (e.g. "TRAN HUONG\nQUYNH"), extend the detection to include the full name.
+            if cut_idx == len(tokens):
+                rest = text[end_pos:]
+                continuation = re.match(r"^[ \t]*\r?\n[ \t]*([^\r\n]+)", rest)
+                if continuation:
+                    next_line = continuation.group(1).strip()
+                    if (
+                        not HeaderContactDetector.ROLE.search(next_line)
+                        and not HeaderContactDetector.SECTION_HEADING.fullmatch(next_line)
+                        and not HeaderContactDetector.is_contact_field_label(next_line)
+                    ):
+                        words = next_line.split()
+                        if 1 <= len(words) <= 2 and all(w.isupper() or w.istitle() for w in words):
+                            end_pos += continuation.end(1)
+                            value = text[match.start():end_pos]
+
             if not all(token[0].isupper() for token in value.split()):
                 continue
             before = text[max(0, match.start() - 32):match.start()]
-            after = text[match.end():match.end() + 32]
+            after = text[end_pos:end_pos + 32]
             if HeaderContactDetector.is_contact_field_label(value):
                 continue
             if is_vietnam_province(value):
@@ -94,7 +150,7 @@ class VietnameseNameDetector(EntityDetector):
             findings.append(
                 Detection(
                     start=match.start(),
-                    end=match.end(),
+                    end=end_pos,
                     entity_type="PERSON_NAME",
                     confidence=0.82,
                     source="vietnamese_name_pattern",

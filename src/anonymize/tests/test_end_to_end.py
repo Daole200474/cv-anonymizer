@@ -22,7 +22,7 @@ def test_invalid_input_never_creates_output(tmp_path: Path):
 
 
 def test_review_audit_json_omits_cv_and_matches_schema(tmp_path: Path):
-    output = CVOutput(document_id=uuid.uuid4(), processing=Processing(status=Status.REVIEW_REQUIRED, source_format="pdf", risk_flags=["LOCAL_NER_UNAVAILABLE"]))
+    output = CVOutput(document_id=uuid.uuid4(), processing=Processing(status=Status.REVIEW_REQUIRED, source_format="pdf", risk_flags=["UNCERTAIN_DOCUMENT_LAYOUT"]))
     _write_output(output, tmp_path)
     payload = json.loads(next(tmp_path.glob("*.json")).read_text(encoding="utf-8"))
     assert "cv" not in payload
@@ -107,4 +107,57 @@ def test_quick_anonymize_resolves_docx_from_private_inputs(tmp_path: Path, monke
     text = redacted_pdf[0].get_text()
     redacted_pdf.close()
     assert "candidate@example.test" not in text
+
+
+def test_review_command_defaults_to_private_reviews_directory(tmp_path: Path, monkeypatch, capsys):
+    import pymupdf
+
+    source = tmp_path / "uncertain_cv.pdf"
+    document = pymupdf.open()
+    document.new_page().insert_text((72, 72), "Email: test@example.com\nSkills: Python")
+    document.save(source)
+    document.close()
+
+    monkeypatch.chdir(tmp_path)
+    assert main(["review", "--input", str(source)]) == 0
+    assert "review_created=1" in capsys.readouterr().out
+    review_dir = tmp_path / "private_reviews"
+    assert review_dir.is_dir()
+    review_files = list(review_dir.glob("*.review.json"))
+    assert len(review_files) == 1
+    copied_sources = list(review_dir.glob("*_uncertain_cv.pdf"))
+    assert len(copied_sources) == 1
+
+
+def test_quick_anonymize_resolves_png_from_private_inputs(tmp_path: Path, monkeypatch, capsys):
+    from PIL import Image
+    from cv_privacy_processor.extractors.ocr import OcrResult, OcrWord
+
+    input_dir = tmp_path / "private_inputs"
+    input_dir.mkdir()
+    source = input_dir / "candidate_img.png"
+    img = Image.new("RGB", (600, 800), color="white")
+    img.save(source)
+
+    words = (
+        OcrWord("Email:", 100, 100, 50, 20, 0.99, (1, 1, 1)),
+        OcrWord("candidate@example.test", 160, 100, 200, 20, 0.99, (1, 1, 1)),
+    )
+    monkeypatch.setattr(
+        "cv_privacy_processor.extractors.pdf.run_local_ocr",
+        lambda *_args: OcrResult(text="Email: candidate@example.test", quality=0.99, word_count=2, words=words),
+    )
+
+    monkeypatch.chdir(tmp_path)
+    assert main(["anonymize", "candidate_img", "--manual-review-completed"]) == 0
+    assert "anonymized_pdf_created=1" in capsys.readouterr().out
+    outputs = list((tmp_path / "private_outputs").glob("*.pdf"))
+    assert len(outputs) == 1
+
+    mapping_csv = tmp_path / "mapping.csv"
+    assert mapping_csv.is_file()
+    content = mapping_csv.read_text(encoding="utf-8-sig")
+    assert "candidate_img.png" in content
+
+
 

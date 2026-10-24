@@ -42,12 +42,14 @@ def preprocess_for_ocr(image):
     prepared = ImageOps.exif_transpose(image).convert("L")
     prepared = ImageOps.autocontrast(prepared, cutoff=1)
     longest = max(prepared.size)
+    scale = 1.0
     if 0 < longest < 1800:
         scale = min(2.0, 1800 / longest)
         prepared = prepared.resize(
             (round(prepared.width * scale), round(prepared.height * scale)),
             resample=Image.Resampling.LANCZOS,
         )
+    prepared.info["ocr_scale"] = scale
     return prepared
 
 
@@ -66,9 +68,11 @@ def run_local_ocr(image, languages: str) -> OcrResult:
         installed = Path(r"C:\Program Files\Tesseract-OCR\tesseract.exe")
         if installed.is_file():
             pytesseract.pytesseract.tesseract_cmd = str(installed)
+    prepared = preprocess_for_ocr(image)
+    prep_scale = float(prepared.info.get("ocr_scale", 1.0))
     try:
         data = pytesseract.image_to_data(
-            preprocess_for_ocr(image), lang=languages, output_type=pytesseract.Output.DICT
+            prepared, lang=languages, output_type=pytesseract.Output.DICT
         )
     except Exception as exc:
         raise ExtractionError("OCR_FAILED") from exc
@@ -82,10 +86,10 @@ def run_local_ocr(image, languages: str) -> OcrResult:
         words.append(
             OcrWord(
                 text=word,
-                left=int(data["left"][index]),
-                top=int(data["top"][index]),
-                width=int(data["width"][index]),
-                height=int(data["height"][index]),
+                left=round(int(data["left"][index]) / prep_scale),
+                top=round(int(data["top"][index]) / prep_scale),
+                width=round(int(data["width"][index]) / prep_scale),
+                height=round(int(data["height"][index]) / prep_scale),
                 confidence=confidence,
                 line_key=(int(data["block_num"][index]), int(data["par_num"][index]), int(data["line_num"][index])),
             )

@@ -1,0 +1,27 @@
+privacy:
+  block_if_unreadable_embedded_media: true
+  policy: high_privacy
+  redact_city: true
+  redact_company: true
+  redact_dob: true
+  redact_gender: true
+  redact_school: true
+  require_manual_review_for_indirect_identifiers: true
+processing:
+  allow_network: false
+  allowed_extensions:
+  - .pdf
+  - .docx
+  - .png
+  - .txt
+  max_file_mb: 15
+  max_pdf_pages: 20
+  mixed_language_detection: true
+  ocr_languages: vie+eng
+  offline_only: true
+  supported_languages:
+  - vi
+  - en
+quality:
+  fail_closed: true
+  minimum_ocr_confidence: 0.85

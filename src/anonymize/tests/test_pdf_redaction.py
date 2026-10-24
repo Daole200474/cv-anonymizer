@@ -24,7 +24,7 @@ def test_text_pdf_is_redacted_and_original_values_are_not_extractable(tmp_path: 
     document.save(source)
     document.close()
 
-    result = create_anonymized_pdf(source, destination, Policy(require_ner_for_auto_approval=False), tmp_path)
+    result = create_anonymized_pdf(source, destination, Policy(), tmp_path)
 
     assert destination.exists()
     assert result.redacted_regions >= 4
@@ -34,7 +34,7 @@ def test_text_pdf_is_redacted_and_original_values_are_not_extractable(tmp_path: 
     assert "Jane Synthetic" not in text
     assert "901 234 567" not in text
     assert "0123 456 789 01" not in text
-    assert "[FULL_NAME]" in text and "[EMAIL]" in text and "[PHONE]" in text
+    assert "[FULL_NAME]" in text and "[EMAIL]" in text and "[+84_PHONE]" in text
     assert "Skills: Python" in text
 
 
@@ -50,7 +50,7 @@ def test_text_pdf_with_an_embedded_image_is_still_processed(tmp_path: Path):
     document.save(source)
     document.close()
 
-    result = create_anonymized_pdf(source, destination, Policy(require_ner_for_auto_approval=False), tmp_path)
+    result = create_anonymized_pdf(source, destination, Policy(), tmp_path)
 
     assert destination.exists()
     assert result.embedded_images_redacted == 1
@@ -72,7 +72,7 @@ def test_full_page_background_image_is_not_masked_as_a_personal_photo(tmp_path: 
     document.save(source)
     document.close()
 
-    result = create_anonymized_pdf(source, destination, Policy(require_ner_for_auto_approval=False), tmp_path)
+    result = create_anonymized_pdf(source, destination, Policy(), tmp_path)
 
     assert destination.exists()
     assert result.embedded_images_redacted == 0
@@ -90,7 +90,7 @@ def test_large_header_illustration_is_not_masked_as_a_personal_photo(tmp_path: P
     document.save(source)
     document.close()
 
-    result = create_anonymized_pdf(source, destination, Policy(require_ner_for_auto_approval=False), tmp_path)
+    result = create_anonymized_pdf(source, destination, Policy(), tmp_path)
 
     assert destination.exists()
     assert result.embedded_images_redacted == 0
@@ -108,7 +108,7 @@ def test_large_vertical_header_portrait_is_masked(tmp_path: Path):
     document.save(source)
     document.close()
 
-    result = create_anonymized_pdf(source, destination, Policy(require_ner_for_auto_approval=False), tmp_path)
+    result = create_anonymized_pdf(source, destination, Policy(), tmp_path)
 
     assert destination.exists()
     assert result.embedded_images_redacted == 1
@@ -126,7 +126,7 @@ def test_tiny_square_avatar_in_the_top_header_is_masked(tmp_path: Path):
     document.save(source)
     document.close()
 
-    result = create_anonymized_pdf(source, destination, Policy(require_ner_for_auto_approval=False), tmp_path)
+    result = create_anonymized_pdf(source, destination, Policy(), tmp_path)
 
     assert destination.exists()
     assert result.embedded_images_redacted == 1
@@ -146,7 +146,7 @@ def test_second_page_image_is_not_masked_without_face_confirmation(tmp_path: Pat
     document.save(source)
     document.close()
 
-    result = create_anonymized_pdf(source, destination, Policy(require_ner_for_auto_approval=False), tmp_path)
+    result = create_anonymized_pdf(source, destination, Policy(), tmp_path)
 
     assert destination.exists()
     assert result.embedded_images_redacted == 0
@@ -165,7 +165,7 @@ def test_narrow_contact_fields_keep_their_placeholders(tmp_path: Path):
     document.save(source)
     document.close()
 
-    create_anonymized_pdf(source, destination, Policy(require_ner_for_auto_approval=False), tmp_path)
+    create_anonymized_pdf(source, destination, Policy(), tmp_path)
 
     output = pymupdf.open(destination)
     text = "\n".join(page.get_text() for page in output)
@@ -184,7 +184,7 @@ def test_multiline_name_keeps_the_adjacent_job_title(tmp_path: Path):
     document.save(source)
     document.close()
 
-    create_anonymized_pdf(source, destination, Policy(require_ner_for_auto_approval=False), tmp_path)
+    create_anonymized_pdf(source, destination, Policy(), tmp_path)
 
     output = pymupdf.open(destination)
     text = "\n".join(page.get_text() for page in output)
@@ -227,7 +227,7 @@ def test_scan_pdf_requires_explicit_manual_review(tmp_path: Path, monkeypatch):
     monkeypatch.setattr("cv_privacy_processor.extractors.pdf.run_local_ocr", lambda *_args: _scan_ocr_result())
 
     with pytest.raises(PdfRedactionError, match="PDF_SCAN_MANUAL_REVIEW_REQUIRED"):
-        create_anonymized_pdf(source, tmp_path / "safe.pdf", Policy(require_ner_for_auto_approval=False), tmp_path)
+        create_anonymized_pdf(source, tmp_path / "safe.pdf", Policy(), tmp_path)
 
 
 def test_reviewed_scan_pdf_redacts_ocr_coordinates(tmp_path: Path, monkeypatch):
@@ -239,7 +239,7 @@ def test_reviewed_scan_pdf_redacts_ocr_coordinates(tmp_path: Path, monkeypatch):
     result = create_anonymized_pdf(
         source,
         destination,
-        Policy(require_ner_for_auto_approval=False),
+        Policy(),
         tmp_path,
         manual_review_completed=True,
     )
@@ -273,7 +273,7 @@ def test_scan_pdf_with_low_ocr_confidence_is_not_exported(tmp_path: Path, monkey
         create_anonymized_pdf(
             source,
             tmp_path / "safe.pdf",
-            Policy(require_ner_for_auto_approval=False),
+            Policy(),
             tmp_path,
             manual_review_completed=True,
         )
@@ -314,7 +314,7 @@ def test_text_pdf_with_social_handle_is_redacted(tmp_path: Path):
     document.save(source)
     document.close()
 
-    result = create_anonymized_pdf(source, destination, Policy(require_ner_for_auto_approval=False), tmp_path)
+    result = create_anonymized_pdf(source, destination, Policy(), tmp_path)
 
     assert destination.exists()
     assert result.redacted_regions >= 3
@@ -343,7 +343,7 @@ def test_text_pdf_with_client_and_codename_is_redacted(tmp_path: Path):
     document.save(source)
     document.close()
 
-    result = create_anonymized_pdf(source, destination, Policy(require_ner_for_auto_approval=False), tmp_path)
+    result = create_anonymized_pdf(source, destination, Policy(), tmp_path)
 
     assert destination.exists()
     assert result.redacted_regions >= 3
@@ -374,7 +374,7 @@ def test_text_pdf_with_company_name_is_redacted(tmp_path: Path):
     document.save(source)
     document.close()
 
-    result = create_anonymized_pdf(source, destination, Policy(require_ner_for_auto_approval=False), tmp_path)
+    result = create_anonymized_pdf(source, destination, Policy(), tmp_path)
 
     assert destination.exists()
     assert result.redacted_regions >= 2
@@ -403,7 +403,7 @@ def test_text_pdf_with_publication_and_award_is_redacted(tmp_path: Path):
     document.save(source)
     document.close()
 
-    result = create_anonymized_pdf(source, destination, Policy(require_ner_for_auto_approval=False), tmp_path)
+    result = create_anonymized_pdf(source, destination, Policy(), tmp_path)
 
     assert destination.exists()
     assert result.redacted_regions >= 3
@@ -434,7 +434,7 @@ def test_text_pdf_with_school_is_redacted(tmp_path: Path):
     document.save(source)
     document.close()
 
-    result = create_anonymized_pdf(source, destination, Policy(require_ner_for_auto_approval=False), tmp_path)
+    result = create_anonymized_pdf(source, destination, Policy(), tmp_path)
 
     assert destination.exists()
     assert result.redacted_regions >= 2
@@ -461,7 +461,7 @@ def test_pdf_metadata_is_sanitized_to_prevent_author_name_leak(tmp_path: Path):
     document.save(source)
     document.close()
 
-    create_anonymized_pdf(source, destination, Policy(require_ner_for_auto_approval=False), tmp_path)
+    create_anonymized_pdf(source, destination, Policy(), tmp_path)
 
     output = pymupdf.open(destination)
     meta = output.metadata
@@ -470,6 +470,16 @@ def test_pdf_metadata_is_sanitized_to_prevent_author_name_leak(tmp_path: Path):
     assert "Nguyen Van A" not in meta["author"]
     assert "Nguyen Van A" not in meta["title"]
     assert meta["subject"] == ""
+
+
+def test_detect_faces_on_page_returns_list_safely():
+    from cv_privacy_processor.pdf_redaction import _detect_faces_on_page
+    doc = pymupdf.open()
+    page = doc.new_page()
+    rects = _detect_faces_on_page(page)
+    assert isinstance(rects, list)
+    doc.close()
+
 
 
 

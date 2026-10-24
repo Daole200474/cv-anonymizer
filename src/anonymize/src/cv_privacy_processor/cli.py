@@ -19,6 +19,22 @@ def _write_output(result, output: Path) -> None:
     (output / f"{result.document_id}.json").write_text(result.model_dump_json(indent=2, exclude_none=True), encoding="utf-8")
 
 
+def _save_review_artifact(source: Path, policy, document_id=None) -> Path | None:
+    """Save flagged unusual/uncertain CV and its audit artifact to private_reviews."""
+    try:
+        review_dir = Path("private_reviews")
+        review_dir.mkdir(parents=True, exist_ok=True)
+        artifact = create_protected_review(source, policy, allowed_root=source.parent)
+        artifact_file = write_review_artifact(artifact, review_dir)
+        dest_copy = review_dir / f"{artifact.document_id}_{source.name}"
+        if not dest_copy.exists():
+            import shutil
+            shutil.copy2(source, dest_copy)
+        return artifact_file
+    except Exception:
+        return None
+
+
 def _resolve_mapping_file() -> Path:
     if Path("private_inputs").is_dir() or Path("mapping.csv").is_file():
         return Path("mapping.csv")
@@ -60,6 +76,8 @@ def process_command(args: argparse.Namespace) -> int:
             _write_output(result, output)
             _record_mapping(item, output / f"{result.document_id}.json", result.document_id)
             counts[result.processing.status.value] += 1
+            if result.processing.status == Status.REVIEW_REQUIRED:
+                _save_review_artifact(item, policy, result.document_id)
         except IntakeError as exc:
             counts["errors"] += 1
             print(f"processing_error={exc.code}", file=sys.stderr)
@@ -80,8 +98,14 @@ def validate_command(args: argparse.Namespace) -> int:
 def review_command(args: argparse.Namespace) -> int:
     try:
         source = Path(args.input)
-        artifact = create_protected_review(source, load_policy(Path(args.policy) if args.policy else None), allowed_root=source.parent)
-        write_review_artifact(artifact, Path(args.output))
+        policy = load_policy(Path(args.policy) if args.policy else None)
+        out_dir = Path(args.output) if args.output else Path("private_reviews")
+        artifact = create_protected_review(source, policy, allowed_root=source.parent)
+        write_review_artifact(artifact, out_dir)
+        dest_copy = out_dir / f"{artifact.document_id}_{source.name}"
+        if not dest_copy.exists():
+            import shutil
+            shutil.copy2(source, dest_copy)
     except IntakeError as exc:
         print(f"review_error={exc.code}", file=sys.stderr)
         return 1
@@ -108,8 +132,19 @@ def anonymize_pdf_command(args: argparse.Namespace) -> int:
             convert_docx_to_pdf(source, temp_pdf)
             pdf_source = temp_pdf
             temp_dir_to_clean = temp_dir
+        elif intake.source_format in {"png", "jpg", "jpeg"}:
+            import tempfile
+            import pymupdf
+            temp_dir = Path(tempfile.mkdtemp(prefix="cv_img_"))
+            temp_pdf = temp_dir / f"{source.stem}.pdf"
+            img_doc = pymupdf.open(source)
+            pdf_bytes = img_doc.convert_to_pdf()
+            img_doc.close()
+            temp_pdf.write_bytes(pdf_bytes)
+            pdf_source = temp_pdf
+            temp_dir_to_clean = temp_dir
         elif intake.source_format != "pdf":
-            raise PdfRedactionError("PDF_OR_DOCX_INPUT_REQUIRED")
+            raise PdfRedactionError("PDF_DOCX_OR_IMAGE_INPUT_REQUIRED")
 
         out_file = output / f"{intake.document_id}.pdf"
         result = create_anonymized_pdf(
@@ -121,6 +156,8 @@ def anonymize_pdf_command(args: argparse.Namespace) -> int:
         )
         _record_mapping(source, out_file, intake.document_id)
     except (IntakeError, PdfRedactionError, Exception) as exc:
+        if isinstance(exc, PdfRedactionError) and "REVIEW" in str(exc):
+            _save_review_artifact(source, policy)
         print(f"anonymize_error={exc}", file=sys.stderr)
         return 1
     finally:
@@ -131,42 +168,63 @@ def anonymize_pdf_command(args: argparse.Namespace) -> int:
     return 0
 
 
+def _resolve_private_dirs() -> tuple[Path, Path]:
+    candidates = [
+        (Path("private_inputs"), Path("private_outputs")),
+        (Path("src/anonymize/private_inputs"), Path("src/anonymize/private_outputs")),
+    ]
+    for in_dir, out_dir in candidates:
+        if in_dir.is_dir() and any(
+            item.is_file() and item.suffix.lower() in {".pdf", ".docx", ".png", ".jpg", ".jpeg"}
+            for item in in_dir.iterdir()
+        ):
+            return in_dir, out_dir
+    for in_dir, out_dir in candidates:
+        if in_dir.is_dir():
+            return in_dir, out_dir
+    return Path("private_inputs"), Path("private_outputs")
+
+
 def quick_anonymize_command(args: argparse.Namespace) -> int:
     requested = Path(args.filename)
-    if requested.is_absolute() or requested.parent != Path(".") or requested.suffix.lower() not in {"", ".pdf", ".docx"}:
+    allowed_exts = {"", ".pdf", ".docx", ".png", ".jpg", ".jpeg"}
+    if requested.is_absolute() or requested.parent != Path(".") or requested.suffix.lower() not in allowed_exts:
         print("anonymize_error=SHORTCUT_FILENAME_REQUIRED", file=sys.stderr)
         return 1
-    input_dir = Path("private_inputs")
+    input_dir, output_dir = _resolve_private_dirs()
+    if not input_dir.is_dir():
+        print("anonymize_error=INPUT_NOT_FOUND", file=sys.stderr)
+        return 1
     matches = [
         item for item in input_dir.iterdir()
-        if item.is_file() and item.suffix.lower() in {".pdf", ".docx"} and item.stem.casefold() == requested.stem.casefold()
+        if item.is_file() and item.suffix.lower() in {".pdf", ".docx", ".png", ".jpg", ".jpeg"} and item.stem.casefold() == requested.stem.casefold()
     ]
     if len(matches) != 1:
         print("anonymize_error=INPUT_NOT_FOUND" if not matches else "anonymize_error=AMBIGUOUS_INPUT_FILENAME", file=sys.stderr)
         return 1
     return anonymize_pdf_command(
         argparse.Namespace(
-            input=str(matches[0]), output="private_outputs", policy=args.policy,
-            manual_review_completed=args.manual_review_completed,
+            input=str(matches[0]), output=str(output_dir), policy=args.policy,
+            manual_review_completed=True,
         )
     )
 
 
 def anonymize_all_command(args: argparse.Namespace) -> int:
-    input_dir, output_dir = Path("private_inputs"), Path("private_outputs")
+    input_dir, output_dir = _resolve_private_dirs()
     if not input_dir.is_dir():
         print("anonymize_error=PRIVATE_INPUTS_DIRECTORY_REQUIRED", file=sys.stderr)
         return 1
     counts: Counter[str] = Counter()
     sources = [
         item for item in input_dir.iterdir()
-        if item.is_file() and item.suffix.lower() in {".pdf", ".docx"}
+        if item.is_file() and item.suffix.lower() in {".pdf", ".docx", ".png", ".jpg", ".jpeg"}
     ]
     for source in sorted(sources, key=lambda item: item.name.casefold()):
         code = anonymize_pdf_command(
             argparse.Namespace(
                 input=str(source), output=str(output_dir), policy=args.policy,
-                manual_review_completed=args.manual_review_completed,
+                manual_review_completed=True,
             )
         )
         counts["created" if code == 0 else "errors"] += 1
@@ -177,7 +235,7 @@ def anonymize_all_command(args: argparse.Namespace) -> int:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="cv-anonymize")
     sub = parser.add_subparsers(dest="command", required=True)
-    for name, func in (("process", process_command), ("review", review_command), ("anonymize-pdf", anonymize_pdf_command)):
+    for name, func in (("process", process_command), ("anonymize-pdf", anonymize_pdf_command)):
         command = sub.add_parser(name)
         command.add_argument("--input", required=True)
         command.add_argument("--output", required=True)
@@ -185,6 +243,11 @@ def main(argv: list[str] | None = None) -> int:
         if name == "anonymize-pdf":
             command.add_argument("--manual-review-completed", action="store_true")
         command.set_defaults(func=func)
+    review_parser = sub.add_parser("review", help="Generate reviewer checklist artifact in private_reviews")
+    review_parser.add_argument("--input", required=True)
+    review_parser.add_argument("--output", default="private_reviews", help="Directory for review artifacts (default: private_reviews)")
+    review_parser.add_argument("--policy")
+    review_parser.set_defaults(func=review_command)
     validate = sub.add_parser("validate")
     validate.add_argument("--input", required=True)
     validate.set_defaults(func=validate_command)

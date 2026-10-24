@@ -64,7 +64,10 @@ class EducationDetector(EntityDetector):
     GRADUATION = re.compile(
         r"(?i)(?:graduation(?:\s*year)?|year\s*of\s*graduation|năm\s*tốt\s*nghiệp|niên\s*khóa)\s*[:\-]?\s*((?:19|20)\d{2})"
     )
-    DEGREE = re.compile(r"\b(bachelor|master|phd|cử\s*nhân|thạc\s*sĩ|kỹ\s*sư)\b", re.I)
+    DEGREE = re.compile(
+        r"\b(bachelor|master|phd|cử\s*nhân|thạc\s*sĩ|kỹ\s*sư|sinh\s*viên|student|major|ngành|gpa)\b",
+        re.I,
+    )
 
     @staticmethod
     def _lines(text: str):
@@ -105,7 +108,19 @@ class EducationDetector(EntityDetector):
             # Check full school names
             for match in self.SCHOOL.finditer(line):
                 val = match.group().rstrip(",;.- ")
-                add_hit(offset + match.start(), offset + match.start() + len(val), "SCHOOL", 0.88, "school_pattern")
+                val_start = offset + match.start()
+                val_end = val_start + len(val)
+                if index + 1 < len(lines):
+                    next_offset, next_line = lines[index + 1]
+                    continuation = re.match(
+                        r"^[ \t]*(?:city|thành\s*phố|tp\.?\s*hcm|hà\s*nội|đà\s*nẵng|\([A-Za-z0-9&\'’.\s-]{2,15}\))\b",
+                        next_line,
+                        re.I,
+                    )
+                    if continuation:
+                        val_end = next_offset + continuation.end()
+                        school_lines.add(index + 1)
+                add_hit(val_start, val_end, "SCHOOL", 0.88, "school_pattern")
                 school_lines.add(index)
 
         # Step 2: In education context, match acronyms, periods, graduation years

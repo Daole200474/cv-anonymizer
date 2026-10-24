@@ -38,7 +38,9 @@ def _ocr_page(page, index: int, languages: str, *, scan_page: bool = False) -> l
         from PIL import Image
         import pymupdf
 
-        scale = 2
+        # Render at ~1400px width for optimal OCR readability. Standard 72 DPI PDFs (595pt)
+        # scale by 2x; high-res image PDFs (1240pt+) use scale ~1x to avoid blur.
+        scale = max(1.0, min(2.0, 1400.0 / max(1.0, page.rect.width)))
         pixmap = page.get_pixmap(matrix=pymupdf.Matrix(scale, scale), alpha=False)
         image = Image.open(BytesIO(pixmap.tobytes("png")))
         result = run_local_ocr(image, languages)
@@ -48,24 +50,30 @@ def _ocr_page(page, index: int, languages: str, *, scan_page: bool = False) -> l
         for word in result.words:
             lines.setdefault(word.line_key, []).append(word)
         blocks: list[ExtractedBlock] = []
-        for reading_order, words in enumerate(lines.values(), start=1):
+        reading_order = 1
+        for words in lines.values():
+            line_text = " ".join(word.text for word in words).strip()
+            if not line_text:
+                continue
             x0 = min(word.left for word in words) / scale
             y0 = min(word.top for word in words) / scale
             x1 = max(word.left + word.width for word in words) / scale
             y1 = max(word.top + word.height for word in words) / scale
             confidences = [word.confidence for word in words if word.confidence is not None]
+            line_quality = round(sum(confidences) / len(confidences), 4) if confidences else None
             blocks.append(
                 ExtractedBlock(
                     page=index,
                     block_type="scan_ocr_line" if scan_page else "ocr_line",
-                    text=" ".join(word.text for word in words),
+                    text=line_text,
                     extraction_method="ocr",
-                    quality=min(confidences) if confidences else None,
+                    quality=line_quality,
                     source_region=(x0, y0, x1, y1),
                     page_height=page.rect.height,
                     reading_order=reading_order,
                 )
             )
+            reading_order += 1
         return blocks
     except ExtractionError as exc:
         # A blank trailing page can still contain a header decoration image.
