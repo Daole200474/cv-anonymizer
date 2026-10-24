@@ -33,8 +33,8 @@ if [ ${#files[@]} -eq 0 ]; then
     exit 1
 fi
 
-echo "=== 1. Dang an danh toan bo CV trong thu muc $INPUT_DIR ==="
-"$PYTHON_BIN" -m cv_privacy_processor.cli process --input "$INPUT_DIR" --output "$OUTPUT_DIR"
+echo "=== 1. Dang che du lieu va xuat file PDF da an danh ==="
+"$PYTHON_BIN" -m cv_privacy_processor.cli anonymize-all
 
 echo "=== 2. Dang tao file bao cao review bao mat ==="
 for file in "${files[@]}"; do
@@ -45,6 +45,6 @@ done
 
 echo ""
 echo "=== HOAN TAT! ==="
-echo "- CV da an danh nam tai: $OUTPUT_DIR"
+echo "- File PDF da an danh nam tai: $OUTPUT_DIR"
 echo "- File review nam tai: $REVIEW_DIR"
 echo "- Bang mapping file nam tai: ${PROJECT_ROOT}/mapping.csv"
