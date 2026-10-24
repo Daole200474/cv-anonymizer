@@ -9,8 +9,12 @@ data/labeled/*
 private_inputs/
 private_outputs/
 private_extractions/
+private_reviews/
+data/manual_review/
 inputs/
 outputs/
+mapping.csv
+*.csv
 
 # Local environments, caches, and logs
 .venv/
