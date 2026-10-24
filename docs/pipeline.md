@@ -34,14 +34,14 @@ năng lực*; che thừa còn hơn che sót.
 
 ```
 Vào : "Candidate A | 0900000000 | candidate@example.test | Ngày sinh: 01/01/1990"
-Ra  : "Candidate B | [PHONE] | [EMAIL] | Ngày sinh: [DATE_OF_BIRTH]"
+Ra  : "Candidate B | [+84_PHONE] | [EMAIL] | Ngày sinh: [DOB]"
       (học vấn, kinh nghiệm, kỹ năng giữ nguyên)
 ```
 
 **Định hướng làm:**
-- Dùng 2 script hiện có: `anonymize_cv.py` (regex email/SĐT/CCCD/ngày sinh/
-  địa chỉ theo thứ tự cố định) + `vietnamese_name_detector.py`
-  (3 lớp bắt tên Việt: heuristic cỡ chữ → mẫu họ + âm tiết → LLM cho ca khó).
+- Dùng bộ detector chuyên dụng: Regex (SĐT, Email, CCCD, ngày sinh, địa chỉ)
+  + `VietnameseNameDetector` (luật họ, tên đệm tiếng Việt, phân tích layout header).
+  Không dùng mô hình AI NER nặng để đảm bảo tốc độ cao, chạy 100% offline và không phụ thuộc GPU.
 - Thay bằng dữ liệu giả **giữ nguyên định dạng** để layout không vỡ.
 - Mỗi script có self-test: chạy `python <script>.py` phải báo ĐẠT
   (không sót thông tin thật, không che nhầm ngày đi làm).

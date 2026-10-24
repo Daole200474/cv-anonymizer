@@ -3,15 +3,51 @@ from __future__ import annotations
 from collections import Counter
 from .models import Detection
 
-SENSITIVE = {"PERSON_NAME", "EMAIL", "PHONE", "DOB", "GENDER", "EXACT_ADDRESS", "NATIONAL_ID", "PASSPORT", "PERSONAL_URL", "SOCIAL_HANDLE"}
-INDIRECT = {"ORGANIZATION", "SCHOOL", "PROJECT", "AWARD", "PRECISE_DATE", "EDUCATION_PERIOD", "LOCATION"}
-PRIORITY = {name: 2 for name in SENSITIVE} | {name: 1 for name in INDIRECT}
+DIRECT = {
+    "PERSON_NAME",
+    "EMAIL",
+    "PHONE",
+    "DOB",
+    "GENDER",
+    "MARITAL_STATUS",
+    "EXACT_ADDRESS",
+    "NATIONAL_ID",
+    "PASSPORT",
+    "PERSONAL_URL",
+    "SOCIAL_HANDLE",
+}
+SENSITIVE = {
+    "PERSON_NAME",
+    "EMAIL",
+    "PHONE",
+    "DOB",
+    "GENDER",
+    "MARITAL_STATUS",
+    "EXACT_ADDRESS",
+    "NATIONAL_ID",
+    "PASSPORT",
+    "PERSONAL_URL",
+    "SOCIAL_HANDLE",
+    "CLIENT",
+    "PROJECT_CODENAME",
+    "ORGANIZATION",
+    "PUBLICATION",
+    "AWARD",
+    "SCHOOL",
+}
+INDIRECT = {"PROJECT", "PRECISE_DATE", "EDUCATION_PERIOD", "LOCATION"}
+PRIORITY = (
+    {name: 3 for name in DIRECT}
+    | {name: 2 for name in SENSITIVE if name not in DIRECT}
+    | {name: 1 for name in INDIRECT}
+)
 PLACEHOLDERS = {
     "PERSON_NAME": "[FULL_NAME]",
     "EMAIL": "[EMAIL]",
-    "PHONE": "[PHONE]",
-    "DOB": "[DATE_OF_BIRTH]",
-    "GENDER": "[GENDER]",
+    "PHONE": "[+84_PHONE]",
+    "DOB": "[DOB]",
+    "GENDER": "[GEN]",
+    "MARITAL_STATUS": "[MARITAL_STATUS]",
     "EXACT_ADDRESS": "[ADDRESS]",
     "NATIONAL_ID": "[NATIONAL_ID]",
     "PASSPORT": "[NATIONAL_ID]",
@@ -19,11 +55,59 @@ PLACEHOLDERS = {
     "SOCIAL_HANDLE": "[PROFILE_URL]",
     "SCHOOL": "[SCHOOL]",
     "EDUCATION_PERIOD": "[EDUCATION_PERIOD]",
+    "CLIENT": "[CLIENT]",
+    "PROJECT_CODENAME": "[CODENAME]",
+    "PROJECT": "[PROJECT]",
+    "ORGANIZATION": "[ORGANIZATION]",
+    "PUBLICATION": "[PUBLICATION]",
+    "AWARD": "[AWARD]",
+    "LOCATION": "[ADDRESS]",
 }
 
 
+def is_vietnam_phone(value: str) -> bool:
+    """Identify if a phone string corresponds to a Vietnamese phone number (+84 / 0x)."""
+    import re
+
+    if re.search(r"(?:\+?\s*8\s*4|\(\s*\+?\s*8\s*4\s*\))", value):
+        return True
+    digits = re.sub(r"\D", "", value)
+    if digits.startswith("0") and ((len(digits) == 10 and digits[1] in "35789") or (len(digits) == 11 and digits[1] == "2")):
+        return True
+    if digits.startswith("84") and len(digits) in (11, 12):
+        return True
+    return False
+
+
+def get_placeholder(entity_type: str, raw_value: str = "") -> str:
+    """Return formatted placeholder; phone numbers distinguish Vietnamese [+84_PHONE] from international [PHONE]."""
+    if entity_type == "PHONE":
+        if raw_value and not is_vietnam_phone(raw_value):
+            return "[PHONE]"
+        return "[+84_PHONE]"
+    return PLACEHOLDERS.get(entity_type, f"[{entity_type}]")
+
+
 def resolve_spans(detections: list[Detection]) -> list[Detection]:
-    ordered = sorted(detections, key=lambda d: (d.start, -PRIORITY.get(d.entity_type, 0), -(d.end - d.start), -d.confidence))
+    institution_spans = [
+        d for d in detections
+        if d.entity_type in {"SCHOOL", "ORGANIZATION"}
+    ]
+    filtered: list[Detection] = []
+    for d in detections:
+        if d.entity_type in {"EXACT_ADDRESS", "LOCATION"}:
+            is_sub_institution = any(
+                inst.start < d.end and d.start < inst.end and (inst.end - inst.start) >= (d.end - d.start)
+                for inst in institution_spans
+            )
+            if is_sub_institution:
+                continue
+        filtered.append(d)
+
+    ordered = sorted(
+        filtered,
+        key=lambda d: (-PRIORITY.get(d.entity_type, 0), -(d.end - d.start), -d.confidence, d.start),
+    )
     kept: list[Detection] = []
     for candidate in ordered:
         if candidate.start >= candidate.end:
@@ -34,10 +118,41 @@ def resolve_spans(detections: list[Detection]) -> list[Detection]:
     return sorted(kept, key=lambda d: d.start)
 
 
-def redact(text: str, detections: list[Detection], high_privacy: bool = True) -> tuple[str, dict[str, int]]:
-    selected = [item for item in resolve_spans(detections) if item.entity_type in SENSITIVE or (high_privacy and item.entity_type in INDIRECT)]
+def should_redact(detection: Detection, policy: object | None = None) -> bool:
+    """Determine whether a detection should be redacted based on policy settings.
+    Mandatory direct PII (names, phones, emails, specific addresses, IDs, personal URLs)
+    are always redacted.
+    Configurable fields (school, company, city, dob, gender) depend on policy flags.
+    """
+    if policy is None:
+        return True
+    if not getattr(policy, "redact_school", True) and detection.entity_type in {"SCHOOL", "EDUCATION_PERIOD"}:
+        return False
+    if not getattr(policy, "redact_company", True) and detection.entity_type in {"ORGANIZATION", "CLIENT", "PROJECT_CODENAME"}:
+        return False
+    if not getattr(policy, "redact_dob", True) and detection.entity_type in {"DOB", "PRECISE_DATE"}:
+        return False
+    if not getattr(policy, "redact_gender", True) and detection.entity_type == "GENDER":
+        return False
+    if not getattr(policy, "redact_city", True) and (detection.entity_type == "LOCATION" or detection.source == "city_location"):
+        return False
+    return True
+
+
+def redact(
+    text: str,
+    detections: list[Detection],
+    high_privacy: bool = True,
+    policy: object | None = None,
+) -> tuple[str, dict[str, int]]:
+    selected = [
+        item for item in resolve_spans(detections)
+        if (item.entity_type in SENSITIVE or (high_privacy and item.entity_type in INDIRECT))
+        and should_redact(item, policy)
+    ]
     counts = Counter(item.entity_type for item in selected)
     redacted = text
     for item in reversed(selected):
-        redacted = redacted[:item.start] + PLACEHOLDERS.get(item.entity_type, f"[{item.entity_type}]") + redacted[item.end:]
+        placeholder = get_placeholder(item.entity_type, text[item.start:item.end])
+        redacted = redacted[:item.start] + placeholder + redacted[item.end:]
     return redacted, dict(counts)

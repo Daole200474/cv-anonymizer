@@ -75,10 +75,10 @@ REGEX_RULES = {
 
 | Dữ liệu | Cách xác định | Placeholder | Lý do cần context |
 |---|---|---|---|
-| Họ tên | Header CV, NER/AI, review | `[FULL_NAME]` | Regex không phân biệt chắc chắn name với title/organization. |
+| Họ tên | Header CV, Vietnamese Name Rules, review | `[FULL_NAME]` | Regex không phân biệt chắc chắn name với title/organization. |
 | Địa chỉ | `Address`/`Địa chỉ` và text block cùng dòng/kế tiếp | `[ADDRESS]` | Không có format duy nhất. |
-| Ngày sinh | Chỉ match date khi gần `DOB`, `Date of Birth`, `Ngày sinh` | `[DATE_OF_BIRTH]` | Không che date của kinh nghiệm làm việc. |
-| Giới tính | Chỉ match value khi gần `Gender`, `Giới tính` | `[GENDER]` | `male`, `female` có thể xuất hiện trong nội dung khác. |
+| Ngày sinh | Chỉ match date khi gần `DOB`, `Date of Birth`, `Ngày sinh` | `[DOB]` | Không che date của kinh nghiệm làm việc. |
+| Giới tính | Chỉ match value khi gần `Gender`, `Giới tính` | `[GEN]` | `male`, `female` có thể xuất hiện trong nội dung khác. |
 | CCCD/CMND | Match số và kiểm tra label `CCCD`, `CMND`, `Căn cước`, `National ID` gần đó | `[NATIONAL_ID]` | Chuỗi 9/12 số có thể là mã số khác. |
 | Generic URL | Review domain và ngữ cảnh | `[PROFILE_URL]` | Có thể là website công ty hoặc link project cần giữ. |
 | Social handle không có URL | Tìm label `LinkedIn:`, `GitHub:`, `Facebook:` rồi che value cùng dòng | `[PROFILE_URL]` | Regex URL không bắt được `GitHub: dao-le`. |
@@ -104,8 +104,8 @@ CONTEXT_LABELS = {
 | `PHONE_VN`, `PHONE_INTERNATIONAL` | `[PHONE]` |
 | `CCCD_12`, `CMND_9` | `[NATIONAL_ID]` |
 | URL và social handle cá nhân | `[PROFILE_URL]` |
-| Date of birth | `[DATE_OF_BIRTH]` |
-| Gender | `[GENDER]` |
+| Date of birth | `[DOB]` |
+| Gender | `[GEN]` |
 | Address | `[ADDRESS]` |
 | Personal portrait | `[IMAGE-PERSONAL]` |
 | QR code | `[QR_CODE]` |

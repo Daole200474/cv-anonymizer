@@ -39,13 +39,13 @@ flowchart LR
 
 | Loại | Cách phát hiện | Cách thay thế |
 |---|---|---|
-| Họ tên | Header CV, NER/AI, review | `[FULL_NAME]` hoặc che trắng |
+| Họ tên | Header CV, Vietnamese Name Rules, review | `[FULL_NAME]` hoặc che trắng |
 | Email | Regex | `[EMAIL]` |
-| Số điện thoại | Regex | `[PHONE]` |
+| Số điện thoại | Regex | `[+84_PHONE]` (VN) / `[PHONE]` (Quốc tế) |
 | LinkedIn/GitHub/portfolio | Regex URL | `[PROFILE_URL]` |
 | Địa chỉ | Keyword + regex + review | `[ADDRESS]` |
-| Ngày sinh | Keyword + regex + review | `[DATE_OF_BIRTH]` |
-| Giới tính | Keyword + regex + review | `[GENDER]` |
+| Ngày sinh | Keyword + regex + review | `[DOB]` |
+| Giới tính | Keyword + regex + review | `[GEN]` |
 | Ảnh chân dung | Image detection + review | `[IMAGE-PERSONAL]` |
 | QR code | Image detection + review | `[QR_CODE]` |
 

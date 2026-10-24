@@ -1,9 +1,14 @@
 from pathlib import Path
 
 import pymupdf
+import pytest
 
 from cv_privacy_processor.pipeline import create_anonymized_pdf
 from cv_privacy_processor.policy import Policy
+from cv_privacy_processor.extractors.ocr import OcrResult, OcrWord
+from cv_privacy_processor.pdf_redaction import PdfRedactionError
+from cv_privacy_processor.pdf_redaction import verify_pdf_redaction
+from cv_privacy_processor.models import Detection
 
 
 def test_text_pdf_is_redacted_and_original_values_are_not_extractable(tmp_path: Path):
@@ -19,7 +24,7 @@ def test_text_pdf_is_redacted_and_original_values_are_not_extractable(tmp_path: 
     document.save(source)
     document.close()
 
-    result = create_anonymized_pdf(source, destination, Policy(require_ner_for_auto_approval=False), tmp_path)
+    result = create_anonymized_pdf(source, destination, Policy(), tmp_path)
 
     assert destination.exists()
     assert result.redacted_regions >= 4
@@ -29,7 +34,7 @@ def test_text_pdf_is_redacted_and_original_values_are_not_extractable(tmp_path: 
     assert "Jane Synthetic" not in text
     assert "901 234 567" not in text
     assert "0123 456 789 01" not in text
-    assert "[FULL_NAME]" in text and "[EMAIL]" in text and "[PHONE]" in text
+    assert "[FULL_NAME]" in text and "[EMAIL]" in text and "[+84_PHONE]" in text
     assert "Skills: Python" in text
 
 
@@ -45,7 +50,7 @@ def test_text_pdf_with_an_embedded_image_is_still_processed(tmp_path: Path):
     document.save(source)
     document.close()
 
-    result = create_anonymized_pdf(source, destination, Policy(require_ner_for_auto_approval=False), tmp_path)
+    result = create_anonymized_pdf(source, destination, Policy(), tmp_path)
 
     assert destination.exists()
     assert result.embedded_images_redacted == 1
@@ -67,7 +72,7 @@ def test_full_page_background_image_is_not_masked_as_a_personal_photo(tmp_path: 
     document.save(source)
     document.close()
 
-    result = create_anonymized_pdf(source, destination, Policy(require_ner_for_auto_approval=False), tmp_path)
+    result = create_anonymized_pdf(source, destination, Policy(), tmp_path)
 
     assert destination.exists()
     assert result.embedded_images_redacted == 0
@@ -85,7 +90,7 @@ def test_large_header_illustration_is_not_masked_as_a_personal_photo(tmp_path: P
     document.save(source)
     document.close()
 
-    result = create_anonymized_pdf(source, destination, Policy(require_ner_for_auto_approval=False), tmp_path)
+    result = create_anonymized_pdf(source, destination, Policy(), tmp_path)
 
     assert destination.exists()
     assert result.embedded_images_redacted == 0
@@ -103,7 +108,7 @@ def test_large_vertical_header_portrait_is_masked(tmp_path: Path):
     document.save(source)
     document.close()
 
-    result = create_anonymized_pdf(source, destination, Policy(require_ner_for_auto_approval=False), tmp_path)
+    result = create_anonymized_pdf(source, destination, Policy(), tmp_path)
 
     assert destination.exists()
     assert result.embedded_images_redacted == 1
@@ -121,7 +126,7 @@ def test_tiny_square_avatar_in_the_top_header_is_masked(tmp_path: Path):
     document.save(source)
     document.close()
 
-    result = create_anonymized_pdf(source, destination, Policy(require_ner_for_auto_approval=False), tmp_path)
+    result = create_anonymized_pdf(source, destination, Policy(), tmp_path)
 
     assert destination.exists()
     assert result.embedded_images_redacted == 1
@@ -141,7 +146,7 @@ def test_second_page_image_is_not_masked_without_face_confirmation(tmp_path: Pat
     document.save(source)
     document.close()
 
-    result = create_anonymized_pdf(source, destination, Policy(require_ner_for_auto_approval=False), tmp_path)
+    result = create_anonymized_pdf(source, destination, Policy(), tmp_path)
 
     assert destination.exists()
     assert result.embedded_images_redacted == 0
@@ -160,13 +165,13 @@ def test_narrow_contact_fields_keep_their_placeholders(tmp_path: Path):
     document.save(source)
     document.close()
 
-    create_anonymized_pdf(source, destination, Policy(require_ner_for_auto_approval=False), tmp_path)
+    create_anonymized_pdf(source, destination, Policy(), tmp_path)
 
     output = pymupdf.open(destination)
     text = "\n".join(page.get_text() for page in output)
     output.close()
-    assert "[DATE_OF_BIRTH]" in text
-    assert "[GENDER]" in text
+    assert "[DOB]" in text
+    assert "[GEN]" in text
     assert "[ADDRESS]" in text
 
 
@@ -179,7 +184,7 @@ def test_multiline_name_keeps_the_adjacent_job_title(tmp_path: Path):
     document.save(source)
     document.close()
 
-    create_anonymized_pdf(source, destination, Policy(require_ner_for_auto_approval=False), tmp_path)
+    create_anonymized_pdf(source, destination, Policy(), tmp_path)
 
     output = pymupdf.open(destination)
     text = "\n".join(page.get_text() for page in output)
@@ -187,3 +192,294 @@ def test_multiline_name_keeps_the_adjacent_job_title(tmp_path: Path):
     assert "SYNTHETIC PERSON" not in text
     assert "LASTNAME" not in text
     assert "MANUAL TESTER" in text
+
+
+def _synthetic_scan(path: Path):
+    """Create an image-only PDF; the test never contains personal data."""
+    from PIL import Image, ImageDraw
+
+    image = Image.new("RGB", (612, 792), "white")
+    ImageDraw.Draw(image).text((72, 72), "Email: scan.synthetic@example.test", fill="black")
+    png = path.with_suffix(".png")
+    image.save(png)
+    document = pymupdf.open()
+    page = document.new_page(width=612, height=792)
+    page.insert_image(page.rect, filename=png)
+    document.save(path)
+    document.close()
+
+
+def _scan_ocr_result() -> OcrResult:
+    # PDF pages are rendered at 2x before OCR, so these coordinates map to a
+    # redaction rectangle around the image text at roughly (72, 72).
+    words = (
+        OcrWord("Email:", 144, 144, 70, 24, 0.99, (1, 1, 1)),
+        OcrWord("scan.synthetic@example.test", 220, 144, 270, 24, 0.99, (1, 1, 1)),
+    )
+    return OcrResult(
+        text="Email: scan.synthetic@example.test", quality=0.99, word_count=2, words=words
+    )
+
+
+def test_scan_pdf_requires_explicit_manual_review(tmp_path: Path, monkeypatch):
+    source = tmp_path / "scan.pdf"
+    _synthetic_scan(source)
+    monkeypatch.setattr("cv_privacy_processor.extractors.pdf.run_local_ocr", lambda *_args: _scan_ocr_result())
+
+    with pytest.raises(PdfRedactionError, match="PDF_SCAN_MANUAL_REVIEW_REQUIRED"):
+        create_anonymized_pdf(source, tmp_path / "safe.pdf", Policy(), tmp_path)
+
+
+def test_reviewed_scan_pdf_redacts_ocr_coordinates(tmp_path: Path, monkeypatch):
+    source = tmp_path / "scan.pdf"
+    destination = tmp_path / "safe.pdf"
+    _synthetic_scan(source)
+    monkeypatch.setattr("cv_privacy_processor.extractors.pdf.run_local_ocr", lambda *_args: _scan_ocr_result())
+
+    result = create_anonymized_pdf(
+        source,
+        destination,
+        Policy(),
+        tmp_path,
+        manual_review_completed=True,
+    )
+
+    assert destination.exists()
+    assert result.redacted_regions >= 1
+    # Image-only source has no searchable text layer; render to ensure the
+    # redaction annotation was permanently applied to the scan image.
+    output = pymupdf.open(destination)
+    rendered = output[0].get_pixmap(matrix=pymupdf.Matrix(2, 2), alpha=False)
+    output.close()
+    # The redacted line is filled white, unlike the black synthetic OCR text.
+    assert rendered.samples[144 * rendered.stride + 144 * 3] > 230
+
+
+def test_scan_pdf_with_low_ocr_confidence_is_not_exported(tmp_path: Path, monkeypatch):
+    source = tmp_path / "scan.pdf"
+    _synthetic_scan(source)
+    low_confidence = OcrResult(
+        text="Email: scan.synthetic@example.test",
+        quality=0.40,
+        word_count=2,
+        words=tuple(
+            OcrWord(word.text, word.left, word.top, word.width, word.height, 0.40, word.line_key)
+            for word in _scan_ocr_result().words
+        ),
+    )
+    monkeypatch.setattr("cv_privacy_processor.extractors.pdf.run_local_ocr", lambda *_args: low_confidence)
+
+    with pytest.raises(PdfRedactionError, match="OCR_CONFIDENCE_TOO_LOW"):
+        create_anonymized_pdf(
+            source,
+            tmp_path / "safe.pdf",
+            Policy(),
+            tmp_path,
+            manual_review_completed=True,
+        )
+
+
+def test_verification_allows_an_identical_city_value_in_work_history(tmp_path: Path):
+    output = tmp_path / "output.pdf"
+    document = pymupdf.open()
+    page = document.new_page()
+    # The output retains only the non-sensitive work-history occurrence.
+    page.insert_text((72, 72), "Experience: Example Company - Example City, Test Country")
+    document.save(output)
+    document.close()
+
+    source = "Example City, Test Country\nExperience: Example Company - Example City, Test Country"
+    detection = Detection(
+        start=0,
+        end=len("Example City, Test Country"),
+        entity_type="EXACT_ADDRESS",
+        confidence=0.82,
+        source="header_city",
+    )
+    assert verify_pdf_redaction(output, source, [detection])
+
+
+def test_text_pdf_with_social_handle_is_redacted(tmp_path: Path):
+    source = tmp_path / "social.pdf"
+    destination = tmp_path / "safe.pdf"
+    document = pymupdf.open()
+    page = document.new_page()
+    page.insert_text(
+        (72, 72),
+        "Email: test.dev@example.test\n"
+        "GitHub: synthetic-coder\n"
+        "LinkedIn: in/synthetic-profile\n"
+        "Skills: Python, Git",
+    )
+    document.save(source)
+    document.close()
+
+    result = create_anonymized_pdf(source, destination, Policy(), tmp_path)
+
+    assert destination.exists()
+    assert result.redacted_regions >= 3
+    output = pymupdf.open(destination)
+    text = "\n".join(p.get_text() for p in output)
+    output.close()
+    assert "synthetic-coder" not in text
+    assert "in/synthetic-profile" not in text
+    assert "[PROFILE_URL]" in text
+    assert "Skills: Python, Git" in text
+
+
+def test_text_pdf_with_client_and_codename_is_redacted(tmp_path: Path):
+    source = tmp_path / "project.pdf"
+    destination = tmp_path / "safe.pdf"
+    document = pymupdf.open()
+    page = document.new_page()
+    page.insert_text(
+        (72, 72),
+        "Email: tester@example.test\n"
+        "Project Codename: Phoenix\n"
+        "Client: Techcombank\n"
+        "Project: E-commerce Website\n"
+        "Skills: Python, Docker",
+    )
+    document.save(source)
+    document.close()
+
+    result = create_anonymized_pdf(source, destination, Policy(), tmp_path)
+
+    assert destination.exists()
+    assert result.redacted_regions >= 3
+    output = pymupdf.open(destination)
+    text = "\n".join(p.get_text() for p in output)
+    output.close()
+    assert "Phoenix" not in text
+    assert "Techcombank" not in text
+    assert "[CODENAME]" in text
+    assert "[CLIENT]" in text
+    # Generic project description is preserved for scoring
+    assert "E-commerce Website" in text
+    assert "Skills: Python, Docker" in text
+
+
+def test_text_pdf_with_company_name_is_redacted(tmp_path: Path):
+    source = tmp_path / "company.pdf"
+    destination = tmp_path / "safe.pdf"
+    document = pymupdf.open()
+    page = document.new_page()
+    page.insert_text(
+        (72, 72),
+        "Email: tester@example.test\n"
+        "Company: Acme Software Corp\n"
+        "Role: Senior QA Engineer\n"
+        "Skills: Python, Selenium",
+    )
+    document.save(source)
+    document.close()
+
+    result = create_anonymized_pdf(source, destination, Policy(), tmp_path)
+
+    assert destination.exists()
+    assert result.redacted_regions >= 2
+    output = pymupdf.open(destination)
+    text = "\n".join(p.get_text() for p in output)
+    output.close()
+    assert "Acme Software Corp" not in text
+    assert "[ORGANIZATION]" in text
+    assert "Senior QA Engineer" in text
+    assert "Skills: Python, Selenium" in text
+
+
+def test_text_pdf_with_publication_and_award_is_redacted(tmp_path: Path):
+    source = tmp_path / "academic.pdf"
+    destination = tmp_path / "safe.pdf"
+    document = pymupdf.open()
+    page = document.new_page()
+    page.insert_text(
+        (72, 72),
+        "Email: researcher@example.test\n"
+        "Paper: Privacy-Preserving Neural Networks\n"
+        "Award: Valedictorian of Class 2023\n"
+        "Role: First Author\n"
+        "Skills: Python, PyTorch",
+    )
+    document.save(source)
+    document.close()
+
+    result = create_anonymized_pdf(source, destination, Policy(), tmp_path)
+
+    assert destination.exists()
+    assert result.redacted_regions >= 3
+    output = pymupdf.open(destination)
+    text = "\n".join(p.get_text() for p in output)
+    output.close()
+    assert "Privacy-Preserving Neural Networks" not in text
+    assert "Valedictorian of Class 2023" not in text
+    assert "[PUBLICATION]" in text
+    assert "[AWARD]" in text
+    assert "First Author" in text
+    assert "Skills: Python, PyTorch" in text
+
+
+def test_text_pdf_with_school_is_redacted(tmp_path: Path):
+    source = tmp_path / "school.pdf"
+    destination = tmp_path / "safe.pdf"
+    document = pymupdf.open()
+    page = document.new_page()
+    page.insert_text(
+        (72, 72),
+        "Email: student@example.test\n"
+        "Education\n"
+        "School: Stanford University\n"
+        "Degree: Bachelor of Computer Science\n"
+        "Skills: Python, SQL",
+    )
+    document.save(source)
+    document.close()
+
+    result = create_anonymized_pdf(source, destination, Policy(), tmp_path)
+
+    assert destination.exists()
+    assert result.redacted_regions >= 2
+    output = pymupdf.open(destination)
+    text = "\n".join(p.get_text() for p in output)
+    output.close()
+    assert "Stanford University" not in text
+    assert "[SCHOOL]" in text
+    assert "Bachelor of Computer Science" in text
+    assert "Skills: Python, SQL" in text
+
+
+def test_pdf_metadata_is_sanitized_to_prevent_author_name_leak(tmp_path: Path):
+    source = tmp_path / "metadata_cv.pdf"
+    destination = tmp_path / "safe.pdf"
+    document = pymupdf.open()
+    document.set_metadata({
+        "author": "Nguyen Van A",
+        "title": "CV Nguyen Van A - Software Engineer",
+        "subject": "Confidential CV",
+    })
+    page = document.new_page()
+    page.insert_text((72, 72), "Email: candidate@example.test\nSkills: Python")
+    document.save(source)
+    document.close()
+
+    create_anonymized_pdf(source, destination, Policy(), tmp_path)
+
+    output = pymupdf.open(destination)
+    meta = output.metadata
+    output.close()
+    assert meta["author"] == "Anonymized"
+    assert "Nguyen Van A" not in meta["author"]
+    assert "Nguyen Van A" not in meta["title"]
+    assert meta["subject"] == ""
+
+
+def test_detect_faces_on_page_returns_list_safely():
+    from cv_privacy_processor.pdf_redaction import _detect_faces_on_page
+    doc = pymupdf.open()
+    page = doc.new_page()
+    rects = _detect_faces_on_page(page)
+    assert isinstance(rects, list)
+    doc.close()
+
+
+
+

@@ -32,31 +32,58 @@ def _font_size_for_block(item: tuple, spans: list[tuple[tuple[float, float, floa
     return max(sizes) if sizes else None
 
 
-def _ocr_page(page, index: int, languages: str) -> ExtractedBlock:
+def _ocr_page(page, index: int, languages: str, *, scan_page: bool = False) -> list[ExtractedBlock]:
     """Render only in memory and send pixels to the local Tesseract process."""
     try:
         from PIL import Image
         import pymupdf
 
-        pixmap = page.get_pixmap(matrix=pymupdf.Matrix(2, 2), alpha=False)
+        # Render at ~1400px width for optimal OCR readability. Standard 72 DPI PDFs (595pt)
+        # scale by 2x; high-res image PDFs (1240pt+) use scale ~1x to avoid blur.
+        scale = max(1.0, min(2.0, 1400.0 / max(1.0, page.rect.width)))
+        pixmap = page.get_pixmap(matrix=pymupdf.Matrix(scale, scale), alpha=False)
         image = Image.open(BytesIO(pixmap.tobytes("png")))
         result = run_local_ocr(image, languages)
-        return ExtractedBlock(
-            page=index,
-            block_type="page_image",
-            text=result.text,
-            extraction_method="ocr",
-            quality=result.quality,
-        )
+        # Preserve line rectangles. These coordinates are the evidence used to
+        # redact a scanned image; a text-only OCR result is not enough.
+        lines: dict[tuple[int, int, int], list] = {}
+        for word in result.words:
+            lines.setdefault(word.line_key, []).append(word)
+        blocks: list[ExtractedBlock] = []
+        reading_order = 1
+        for words in lines.values():
+            line_text = " ".join(word.text for word in words).strip()
+            if not line_text:
+                continue
+            x0 = min(word.left for word in words) / scale
+            y0 = min(word.top for word in words) / scale
+            x1 = max(word.left + word.width for word in words) / scale
+            y1 = max(word.top + word.height for word in words) / scale
+            confidences = [word.confidence for word in words if word.confidence is not None]
+            line_quality = round(sum(confidences) / len(confidences), 4) if confidences else None
+            blocks.append(
+                ExtractedBlock(
+                    page=index,
+                    block_type="scan_ocr_line" if scan_page else "ocr_line",
+                    text=line_text,
+                    extraction_method="ocr",
+                    quality=line_quality,
+                    source_region=(x0, y0, x1, y1),
+                    page_height=page.rect.height,
+                    reading_order=reading_order,
+                )
+            )
+            reading_order += 1
+        return blocks
     except ExtractionError as exc:
         # A blank trailing page can still contain a header decoration image.
         # It has no personal text to OCR and must not block a safe document.
         if exc.code == "OCR_NO_READABLE_TEXT" and _is_visually_blank(image):
-            return ExtractedBlock(page=index, block_type="blank_page", text="", extraction_method="blank_page")
-        return ExtractedBlock(page=index, block_type="page_image", text="", extraction_method="ocr_required")
+            return [ExtractedBlock(page=index, block_type="blank_page", text="", extraction_method="blank_page")]
+        return [ExtractedBlock(page=index, block_type="page_image", text="", extraction_method="ocr_required")]
     except Exception:
         # Engine details could disclose paths/source details.
-        return ExtractedBlock(page=index, block_type="page_image", text="", extraction_method="ocr_required")
+        return [ExtractedBlock(page=index, block_type="page_image", text="", extraction_method="ocr_required")]
 
 
 def _is_visually_blank(image) -> bool:
@@ -97,8 +124,8 @@ def extract_pdf(path: Path, max_pages: int, ocr_languages: str = "vie+eng") -> l
             spans = _span_font_sizes(page)
             text = "\n".join(item.raw[4].strip() for item in layout_blocks)
             image_heavy = bool(page.get_images(full=True))
-            if len(text) < 20 and image_heavy:
-                blocks.append(_ocr_page(page, index, ocr_languages))
+            if not text and image_heavy:
+                blocks.extend(_ocr_page(page, index, ocr_languages, scan_page=True))
             elif text:
                 for layout in layout_blocks:
                     item = layout.raw
@@ -118,8 +145,6 @@ def extract_pdf(path: Path, max_pages: int, ocr_languages: str = "vie+eng") -> l
                             layout_confidence=layout.confidence,
                         )
                     )
-                if image_heavy:
-                    blocks.append(_ocr_page(page, index, ocr_languages))
             else:
                 blocks.append(ExtractedBlock(page=index, block_type="unreadable", text="", extraction_method="unreadable"))
             if image_heavy:

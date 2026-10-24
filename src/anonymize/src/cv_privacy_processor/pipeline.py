@@ -1,14 +1,28 @@
 from __future__ import annotations
 
 from pathlib import Path
-from .detectors import ContextDetector, EducationDetector, EnglishEntityDetector, HeaderContactDetector, HeaderLayoutContactDetector, HeaderLayoutNameDetector, ReferenceDetector, RegexDetector, VietnameseEntityDetector, VietnameseNameDetector, exclude_public_tool_false_positives
+from .detectors import (
+    AwardDetector,
+    ContextDetector,
+    EducationDetector,
+    HeaderContactDetector,
+    HeaderLayoutContactDetector,
+    HeaderLayoutNameDetector,
+    OrganizationDetector,
+    ProjectConfidentialityDetector,
+    PublicationDetector,
+    ReferenceDetector,
+    RegexDetector,
+    VietnameseNameDetector,
+    exclude_public_tool_false_positives,
+)
 from .extractors import extract_docx, extract_pdf, extract_png, extract_text
 from .extractors.image import ExtractionError
 from .intake import IntakeError, inspect_file
 from .models import CVData, CVOutput, Detection, ExtractedBlock, Processing, Status
 from .normalize import language_hints, normalize_text
 from .policy import Policy
-from .redactor import INDIRECT, SENSITIVE, redact, resolve_spans
+from .redactor import INDIRECT, SENSITIVE, redact, resolve_spans, should_redact
 from .review import ProtectedReviewArtifact, RedactedReviewBlock, ReviewBody
 from .validator import quality_gate
 from datetime import datetime, timezone
@@ -46,12 +60,16 @@ def _normalized_text_with_ranges(
 
 
 def _redacted_review_blocks(
-    ranges: list[tuple[ExtractedBlock, int, int]], detections: list[Detection], high_privacy: bool
+    ranges: list[tuple[ExtractedBlock, int, int]],
+    detections: list[Detection],
+    high_privacy: bool,
+    policy: Policy | None = None,
 ) -> list[RedactedReviewBlock]:
     """Apply selected spans to each layout fragment without raw-text leakage."""
     selected = [
         item for item in resolve_spans(detections)
-        if item.entity_type in SENSITIVE or (high_privacy and item.entity_type in INDIRECT)
+        if (item.entity_type in SENSITIVE or (high_privacy and item.entity_type in INDIRECT))
+        and should_redact(item, policy)
     ]
     result: list[RedactedReviewBlock] = []
     for block, start, end in ranges:
@@ -66,7 +84,7 @@ def _redacted_review_blocks(
             for item in selected
             if item.start < end and item.end > start
         ]
-        redacted_block, _ = redact(normalize_text(block.text), local, high_privacy=high_privacy)
+        redacted_block, _ = redact(normalize_text(block.text), local, high_privacy=high_privacy, policy=policy)
         result.append(
             RedactedReviewBlock(
                 page=block.page,
@@ -99,15 +117,22 @@ def _analyze_file(path: Path, policy: Policy, allowed_root: Path | None = None, 
         )
     text, text_ranges = _normalized_text_with_ranges(blocks)
     languages, uncertain_language = language_hints(text)
-    detectors = [RegexDetector(), ContextDetector(), HeaderContactDetector(), VietnameseNameDetector(), ReferenceDetector(), EducationDetector()]
-    vi_ner, en_ner = VietnameseEntityDetector(), EnglishEntityDetector()
-    # Both adapters are invoked for vi/en/mixed/unknown input; no language guess disables a detector.
-    detectors.extend([vi_ner, en_ner])
+    detectors = [
+        RegexDetector(),
+        ContextDetector(),
+        HeaderContactDetector(),
+        VietnameseNameDetector(),
+        ReferenceDetector(),
+        EducationDetector(),
+        ProjectConfidentialityDetector(),
+        OrganizationDetector(),
+        PublicationDetector(),
+        AwardDetector(),
+    ]
     detections = [item for detector in detectors for item in detector.detect(text, {"languages": languages})]
     detections.extend(HeaderLayoutNameDetector().detect_ranges(text_ranges))
     detections.extend(HeaderLayoutContactDetector().detect_ranges(text_ranges))
-    # A label itself must never be converted to [FULL_NAME], even if a local
-    # NER adapter classifies an unusual all-caps layout incorrectly.
+    # A label itself must never be converted to [FULL_NAME].
     detections = [
         item for item in detections
         if not (
@@ -116,9 +141,9 @@ def _analyze_file(path: Path, policy: Policy, allowed_root: Path | None = None, 
         )
     ]
     detections = exclude_public_tool_false_positives(text, detections)
-    redacted, counts = redact(text, detections, high_privacy=policy.high_privacy)
-    status, flags = quality_gate(redacted, blocks, policy, vi_ner.available and en_ner.available, manual_review_completed)
-    if any(item.entity_type in {"SCHOOL", "EDUCATION_PERIOD"} for item in detections):
+    redacted, counts = redact(text, detections, high_privacy=policy.high_privacy, policy=policy)
+    status, flags = quality_gate(redacted, blocks, policy, manual_review_completed)
+    if policy.redact_school and any(item.entity_type in {"SCHOOL", "EDUCATION_PERIOD"} for item in detections):
         flags = sorted(set(flags) | {"INDIRECT_EDUCATION_IDENTIFIER"})
     methods = sorted({block.extraction_method for block in blocks})
     processing = Processing(status=status, source_format=intake.source_format, extraction_methods=methods, ocr_used="ocr" in methods, manual_review_completed=manual_review_completed, risk_flags=flags, pii_replacement_counts=counts, detected_languages=languages, language_detection_uncertain=uncertain_language)
@@ -145,7 +170,7 @@ def create_protected_review(path: Path, policy: Policy, allowed_root: Path | Non
         processing=processing,
         review=ReviewBody(
             redacted_text=redacted,
-            redacted_blocks=_redacted_review_blocks(ranges, detections, policy.high_privacy),
+            redacted_blocks=_redacted_review_blocks(ranges, detections, policy.high_privacy, policy=policy),
         ),
     )
 
@@ -157,16 +182,30 @@ def create_anonymized_pdf(
     allowed_root: Path | None = None,
     *,
     redact_embedded_images: bool = True,
+    manual_review_completed: bool = False,
 ) -> PdfRedactionResult:
-    """Create an anonymized text-PDF and verify direct identifiers are not extractable."""
+    """Create an anonymized PDF, including reviewed scan pages with reliable OCR geometry."""
     intake, blocks, _redacted_text, _processing, ranges, detections = _analyze_file(
         path, policy, allowed_root, manual_review_completed=False
     )
     if intake.source_format != "pdf":
         raise PdfRedactionError("PDF_INPUT_REQUIRED")
-    has_text_layer = any(block.extraction_method == "pdf_text" for block in blocks)
-    if not has_text_layer or any(block.extraction_method in {"ocr_required", "unreadable"} for block in blocks):
+    if any(block.extraction_method in {"ocr_required", "unreadable"} for block in blocks):
         raise PdfRedactionError("PDF_TEXT_LAYER_REQUIRED")
+    pages = {block.page for block in blocks if block.extraction_method not in {"visual_review_required", "blank_page"}}
+    scan_pages = {
+        page
+        for page in pages
+        if any(block.page == page and block.block_type == "scan_ocr_line" for block in blocks)
+    }
+    if scan_pages and not manual_review_completed:
+        raise PdfRedactionError("PDF_SCAN_MANUAL_REVIEW_REQUIRED")
+    scan_blocks = [b for b in blocks if b.block_type == "scan_ocr_line"]
+    if scan_blocks:
+        valid_qualities = [b.quality for b in scan_blocks if b.quality is not None]
+        avg_quality = sum(valid_qualities) / len(valid_qualities) if valid_qualities else 0.0
+        if not valid_qualities or avg_quality < policy.minimum_ocr_confidence:
+            raise PdfRedactionError("OCR_CONFIDENCE_TOO_LOW")
     result = redact_pdf(
         intake.resolved_path,
         destination,
@@ -174,9 +213,10 @@ def create_anonymized_pdf(
         ranges,
         detections,
         redact_embedded_images=redact_embedded_images,
+        policy=policy,
     )
     source_text, _source_ranges = _normalized_text_with_ranges(blocks)
-    if not verify_pdf_redaction(destination, source_text, detections):
+    if not verify_pdf_redaction(destination, source_text, detections, policy=policy):
         destination.unlink(missing_ok=True)
         raise PdfRedactionError("PDF_REDACTION_VERIFICATION_FAILED")
     return result

@@ -11,7 +11,13 @@ privacy:
   policy: high_privacy
   require_manual_review_for_indirect_identifiers: true
   block_if_unreadable_embedded_media: true
+  # Configurable entity redaction options (default: true)
+  # Set false to allow/keep the field visible for recruitment needs
+  redact_school: true     # School / University names ([SCHOOL])
+  redact_company: true    # Company / Organization names ([ORGANIZATION])
+  redact_city: true       # Province / City locations ([ADDRESS])
+  redact_dob: true        # Date / Year of birth ([DOB])
+  redact_gender: true     # Gender ([GEN])
 quality:
   minimum_ocr_confidence: 0.85
   fail_closed: true
-  require_ner_for_auto_approval: true

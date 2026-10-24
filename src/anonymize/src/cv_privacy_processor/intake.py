@@ -7,7 +7,13 @@ import zipfile
 from .models import IntakeResult
 from .policy import Policy
 
-MAGIC = {".pdf": b"%PDF-", ".png": b"\x89PNG\r\n\x1a\n", ".docx": b"PK\x03\x04"}
+MAGIC = {
+    ".pdf": b"%PDF-",
+    ".png": b"\x89PNG\r\n\x1a\n",
+    ".docx": b"PK\x03\x04",
+    ".jpg": b"\xff\xd8\xff",
+    ".jpeg": b"\xff\xd8\xff",
+}
 
 
 class IntakeError(ValueError):
@@ -53,6 +59,8 @@ def inspect_file(path: Path, policy: Policy, allowed_root: Path | None = None) -
             valid_signature = b"\0" not in signature
         except UnicodeDecodeError:
             valid_signature = False
+    elif suffix in {".png", ".jpg", ".jpeg"}:
+        valid_signature = signature.startswith(MAGIC[".png"]) or signature.startswith(MAGIC[".jpg"])
     else:
         valid_signature = (
             signature.lstrip(b" \t\r\n\f\v").startswith(MAGIC[".pdf"])

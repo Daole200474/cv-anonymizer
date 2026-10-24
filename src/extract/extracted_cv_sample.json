@@ -1,0 +1,122 @@
+{
+  "document_id": "c6b384ff-7902-419b-9d74-689e93a4b5d1",
+  "extracted_at": "2026-10-23T23:30:00Z",
+  "candidate_profile": {
+    "target_role": "Manual Tester - QC",
+    "summary": "Sinh viên năm 4 ngành Công nghệ Thông tin tại [SCHOOL] (GPA: 3.3/4.0), tìm kiếm vị trí Thực tập sinh QC / Software Tester. Thành thạo thiết kế kịch bản kiểm thử (Black-box & White-box Testing), quản lý lỗi trên Jira, kiểm thử API bằng Postman và kiểm thử UI/UX.",
+    "total_years_experience": 0.5
+  },
+  "skills": {
+    "technical_skills": [
+      "Manual Testing",
+      "Black-box Testing",
+      "White-box Testing",
+      "API Testing",
+      "UI/UX Testing",
+      "Root-cause Analysis"
+    ],
+    "tools_and_frameworks": [
+      "Jira Software",
+      "Postman",
+      "SQL",
+      "Node.js",
+      "Git"
+    ],
+    "domain_knowledge": [
+      "CRM",
+      "E-commerce",
+      "ERP"
+    ],
+    "soft_skills": [
+      "Problem Solving",
+      "Teamwork",
+      "Communication"
+    ],
+    "languages": [
+      {
+        "language": "English",
+        "proficiency": "Intermediate / Professional Working"
+      }
+    ]
+  },
+  "work_experience": [
+    {
+      "company": "[ORGANIZATION]",
+      "role": "Manual Tester - QC",
+      "start_date": "2025-03",
+      "end_date": "Present",
+      "is_current": true,
+      "responsibilities": [
+        "Thực hiện kiểm thử chức năng và phi chức năng cho hệ thống quản lý.",
+        "Viết tài liệu Test Case, Test Scenario theo đặc tả yêu cầu."
+      ],
+      "projects": [
+        {
+          "project_name": "Odoo CRM - Shopee Integration",
+          "role": "QC Tester",
+          "technologies": [
+            "Odoo",
+            "Shopee Open API",
+            "Postman",
+            "Jira"
+          ],
+          "description": "Kết nối hệ thống quản lý khách hàng Odoo CRM với sàn thương mại điện tử Shopee.",
+          "responsibilities": [
+            "Thiết kế test cases kiểm thử luồng đồng bộ đơn hàng và tồn kho.",
+            "Kiểm thử API tích hợp bằng Postman.",
+            "Log và theo dõi lỗi (Bug Tracking) trên Jira."
+          ]
+        }
+      ]
+    }
+  ],
+  "personal_projects": [
+    {
+      "project_name": "Website Quản lý Thư viện KLTN",
+      "role": "Tester / Developer",
+      "technologies": [
+        "Postman",
+        "Jira",
+        "Selenium",
+        "Node.js"
+      ],
+      "description": "Đồ án môn học xây dựng và kiểm thử hệ thống quản lý thư viện trực tuyến.",
+      "responsibilities": [
+        "Thiết kế 50+ test cases cho các luồng mượn/trả sách.",
+        "Thực hiện test hồi quy (Regression Testing) trước khi release."
+      ]
+    }
+  ],
+  "education": [
+    {
+      "institution": "[SCHOOL]",
+      "degree": "Bachelor",
+      "major": "Công nghệ Thông tin",
+      "gpa": "3.3/4.0",
+      "start_year": "2023",
+      "end_year": "2027"
+    }
+  ],
+  "certifications": [
+    {
+      "name": "ISTQB Certified Tester Foundation Level (CTFL)",
+      "issuer": "ISTQB",
+      "year": "2025"
+    }
+  ],
+  "awards": [
+    {
+      "title": "Giải Ba Nghiên cứu Khoa học sinh viên cấp Khoa",
+      "year": "2025"
+    }
+  ],
+  "activities": [
+    {
+      "organization": "CLB Tin học Sinh viên",
+      "role": "Thành viên Ban Chuyên môn",
+      "period": "2023 - 2024",
+      "description": "Hỗ trợ tổ chức workshop chia sẻ kiến thức kiểm thử phần mềm cho tân sinh viên."
+    }
+  ]
+}
+
