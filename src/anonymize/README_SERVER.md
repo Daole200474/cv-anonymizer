@@ -4,6 +4,31 @@ Tài liệu này dành riêng cho Quản trị viên / Tech Lead / Tester triể
 
 ---
 
+## ⚡ Hướng dẫn Nhanh (Quick Start dành cho Sếp & Tester)
+
+Nếu bạn chỉ muốn chạy thử nghiệm ngay với CV của công ty, chỉ cần thực hiện 5 bước:
+
+1. **SSH vào server:**
+   ```bash
+   ssh devops@192.168.1.185
+   ```
+2. **Vào thư mục dự án:**
+   ```bash
+   cd ~/cv-anonymizer
+   ```
+3. **Đặt các CV cần test (`.pdf`, `.docx`, `.png`) vào thư mục:**
+   👉 `private_inputs/`
+4. **Chạy lệnh tự động 1-click:**
+   ```bash
+   bash scripts/run-cv-test.sh
+   ```
+5. **Xem kết quả:**
+   * File PDF đã ẩn danh (che tên, SĐT, email, ảnh chân dung...): Thư mục **`private_outputs/`**
+   * Bảng đối chiếu file gốc vs file ẩn danh: Mở file **`mapping.csv`**
+   * Báo cáo kiểm duyệt chi tiết: Thư mục **`protected_reviews/`**
+
+---
+
 ## 1. Hệ thống Anonymizer đang làm gì?
 
 Module **CV Anonymizer** là "bức tường lửa bảo mật dữ liệu" (Privacy Firewall) đầu vào của hệ thống tuyển dụng:
