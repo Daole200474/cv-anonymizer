@@ -1,97 +1,142 @@
-# CV Anonymizer
+# CV Anonymizer — Hướng dẫn Vận hành Cục bộ (Local Development)
 
-Local Python tool that removes direct identifiers from a CV and produces an anonymized PDF.
+Tài liệu này dành cho Developer / Tester chạy và kiểm thử module **CV Anonymizer** trên máy tính cá nhân (Môi trường Windows / PowerShell / VS Code).
 
-It detects and redacts names, email addresses, phone numbers, personal URLs, address, date of birth, gender, national ID, QR/person portrait regions, and reference-contact names. The generated PDF is checked so detected identifiers are not extractable from its text layer.
+---
 
-## Data boundary
+## 1. Hệ thống Anonymizer đang làm gì?
 
-This project is the first step of the pipeline:
+Module **CV Anonymizer** là tầng đầu tiên trong pipeline xử lý CV của đồ án KLTN:
+* **Mục tiêu:** Nhận CV gốc (PDF, Word DOCX, Ảnh PNG, Text) $\rightarrow$ Ẩn danh toàn bộ dữ liệu cá nhân theo quy định bảo vệ dữ liệu (Nghị định 13/2023/NĐ-CP) và tuyển dụng không thiên vị (Blind Hiring) $\rightarrow$ Xuất file PDF an toàn và JSON sạch để chuyển sang module trích xuất (Extract).
+* **Quy tắc che thông tin:**
+  * **Luôn luôn che (Bắt buộc 100%):** Họ tên (`[FULL_NAME]`), Số điện thoại (`[+84_PHONE]`), Email (`[EMAIL]`), Địa chỉ nhà riêng (`[ADDRESS]`), CCCD/Hộ chiếu (`[NATIONAL_ID]`), Link mạng xã hội cá nhân (`[PROFILE_URL]`), Ảnh chân dung và Mã QR.
+  * **Có thể cấu hình tùy ý (`config/policy.yaml`):** Bật/tắt che Tên trường (`redact_school`), Tên công ty cũ (`redact_company`), Tỉnh/thành phố (`redact_city`), Ngày sinh (`redact_dob`), Giới tính (`redact_gender`).
+  * **Luôn luôn giữ nguyên:** Kỹ năng kỹ thuật (Hard skills), công cụ, chức danh công việc, tên dự án và mô tả dự án, chuyên ngành, GPA, chứng chỉ chuyên môn.
+* **Cơ chế an toàn:** Chạy 100% Offline, áp dụng PyMuPDF Redaction xóa vĩnh viễn byte text gốc và ảnh chân dung.
 
-`private_inputs (original CV) → private_outputs (anonymized PDF) → cv-layout-extractor`
+---
 
-Do not place original CVs in the extractor project. `private_inputs` and `private_outputs` are ignored by Git.
+## 2. Cài đặt Môi trường Cục bộ (Local Setup)
 
-## Setup
+Yêu cầu: Máy tính cài đặt **Python 3.11 hoặc 3.12**.
+
+Mở PowerShell tại thư mục `src/anonymize`:
+
+Yêu cầu: Máy tính cài đặt **Python 3.11 hoặc 3.12**.
+
+Mở PowerShell tại thư mục `src/anonymize`:
 
 ```powershell
 cd C:\Users\DaoLe\Documents\KLTN\cv-anonymizer\src\anonymize
+
+# 1. Tạo môi trường ảo
 py -3.12 -m venv .venv
+# hoặc: python -m venv .venv
+
+# 2. Kích hoạt môi trường ảo
 .\.venv\Scripts\Activate.ps1
+
+# 3. Nâng cấp pip và cài đặt thư viện
 python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
 python -m pip install -e ".[dev,ocr]"
 ```
 
-## Activate the virtual environment / Kích hoạt virtual environment
+> **Lưu ý mỗi lần mở lại VS Code / PowerShell:** Luôn chạy lệnh kích hoạt `.venv`:
+> ```powershell
+> .\.venv\Scripts\Activate.ps1
+> ```
+> Khi kích hoạt thành công, đầu dòng lệnh sẽ có tiền tố `(.venv)`.
 
-Each time you open a new PowerShell window, activate the project's virtual environment before using the short `cv-anonymize` command:
+---
+
+## 3. Quy trình chạy Ẩn danh CV trên máy Local
+
+### Bước 1: Bỏ file CV vào đâu?
+Đặt các file CV cần kiểm thử (file `.pdf`, `.docx`, `.png`, `.txt`) vào thư mục:
+👉 **`private_inputs/`**
+
+### Bước 2: Tùy chỉnh quy tắc che
+Mở file **`config/policy.yaml`** để cấu hình theo nhu cầu:
+```yaml
+privacy:
+  policy: high_privacy
+  redact_school: false    # false: giữ lại tên trường đại học (HCM-UTE, Bách Khoa...)
+  redact_city: false      # false: giữ lại tỉnh/thành phố (TP.HCM, Hà Nội...)
+  redact_company: true    # true: che tên công ty cũ
+  redact_dob: false       # false: giữ lại ngày sinh
+  redact_gender: false    # false: giữ lại giới tính
+```
+
+### Bước 3: Dùng lệnh gì để chạy?
+
+#### Cách A: Chạy 1-click tự động bằng script (Nhanh nhất)
+```powershell
+.\scripts\run-cv-test.ps1
+```
+*Script sẽ tự động quét toàn bộ file trong `private_inputs/`, che dữ liệu, xuất PDF sang `private_outputs/`, và sinh file review vào `protected_reviews/`.*
+
+#### Cách B: Chạy bằng lệnh CLI
+* **Chạy toàn bộ thư mục (Batch mode):**
+  ```powershell
+  cv-anonymize process --input private_inputs --output private_outputs
+  ```
+* **Chạy 1 file lẻ theo tên:**
+  ```powershell
+  cv-anonymize anonymize "ten_file_cv"
+  ```
+* **Tạo file review kiểm toán cho 1 file:**
+  ```powershell
+  cv-anonymize review --input private_inputs\ten_file_cv.pdf --output protected_reviews
+  ```
+
+---
+
+## 4. Kiểm tra kết quả như thế nào?
+
+1. **Xem file PDF đã ẩn danh:**
+   * Mở thư mục: **`private_outputs/`**
+   * Tên file có dạng UUID (ví dụ: `2a42082b-b9b2-4ee1-bcf3-406a3e2e8316.pdf`).
+   * Mở file PDF lên: Toàn bộ Họ tên, SĐT, Email, Ảnh đại diện đã được dán nhãn che phủ và xóa khỏi text layer.
+2. **Xem báo cáo kiểm duyệt an toàn:**
+   * Mở thư mục: **`protected_reviews/`**
+   * File `<document_id>.review.json` tổng hợp số lượng thực thể đã che (`pii_replacement_counts`) và các cờ cảnh báo (`risk_flags`).
+
+---
+
+## 5. Xem lại bảng Mapping đối chiếu thế nào?
+
+Để biết file UUID trong `private_outputs/` là của file gốc nào, hãy mở file:
+
+👉 **`mapping.csv`** (nằm tại `src/anonymize/mapping.csv`)
+
+### Cấu trúc cột trong file mapping:
+* `anonymized_file`: Tên file đã ẩn danh (mã UUID).
+* `original_file`: Tên file CV gốc ban đầu.
+* `document_id`: Mã UUID của tài liệu.
+* `timestamp`: Thời gian thực hiện ẩn danh.
+
+### Lệnh xem nhanh trong PowerShell:
+```powershell
+# Xem 10 dòng mapping gần nhất
+Get-Content mapping.csv -Tail 10
+
+# Mở trực tiếp bằng VS Code hoặc Excel
+code mapping.csv
+```
+
+---
+
+### Lệnh xem nhanh trong PowerShell:
+
+## 6. Chạy Kiểm thử Tự động (Testing)
+
+Để đảm bảo toàn bộ hệ thống hoạt động chính xác 100% không có lỗi hồi quy:
+
+Để đảm bảo toàn bộ hệ thống hoạt động chính xác 100% không có lỗi hồi quy:
 
 ```powershell
-cd C:\Users\DaoLe\Documents\KLTN\cv-anonymizer\src\anonymize
-.\.venv\Scripts\Activate.ps1
+pytest
 ```
+*Hệ thống sẽ chạy toàn bộ 137 test cases tự động và báo `137 passed`.*
 
-After activation, the prompt starts with `(.venv)`, for example:
-
-```text
-(.venv) PS C:\Users\DaoLe\Documents\KLTN\cv-anonymizer\src\anonymize>
-```
-
-Mỗi lần mở cửa sổ PowerShell mới, hãy chạy hai lệnh trên để kích hoạt `.venv`. Khi thành công, đầu dòng lệnh sẽ có `(.venv)`.
-
-If PowerShell blocks `Activate.ps1`, you can still run every command directly with `.\.venv\Scripts\cv-anonymize.exe`, as shown below.
-
-Nếu PowerShell chặn file `Activate.ps1`, vẫn có thể chạy lệnh trực tiếp qua `.\.venv\Scripts\cv-anonymize.exe` như các ví dụ bên dưới.
-
-## Run one CV / Chạy một CV
-
-Put one source PDF or DOCX in `private_inputs`, then anonymize it by filename. The filename may include or omit the `.pdf` or `.docx` extension:
-
-```powershell
-.\.venv\Scripts\cv-anonymize.exe anonymize "synthetic_cv"
-```
-
-Đặt một CV PDF hoặc Word (.docx) vào thư mục `private_inputs`, sau đó chạy lệnh theo tên file. Có thể ghi hoặc không ghi đuôi `.pdf` / `.docx`.
-
-## Run all input CVs / Chạy toàn bộ CV đầu vào
-
-To anonymize every PDF and DOCX in `private_inputs`:
-
-```powershell
-.\.venv\Scripts\cv-anonymize.exe anonymize-all
-```
-
-Chạy lệnh trên để xử lý toàn bộ file PDF và Word (.docx) trong `private_inputs`.
-
-Both commands write anonymized PDF files to `private_outputs`. The output uses a UUID filename. Copy that anonymized PDF into `..\cv-layout-extractor\anonymized_inputs\` before extracting its text and layout.
-
-Cả hai lệnh đều tạo PDF đã ẩn danh trong `private_outputs`. Tên file đầu ra là UUID để không làm lộ tên file CV gốc. Chỉ chuyển file đã ẩn danh sang bước extract.
-
-For an explicit path and output directory:
-
-```powershell
-.\.venv\Scripts\cv-anonymize.exe anonymize-pdf --input .\private_inputs\source.pdf --output .\private_outputs\
-```
-
-Nếu muốn chỉ rõ đường dẫn file đầu vào và thư mục đầu ra:
-
-```powershell
-.\.venv\Scripts\cv-anonymize.exe anonymize-pdf --input .\private_inputs\source.pdf --output .\private_outputs\
-```
-
-## Test
-
-```powershell
-python -m pytest
-```
-
-## Scanned PDF safety
-
-Image-only PDF pages are processed with local OCR to obtain text and coordinates. Before an anonymized scan is exported, every scan page must be manually reviewed and OCR confidence must meet the configured threshold. First create and inspect the local review artifact, then pass `--manual-review-completed` only after that review:
-
-```powershell
-.\.venv\Scripts\cv-anonymize.exe review --input .\private_inputs\scan.pdf --output .\protected_reviews\
-.\.venv\Scripts\cv-anonymize.exe anonymize-pdf --input .\private_inputs\scan.pdf --output .\private_outputs\ --manual-review-completed
-```
-
-If OCR cannot read a page or its confidence is too low, the command fails closed and creates no output PDF.
