@@ -78,7 +78,7 @@ def _ocr_page(page, index: int, languages: str, *, scan_page: bool = False) -> l
     except ExtractionError as exc:
         # A blank trailing page can still contain a header decoration image.
         # It has no personal text to OCR and must not block a safe document.
-        if exc.code == "OCR_NO_READABLE_TEXT" and _is_visually_blank(image):
+        if exc.code in {"OCR_NO_READABLE_TEXT", "OCR_ENGINE_UNAVAILABLE"} and _is_visually_blank(image):
             return [ExtractedBlock(page=index, block_type="blank_page", text="", extraction_method="blank_page")]
         return [ExtractedBlock(page=index, block_type="page_image", text="", extraction_method="ocr_required")]
     except Exception:

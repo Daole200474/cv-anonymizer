@@ -94,6 +94,19 @@ def test_quick_anonymize_resolves_docx_from_private_inputs(tmp_path: Path, monke
 
     monkeypatch.setenv("CV_ANONYMIZER_RUNTIME_DIR", str(runtime_dir))
 
+    def fake_docx_conversion(_source: Path, output_pdf_path: Path, timeout: int = 45) -> Path:
+        # Keep this unit test independent from Word/LibreOffice on CI runners.
+        document = pymupdf.open()
+        document.new_page().insert_text(
+            (72, 72),
+            "Nguyen Van A - Software Engineer\nEmail: candidate@example.test | Phone: 0912345678",
+        )
+        document.save(output_pdf_path)
+        document.close()
+        return output_pdf_path
+
+    monkeypatch.setattr("cv_privacy_processor.docx_converter.convert_docx_to_pdf", fake_docx_conversion)
+
     assert main(["anonymize", "candidate_cv"]) == 0
     assert "anonymized_pdf_created=1" in capsys.readouterr().out
     outputs = list((runtime_dir / "anonymized").glob("*.pdf"))
