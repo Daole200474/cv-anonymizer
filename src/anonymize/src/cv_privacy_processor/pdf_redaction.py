@@ -6,7 +6,7 @@ from collections import Counter
 
 from .models import Detection, ExtractedBlock
 from .normalize import normalize_text
-from .redactor import PLACEHOLDERS, SENSITIVE, get_placeholder, resolve_spans, should_redact
+from .redactor import SENSITIVE, get_placeholder, resolve_spans, should_redact
 
 
 class PdfRedactionError(ValueError):

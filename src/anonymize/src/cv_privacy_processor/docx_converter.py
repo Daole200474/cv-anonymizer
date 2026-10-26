@@ -52,7 +52,7 @@ def convert_docx_to_pdf(docx_path: Path, output_pdf_path: Path, timeout: int = 4
     # 1. On Windows with MS Word, run in isolated subprocess to prevent COM signal leaks
     if sys.platform == "win32":
         try:
-            res = subprocess.run(
+            subprocess.run(
                 [sys.executable, "-c", _WINDOWS_COM_WORKER, str(docx_path), str(output_pdf_path)],
                 capture_output=True,
                 text=True,

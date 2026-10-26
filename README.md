@@ -4,6 +4,31 @@ An offline research project for privacy-preserving CV screening. It removes dire
 
 Đây là đề tài nghiên cứu chạy offline nhằm hỗ trợ sàng lọc CV bảo vệ quyền riêng tư. Hệ thống che thông tin định danh trực tiếp, trích xuất dữ liệu có cấu trúc, so khớp với Job Description (JD), rồi hiển thị kết quả có giải thích cho recruiter.
 
+## Start here / Điểm bắt đầu
+
+**`README.md` này là entry point (điểm vào) chính của repository.** Mọi tài liệu
+mới nên được liên kết từ đây hoặc từ README của module liên quan.
+
+| Khi cần... | Đọc file nào? |
+|---|---|
+| Hiểu project, cấu trúc và cách chạy | [README.md](README.md) (file này) |
+| Làm task bằng AI | [AGENTS.md](AGENTS.md) |
+| Làm task bằng Git/GitHub, branch và PR | [CONTRIBUTING.md](CONTRIBUTING.md) |
+| Hiểu trách nhiệm các module và data flow | [docs/architecture.md](docs/architecture.md) |
+| Hiểu pipeline toàn hệ thống | [docs/pipeline.md](docs/pipeline.md) |
+| Biết nơi đặt dữ liệu local và quyền truy cập | [data/README.md](data/README.md) |
+| Chạy hoặc sửa anonymizer | [src/anonymize/README.md](src/anonymize/README.md) |
+| Vận hành anonymizer trên Server VM | [src/anonymize/README_SERVER.md](src/anonymize/README_SERVER.md) |
+
+### Documentation ownership / File nào là nguồn chuẩn?
+
+- `README.md`: mục lục và quy tắc ở cấp toàn project.
+- `AGENTS.md`: chỉ dẫn bắt buộc cho AI agents.
+- `CONTRIBUTING.md`: quy trình làm việc cho contributor, QA và PM trên GitHub.
+- `docs/`: kiến thức thiết kế ổn định, dùng chung giữa các module.
+- `src/<module>/README.md`: cách cài đặt, chạy và test riêng từng module.
+- `data/README.md`: quy tắc dữ liệu; không đặt README trong `data/private/` vì đó là vùng local và nhạy cảm.
+
 ## Pipeline / Luồng xử lý
 
 ```text
@@ -32,12 +57,10 @@ CV gốc, file CV đã tạo ra và thông tin đăng nhập phải chỉ lưu �
 
 ### Keep local because they are large or generated / Chỉ lưu local vì file lớn hoặc được tạo tự động
 
-- `data/raw/`, `data/anonymized/`, `data/labeled/`
-- `src/anonymize/private_inputs/`, `src/anonymize/private_outputs/`, `tmp/`, `models/`, `.venv/`
+- `data/private/` (CV thật, output, review và mapping), `tmp/`, `models/`, `.venv/`
 - PDF, Word, PowerPoint, Excel, image files, logs, caches, and build outputs.
 
-- `data/raw/`, `data/anonymized/`, `data/labeled/`
-- `src/anonymize/private_inputs/`, `src/anonymize/private_outputs/`, `tmp/`, `models/`, `.venv/`
+- `data/private/` (CV thật, output, review và mapping), `tmp/`, `models/`, `.venv/`
 - File PDF, Word, PowerPoint, Excel, ảnh, log, cache và build output.
 
 `.gitignore` already blocks these paths. Do not use `git add -f` to bypass it.
@@ -59,24 +82,40 @@ python -m pip install -e ".[dev,ocr]"
 python -m pytest
 ```
 
-To anonymize a local CV, place it in `src/anonymize/private_inputs/` and run:
+To anonymize a local CV, place it in `data/private/raw/` and run:
 
-Để ẩn danh hóa một CV local, đặt file vào `src/anonymize/private_inputs/` rồi chạy:
+Để ẩn danh hóa một CV local, đặt file vào `data/private/raw/` rồi chạy:
 
 ```powershell
 cv-anonymize anonymize "your-cv-file-name"
 ```
 
-The result is written to `src/anonymize/private_outputs/`; both folders are ignored by Git.
+To anonymize every supported CV in `data/private/raw/` and create redacted PDFs, run:
 
-Kết quả được ghi vào `src/anonymize/private_outputs/`; cả hai thư mục đều bị Git bỏ qua.
+```powershell
+cv-anonymize anonymize-all
+```
+
+Để ẩn danh hóa toàn bộ CV hợp lệ trong `data/private/raw/` và tạo PDF đã che, chạy:
+
+```powershell
+cv-anonymize anonymize-all
+```
+
+The result is written to `data/private/anonymized/`. Review artifacts and the filename mapping remain under `data/private/`; this whole directory is ignored by Git.
+
+Kết quả được ghi vào `data/private/anonymized/`. File review và mapping cũng nằm trong `data/private/`; toàn bộ thư mục này bị Git bỏ qua.
 
 ## Project map / Sơ đồ thư mục
 
 ```text
 cv-anonymizer/
-├── README.md                     # Giới thiệu project và hướng dẫn sử dụng
+├── README.md                     # Entry point và mục lục chuẩn của project
+├── AGENTS.md                      # Quy tắc bắt buộc cho AI agents
+├── CONTRIBUTING.md                # Issue → branch → PR → review → merge
 ├── .gitignore                    # Chặn dữ liệu nhạy cảm và file không cần commit
+├── .github/                       # CI test, Issue template, PR template
+├── .vscode/                       # Cấu hình hiển thị workspace trong VS Code
 ├── docs/                         # Tài liệu chi tiết của đề tài
 │   ├── pipeline.md                # Luồng xử lý toàn bộ hệ thống
 │   ├── architecture.md            # Cấu trúc và trách nhiệm các module
@@ -89,19 +128,21 @@ cv-anonymizer/
 │   ├── extract/                  # Trích xuất text, layout và dữ liệu cấu trúc
 │   ├── scoring/                  # Chấm điểm mức độ phù hợp với JD
 │   └── ui/                       # Giao diện dành cho recruiter
-├── data/                         # Dữ liệu local, không commit dữ liệu thật
-│   ├── raw/                      # CV gốc chưa ẩn danh
-│   ├── anonymized/               # CV đã ẩn danh
-│   └── labeled/                  # Dữ liệu đã gán nhãn để đánh giá
+├── data/                          # Dữ liệu pipeline
+│   ├── README.md                  # Quy tắc ownership và data flow
+│   ├── private/                  # Local-only: CV thật, output, review, mapping
+│   └── samples/                  # Chỉ dữ liệu synthetic, an toàn để commit
 ├── report/                       # Báo cáo, slide và hình minh họa local
 │   ├── slides/                   # File slide thuyết trình
 │   └── figures/                  # Hình, biểu đồ dùng trong báo cáo
-└── tests/                        # Test cho các module của project
+└── tests/                         # Test chung giữa các module (khi cần)
 ```
 
-`src/anonymize/` contains the current CV anonymization module. `src/extract/`, `src/scoring/`, `src/ui/`, and `tests/` are planned modules. `data/` and `report/` are local-only folders for private data and generated artifacts.
+`src/anonymize/` contains the current CV anonymization module. `src/extract/`, `src/scoring/`, `src/ui/`, and `tests/` are planned modules. Real data and generated pipeline artifacts belong only in `data/private/`, never in a source module.
 
-`src/anonymize/` chứa module ẩn danh hóa CV hiện tại. `src/extract/`, `src/scoring/`, `src/ui/` và `tests/` là các module dự kiến phát triển. `data/` và `report/` chỉ dùng ở local để lưu dữ liệu riêng tư và file được tạo ra.
+`src/anonymize/` chứa module ẩn danh hóa CV hiện tại. `src/extract/`, `src/scoring/`, `src/ui/` và `tests/` là các module dự kiến phát triển. Dữ liệu thật và file pipeline tạo ra chỉ nằm trong `data/private/`, không đặt trong thư mục source.
+
+Khi bắt đầu một module mới, tạo `src/<module>/README.md` và thêm link vào bảng **Start here** ở đầu file này. Không cần tạo README cho folder trống hoặc cache.
 
 ## Documentation / Tài liệu
 

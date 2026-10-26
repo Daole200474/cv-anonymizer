@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import json
 from collections import Counter
+import os
 from pathlib import Path
 import sys
 
@@ -13,6 +14,35 @@ from .pipeline import create_anonymized_pdf, create_protected_review, process_fi
 from .policy import load_policy
 from .review import write_review_artifact
 
+MAPPING_COLUMNS = ["anonymized_file", "original_file", "document_id", "timestamp"]
+
+
+def _project_root() -> Path:
+    """Return the repository root without relying on the current directory."""
+    return Path(__file__).resolve().parents[4]
+
+
+def _runtime_root() -> Path:
+    """Return the local-only runtime directory shared by all project modules.
+
+    Set CV_ANONYMIZER_RUNTIME_DIR for an isolated server or test workspace.
+    The default is <repository>/data/private, which is ignored by Git.
+    """
+    configured_path = os.environ.get("CV_ANONYMIZER_RUNTIME_DIR")
+    if configured_path:
+        return Path(configured_path).expanduser().resolve()
+    return _project_root() / "data" / "private"
+
+
+def _runtime_paths() -> tuple[Path, Path, Path, Path]:
+    runtime_root = _runtime_root()
+    return (
+        runtime_root / "raw",
+        runtime_root / "anonymized",
+        runtime_root / "reviews",
+        runtime_root / "audit" / "anonymize-mapping.csv",
+    )
+
 
 def _write_output(result, output: Path) -> None:
     output.mkdir(parents=True, exist_ok=True)
@@ -20,28 +50,37 @@ def _write_output(result, output: Path) -> None:
 
 
 def _save_review_artifact(source: Path, policy, document_id=None) -> Path | None:
-    """Save flagged unusual/uncertain CV and its audit artifact to private_reviews."""
+    """Save flagged unusual/uncertain CV and its audit artifact locally."""
     try:
-        review_dir = Path("private_reviews")
+        _, _, review_dir, _ = _runtime_paths()
         review_dir.mkdir(parents=True, exist_ok=True)
         artifact = create_protected_review(source, policy, allowed_root=source.parent)
-        artifact_file = write_review_artifact(artifact, review_dir)
-        dest_copy = review_dir / f"{artifact.document_id}_{source.name}"
-        if not dest_copy.exists():
-            import shutil
-            shutil.copy2(source, dest_copy)
-        return artifact_file
+        return write_review_artifact(artifact, review_dir)
     except Exception:
         return None
 
 
 def _resolve_mapping_file() -> Path:
-    if Path("private_inputs").is_dir() or Path("mapping.csv").is_file():
-        return Path("mapping.csv")
-    anonymize_dir = Path("src/anonymize")
-    if anonymize_dir.is_dir():
-        return anonymize_dir / "mapping.csv"
-    return Path(__file__).resolve().parents[2] / "mapping.csv"
+    return _runtime_paths()[3]
+
+
+def _mapping_header(mapping_path: Path) -> list[str] | None:
+    import csv
+
+    with mapping_path.open("r", newline="", encoding="utf-8-sig") as handle:
+        for row in csv.reader(handle):
+            if any(cell.strip() for cell in row):
+                return row
+    return None
+
+
+def _ensure_trailing_newline(path: Path) -> None:
+    if path.stat().st_size == 0:
+        return
+    with path.open("rb+") as handle:
+        handle.seek(-1, 2)
+        if handle.read(1) not in {b"\n", b"\r"}:
+            handle.write(b"\n")
 
 
 def _record_mapping(source_file: Path, anonymized_file: Path, document_id) -> None:
@@ -49,17 +88,24 @@ def _record_mapping(source_file: Path, anonymized_file: Path, document_id) -> No
     from datetime import datetime
 
     mapping_path = _resolve_mapping_file()
-    file_exists = mapping_path.is_file()
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
     try:
-        with mapping_path.open("a", newline="", encoding="utf-8-sig") as f:
-            writer = csv.writer(f)
-            if not file_exists or mapping_path.stat().st_size == 0:
-                writer.writerow(["anonymized_file", "original_file", "document_id", "timestamp"])
+        mapping_path.parent.mkdir(parents=True, exist_ok=True)
+        header = _mapping_header(mapping_path) if mapping_path.is_file() else None
+        if header is not None and header != MAPPING_COLUMNS:
+            print("mapping_warning=INVALID_HEADER", file=sys.stderr)
+            return
+        mode = "a" if header is not None else "w"
+        if mode == "a":
+            _ensure_trailing_newline(mapping_path)
+        with mapping_path.open(mode, newline="", encoding="utf-8-sig") as f:
+            writer = csv.writer(f, lineterminator="\n")
+            if header is None:
+                writer.writerow(MAPPING_COLUMNS)
             writer.writerow([anonymized_file.name, source_file.name, str(document_id), now_str])
-    except OSError:
-        pass
+    except (OSError, csv.Error):
+        print("mapping_warning=WRITE_FAILED", file=sys.stderr)
 
 
 def process_command(args: argparse.Namespace) -> int:
@@ -74,7 +120,6 @@ def process_command(args: argparse.Namespace) -> int:
         try:
             result = process_file(item, policy, allowed_root=source.parent if source.is_file() else source)
             _write_output(result, output)
-            _record_mapping(item, output / f"{result.document_id}.json", result.document_id)
             counts[result.processing.status.value] += 1
             if result.processing.status == Status.REVIEW_REQUIRED:
                 _save_review_artifact(item, policy, result.document_id)
@@ -99,13 +144,9 @@ def review_command(args: argparse.Namespace) -> int:
     try:
         source = Path(args.input)
         policy = load_policy(Path(args.policy) if args.policy else None)
-        out_dir = Path(args.output) if args.output else Path("private_reviews")
+        out_dir = Path(args.output) if args.output else _runtime_paths()[2]
         artifact = create_protected_review(source, policy, allowed_root=source.parent)
         write_review_artifact(artifact, out_dir)
-        dest_copy = out_dir / f"{artifact.document_id}_{source.name}"
-        if not dest_copy.exists():
-            import shutil
-            shutil.copy2(source, dest_copy)
     except IntakeError as exc:
         print(f"review_error={exc.code}", file=sys.stderr)
         return 1
@@ -168,21 +209,9 @@ def anonymize_pdf_command(args: argparse.Namespace) -> int:
     return 0
 
 
-def _resolve_private_dirs() -> tuple[Path, Path]:
-    candidates = [
-        (Path("private_inputs"), Path("private_outputs")),
-        (Path("src/anonymize/private_inputs"), Path("src/anonymize/private_outputs")),
-    ]
-    for in_dir, out_dir in candidates:
-        if in_dir.is_dir() and any(
-            item.is_file() and item.suffix.lower() in {".pdf", ".docx", ".png", ".jpg", ".jpeg"}
-            for item in in_dir.iterdir()
-        ):
-            return in_dir, out_dir
-    for in_dir, out_dir in candidates:
-        if in_dir.is_dir():
-            return in_dir, out_dir
-    return Path("private_inputs"), Path("private_outputs")
+def _resolve_runtime_dirs() -> tuple[Path, Path]:
+    input_dir, output_dir, _, _ = _runtime_paths()
+    return input_dir, output_dir
 
 
 def quick_anonymize_command(args: argparse.Namespace) -> int:
@@ -191,7 +220,7 @@ def quick_anonymize_command(args: argparse.Namespace) -> int:
     if requested.is_absolute() or requested.parent != Path(".") or requested.suffix.lower() not in allowed_exts:
         print("anonymize_error=SHORTCUT_FILENAME_REQUIRED", file=sys.stderr)
         return 1
-    input_dir, output_dir = _resolve_private_dirs()
+    input_dir, output_dir = _resolve_runtime_dirs()
     if not input_dir.is_dir():
         print("anonymize_error=INPUT_NOT_FOUND", file=sys.stderr)
         return 1
@@ -211,7 +240,7 @@ def quick_anonymize_command(args: argparse.Namespace) -> int:
 
 
 def anonymize_all_command(args: argparse.Namespace) -> int:
-    input_dir, output_dir = _resolve_private_dirs()
+    input_dir, output_dir = _resolve_runtime_dirs()
     if not input_dir.is_dir():
         print("anonymize_error=PRIVATE_INPUTS_DIRECTORY_REQUIRED", file=sys.stderr)
         return 1
@@ -243,20 +272,20 @@ def main(argv: list[str] | None = None) -> int:
         if name == "anonymize-pdf":
             command.add_argument("--manual-review-completed", action="store_true")
         command.set_defaults(func=func)
-    review_parser = sub.add_parser("review", help="Generate reviewer checklist artifact in private_reviews")
+    review_parser = sub.add_parser("review", help="Generate a reviewer checklist artifact in data/private/reviews")
     review_parser.add_argument("--input", required=True)
-    review_parser.add_argument("--output", default="private_reviews", help="Directory for review artifacts (default: private_reviews)")
+    review_parser.add_argument("--output", help="Directory for review artifacts (default: data/private/reviews)")
     review_parser.add_argument("--policy")
     review_parser.set_defaults(func=review_command)
     validate = sub.add_parser("validate")
     validate.add_argument("--input", required=True)
     validate.set_defaults(func=validate_command)
-    quick = sub.add_parser("anonymize", help="Redact one PDF/DOCX from private_inputs by filename")
+    quick = sub.add_parser("anonymize", help="Redact one file from data/private/raw by filename")
     quick.add_argument("filename")
     quick.add_argument("--policy")
     quick.add_argument("--manual-review-completed", action="store_true")
     quick.set_defaults(func=quick_anonymize_command)
-    batch = sub.add_parser("anonymize-all", help="Redact all PDFs and DOCX in private_inputs")
+    batch = sub.add_parser("anonymize-all", help="Redact all supported files in data/private/raw")
     batch.add_argument("--policy")
     batch.add_argument("--manual-review-completed", action="store_true")
     batch.set_defaults(func=anonymize_all_command)

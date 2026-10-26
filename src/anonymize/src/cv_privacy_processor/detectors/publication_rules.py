@@ -44,7 +44,7 @@ class PublicationDetector(EntityDetector):
         r")\b"
     )
     PUB_LABEL = re.compile(
-        rf"""(?ix)
+        r"""(?ix)
         (?<![A-Za-z0-9])
         (?P<label>paper|publication|patent|article|bài\s*báo(?:\s+khoa\s+học)?|công\s*trình|bằng\s*sáng\s*chế)
         [ \t]*[:：][ \t]*

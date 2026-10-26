@@ -52,11 +52,11 @@ class EducationDetector(EntityDetector):
         rf"(?i)(?:\((?:{ACRONYM_NAMES})\)|\b(?:{ACRONYM_NAMES})\b)"
     )
     SCHOOL_LABEL = re.compile(
-        rf"""(?ix)
+        r"""(?ix)
         (?<![A-Za-z0-9])
         (?P<label>school(?:\s*code)?|university(?:\s*code)?|college|academy|trường(?:\s+học)?|đại\s*học|mã\s*trường)
         [ \t]*[:：][ \t]*
-        (?P<value>[A-Za-zÀ-ỹĐđ0-9&'’./ -]{{2,60}})
+        (?P<value>[A-Za-zÀ-ỹĐđ0-9&'’./ -]{2,60})
         (?=$|[|•·\n\r])
         """
     )
