@@ -51,7 +51,6 @@
     <h3>Chế độ che — lần test đầu</h3>
     <label><input type="checkbox" id="school" checked> Che tên trường</label>
     <label><input type="checkbox" id="company" checked> Che tên công ty</label>
-    <label><input type="checkbox" id="city"> Che tỉnh/thành</label>
     <p class="muted">Lần test đầu đang chọn: che cả trường + công ty (chế độ blind). Luôn che, không cần chọn: họ tên, số điện thoại, email, ngày sinh, CCCD/CMND, địa chỉ chi tiết, ảnh chân dung, tên người tham chiếu.</p>
     <p class="muted"><strong>Lưu ý:</strong> file đã che theo chế độ blind này chỉ để kiểm tra độ sạch của che, chưa dùng để chấm điểm. Muốn test chấm điểm thì phải chạy lại một đợt với chế độ giữ trường + công ty.</p>
 
@@ -145,10 +144,9 @@
   startBtn.onclick = ()=>{
     const school = document.getElementById('school').checked;
     const company = document.getElementById('company').checked;
-    const city = document.getElementById('city').checked;
     const count = selected.length;
     const card = jobCard('Job mới', 'Job mới — '+count+' file — vừa gửi', badge('processing','PROCESSING'),
-      '<div class="progress"><div></div></div><p class="muted">Chế độ: '+(school?'che trường, ':'giữ trường, ')+(company?'che công ty, ':'giữ công ty, ')+(city?'che tỉnh/thành.':'giữ tỉnh/thành.') Đang xử lý…</p>',
+      '<div class="progress"><div></div></div><p class="muted">Chế độ: '+(school?'che trường, ':'giữ trường, ')+(company?'che công ty.':'giữ công ty.')+' Đang xử lý…</p>',
       '<button class="btn btn-secondary btn-small" onclick="alert(\'Bản demo: khi nối API thật, nút này sẽ tải lại trạng thái từ GET /jobs/{id}.\')">Tải lại trạng thái</button><button class="btn btn-danger btn-small" data-delete>Xóa job</button>');
     wire(card); jobList.prepend(card);
     selected=[]; renderSelected();

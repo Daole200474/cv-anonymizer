@@ -1,0 +1,411 @@
+"""FastAPI wrapper for the local anonymization core.
+
+The API deliberately keeps the storage implementation local and filesystem based for
+the first boss-test milestone.  The directory layout mirrors the future MinIO
+ buckets, so the worker can be moved behind an object-storage adapter later without
+ changing the HTTP contract.
+"""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from datetime import datetime, timezone
+import json
+import multiprocessing
+import os
+from pathlib import Path
+import shutil
+import threading
+from typing import Any
+from uuid import UUID, uuid4
+import zipfile
+
+from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, ConfigDict, Field
+
+from .docx_converter import convert_docx_to_pdf
+from .intake import IntakeError, inspect_file
+from .pdf_redaction import PdfRedactionError
+from .pipeline import create_anonymized_pdf
+from .policy import Policy, load_policy
+
+
+MAX_FILES_PER_JOB = 50
+MAX_UPLOAD_BYTES = 20 * 1024 * 1024
+SUPPORTED_EXTENSIONS = frozenset({".pdf", ".docx", ".png", ".jpg", ".jpeg"})
+PUBLIC_STATUSES = frozenset({"QUEUED", "PROCESSING", "DONE", "REVIEW_REQUIRED", "FAILED"})
+
+
+class FileResponseModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    file_id: UUID
+    status: str
+    output_name: str | None = None
+    reason: str | None = None
+
+
+class JobResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    job_id: UUID
+    status: str
+    created_at: datetime
+    policy: dict[str, bool]
+    files: list[FileResponseModel]
+
+
+class FileListResponse(BaseModel):
+    job_id: UUID
+    files: list[FileResponseModel]
+
+
+class DownloadSelection(BaseModel):
+    file_ids: list[UUID] = Field(default_factory=list)
+
+
+def _runtime_root() -> Path:
+    configured = os.environ.get("CV_ANONYMIZER_RUNTIME_DIR")
+    if configured:
+        return Path(configured).expanduser().resolve()
+    return Path(__file__).resolve().parents[4] / "data" / "private"
+
+
+def _policy_payload(policy: Policy) -> dict[str, bool]:
+    return {
+        "redact_school": policy.redact_school,
+        "redact_company": policy.redact_company,
+        "redact_dob": policy.redact_dob,
+        "redact_gender": policy.redact_gender,
+    }
+
+
+def _public_status(record: dict[str, Any]) -> str:
+    status = str(record.get("status", "FAILED"))
+    return status if status in PUBLIC_STATUSES else "FAILED"
+
+
+class JobStore:
+    """Small persistent job store for one API process.
+
+    Only UUIDs, statuses and policy flags are persisted.  Original filenames and
+    source text never enter the metadata file or application logs.
+    """
+
+    def __init__(self, root: Path | None = None) -> None:
+        self.root = (root or _runtime_root() / "api").resolve()
+        self.jobs_dir = self.root / "jobs"
+        self.raw_dir = self.root / "raw"
+        self.output_dir = self.root / "anonymized"
+        self.jobs_dir.mkdir(parents=True, exist_ok=True)
+        self.raw_dir.mkdir(parents=True, exist_ok=True)
+        self.output_dir.mkdir(parents=True, exist_ok=True)
+        self._lock = threading.RLock()
+
+    def _metadata_path(self, job_id: UUID) -> Path:
+        return self.jobs_dir / f"{job_id}.json"
+
+    def _job_dir(self, job_id: UUID) -> Path:
+        return self.raw_dir / str(job_id)
+
+    def _load(self, job_id: UUID) -> dict[str, Any]:
+        try:
+            return json.loads(self._metadata_path(job_id).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            raise HTTPException(status_code=404, detail="Không tìm thấy job.") from None
+
+    def _save(self, record: dict[str, Any]) -> None:
+        target = self._metadata_path(UUID(record["job_id"]))
+        temporary = target.with_suffix(".tmp")
+        temporary.write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
+        temporary.replace(target)
+
+    def create_job(
+        self, policy: Policy, files: list[dict[str, Any]], job_id: UUID | None = None
+    ) -> dict[str, Any]:
+        job_id = job_id or uuid4()
+        record = {
+            "job_id": str(job_id),
+            "status": "QUEUED",
+            "created_at": datetime.now(timezone.utc).isoformat(),
+            "policy": _policy_payload(policy),
+            "files": files,
+        }
+        with self._lock:
+            self._save(record)
+        return record
+
+    def enqueue(self, job_id: UUID) -> None:
+        # A separate process keeps PDF/OCR native libraries isolated from the API
+        # process and leaves the HTTP request responsive on the small test server.
+        worker = multiprocessing.get_context("spawn").Process(
+            target=_run_job_process,
+            args=(str(self.root), str(job_id)),
+            daemon=True,
+        )
+        worker.start()
+
+    def get(self, job_id: UUID) -> dict[str, Any]:
+        with self._lock:
+            return self._load(job_id)
+
+    def delete(self, job_id: UUID) -> None:
+        with self._lock:
+            self._load(job_id)
+            for path in (self._job_dir(job_id), self.output_dir / str(job_id)):
+                if path.exists():
+                    shutil.rmtree(path)
+            (self.output_dir / f"{job_id}.zip").unlink(missing_ok=True)
+            self._metadata_path(job_id).unlink(missing_ok=True)
+
+    def _run_job(self, job_id: UUID) -> None:
+        with self._lock:
+            try:
+                record = self._load(job_id)
+            except HTTPException:
+                return
+            record["status"] = "PROCESSING"
+            self._save(record)
+
+        policy = replace(load_policy(), **record["policy"])
+        for file_record in record["files"]:
+            if file_record["status"] == "FAILED":
+                continue
+            self._run_file(job_id, file_record, policy)
+            with self._lock:
+                self._save(record)
+
+        with self._lock:
+            statuses = {item["status"] for item in record["files"]}
+            if "DONE" in statuses and statuses <= {"DONE"}:
+                record["status"] = "DONE"
+            elif "REVIEW_REQUIRED" in statuses:
+                record["status"] = "REVIEW_REQUIRED"
+            else:
+                record["status"] = "FAILED"
+            self._save(record)
+
+    def _run_file(self, job_id: UUID, file_record: dict[str, Any], policy: Policy) -> None:
+        file_id = UUID(file_record["file_id"])
+        source = self._job_dir(job_id) / f"{file_id}{file_record['extension']}"
+        destination_dir = self.output_dir / str(job_id)
+        destination = destination_dir / f"{file_id}.pdf"
+        temporary_dir: Path | None = None
+        try:
+            destination_dir.mkdir(parents=True, exist_ok=True)
+            intake = inspect_file(source, policy, self._job_dir(job_id))
+            pdf_source = source
+            if intake.source_format == "docx":
+                temporary_dir = self._job_dir(job_id) / "tmp"
+                temporary_dir.mkdir(parents=True, exist_ok=True)
+                pdf_source = temporary_dir / f"{file_id}.pdf"
+                convert_docx_to_pdf(source, pdf_source)
+            elif intake.source_format in {"png", "jpg", "jpeg"}:
+                import pymupdf
+
+                temporary_dir = self._job_dir(job_id) / "tmp"
+                temporary_dir.mkdir(parents=True, exist_ok=True)
+                pdf_source = temporary_dir / f"{file_id}.pdf"
+                image_doc = pymupdf.open(source)
+                try:
+                    pdf_source.write_bytes(image_doc.convert_to_pdf())
+                finally:
+                    image_doc.close()
+            create_anonymized_pdf(
+                pdf_source,
+                destination,
+                policy,
+                allowed_root=pdf_source.parent,
+                manual_review_completed=False,
+            )
+            file_record.update(status="DONE", output_name=f"{file_id}.pdf", reason=None)
+        except (IntakeError, PdfRedactionError) as exc:
+            code = exc.code if isinstance(exc, IntakeError) else str(exc)
+            file_record["status"] = "REVIEW_REQUIRED" if self._needs_review(code) else "FAILED"
+            file_record["reason"] = code
+            destination.unlink(missing_ok=True)
+        except Exception:
+            file_record["status"] = "FAILED"
+            file_record["reason"] = "PROCESSING_ERROR"
+            destination.unlink(missing_ok=True)
+        finally:
+            if temporary_dir and temporary_dir.exists():
+                shutil.rmtree(temporary_dir, ignore_errors=True)
+
+    @staticmethod
+    def _needs_review(code: str) -> bool:
+        return any(marker in code for marker in ("REVIEW", "OCR_CONFIDENCE", "SCAN"))
+
+    def output_path(self, job_id: UUID, file_id: UUID) -> Path:
+        record = self.get(job_id)
+        for item in record["files"]:
+            if item["file_id"] == str(file_id) and item["status"] == "DONE":
+                path = self.output_dir / str(job_id) / f"{file_id}.pdf"
+                if path.is_file():
+                    return path
+        raise HTTPException(status_code=404, detail="Không tìm thấy file đã che.")
+
+
+def _run_job_process(root: str, job_id: str) -> None:
+    store = JobStore(Path(root))
+    store._run_job(UUID(job_id))
+
+
+def _response(record: dict[str, Any]) -> JobResponse:
+    def file_response(item: dict[str, Any]) -> FileResponseModel:
+        return FileResponseModel(
+            file_id=UUID(item["file_id"]),
+            status=item["status"],
+            output_name=item.get("output_name"),
+            reason=item.get("reason"),
+        )
+
+    return JobResponse(
+        job_id=UUID(record["job_id"]),
+        status=_public_status(record),
+        created_at=datetime.fromisoformat(record["created_at"]),
+        policy=record["policy"],
+        files=[file_response(item) for item in record["files"]],
+    )
+
+
+def create_app(store: JobStore | None = None) -> FastAPI:
+    job_store = store or JobStore()
+    app = FastAPI(title="CV Anonymizer API", version="0.1.0")
+
+    @app.get("/health")
+    def health() -> dict[str, str]:
+        return {"status": "ok"}
+
+    @app.post("/jobs", response_model=JobResponse, status_code=202)
+    async def create_job(
+        background_tasks: BackgroundTasks,
+        files: list[UploadFile] = File(...),
+        redact_school: bool | None = Form(None),
+        redact_company: bool | None = Form(None),
+        redact_dob: bool | None = Form(None),
+        redact_gender: bool | None = Form(None),
+    ) -> JobResponse:
+        if not files or len(files) > MAX_FILES_PER_JOB:
+            raise HTTPException(status_code=400, detail="Mỗi job phải có từ 1 đến 50 file.")
+        policy_values = {
+            "redact_school": redact_school,
+            "redact_company": redact_company,
+            "redact_dob": redact_dob,
+            "redact_gender": redact_gender,
+        }
+        missing = [key for key, value in policy_values.items() if value is None]
+        if missing:
+            raise HTTPException(
+                status_code=422,
+                detail=f"Thiếu policy redact: {', '.join(missing)}.",
+            )
+        base_policy = load_policy()
+        # City redaction is intentionally out of scope for the boss-test API.
+        # The legacy CLI policy field remains available for existing local jobs.
+        policy = replace(
+            base_policy,
+            redact_city=False,
+            **{key: bool(value) for key, value in policy_values.items()},
+        )
+        job_id = uuid4()
+        job_dir = job_store._job_dir(job_id)
+        job_dir.mkdir(parents=True, exist_ok=True)
+        file_records: list[dict[str, Any]] = []
+        try:
+            for upload in files:
+                suffix = Path(upload.filename or "").suffix.lower()
+                file_id = uuid4()
+                item = {"file_id": str(file_id), "status": "QUEUED", "extension": suffix}
+                file_records.append(item)
+                if suffix not in SUPPORTED_EXTENSIONS:
+                    item.update(status="FAILED", reason="UNSUPPORTED_FORMAT")
+                    continue
+                target = job_dir / f"{file_id}{suffix}"
+                size = 0
+                with target.open("wb") as handle:
+                    while chunk := await upload.read(1024 * 1024):
+                        size += len(chunk)
+                        if size > MAX_UPLOAD_BYTES:
+                            target.unlink(missing_ok=True)
+                            item.update(status="FAILED", reason="FILE_TOO_LARGE")
+                            break
+                        handle.write(chunk)
+                await upload.close()
+            record = job_store.create_job(policy, file_records, job_id=job_id)
+        except Exception:
+            shutil.rmtree(job_dir, ignore_errors=True)
+            raise HTTPException(status_code=500, detail="Không thể nhận file.") from None
+        background_tasks.add_task(job_store.enqueue, UUID(record["job_id"]))
+        return _response(record)
+
+    @app.get("/jobs/{job_id}", response_model=JobResponse)
+    def get_job(job_id: UUID) -> JobResponse:
+        return _response(job_store.get(job_id))
+
+    @app.get("/jobs/{job_id}/files", response_model=FileListResponse)
+    def list_files(job_id: UUID) -> FileListResponse:
+        record = job_store.get(job_id)
+        return FileListResponse(
+            job_id=job_id,
+            files=[
+                FileResponseModel(
+                    file_id=UUID(item["file_id"]),
+                    status=item["status"],
+                    output_name=item.get("output_name"),
+                    reason=item.get("reason"),
+                )
+                for item in record["files"]
+                if item["status"] == "DONE"
+            ],
+        )
+
+    def _zip_response(job_id: UUID, selected_ids: set[UUID] | None = None) -> FileResponse:
+        record = job_store.get(job_id)
+        completed = [
+            item
+            for item in record["files"]
+            if item["status"] == "DONE"
+            and (selected_ids is None or UUID(item["file_id"]) in selected_ids)
+        ]
+        if not completed:
+            raise HTTPException(status_code=409, detail="Job chưa có file đã che để tải.")
+        zip_path = job_store.output_dir / f"{job_id}.zip"
+        with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+            for item in completed:
+                file_id = UUID(item["file_id"])
+                path = job_store.output_path(job_id, file_id)
+                archive.write(path, arcname=f"{file_id}.pdf")
+        return FileResponse(zip_path, media_type="application/zip", filename=f"{job_id}.zip")
+
+    @app.get("/jobs/{job_id}/download")
+    def download_zip(job_id: UUID) -> FileResponse:
+        return _zip_response(job_id)
+
+    @app.post("/jobs/{job_id}/download")
+    def download_selected_zip(job_id: UUID, selection: DownloadSelection) -> FileResponse:
+        selected_ids = set(selection.file_ids) if selection.file_ids else None
+        return _zip_response(job_id, selected_ids)
+
+    @app.get("/jobs/{job_id}/download/{file_id}")
+    def download_file(job_id: UUID, file_id: UUID) -> FileResponse:
+        path = job_store.output_path(job_id, file_id)
+        return FileResponse(path, media_type="application/pdf", filename=f"{file_id}.pdf")
+
+    @app.delete("/jobs/{job_id}", status_code=204)
+    def delete_job(job_id: UUID) -> None:
+        job_store.delete(job_id)
+
+    # The plain HTML UI is optional for library users but is included in the
+    # repository so the same FastAPI process can serve the boss-test page.
+    from fastapi.staticfiles import StaticFiles
+
+    ui_dir = Path(__file__).resolve().parents[2] / "ui"
+    if ui_dir.is_dir():
+        app.mount("/", StaticFiles(directory=ui_dir, html=True), name="ui")
+
+    return app
+
+
+app = create_app()

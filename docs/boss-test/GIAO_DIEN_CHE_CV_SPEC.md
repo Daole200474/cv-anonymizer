@@ -23,8 +23,8 @@ Không làm nhiều trang, không làm đăng nhập phức tạp cho bản test
 
 - Checkbox: Che tên trường — mặc định BẬT cho lần test đầu.
 - Checkbox: Che tên công ty — mặc định BẬT cho lần test đầu.
-- Checkbox: Che tỉnh/thành — mặc định TẮT (chưa chốt cho lần test đầu, để sếp chọn).
-- Luôn che, không cần chọn, hiển thị dạng danh sách cố định: họ tên, SĐT, email, ngày sinh, CCCD/CMND, địa chỉ chi tiết, ảnh chân dung, tên người tham chiếu.
+- Không có checkbox che tỉnh/thành trong UI boss-test; policy này chỉ còn trong cấu hình CLI cũ.
+- Luôn che, không cần chọn, hiển thị dạng danh sách cố định: họ tên, SĐT, email, CCCD/CMND, địa chỉ chi tiết, ảnh chân dung, tên người tham chiếu. Ngày sinh và giới tính có checkbox policy riêng.
 - Ghi rõ ngay dưới checkbox: chế độ blind (che trường + công ty) chỉ để kiểm tra độ sạch của che, chưa dùng để chấm điểm. Muốn test chấm điểm phải chạy lại đợt khác với chế độ giữ trường + công ty.
 
 ## 3. Khối Danh sách job
@@ -56,7 +56,7 @@ Mỗi lần upload là một job. Mỗi job hiển thị:
 
 | Hành động trên UI | API |
 |---|---|
-| Bấm "Bắt đầu che" | `POST /jobs` (multipart: files + redact_school + redact_company + redact_city) → trả `job_id` |
+| Bấm "Bắt đầu che" | `POST /jobs` (multipart: files + bốn policy `redact_school`, `redact_company`, `redact_dob`, `redact_gender`) → trả `job_id` |
 | Tải lại trạng thái | `GET /jobs/{job_id}` |
 | Liệt kê file đã che | `GET /jobs/{job_id}/files` |
 | Tải tất cả | `GET /jobs/{job_id}/download` (ZIP) |
@@ -95,7 +95,7 @@ UI phải poll (hỏi lại) trạng thái mỗi vài giây khi job còn PROCESS
   - Streamlit / Gradio (Python thuần): làm prototype rất nhanh, nhưng khó tùy biến đúng ý sếp (policy, trạng thái từng file, tải ZIP) và khó kiểm soát bảo mật file như làm tay bằng FastAPI.
   - FastAPI + Jinja2 template: cũng là lựa chọn tốt nếu team không muốn viết JavaScript nhiều — trang do server render sẵn, JavaScript chỉ lo upload và tải lại trạng thái.
 - **Sếp truy cập bản thật bằng cách nào:**
-  1. Code UI nằm trong repo (gợi ý `src/ui/`), push lên GitHub, pull về server 192.168.1.185.
+  1. Code UI nằm trong repo tại `src/anonymize/ui/`, push lên GitHub, pull về server 192.168.1.185.
   2. Chạy API + UI trên server đó (Docker Compose, 1 container API phục vụ cả UI tĩnh).
   3. Sếp ở trong mạng công ty mở trình duyệt, gõ địa chỉ dạng `http://192.168.1.185:8000` (cổng cuối cùng do team chốt khi triển khai; 8000 là cổng mặc định thường dùng của FastAPI, còn muốn dùng cổng 80 thì cần thêm Nginx).
   4. Mở firewall trên server cho cổng đó (VD: `sudo ufw allow 8000/tcp`), nếu không sếp sẽ không vào được dù server đã chạy.
@@ -118,7 +118,7 @@ UI phải poll (hỏi lại) trạng thái mỗi vài giây khi job còn PROCESS
 
 Boss chỉ dùng trong công ty, không dùng ở nhà. Đạo đã có sẵn domain.
 
-1. **Code ở VSCode (máy Đạo):** viết API FastAPI bọc lấy core anonymize hiện có (không viết lại core), viết thêm UI HTML/CSS/JS tối thiểu, đặt UI trong repo (gợi ý `src/ui/`), API phục vụ luôn file tĩnh đó.
+1. **Code ở VSCode (máy Đạo):** viết API FastAPI bọc lấy core anonymize hiện có (không viết lại core), viết thêm UI HTML/CSS/JS tối thiểu trong `src/anonymize/ui/`, API phục vụ luôn file tĩnh đó.
 2. **Test ở máy Đạo trước khi push:** chạy API local, test bằng CV synthetic trước, kiểm tra output đã che, trạng thái REVIEW_REQUIRED với CV scan, tải ZIP.
 3. **Push lên GitHub:** theo đúng quy tắc repo — làm trên branch riêng, mở Pull Request, merge vào `main`, không push thẳng lên `main`. Không push `.env`, key MinIO, API key, CV thật, file output.
 4. **Mở server, pull về:** SSH vào 192.168.1.185, vào folder `cv-anonymizer`, `git pull` (lần pull sau vẫn cần token GitHub hoặc SSH key như lúc clone).

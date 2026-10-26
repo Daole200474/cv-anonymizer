@@ -6,7 +6,7 @@
 - Cơ sở hiện có trong repo (không viết lại core):
   - CLI: `cv-anonymize anonymize "<ten-file>"` cho 1 CV, `cv-anonymize anonymize-all` cho toàn bộ thư mục.
   - Input: PDF hoặc DOCX trong `private_inputs/`; output: PDF đã che trong `private_outputs/`, tên file là UUID.
-  - Che: tên, email, SĐT, URL cá nhân, địa chỉ, ngày sinh, giới tính, CCCD/CMND, vùng ảnh/QR, tên người tham chiếu — theo tag ngữ nghĩa ADR-005 (`[FULL_NAME]`, `[+84_PHONE]`, ...).
+  - Mặc định che: tên, email, SĐT, URL cá nhân, địa chỉ, ngày sinh, giới tính, CCCD/CMND, vùng ảnh/QR, tên người tham chiếu — theo tag ngữ nghĩa ADR-005 (`[FULL_NAME]`, `[+84_PHONE]`, ...). Ngày sinh và giới tính có thể điều chỉnh bằng policy.
   - CV scan (ảnh): OCR local, nếu độ tin cậy thấp hoặc chưa review thủ công thì **fail-closed, không xuất file**.
 
 ## 1. Luồng sếp test (đơn giản nhất)
@@ -42,14 +42,13 @@ Ví dụ `POST /jobs` (form-data):
 - `files`: 1..N file PDF/DOCX, giới hạn đề xuất: mỗi file ≤ 20MB, mỗi job ≤ 50 file cho bản test.
 - `redact_school`: true/false — **bắt buộc chọn rõ, không dùng default ngầm** (xem mục 5).
 - `redact_company`: true/false — **bắt buộc chọn rõ**.
-- `redact_city`: true/false.
 
 Ví dụ response `GET /jobs/{job_id}`:
 ```json
 {
   "job_id": "uuid",
   "status": "DONE",
-  "policy": {"redact_school": false, "redact_company": false, "redact_city": false},
+  "policy": {"redact_school": false, "redact_company": false, "redact_dob": true, "redact_gender": true},
   "files": [
     {"file_id": "uuid", "status": "DONE"},
     {"file_id": "uuid", "status": "REVIEW_REQUIRED", "reason": "scan OCR confidence thấp, cần review thủ công"}
