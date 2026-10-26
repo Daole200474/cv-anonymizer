@@ -7,6 +7,7 @@ Tài liệu này dành cho Developer / Tester chạy và kiểm thử module **C
 ## 1. Hệ thống Anonymizer đang làm gì?
 
 Module **CV Anonymizer** là tầng đầu tiên trong pipeline xử lý CV của đồ án KLTN:
+
 * **Mục tiêu:** Nhận CV gốc (PDF, Word DOCX, Ảnh PNG, Text) $\rightarrow$ Ẩn danh toàn bộ dữ liệu cá nhân theo quy định bảo vệ dữ liệu (Nghị định 13/2023/NĐ-CP) và tuyển dụng không thiên vị (Blind Hiring) $\rightarrow$ Xuất file PDF an toàn và JSON sạch để chuyển sang module trích xuất (Extract).
 * **Quy tắc che thông tin:**
   * **Luôn luôn che (Bắt buộc 100%):** Họ tên (`[FULL_NAME]`), Số điện thoại (`[+84_PHONE]`), Email (`[EMAIL]`), Địa chỉ nhà riêng (`[ADDRESS]`), CCCD/Hộ chiếu (`[NATIONAL_ID]`), Link mạng xã hội cá nhân (`[PROFILE_URL]`), Ảnh chân dung và Mã QR.
@@ -43,9 +44,11 @@ python -m pip install -e ".[dev,ocr]"
 ```
 
 > **Lưu ý mỗi lần mở lại VS Code / PowerShell:** Luôn chạy lệnh kích hoạt `.venv`:
+>
 > ```powershell
 > .\.venv\Scripts\Activate.ps1
 > ```
+>
 > Khi kích hoạt thành công, đầu dòng lệnh sẽ có tiền tố `(.venv)`.
 
 ---
@@ -53,11 +56,14 @@ python -m pip install -e ".[dev,ocr]"
 ## 3. Quy trình chạy Ẩn danh CV trên máy Local
 
 ### Bước 1: Bỏ file CV vào đâu?
+
 Đặt các file CV cần kiểm thử (file `.pdf`, `.docx`, `.png`, `.txt`) vào thư mục:
 👉 **`..\..\data\private\raw\`** (từ repository root là `data/private/raw/`)
 
 ### Bước 2: Tùy chỉnh quy tắc che
+
 Mở file **`config/policy.yaml`** để cấu hình theo nhu cầu:
+
 ```yaml
 privacy:
   policy: high_privacy
@@ -71,20 +77,17 @@ privacy:
 ### Bước 3: Dùng lệnh gì để chạy?
 
 #### Cách A: Chạy 1-click tự động bằng script (Nhanh nhất)
+
 ```powershell
 .\scripts\run-cv-test.ps1
 ```
+
 *Script sẽ tự động quét toàn bộ file trong `data/private/raw/`, che dữ liệu, xuất PDF sang `data/private/anonymized/`, và sinh file review vào `data/private/reviews/`.*
 
 #### Cách B: Chạy bằng lệnh CLI
-* **Ẩn danh toàn bộ CV để tạo PDF (Batch mode):**
-  ```powershell
-  cv-anonymize anonymize-all
-  ```
-  *Lệnh này đọc từ `data/private/raw/` và tạo PDF đã che trong `data/private/anonymized/`.*
+
 * **Chạy toàn bộ thư mục (Batch mode):**
   ```powershell
-  # Lệnh này tạo JSON có cấu trúc, không phải PDF đã che.
   cv-anonymize process --input ..\..\data\private\raw --output ..\..\data\private\extracted
   ```
 * **Chạy 1 file lẻ theo tên:**
@@ -117,12 +120,14 @@ privacy:
 👉 **`data/private/audit/anonymize-mapping.csv`**
 
 ### Cấu trúc cột trong file mapping:
+
 * `anonymized_file`: Tên file đã ẩn danh (mã UUID).
 * `original_file`: Tên file CV gốc ban đầu.
 * `document_id`: Mã UUID của tài liệu.
 * `timestamp`: Thời gian thực hiện ẩn danh.
 
 ### Lệnh xem nhanh trong PowerShell:
+
 ```powershell
 # Xem 10 dòng mapping gần nhất
 Get-Content ..\..\data\private\audit\anonymize-mapping.csv -Tail 10
@@ -144,5 +149,5 @@ code ..\..\data\private\audit\anonymize-mapping.csv
 ```powershell
 pytest
 ```
-*Hệ thống sẽ chạy toàn bộ 137 test cases tự động và báo `137 passed`.*
 
+*Hệ thống sẽ chạy toàn bộ 137 test cases tự động và báo `137 passed`.*
