@@ -37,9 +37,9 @@ Trạng thái: `QUEUED / PROCESSING / DONE / REVIEW_REQUIRED / FAILED` (FAILED t
 Job chạy ngầm (async worker), UI poll trạng thái, người dùng đóng trang quay lại vẫn xem được.
 
 Policy — bắt buộc, không dùng default ngầm:
-- `redact_school`, `redact_company`, `redact_city`: người upload chọn rõ từng cái, response job phải trả lại policy đã dùng.
-- Lần test đầu mặc định trên UI: `redact_school=true`, `redact_company=true` (chế độ blind).
-- Luôn che: họ tên, SĐT, email, ngày sinh, CCCD/CMND, địa chỉ chi tiết, ảnh chân dung, tên người tham chiếu.
+- `redact_school`, `redact_company`, `redact_dob`, `redact_gender`: người upload chọn rõ từng cái, response job phải trả lại policy đã dùng.
+- Lần test đầu mặc định trên UI: cả bốn policy đều bật (chế độ blind), nhưng người vận hành có thể tắt từng trường trước khi gửi.
+- Luôn che: họ tên, SĐT, email, CCCD/CMND, địa chỉ chi tiết, ảnh chân dung, tên người tham chiếu. Ngày sinh và giới tính được điều khiển bằng `redact_dob` và `redact_gender`.
 - Lưu ý: chế độ blind này chỉ để test độ sạch của che, CHƯA dùng để chấm điểm — vì chấm điểm cần tên trường + công ty (ADR-001). Đợt test scoring sau này phải chạy lại với chế độ giữ trường + công ty.
 
 ## 4. Làm UI — 1 trang, HTML/CSS/JS thuần, FastAPI phục vụ file tĩnh
@@ -47,7 +47,7 @@ Policy — bắt buộc, không dùng default ngầm:
 Tham khảo bản demo đã chốt: `giao-dien-che-cv-demo.html` và đặc tả `giao-dien-che-cv-spec.md`.
 - 1 trang, tiếng Việt, 3 khối: Upload → Danh sách job → Ghi chú.
 - Upload kéo-thả, chọn nhiều file, hiện tên + dung lượng, xóa từng file trước khi gửi.
-- Checkbox policy như mục 3, ghi rõ chú thích blind vs scoring ngay dưới checkbox.
+- Checkbox policy như mục 3 (`school`, `company`, `dob`, `gender`), ghi rõ chú thích blind vs scoring ngay dưới checkbox.
 - Job list: mã job, số file, thời gian, policy đã dùng, trạng thái, nút tải ZIP / từng file, nút xóa job.
 - KHÔNG có: nút tải CV gốc, tên file gốc, bảng mapping, nội dung CV hiển thị trong trình duyệt.
 - Thông báo lỗi bằng tiếng Việt, nói rõ cách sửa (sai loại file, quá 20MB, quá 50 file, scan cần review).

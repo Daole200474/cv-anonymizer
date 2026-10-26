@@ -43,6 +43,12 @@ python -m pip install -r requirements.txt
 python -m pip install -e ".[dev,ocr]"
 ```
 
+Nếu chạy API/UI local, cài thêm server extra:
+
+```powershell
+python -m pip install -e ".[dev,ocr,server]"
+```
+
 > **Lưu ý mỗi lần mở lại VS Code / PowerShell:** Luôn chạy lệnh kích hoạt `.venv`:
 >
 > ```powershell
@@ -101,7 +107,26 @@ privacy:
 
 ---
 
-## 4. Kiểm tra kết quả như thế nào?
+## 4. Chạy API + UI test nội bộ
+
+API hiện dùng filesystem local để test trước khi nối MinIO. API không trả CV gốc,
+chỉ cho tải PDF đã che hoặc ZIP các PDF đã che:
+
+```powershell
+python -m uvicorn cv_privacy_processor.api:app --host 127.0.0.1 --port 8000
+```
+
+Mở `http://127.0.0.1:8000/` để dùng UI. Các endpoint chính là `POST /jobs`,
+`GET /jobs/{job_id}`, `GET /jobs/{job_id}/files`, `GET /jobs/{job_id}/download`,
+`POST /jobs/{job_id}/download` (body `{"file_ids": [...]}` để tải các file đã chọn),
+`GET /jobs/{job_id}/download/{file_id}`, `DELETE /jobs/{job_id}` và `GET /health`.
+Policy `redact_school`, `redact_company`, `redact_dob`, `redact_gender` phải
+được gửi rõ trong request; API không dùng default ẩn. Tùy chọn che tỉnh/thành
+không thuộc UI/API boss-test.
+
+---
+
+## 5. Kiểm tra kết quả như thế nào?
 
 1. **Xem file PDF đã ẩn danh:**
    * Mở thư mục: **`data/private/anonymized/`**
@@ -113,7 +138,7 @@ privacy:
 
 ---
 
-## 5. Xem lại bảng Mapping đối chiếu thế nào?
+## 6. Xem lại bảng Mapping đối chiếu thế nào?
 
 Để biết file UUID trong `data/private/anonymized/` là của file gốc nào, hãy mở file:
 
@@ -140,14 +165,10 @@ code ..\..\data\private\audit\anonymize-mapping.csv
 
 ### Lệnh xem nhanh trong PowerShell:
 
-## 6. Chạy Kiểm thử Tự động (Testing)
+## 7. Chạy Kiểm thử Tự động (Testing)
 
-Để đảm bảo toàn bộ hệ thống hoạt động chính xác 100% không có lỗi hồi quy:
-
-Để đảm bảo toàn bộ hệ thống hoạt động chính xác 100% không có lỗi hồi quy:
+Để kiểm tra toàn bộ hệ thống và tránh lỗi hồi quy:
 
 ```powershell
-pytest
+python -m pytest
 ```
-
-*Hệ thống sẽ chạy toàn bộ 137 test cases tự động và báo `137 passed`.*
