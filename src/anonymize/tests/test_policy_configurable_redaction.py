@@ -3,7 +3,7 @@ import tempfile
 import yaml
 from cv_privacy_processor.models import Detection
 from cv_privacy_processor.policy import Policy, load_policy
-from cv_privacy_processor.redactor import redact, should_redact
+from cv_privacy_processor.redactor import should_redact
 from cv_privacy_processor.pipeline import _analyze_file
 
 
@@ -73,10 +73,17 @@ def test_should_redact_configurable_entities():
     assert should_redact(Detection(start=0, end=10, entity_type="GENDER", confidence=0.9, source="test"), policy_open_gender) is False
 
 
-def test_pipeline_preserves_school_when_redact_school_is_false():
-    pdf_path = Path("src/anonymize/private_inputs/Phan_Viet_Tuan_QC_CV_VI.pdf")
-    if not pdf_path.exists():
-        return
+def test_pipeline_preserves_school_when_redact_school_is_false(tmp_path: Path):
+    import pymupdf
+
+    pdf_path = tmp_path / "synthetic_education_cv.pdf"
+    document = pymupdf.open()
+    document.new_page().insert_text(
+        (72, 72),
+        "Nguyen Van A\nEmail: synthetic@example.test\nPhone: 0912345678\nEducation: HCM-UTE\nSkills: Python",
+    )
+    document.save(pdf_path)
+    document.close()
 
     # With redact_school=True (default)
     _intake, _blocks, redacted_default, processing_default, _ranges, _detections = _analyze_file(

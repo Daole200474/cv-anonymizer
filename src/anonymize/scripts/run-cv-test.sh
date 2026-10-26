@@ -3,21 +3,25 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
-INPUT_DIR="${PROJECT_ROOT}/private_inputs"
-OUTPUT_DIR="${PROJECT_ROOT}/private_outputs"
-REVIEW_DIR="${PROJECT_ROOT}/protected_reviews"
-VENV_DIR="${PROJECT_ROOT}/.venv"
+MODULE_ROOT="$(dirname "$SCRIPT_DIR")"
+REPOSITORY_ROOT="$(cd "${MODULE_ROOT}/../.." && pwd)"
+RUNTIME_ROOT="${CV_ANONYMIZER_RUNTIME_DIR:-${REPOSITORY_ROOT}/data/private}"
+INPUT_DIR="${RUNTIME_ROOT}/raw"
+OUTPUT_DIR="${RUNTIME_ROOT}/anonymized"
+REVIEW_DIR="${RUNTIME_ROOT}/reviews"
+MAPPING_FILE="${RUNTIME_ROOT}/audit/anonymize-mapping.csv"
+VENV_DIR="${MODULE_ROOT}/.venv"
 
-mkdir -p "$INPUT_DIR" "$OUTPUT_DIR" "$REVIEW_DIR"
+mkdir -p "$OUTPUT_DIR" "$REVIEW_DIR" "$(dirname "$MAPPING_FILE")"
+export CV_ANONYMIZER_RUNTIME_DIR="$RUNTIME_ROOT"
 
 # Tu dong kiem tra va khoi tao moi truong ao neu chua co
 if [ ! -d "$VENV_DIR" ]; then
     echo "=== Khoi tao moi truong ao (.venv) lan dau ==="
     python3 -m venv "$VENV_DIR"
     "$VENV_DIR/bin/pip" install --upgrade pip
-    "$VENV_DIR/bin/pip" install -r "${PROJECT_ROOT}/requirements.txt"
-    "$VENV_DIR/bin/pip" install -e "${PROJECT_ROOT}"
+    "$VENV_DIR/bin/pip" install -r "${MODULE_ROOT}/requirements.txt"
+    "$VENV_DIR/bin/pip" install -e "${MODULE_ROOT}"
     echo "=== Cai dat moi truong hoan tat! ==="
 fi
 
@@ -47,4 +51,4 @@ echo ""
 echo "=== HOAN TAT! ==="
 echo "- File PDF da an danh nam tai: $OUTPUT_DIR"
 echo "- File review nam tai: $REVIEW_DIR"
-echo "- Bang mapping file nam tai: ${PROJECT_ROOT}/mapping.csv"
+echo "- Bang mapping file nam tai: ${MAPPING_FILE}"

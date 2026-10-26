@@ -1,12 +1,12 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime
 from pathlib import Path
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from .models import Processing, Status
+from .models import Processing
 
 
 class RedactedReviewBlock(BaseModel):

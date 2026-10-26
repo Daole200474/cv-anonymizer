@@ -1,11 +1,6 @@
-# Private CV data and generated outputs
-data/raw/*
-data/anonymized/*
-data/labeled/*
-!data/.gitkeep
-!data/raw/.gitkeep
-!data/anonymized/.gitkeep
-!data/labeled/.gitkeep
+# Private CV data and generated pipeline outputs
+# Runtime data belongs only in data/private/ and must never be committed.
+data/private/
 private_inputs/
 private_outputs/
 private_extractions/
@@ -15,6 +10,7 @@ inputs/
 outputs/
 mapping.csv
 *.csv
+*.zip
 
 # Local environments, caches, and logs
 .venv/

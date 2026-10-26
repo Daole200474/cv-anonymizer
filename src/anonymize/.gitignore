@@ -4,6 +4,7 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 *.py[cod]
+# Legacy runtime paths. New local data lives at ../../data/private/.
 data/
 inputs/
 outputs/
@@ -11,6 +12,7 @@ private_inputs/
 private_outputs/
 private_extractions/
 private_reviews/
+protected_reviews/
 *.pdf
 *.docx
 *.png

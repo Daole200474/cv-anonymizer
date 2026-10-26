@@ -2,8 +2,7 @@ from pathlib import Path
 import json
 import jsonschema
 import uuid
-from cv_privacy_processor.cli import _write_output
-from cv_privacy_processor.cli import main
+from cv_privacy_processor.cli import _record_mapping, _write_output, main
 from cv_privacy_processor.models import CVOutput, Processing, Status
 from cv_privacy_processor.pipeline import process_file
 from cv_privacy_processor.pipeline import create_protected_review
@@ -59,19 +58,20 @@ def test_cli_missing_input_returns_safe_error(tmp_path: Path, capsys):
 def test_quick_anonymize_resolves_pdf_name_from_private_inputs(tmp_path: Path, monkeypatch, capsys):
     import pymupdf
 
-    input_dir = tmp_path / "private_inputs"
-    input_dir.mkdir()
+    runtime_dir = tmp_path / "runtime"
+    input_dir = runtime_dir / "raw"
+    input_dir.mkdir(parents=True)
     source = input_dir / "synthetic_cv.PDF"
     document = pymupdf.open()
     document.new_page().insert_text((72, 72), "Email: synthetic@example.test")
     document.save(source)
     document.close()
-    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("CV_ANONYMIZER_RUNTIME_DIR", str(runtime_dir))
 
     assert main(["anonymize", "synthetic_cv"]) == 0
     assert "anonymized_pdf_created=1" in capsys.readouterr().out
-    assert list((tmp_path / "private_outputs").glob("*.pdf"))
-    mapping_csv = tmp_path / "mapping.csv"
+    assert list((runtime_dir / "anonymized").glob("*.pdf"))
+    mapping_csv = runtime_dir / "audit" / "anonymize-mapping.csv"
     assert mapping_csv.is_file()
     content = mapping_csv.read_text(encoding="utf-8-sig")
     assert "synthetic_cv.PDF" in content
@@ -82,8 +82,9 @@ def test_quick_anonymize_resolves_docx_from_private_inputs(tmp_path: Path, monke
     import docx
     import pymupdf
 
-    input_dir = tmp_path / "private_inputs"
-    input_dir.mkdir()
+    runtime_dir = tmp_path / "runtime"
+    input_dir = runtime_dir / "raw"
+    input_dir.mkdir(parents=True)
     source = input_dir / "candidate_cv.docx"
 
     doc = docx.Document()
@@ -91,14 +92,14 @@ def test_quick_anonymize_resolves_docx_from_private_inputs(tmp_path: Path, monke
     doc.add_paragraph("Email: candidate@example.test | Phone: 0912345678")
     doc.save(source)
 
-    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("CV_ANONYMIZER_RUNTIME_DIR", str(runtime_dir))
 
     assert main(["anonymize", "candidate_cv"]) == 0
     assert "anonymized_pdf_created=1" in capsys.readouterr().out
-    outputs = list((tmp_path / "private_outputs").glob("*.pdf"))
+    outputs = list((runtime_dir / "anonymized").glob("*.pdf"))
     assert len(outputs) == 1
 
-    mapping_csv = tmp_path / "mapping.csv"
+    mapping_csv = runtime_dir / "audit" / "anonymize-mapping.csv"
     assert mapping_csv.is_file()
     content = mapping_csv.read_text(encoding="utf-8-sig")
     assert "candidate_cv.docx" in content
@@ -109,7 +110,7 @@ def test_quick_anonymize_resolves_docx_from_private_inputs(tmp_path: Path, monke
     assert "candidate@example.test" not in text
 
 
-def test_review_command_defaults_to_private_reviews_directory(tmp_path: Path, monkeypatch, capsys):
+def test_review_command_defaults_to_runtime_reviews_directory(tmp_path: Path, monkeypatch, capsys):
     import pymupdf
 
     source = tmp_path / "uncertain_cv.pdf"
@@ -118,23 +119,43 @@ def test_review_command_defaults_to_private_reviews_directory(tmp_path: Path, mo
     document.save(source)
     document.close()
 
-    monkeypatch.chdir(tmp_path)
+    runtime_dir = tmp_path / "runtime"
+    monkeypatch.setenv("CV_ANONYMIZER_RUNTIME_DIR", str(runtime_dir))
     assert main(["review", "--input", str(source)]) == 0
     assert "review_created=1" in capsys.readouterr().out
-    review_dir = tmp_path / "private_reviews"
+    review_dir = runtime_dir / "reviews"
     assert review_dir.is_dir()
     review_files = list(review_dir.glob("*.review.json"))
     assert len(review_files) == 1
-    copied_sources = list(review_dir.glob("*_uncertain_cv.pdf"))
-    assert len(copied_sources) == 1
+    assert not list(review_dir.glob("*.pdf"))
+
+
+def test_mapping_recreates_header_and_appends_rows_after_manual_clear(tmp_path: Path, monkeypatch):
+    import csv
+
+    runtime_dir = tmp_path / "runtime"
+    mapping_csv = runtime_dir / "audit" / "anonymize-mapping.csv"
+    mapping_csv.parent.mkdir(parents=True)
+    mapping_csv.write_text("\n \n", encoding="utf-8")
+    monkeypatch.setenv("CV_ANONYMIZER_RUNTIME_DIR", str(runtime_dir))
+
+    _record_mapping(Path("first.pdf"), Path("first-anonymized.pdf"), uuid.uuid4())
+    _record_mapping(Path("second.pdf"), Path("second-anonymized.pdf"), uuid.uuid4())
+
+    with mapping_csv.open("r", newline="", encoding="utf-8-sig") as handle:
+        rows = list(csv.reader(handle))
+    assert rows[0] == ["anonymized_file", "original_file", "document_id", "timestamp"]
+    assert len(rows) == 3
+    assert all(len(row) == 4 for row in rows)
 
 
 def test_quick_anonymize_resolves_png_from_private_inputs(tmp_path: Path, monkeypatch, capsys):
     from PIL import Image
     from cv_privacy_processor.extractors.ocr import OcrResult, OcrWord
 
-    input_dir = tmp_path / "private_inputs"
-    input_dir.mkdir()
+    runtime_dir = tmp_path / "runtime"
+    input_dir = runtime_dir / "raw"
+    input_dir.mkdir(parents=True)
     source = input_dir / "candidate_img.png"
     img = Image.new("RGB", (600, 800), color="white")
     img.save(source)
@@ -148,13 +169,13 @@ def test_quick_anonymize_resolves_png_from_private_inputs(tmp_path: Path, monkey
         lambda *_args: OcrResult(text="Email: candidate@example.test", quality=0.99, word_count=2, words=words),
     )
 
-    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("CV_ANONYMIZER_RUNTIME_DIR", str(runtime_dir))
     assert main(["anonymize", "candidate_img", "--manual-review-completed"]) == 0
     assert "anonymized_pdf_created=1" in capsys.readouterr().out
-    outputs = list((tmp_path / "private_outputs").glob("*.pdf"))
+    outputs = list((runtime_dir / "anonymized").glob("*.pdf"))
     assert len(outputs) == 1
 
-    mapping_csv = tmp_path / "mapping.csv"
+    mapping_csv = runtime_dir / "audit" / "anonymize-mapping.csv"
     assert mapping_csv.is_file()
     content = mapping_csv.read_text(encoding="utf-8-sig")
     assert "candidate_img.png" in content

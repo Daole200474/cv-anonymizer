@@ -54,7 +54,7 @@ python -m pip install -e ".[dev,ocr]"
 
 ### Bước 1: Bỏ file CV vào đâu?
 Đặt các file CV cần kiểm thử (file `.pdf`, `.docx`, `.png`, `.txt`) vào thư mục:
-👉 **`private_inputs/`**
+👉 **`..\..\data\private\raw\`** (từ repository root là `data/private/raw/`)
 
 ### Bước 2: Tùy chỉnh quy tắc che
 Mở file **`config/policy.yaml`** để cấu hình theo nhu cầu:
@@ -74,12 +74,18 @@ privacy:
 ```powershell
 .\scripts\run-cv-test.ps1
 ```
-*Script sẽ tự động quét toàn bộ file trong `private_inputs/`, che dữ liệu, xuất PDF sang `private_outputs/`, và sinh file review vào `protected_reviews/`.*
+*Script sẽ tự động quét toàn bộ file trong `data/private/raw/`, che dữ liệu, xuất PDF sang `data/private/anonymized/`, và sinh file review vào `data/private/reviews/`.*
 
 #### Cách B: Chạy bằng lệnh CLI
+* **Ẩn danh toàn bộ CV để tạo PDF (Batch mode):**
+  ```powershell
+  cv-anonymize anonymize-all
+  ```
+  *Lệnh này đọc từ `data/private/raw/` và tạo PDF đã che trong `data/private/anonymized/`.*
 * **Chạy toàn bộ thư mục (Batch mode):**
   ```powershell
-  cv-anonymize process --input private_inputs --output private_outputs
+  # Lệnh này tạo JSON có cấu trúc, không phải PDF đã che.
+  cv-anonymize process --input ..\..\data\private\raw --output ..\..\data\private\extracted
   ```
 * **Chạy 1 file lẻ theo tên:**
   ```powershell
@@ -87,7 +93,7 @@ privacy:
   ```
 * **Tạo file review kiểm toán cho 1 file:**
   ```powershell
-  cv-anonymize review --input private_inputs\ten_file_cv.pdf --output protected_reviews
+  cv-anonymize review --input ..\..\data\private\raw\ten_file_cv.pdf --output ..\..\data\private\reviews
   ```
 
 ---
@@ -95,20 +101,20 @@ privacy:
 ## 4. Kiểm tra kết quả như thế nào?
 
 1. **Xem file PDF đã ẩn danh:**
-   * Mở thư mục: **`private_outputs/`**
+   * Mở thư mục: **`data/private/anonymized/`**
    * Tên file có dạng UUID (ví dụ: `2a42082b-b9b2-4ee1-bcf3-406a3e2e8316.pdf`).
    * Mở file PDF lên: Toàn bộ Họ tên, SĐT, Email, Ảnh đại diện đã được dán nhãn che phủ và xóa khỏi text layer.
 2. **Xem báo cáo kiểm duyệt an toàn:**
-   * Mở thư mục: **`protected_reviews/`**
+   * Mở thư mục: **`data/private/reviews/`**
    * File `<document_id>.review.json` tổng hợp số lượng thực thể đã che (`pii_replacement_counts`) và các cờ cảnh báo (`risk_flags`).
 
 ---
 
 ## 5. Xem lại bảng Mapping đối chiếu thế nào?
 
-Để biết file UUID trong `private_outputs/` là của file gốc nào, hãy mở file:
+Để biết file UUID trong `data/private/anonymized/` là của file gốc nào, hãy mở file:
 
-👉 **`mapping.csv`** (nằm tại `src/anonymize/mapping.csv`)
+👉 **`data/private/audit/anonymize-mapping.csv`**
 
 ### Cấu trúc cột trong file mapping:
 * `anonymized_file`: Tên file đã ẩn danh (mã UUID).
@@ -119,10 +125,10 @@ privacy:
 ### Lệnh xem nhanh trong PowerShell:
 ```powershell
 # Xem 10 dòng mapping gần nhất
-Get-Content mapping.csv -Tail 10
+Get-Content ..\..\data\private\audit\anonymize-mapping.csv -Tail 10
 
 # Mở trực tiếp bằng VS Code hoặc Excel
-code mapping.csv
+code ..\..\data\private\audit\anonymize-mapping.csv
 ```
 
 ---
