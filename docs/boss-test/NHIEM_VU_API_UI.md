@@ -25,7 +25,7 @@ Endpoints (đúng tên này):
 
 | Endpoint | Việc |
 |---|---|
-| `POST /jobs` (multipart, 1..500 file) | Nhận PDF/DOCX (tối đa 20MB/file, tổng tối đa 1GB/đợt) + policy, trả `job_id`. Đổi tên file gốc thành UUID ngay khi nhận. |
+| `POST /jobs` (multipart, 1..1000 file) | Nhận PDF/DOCX (tối đa 20MB/file, tổng tối đa 1GB/đợt) + policy, trả `job_id`. Đổi tên file gốc thành UUID ngay khi nhận. |
 | `GET /jobs/{job_id}` | Trạng thái job + policy đã dùng + trạng thái từng file. |
 | `GET /jobs/{job_id}/files` | Liệt kê file đã che. |
 | `GET /jobs/{job_id}/download` | Tải ZIP toàn bộ file đã che của job. |
