@@ -429,8 +429,15 @@ def create_app(store: JobStore | None = None) -> FastAPI:
     # repository so the same FastAPI process can serve the boss-test page.
     from fastapi.staticfiles import StaticFiles
 
-    ui_dir = Path(__file__).resolve().parents[2] / "ui"
-    if ui_dir.is_dir():
+    ui_candidates = [
+        Path(os.environ["CV_ANONYMIZER_UI_DIR"]).expanduser()
+        if os.environ.get("CV_ANONYMIZER_UI_DIR")
+        else Path("/nonexistent"),
+        Path("/app/ui"),
+        Path(__file__).resolve().parents[2] / "ui",
+    ]
+    ui_dir = next((candidate for candidate in ui_candidates if candidate.is_dir()), None)
+    if ui_dir is not None:
         @app.get("/", include_in_schema=False)
         def ui_index() -> FileResponse:
             return FileResponse(ui_dir / "index.html", media_type="text/html")
