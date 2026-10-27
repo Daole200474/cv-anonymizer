@@ -11,7 +11,7 @@ BASE_DIR = Path(__file__).resolve().parent
 def main() -> int:
     parser = argparse.ArgumentParser(description="Extract structured JSON from anonymized CV PDFs")
     parser.add_argument("--input", type=Path, default=BASE_DIR / "../../data/private/anonymized")
-    parser.add_argument("--output", type=Path, default=BASE_DIR / "outputs")
+    parser.add_argument("--output", type=Path, default=BASE_DIR / "../../data/private/extracted")
     parser.add_argument("--model", type=Path, default=BASE_DIR / "models/paraphrase-multilingual-MiniLM-L12-v2")
     args = parser.parse_args()
     outputs = extract_directory(args.input.resolve(), args.output.resolve(), args.model.resolve())
