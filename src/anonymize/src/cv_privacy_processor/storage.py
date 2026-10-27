@@ -66,3 +66,7 @@ class ObjectStorage:
     @staticmethod
     def anonymized_key(job_id: str, file_id: str) -> str:
         return f"jobs/{job_id}/anonymized/{file_id}.pdf"
+
+    @staticmethod
+    def mapping_key(job_id: str) -> str:
+        return f"jobs/{job_id}/anonymized/anonymize-mapping.csv"

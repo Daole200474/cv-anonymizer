@@ -99,10 +99,12 @@ class JobStore:
         self.jobs_dir = self.root / "jobs"
         self.raw_dir = self.root / "raw"
         self.output_dir = self.root / "anonymized"
+        self.mapping_dir = self.root / "mappings"
         self.storage = ObjectStorage()
         self.jobs_dir.mkdir(parents=True, exist_ok=True)
         self.raw_dir.mkdir(parents=True, exist_ok=True)
         self.output_dir.mkdir(parents=True, exist_ok=True)
+        self.mapping_dir.mkdir(parents=True, exist_ok=True)
         self._lock = threading.RLock()
 
     def _metadata_path(self, job_id: UUID) -> Path:
@@ -158,6 +160,7 @@ class JobStore:
             for path in (self._job_dir(job_id), self.output_dir / str(job_id)):
                 if path.exists():
                     shutil.rmtree(path)
+            self.mapping_path(job_id).unlink(missing_ok=True)
             for item in record.get("files", []):
                 self.storage.delete(
                     self.storage.raw_bucket,
@@ -167,6 +170,10 @@ class JobStore:
                     self.storage.anonymized_bucket,
                     self.storage.anonymized_key(str(job_id), item["file_id"]),
                 )
+            self.storage.delete(
+                self.storage.anonymized_bucket,
+                self.storage.mapping_key(str(job_id)),
+            )
             (self.output_dir / f"{job_id}.zip").unlink(missing_ok=True)
             self._metadata_path(job_id).unlink(missing_ok=True)
 
@@ -235,6 +242,28 @@ class JobStore:
                 self.storage.anonymized_key(str(job_id), str(file_id)),
                 destination,
             )
+            mapping_path = self.mapping_path(job_id)
+            mapping_path.parent.mkdir(parents=True, exist_ok=True)
+            write_header = not mapping_path.is_file() or mapping_path.stat().st_size == 0
+            with mapping_path.open("a", encoding="utf-8", newline="") as handle:
+                import csv
+
+                writer = csv.writer(handle, lineterminator="\n")
+                if write_header:
+                    writer.writerow(["anonymized_file", "original_file", "document_id", "timestamp"])
+                writer.writerow(
+                    [
+                        f"{file_id}.pdf",
+                        file_record.get("original_name", "upload"),
+                        str(intake.document_id),
+                        datetime.now(timezone.utc).isoformat(),
+                    ]
+                )
+            self.storage.put_file(
+                self.storage.anonymized_bucket,
+                self.storage.mapping_key(str(job_id)),
+                mapping_path,
+            )
             file_record.update(status="DONE", output_name=f"{file_id}.pdf", reason=None)
         except (IntakeError, PdfRedactionError) as exc:
             code = exc.code if isinstance(exc, IntakeError) else str(exc)
@@ -267,6 +296,10 @@ class JobStore:
                 if path.is_file():
                     return path
         raise HTTPException(status_code=404, detail="Không tìm thấy file đã che.")
+
+
+    def mapping_path(self, job_id: UUID) -> Path:
+        return self.mapping_dir / f"{job_id}.csv"
 
 
 def _run_job_process(root: str, job_id: str) -> None:
@@ -339,7 +372,12 @@ def create_app(store: JobStore | None = None) -> FastAPI:
             for upload in files:
                 suffix = Path(upload.filename or "").suffix.lower()
                 file_id = uuid4()
-                item = {"file_id": str(file_id), "status": "QUEUED", "extension": suffix}
+                item = {
+                    "file_id": str(file_id),
+                    "status": "QUEUED",
+                    "extension": suffix,
+                    "original_name": Path(upload.filename or "upload").name,
+                }
                 file_records.append(item)
                 if suffix not in SUPPORTED_EXTENSIONS:
                     item.update(status="FAILED", reason="UNSUPPORTED_FORMAT")
@@ -405,6 +443,9 @@ def create_app(store: JobStore | None = None) -> FastAPI:
                 file_id = UUID(item["file_id"])
                 path = job_store.output_path(job_id, file_id)
                 archive.write(path, arcname=f"{file_id}.pdf")
+            mapping = job_store.mapping_path(job_id)
+            if mapping.is_file():
+                archive.write(mapping, arcname="anonymize-mapping.csv")
         return FileResponse(zip_path, media_type="application/zip", filename=f"{job_id}.zip")
 
     @app.get("/jobs/{job_id}/download")
