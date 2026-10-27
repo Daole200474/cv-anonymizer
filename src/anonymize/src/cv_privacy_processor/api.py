@@ -32,8 +32,9 @@ from .policy import Policy, load_policy
 from .storage import ObjectStorage
 
 
-MAX_FILES_PER_JOB = 50
+MAX_FILES_PER_JOB = 500
 MAX_UPLOAD_BYTES = 20 * 1024 * 1024
+MAX_BATCH_BYTES = 1024 * 1024 * 1024
 SUPPORTED_EXTENSIONS = frozenset({".pdf", ".docx", ".png", ".jpg", ".jpeg"})
 PUBLIC_STATUSES = frozenset({"QUEUED", "PROCESSING", "DONE", "REVIEW_REQUIRED", "FAILED"})
 
@@ -343,7 +344,7 @@ def create_app(store: JobStore | None = None) -> FastAPI:
         redact_gender: bool | None = Form(None),
     ) -> JobResponse:
         if not files or len(files) > MAX_FILES_PER_JOB:
-            raise HTTPException(status_code=400, detail="Mỗi job phải có từ 1 đến 50 file.")
+            raise HTTPException(status_code=400, detail="Mỗi đợt phải có từ 1 đến 500 file.")
         policy_values = {
             "redact_school": redact_school,
             "redact_company": redact_company,
@@ -368,6 +369,7 @@ def create_app(store: JobStore | None = None) -> FastAPI:
         job_dir = job_store._job_dir(job_id)
         job_dir.mkdir(parents=True, exist_ok=True)
         file_records: list[dict[str, Any]] = []
+        total_size = 0
         try:
             for upload in files:
                 suffix = Path(upload.filename or "").suffix.lower()
@@ -387,10 +389,13 @@ def create_app(store: JobStore | None = None) -> FastAPI:
                 with target.open("wb") as handle:
                     while chunk := await upload.read(1024 * 1024):
                         size += len(chunk)
+                        total_size += len(chunk)
                         if size > MAX_UPLOAD_BYTES:
                             target.unlink(missing_ok=True)
                             item.update(status="FAILED", reason="FILE_TOO_LARGE")
                             break
+                        if total_size > MAX_BATCH_BYTES:
+                            raise HTTPException(status_code=413, detail="Tổng dung lượng mỗi đợt tối đa là 1 GB.")
                         handle.write(chunk)
                 await upload.close()
                 if item["status"] != "FAILED":
@@ -400,6 +405,9 @@ def create_app(store: JobStore | None = None) -> FastAPI:
                         target,
                     )
             record = job_store.create_job(policy, file_records, job_id=job_id)
+        except HTTPException:
+            shutil.rmtree(job_dir, ignore_errors=True)
+            raise
         except Exception:
             shutil.rmtree(job_dir, ignore_errors=True)
             raise HTTPException(status_code=500, detail="Không thể nhận file.") from None
