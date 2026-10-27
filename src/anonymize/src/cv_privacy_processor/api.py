@@ -32,7 +32,7 @@ from .policy import Policy, load_policy
 from .storage import ObjectStorage
 
 
-MAX_FILES_PER_JOB = 500
+MAX_FILES_PER_JOB = 1000
 MAX_UPLOAD_BYTES = 20 * 1024 * 1024
 MAX_BATCH_BYTES = 1024 * 1024 * 1024
 SUPPORTED_EXTENSIONS = frozenset({".pdf", ".docx", ".png", ".jpg", ".jpeg"})
@@ -344,7 +344,7 @@ def create_app(store: JobStore | None = None) -> FastAPI:
         redact_gender: bool | None = Form(None),
     ) -> JobResponse:
         if not files or len(files) > MAX_FILES_PER_JOB:
-            raise HTTPException(status_code=400, detail="Mỗi đợt phải có từ 1 đến 500 file.")
+            raise HTTPException(status_code=400, detail="Mỗi đợt phải có từ 1 đến 1000 file.")
         policy_values = {
             "redact_school": redact_school,
             "redact_company": redact_company,
