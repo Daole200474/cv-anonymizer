@@ -29,6 +29,7 @@ from .intake import IntakeError, inspect_file
 from .pdf_redaction import PdfRedactionError
 from .pipeline import create_anonymized_pdf
 from .policy import Policy, load_policy
+from .storage import ObjectStorage
 
 
 MAX_FILES_PER_JOB = 50
@@ -98,6 +99,7 @@ class JobStore:
         self.jobs_dir = self.root / "jobs"
         self.raw_dir = self.root / "raw"
         self.output_dir = self.root / "anonymized"
+        self.storage = ObjectStorage()
         self.jobs_dir.mkdir(parents=True, exist_ok=True)
         self.raw_dir.mkdir(parents=True, exist_ok=True)
         self.output_dir.mkdir(parents=True, exist_ok=True)
@@ -152,10 +154,19 @@ class JobStore:
 
     def delete(self, job_id: UUID) -> None:
         with self._lock:
-            self._load(job_id)
+            record = self._load(job_id)
             for path in (self._job_dir(job_id), self.output_dir / str(job_id)):
                 if path.exists():
                     shutil.rmtree(path)
+            for item in record.get("files", []):
+                self.storage.delete(
+                    self.storage.raw_bucket,
+                    self.storage.raw_key(str(job_id), item["file_id"], item.get("extension", "")),
+                )
+                self.storage.delete(
+                    self.storage.anonymized_bucket,
+                    self.storage.anonymized_key(str(job_id), item["file_id"]),
+                )
             (self.output_dir / f"{job_id}.zip").unlink(missing_ok=True)
             self._metadata_path(job_id).unlink(missing_ok=True)
 
@@ -219,6 +230,11 @@ class JobStore:
                 allowed_root=pdf_source.parent,
                 manual_review_completed=False,
             )
+            self.storage.put_file(
+                self.storage.anonymized_bucket,
+                self.storage.anonymized_key(str(job_id), str(file_id)),
+                destination,
+            )
             file_record.update(status="DONE", output_name=f"{file_id}.pdf", reason=None)
         except (IntakeError, PdfRedactionError) as exc:
             code = exc.code if isinstance(exc, IntakeError) else str(exc)
@@ -242,6 +258,12 @@ class JobStore:
         for item in record["files"]:
             if item["file_id"] == str(file_id) and item["status"] == "DONE":
                 path = self.output_dir / str(job_id) / f"{file_id}.pdf"
+                if not path.is_file():
+                    self.storage.download_file(
+                        self.storage.anonymized_bucket,
+                        self.storage.anonymized_key(str(job_id), str(file_id)),
+                        path,
+                    )
                 if path.is_file():
                     return path
         raise HTTPException(status_code=404, detail="Không tìm thấy file đã che.")
@@ -333,6 +355,12 @@ def create_app(store: JobStore | None = None) -> FastAPI:
                             break
                         handle.write(chunk)
                 await upload.close()
+                if item["status"] != "FAILED":
+                    job_store.storage.put_file(
+                        job_store.storage.raw_bucket,
+                        job_store.storage.raw_key(str(job_id), str(file_id), suffix),
+                        target,
+                    )
             record = job_store.create_job(policy, file_records, job_id=job_id)
         except Exception:
             shutil.rmtree(job_dir, ignore_errors=True)
