@@ -431,6 +431,10 @@ def create_app(store: JobStore | None = None) -> FastAPI:
 
     ui_dir = Path(__file__).resolve().parents[2] / "ui"
     if ui_dir.is_dir():
+        @app.get("/", include_in_schema=False)
+        def ui_index() -> FileResponse:
+            return FileResponse(ui_dir / "index.html", media_type="text/html")
+
         app.mount("/", StaticFiles(directory=ui_dir, html=True), name="ui")
 
     return app
