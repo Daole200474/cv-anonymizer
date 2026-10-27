@@ -80,8 +80,9 @@ def test_job_upload_status_and_zip_download_never_exposes_original_name(tmp_path
     archive = client.get(f"/jobs/{job_id}/download")
     assert archive.status_code == 200
     with zipfile.ZipFile(io.BytesIO(archive.content)) as zipped:
-        assert zipped.namelist() == [f"{file_id}.pdf"]
-        assert b"candidate-real-name.pdf" not in zipped.read(zipped.namelist()[0])
+        assert zipped.namelist() == [f"{file_id}.pdf", "anonymize-mapping.csv"]
+        assert b"candidate@example.test" not in zipped.read(zipped.namelist()[0])
+        assert b"candidate-real-name.pdf" in zipped.read("anonymize-mapping.csv")
 
     selected_archive = client.post(
         f"/jobs/{job_id}/download",
@@ -89,7 +90,7 @@ def test_job_upload_status_and_zip_download_never_exposes_original_name(tmp_path
     )
     assert selected_archive.status_code == 200
     with zipfile.ZipFile(io.BytesIO(selected_archive.content)) as zipped:
-        assert zipped.namelist() == [f"{file_id}.pdf"]
+        assert zipped.namelist() == [f"{file_id}.pdf", "anonymize-mapping.csv"]
 
     assert client.delete(f"/jobs/{job_id}").status_code == 204
     assert client.get(f"/jobs/{job_id}").status_code == 404
