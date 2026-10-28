@@ -83,3 +83,20 @@ def validate_payload(payload: dict[str, Any], source_text: str = "") -> list[str
             if value not in serialized:
                 errors.append(f"placeholder_not_preserved={value}")
     return errors
+
+
+def preserve_placeholders(payload: dict[str, Any], source_text: str) -> dict[str, Any]:
+    """Keep anonymization tags visible in the corresponding schema fields."""
+    result = payload
+    contact = result.setdefault("contact", {})
+    if "[FULL_NAME]" in source_text:
+        contact["name"] = "[FULL_NAME]"
+    if "[EMAIL]" in source_text:
+        contact["email"] = "[EMAIL]"
+    if "[+84_PHONE]" in source_text:
+        contact["phone"] = "[+84_PHONE]"
+    if "[SCHOOL]" in source_text and result.get("education"):
+        result["education"][0]["institution"] = "[SCHOOL]"
+    if "[ORGANIZATION_1]" in source_text and result.get("work_experience"):
+        result["work_experience"][0]["company"] = "[ORGANIZATION_1]"
+    return result

@@ -19,6 +19,17 @@ python src/extract/check_extraction.py `
   --output data/private/e2e-local/reports/extract-check.json
 ```
 
+Run the schema v1.0 extractor directly with the offline mock provider:
+
+```powershell
+python src/extract/run.py `
+  --input data/private/e2e-local/anonymized `
+  --output data/private/e2e-local/extracted `
+  --provider mock
+```
+
+Use `--provider gemini` only when `LLM_API_KEY` is available in the environment.
+
 Run the local web MVP:
 
 ```powershell
