@@ -69,6 +69,25 @@ Nếu PowerShell chặn chạy script, dùng trong terminal hiện tại:
 Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
 ```
 
+## Review trực quan offline
+
+Sau khi đã có một PDF đã che và JSON tương ứng, tạo trang review bằng một lệnh:
+
+```powershell
+cd C:\Users\DaoLe\Documents\KLTN\cv-anonymizer
+.\src\extract\run-cv-review.ps1 -DocumentId 24714f2c-9ef3-4085-8f48-2ce8ae9a3795
+```
+
+Mở file HTML được báo ở dòng `open=...` bằng trình duyệt. Trang review không
+cần server và không upload dữ liệu. Bên trái là ảnh PDF với khung màu theo
+section; bên phải là các field JSON. Bấm field để làm sáng khung nguồn, chọn
+`Đúng`, `Sai` hoặc `Uncertain`, sửa giá trị rồi bấm `Lưu ground truth`.
+
+Ground truth được tải xuống từ trình duyệt dưới dạng
+`ground-truth-<document_id>.json`; bản sửa cũng được lưu tạm trong
+`localStorage`. File HTML review và JSON ground truth đều là dữ liệu local-only,
+không commit lên Git.
+
 Generated JSON and the manifest are local runtime artifacts and must not be
 committed with real candidate data.
 
