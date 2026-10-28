@@ -118,6 +118,19 @@ Review artifacts and the filename mapping remain under `data/private/`; this who
 
 Kết quả được ghi vào `data/private/anonymized/`. File review và mapping cũng nằm trong `data/private/`; toàn bộ thư mục này bị Git bỏ qua.
 
+### Mở review trực quan cho một CV đã trích xuất
+
+Sau khi đã có PDF đã che và JSON tương ứng, thay `DocumentId` bằng ID CV rồi
+chạy:
+
+```powershell
+cd C:\Users\DaoLe\Documents\KLTN\cv-anonymizer
+.\src\extract\run-cv-review.ps1 `
+  -DocumentId 24714f2c-9ef3-4085-8f48-2ce8ae9a3795
+```
+
+Script sẽ tự tạo và mở file review HTML offline.
+
 ## Project map / Sơ đồ thư mục
 
 ```text

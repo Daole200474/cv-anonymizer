@@ -1,5 +1,17 @@
 # CV extraction
 
+## Lệnh review nhanh
+
+Khi đã có PDF đã che và JSON tương ứng, chỉ cần thay `DocumentId` bằng ID CV:
+
+```powershell
+cd C:\Users\DaoLe\Documents\KLTN\cv-anonymizer
+.\src\extract\run-cv-review.ps1 `
+  -DocumentId 24714f2c-9ef3-4085-8f48-2ce8ae9a3795
+```
+
+Lệnh này tự tạo và mở giao diện review offline trong trình duyệt.
+
 This module reads only anonymized PDFs from `data/private/anonymized/` and
 writes one JSON file per document to the local-only `data/private/extracted/`.
 The JSON contract follows `extracted_cv_sample.json`.
