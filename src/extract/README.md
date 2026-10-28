@@ -80,10 +80,9 @@ cd C:\Users\DaoLe\Documents\KLTN\cv-anonymizer
 
 Mở file HTML được báo ở dòng `open=...` bằng trình duyệt. Trang review không
 cần server và không upload dữ liệu. Màn hình chính chỉ giữ ảnh PDF với khung
-màu theo section và thanh header cố định khi cuộn. Màu xanh là field đúng,
-vàng là uncertain, đỏ là thiếu/sai định dạng. Nút `Sửa JSON` chỉ mở bảng JSON
-khi cần chỉnh trực tiếp; sau đó chọn `Đúng`, `Sai` hoặc `Uncertain` rồi bấm
-`Lưu ground truth`.
+màu theo section và thanh legend cố định khi cuộn. Màu xanh là field đúng,
+vàng là uncertain, đỏ là thiếu/sai định dạng. Bảng JSON chỉ dùng trong bước
+review nâng cao khi cần chỉnh trực tiếp.
 
 Ground truth được tải xuống từ trình duyệt dưới dạng
 `ground-truth-<document_id>.json`; bản sửa cũng được lưu tạm trong
