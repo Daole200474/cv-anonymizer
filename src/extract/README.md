@@ -15,6 +15,18 @@ Extraction uses a separate virtual environment at `src/extract/.venv`. Do not
 install Docling or MinerU into `src/anonymize/.venv`, because their large native
 dependencies can conflict with the anonymizer/API environment.
 
+## Thiết lập lần đầu
+
+Chỉ cần chạy một lần để tạo môi trường extraction:
+
+```powershell
+cd C:\Users\DaoLe\Documents\KLTN\cv-anonymizer\src\extract
+py -3.12 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install pymupdf "docling>=2,<3" transformers
+```
+
 ## Cách chạy thường dùng
 
 Extraction có môi trường riêng, không dùng chung với anonymizer. Thực hiện
@@ -53,27 +65,8 @@ Nếu PowerShell chặn chạy script, dùng trong terminal hiện tại:
 Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
 ```
 
-Run from this directory:
-
-```powershell
-cd C:\Users\DaoLe\Documents\KLTN\cv-anonymizer\src\extract
-py -3.12 -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
-python -m pip install pymupdf "docling>=2,<3" transformers
-python .\run_extract.py --reader docling
-```
-
 Generated JSON and the manifest are local runtime artifacts and must not be
 committed with real candidate data.
-
-The default output directory is always resolved from the repository layout, so
-the command can be run from the repository root or from `src/extract`:
-
-```powershell
-cd C:\Users\DaoLe\Documents\KLTN\cv-anonymizer
-.\src\extract\.venv\Scripts\python.exe .\src\extract\run_extract.py --reader docling
-```
 
 ## Cài reader và chạy nâng cao
 
