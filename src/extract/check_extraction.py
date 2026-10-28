@@ -1,0 +1,40 @@
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+
+from schema import validate_payload
+
+
+def check_directory(input_dir: Path) -> dict[str, object]:
+    rows = []
+    for path in sorted(input_dir.glob("*.json")):
+        if path.name == "manifest.json":
+            continue
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+            errors = validate_payload(payload)
+            uncertain = len(payload.get("uncertain_fields", []))
+            status = "FAIL" if errors else ("REVIEW" if uncertain else "PASS")
+        except (OSError, json.JSONDecodeError) as exc:
+            errors, uncertain, status = [str(exc)], 0, "FAIL"
+        rows.append({"document_id": path.stem, "status": status, "errors": errors, "uncertain_fields": uncertain})
+    counts = {status: sum(row["status"] == status for row in rows) for status in ("PASS", "REVIEW", "FAIL")}
+    return {"total": len(rows), "counts": counts, "documents": rows}
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Validate extracted CV JSON files")
+    parser.add_argument("--input", type=Path, required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args()
+    report = check_directory(args.input)
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(json.dumps({"total": report["total"], "counts": report["counts"]}))
+    return 0 if report["counts"]["FAIL"] == 0 else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
