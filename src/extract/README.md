@@ -15,25 +15,37 @@ Extraction uses a separate virtual environment at `src/extract/.venv`. Do not
 install Docling or MinerU into `src/anonymize/.venv`, because their large native
 dependencies can conflict with the anonymizer/API environment.
 
-## Chạy một lệnh giống workflow anonymize
+## Cách chạy thường dùng
 
-Sau khi đã tạo `src/extract/.venv` và cài dependencies, chạy từ bất kỳ thư mục
-nào trong PowerShell:
-
-```powershell
-cd C:\Users\DaoLe\Documents\KLTN\cv-anonymizer
-.\src\extract\run-cv-extract.ps1
-```
-
-Script mặc định dùng Docling, đọc toàn bộ PDF trong
-`data/private/anonymized/`, rồi ghi JSON vào `data/private/extracted/`.
-Có thể chọn reader khác:
+Extraction có môi trường riêng, không dùng chung với anonymizer. Thực hiện
+đúng thứ tự sau:
 
 ```powershell
-.\src\extract\run-cv-extract.ps1 -Reader auto
-.\src\extract\run-cv-extract.ps1 -Reader pymupdf
-.\src\extract\run-cv-extract.ps1 -Reader mineru
+# Bước 1: vào thư mục extraction
+cd C:\Users\DaoLe\Documents\KLTN\cv-anonymizer\src\extract
+
+# Bước 2: kích hoạt môi trường extraction
+.\.venv\Scripts\Activate.ps1
 ```
+
+Sau đó chọn **một** trong các lệnh sau:
+
+```powershell
+# Khuyến nghị: tự thử Docling → MinerU → PyMuPDF
+.\run-cv-extract.ps1 -Reader auto
+
+# Chỉ dùng PyMuPDF (nhẹ và nhanh)
+.\run-cv-extract.ps1 -Reader pymupdf
+
+# Chỉ dùng Docling (layout-aware)
+.\run-cv-extract.ps1 -Reader docling
+
+# Chỉ dùng MinerU (layout-aware/OCR)
+.\run-cv-extract.ps1 -Reader mineru
+```
+
+Script đọc toàn bộ PDF đã che trong `data/private/anonymized/` và ghi JSON vào
+`data/private/extracted/`.
 
 Nếu PowerShell chặn chạy script, dùng trong terminal hiện tại:
 
@@ -63,19 +75,24 @@ cd C:\Users\DaoLe\Documents\KLTN\cv-anonymizer
 .\src\extract\.venv\Scripts\python.exe .\src\extract\run_extract.py --reader docling
 ```
 
-Chọn reader cụ thể để benchmark:
+## Cài reader và chạy nâng cao
+
+Thông thường Đạo chỉ cần dùng `run-cv-extract.ps1`. Các lệnh dưới đây dành cho
+việc cài package hoặc benchmark trực tiếp, không cần dùng trong quy trình hằng
+ngày:
 
 ```powershell
-# PyMuPDF: nhẹ, chạy trong môi trường extraction
-.\src\extract\.venv\Scripts\python.exe .\src\extract\run_extract.py --reader pymupdf
+# Cài Docling trong môi trường extraction
+cd C:\Users\DaoLe\Documents\KLTN\cv-anonymizer\src\extract
+.\.venv\Scripts\python.exe -m pip install "docling>=2,<3"
 
-# Docling: layout-aware, chạy local sau khi cài package
-.\src\extract\.venv\Scripts\python.exe -m pip install "docling>=2,<3"
-.\src\extract\.venv\Scripts\python.exe .\src\extract\run_extract.py --reader docling
+# Cài MinerU trong môi trường extraction
+.\.venv\Scripts\python.exe -m pip install "mineru>=4,<5"
 
-# MinerU: layout-aware/OCR, cài local CLI sau khi chuẩn bị model theo hướng dẫn MinerU
-.\src\extract\.venv\Scripts\python.exe -m pip install "mineru>=4,<5"
-.\src\extract\.venv\Scripts\python.exe .\src\extract\run_extract.py --reader mineru
+# Chạy trực tiếp runner Python nếu cần debug
+.\.venv\Scripts\python.exe .\run_extract.py --reader pymupdf
+.\.venv\Scripts\python.exe .\run_extract.py --reader docling
+.\.venv\Scripts\python.exe .\run_extract.py --reader mineru
 ```
 
 `--reader auto` là lựa chọn khuyến nghị khi chạy thực tế. `--reader docling`
