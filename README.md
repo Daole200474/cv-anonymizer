@@ -9,16 +9,17 @@ An offline research project for privacy-preserving CV screening. It removes dire
 **`README.md` này là entry point (điểm vào) chính của repository.** Mọi tài liệu
 mới nên được liên kết từ đây hoặc từ README của module liên quan.
 
-| Khi cần... | Đọc file nào? |
-|---|---|
-| Hiểu project, cấu trúc và cách chạy | [README.md](README.md) (file này) |
-| Làm task bằng AI | [AGENTS.md](AGENTS.md) |
-| Làm task bằng Git/GitHub, branch và PR | [CONTRIBUTING.md](CONTRIBUTING.md) |
-| Hiểu trách nhiệm các module và data flow | [docs/architecture.md](docs/architecture.md) |
-| Hiểu pipeline toàn hệ thống | [docs/pipeline.md](docs/pipeline.md) |
-| Biết nơi đặt dữ liệu local và quyền truy cập | [data/README.md](data/README.md) |
-| Chạy hoặc sửa anonymizer | [src/anonymize/README.md](src/anonymize/README.md) |
-| Vận hành anonymizer trên Server VM | [src/anonymize/README_SERVER.md](src/anonymize/README_SERVER.md) |
+| Khi cần...                                           | Đọc file nào?                                                |
+| ----------------------------------------------------- | --------------------------------------------------------------- |
+| Hiểu project, cấu trúc và cách chạy             | [README.md](README.md) (file này)                               |
+| Làm task bằng AI                                    | [AGENTS.md](AGENTS.md)                                           |
+| Làm task bằng Git/GitHub, branch và PR             | [CONTRIBUTING.md](CONTRIBUTING.md)                               |
+| Hiểu trách nhiệm các module và data flow         | [docs/architecture.md](docs/architecture.md)                     |
+| Hiểu pipeline toàn hệ thống                       | [docs/pipeline.md](docs/pipeline.md)                             |
+| Biết nơi đặt dữ liệu local và quyền truy cập | [data/README.md](data/README.md)                                 |
+| Chạy hoặc sửa anonymizer                           | [src/anonymize/README.md](src/anonymize/README.md)               |
+| UI test che CV nội bộ                               | [src/anonymize/ui/README.md](src/anonymize/ui/README.md)         |
+| Vận hành anonymizer trên Server VM                 | [src/anonymize/README_SERVER.md](src/anonymize/README_SERVER.md) |
 
 ### Documentation ownership / File nào là nguồn chuẩn?
 
@@ -50,7 +51,6 @@ CV gốc, file CV đã tạo ra và thông tin đăng nhập phải chỉ lưu �
 - Real CVs or any real personal information: name, phone number, email, address, CCCD/CMND, date of birth, portrait, QR code, or reference contact.
 - Secrets: `.env`, API key, access token, password, connection string, or credentials file.
 - Partner/client data covered by an NDA (non-disclosure agreement).
-
 - CV thật hoặc bất kỳ thông tin cá nhân thật nào: tên, số điện thoại, email, địa chỉ, CCCD/CMND, ngày sinh, ảnh chân dung, QR code hoặc thông tin người tham chiếu.
 - Secrets: `.env`, API key, access token, password, connection string hoặc file credentials.
 - Dữ liệu đối tác/khách hàng có ràng buộc NDA (thỏa thuận bảo mật).
@@ -59,7 +59,6 @@ CV gốc, file CV đã tạo ra và thông tin đăng nhập phải chỉ lưu �
 
 - `data/private/` (CV thật, output, review và mapping), `tmp/`, `models/`, `.venv/`
 - PDF, Word, PowerPoint, Excel, image files, logs, caches, and build outputs.
-
 - `data/private/` (CV thật, output, review và mapping), `tmp/`, `models/`, `.venv/`
 - File PDF, Word, PowerPoint, Excel, ảnh, log, cache và build output.
 
@@ -138,23 +137,19 @@ cv-anonymizer/
 └── tests/                         # Test chung giữa các module (khi cần)
 ```
 
-`src/anonymize/` contains the current CV anonymization module. `src/extract/`, `src/scoring/`, `src/ui/`, and `tests/` are planned modules. Real data and generated pipeline artifacts belong only in `data/private/`, never in a source module.
+`src/anonymize/` contains the current CV anonymization module and its boss-test UI. `src/extract/`, `src/scoring/`, and `tests/` are planned modules. Real data and generated pipeline artifacts belong only in `data/private/`, never in a source module.
 
-`src/anonymize/` chứa module ẩn danh hóa CV hiện tại. `src/extract/`, `src/scoring/`, `src/ui/` và `tests/` là các module dự kiến phát triển. Dữ liệu thật và file pipeline tạo ra chỉ nằm trong `data/private/`, không đặt trong thư mục source.
+`src/anonymize/` chứa module ẩn danh hóa CV hiện tại và UI riêng cho boss-test. `src/extract/`, `src/scoring/` và `tests/` là các module dự kiến phát triển. Dữ liệu thật và file pipeline tạo ra chỉ nằm trong `data/private/`, không đặt trong thư mục source.
 
 Khi bắt đầu một module mới, tạo `src/<module>/README.md` và thêm link vào bảng **Start here** ở đầu file này. Không cần tạo README cho folder trống hoặc cache.
 
 ## Documentation / Tài liệu
 
-- [Project pipeline](docs/pipeline.md)  
-  [Luồng toàn bộ dự án](docs/pipeline.md)
-- [Architecture](docs/architecture.md)  
-  [Cấu trúc và trách nhiệm các module](docs/architecture.md)
-- [Anonymization rules](docs/anonymization-rules.md)  
-  [Quy tắc ẩn danh hóa](docs/anonymization-rules.md)
-- [Extraction plan](docs/extraction-plan.md)  
-  [Kế hoạch trích xuất](docs/extraction-plan.md)
-- [Dataset policy](docs/dataset.md)  
+- [Project pipeline](docs/pipeline.md)[Luồng toàn bộ dự án](docs/pipeline.md)
+- [Architecture](docs/architecture.md)[Cấu trúc và trách nhiệm các module](docs/architecture.md)
+- [Anonymization rules](docs/anonymization-rules.md)[Quy tắc ẩn danh hóa](docs/anonymization-rules.md)
+- [Extraction plan](docs/extraction-plan.md)[Kế hoạch trích xuất](docs/extraction-plan.md)
+- [Dataset policy](docs/dataset.md)
   [Quy tắc dữ liệu](docs/dataset.md)
 
 ## Collaboration workflow / Quy trình cộng tác
@@ -223,7 +218,6 @@ git fetch --prune
 - `git branch -d ...` deletes the old branch on the local computer.
 - `git fetch --prune` removes references to remote branches that were deleted on GitHub.
 - For the next task, return to **Start a new task**. You do not need to create the branch on GitHub first.
-
 - `git branch -d ...` xóa branch cũ trên máy local.
 - `git fetch --prune` xóa các remote branch đã bị xóa trên GitHub khỏi danh sách local.
 - Khi làm task tiếp theo, quay lại phần **Start a new task / Bắt đầu một task mới**. Không cần tạo branch trước trên GitHub.
