@@ -30,6 +30,14 @@ python src/extract/run.py `
 
 Use `--provider gemini` only when `LLM_API_KEY` is available in the environment.
 
+Scan synthetic anonymized PDFs for email/phone leakage:
+
+```powershell
+python -m src.e2e_local.leakage `
+  --input data/private/e2e-local/anonymized `
+  --output data/private/e2e-local/reports/leakage.json
+```
+
 Run the local web MVP:
 
 ```powershell
