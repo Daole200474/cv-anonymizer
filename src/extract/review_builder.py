@@ -147,7 +147,6 @@ body{margin:0}.top{position:sticky;top:0;z-index:4;background:#12233f;color:#fff
 const DATA=__DATA__;
 const colors={header:'#64748b',summary:'#8b5cf6',education:'#0ea5e9',skills:'#10b981',experience:'#f97316',projects:'#eab308',certifications:'#ec4899',awards:'#ef4444',activities:'#14b8a6'};
 let selected=null;
-document.getElementById('title').textContent=DATA.document.document_id||DATA.outputName;
 document.getElementById('legend').innerHTML=Object.entries(colors).map(([k,v])=>`<span><i class="dot" style="background:${v}"></i>${k}</span>`).join('')+'<span><i class="dot" style="background:#22a06b"></i>đúng</span><span><i class="dot" style="background:#eab308"></i>uncertain</span><span><i class="dot" style="background:#dc3545"></i>sai/thiếu</span>';
 const blocksById=Object.fromEntries(DATA.blocks.map(b=>[b.id,b]));
 function renderPages(){document.getElementById('pages').innerHTML=DATA.pages.map(p=>{const boxes=DATA.blocks.filter(b=>b.page===p.page).map(b=>`<div id="box-${b.id}" class="box" title="${esc(b.text)}" style="left:${b.x/p.width*100}%;top:${b.y/p.height*100}%;width:${b.w/p.width*100}%;height:${b.h/p.height*100}%;border-color:${b.reviewColor||b.color}" onclick="selectBlock('${b.id}')"></div>`).join('');return `<div class="page"><img src="${p.image}" alt="Trang ${p.page}">${boxes}</div>`}).join('')||'<div class="empty">Không có ảnh trang</div>'}
