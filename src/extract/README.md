@@ -11,10 +11,19 @@ The default `auto` reader tries Docling, then MinerU, and finally falls back to
 PyMuPDF so the module still works offline without optional layout packages.
 The model is downloaded to `src/extract/models/`, which is ignored by Git.
 
+Extraction uses a separate virtual environment at `src/extract/.venv`. Do not
+install Docling or MinerU into `src/anonymize/.venv`, because their large native
+dependencies can conflict with the anonymizer/API environment.
+
 Run from this directory:
 
 ```powershell
-& ..\anonymize\.venv\Scripts\python.exe .\run_extract.py
+cd C:\Users\DaoLe\Documents\KLTN\cv-anonymizer\src\extract
+py -3.12 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install pymupdf "docling>=2,<3" transformers
+python .\run_extract.py --reader docling
 ```
 
 Generated JSON and the manifest are local runtime artifacts and must not be
@@ -25,22 +34,22 @@ the command can be run from the repository root or from `src/extract`:
 
 ```powershell
 cd C:\Users\DaoLe\Documents\KLTN\cv-anonymizer
-.\src\anonymize\.venv\Scripts\python.exe .\src\extract\run_extract.py
+.\src\extract\.venv\Scripts\python.exe .\src\extract\run_extract.py --reader docling
 ```
 
 Chọn reader cụ thể để benchmark:
 
 ```powershell
-# PyMuPDF: nhẹ, luôn có trong môi trường anonymize
-.\src\anonymize\.venv\Scripts\python.exe .\src\extract\run_extract.py --reader pymupdf
+# PyMuPDF: nhẹ, chạy trong môi trường extraction
+.\src\extract\.venv\Scripts\python.exe .\src\extract\run_extract.py --reader pymupdf
 
 # Docling: layout-aware, chạy local sau khi cài package
-.\src\anonymize\.venv\Scripts\python.exe -m pip install "docling>=2,<3"
-.\src\anonymize\.venv\Scripts\python.exe .\src\extract\run_extract.py --reader docling
+.\src\extract\.venv\Scripts\python.exe -m pip install "docling>=2,<3"
+.\src\extract\.venv\Scripts\python.exe .\src\extract\run_extract.py --reader docling
 
 # MinerU: layout-aware/OCR, cài local CLI sau khi chuẩn bị model theo hướng dẫn MinerU
-.\src\anonymize\.venv\Scripts\python.exe -m pip install "mineru>=4,<5"
-.\src\anonymize\.venv\Scripts\python.exe .\src\extract\run_extract.py --reader mineru
+.\src\extract\.venv\Scripts\python.exe -m pip install "mineru>=4,<5"
+.\src\extract\.venv\Scripts\python.exe .\src\extract\run_extract.py --reader mineru
 ```
 
 `--reader auto` là lựa chọn khuyến nghị khi chạy thực tế. `--reader docling`
