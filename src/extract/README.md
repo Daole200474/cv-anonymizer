@@ -15,6 +15,32 @@ Extraction uses a separate virtual environment at `src/extract/.venv`. Do not
 install Docling or MinerU into `src/anonymize/.venv`, because their large native
 dependencies can conflict with the anonymizer/API environment.
 
+## Chạy một lệnh giống workflow anonymize
+
+Sau khi đã tạo `src/extract/.venv` và cài dependencies, chạy từ bất kỳ thư mục
+nào trong PowerShell:
+
+```powershell
+cd C:\Users\DaoLe\Documents\KLTN\cv-anonymizer
+.\src\extract\run-cv-extract.ps1
+```
+
+Script mặc định dùng Docling, đọc toàn bộ PDF trong
+`data/private/anonymized/`, rồi ghi JSON vào `data/private/extracted/`.
+Có thể chọn reader khác:
+
+```powershell
+.\src\extract\run-cv-extract.ps1 -Reader auto
+.\src\extract\run-cv-extract.ps1 -Reader pymupdf
+.\src\extract\run-cv-extract.ps1 -Reader mineru
+```
+
+Nếu PowerShell chặn chạy script, dùng trong terminal hiện tại:
+
+```powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+```
+
 Run from this directory:
 
 ```powershell
