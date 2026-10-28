@@ -166,7 +166,16 @@ def _extract_blocks_pymupdf(path: Path) -> list[str]:
 def _extract_blocks_docling(path: Path) -> list[str]:
     from docling.document_converter import DocumentConverter
 
-    document = DocumentConverter().convert(str(path)).document
+    try:
+        document = DocumentConverter().convert(str(path)).document
+    except OSError as exc:
+        if getattr(exc, "winerror", None) == 1314:
+            raise RuntimeError(
+                "Docling model download needs Windows symlink permission. "
+                "Enable Windows Developer Mode or run the terminal as Administrator, "
+                "then retry."
+            ) from exc
+        raise
     return _markdown_to_lines(document.export_to_markdown())
 
 

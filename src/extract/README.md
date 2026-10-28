@@ -47,6 +47,17 @@ Chọn reader cụ thể để benchmark:
 hoặc `--reader mineru` sẽ báo lỗi rõ ràng nếu package/CLI chưa được cài; không
 im lặng đổi sang reader khác để kết quả benchmark không bị trộn phương pháp.
 
+### Lỗi Windows `WinError 1314` khi Docling tải model
+
+Docling tải model từ Hugging Face ở lần chạy đầu. Nếu Windows báo
+`A required privilege is not held by the client`, hãy chọn một trong hai cách:
+
+1. Windows Settings → System → For developers → bật **Developer Mode**, rồi mở
+   lại terminal và chạy lại lệnh Docling.
+2. Đóng terminal, mở PowerShell bằng **Run as administrator**, rồi chạy lại.
+
+Đây là quyền tạo symbolic link trong model cache, không phải lỗi của file CV.
+
 Mỗi lần chạy ghi reader đã chọn vào `manifest.json`, giúp so sánh kết quả giữa
 Docling, MinerU và PyMuPDF.
 
