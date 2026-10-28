@@ -1,6 +1,6 @@
 param(
-    [ValidateSet("auto", "docling", "mineru", "pymupdf")]
-    [string]$Reader = "docling"
+    [ValidateSet("pymupdf", "baseline", "docling", "mineru", "auto")]
+    [string]$Reader = "pymupdf"
 )
 
 $ErrorActionPreference = "Stop"

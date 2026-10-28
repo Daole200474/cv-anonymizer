@@ -15,9 +15,9 @@ def main() -> int:
     parser.add_argument("--model", type=Path, default=BASE_DIR / "models/paraphrase-multilingual-MiniLM-L12-v2")
     parser.add_argument(
         "--reader",
-        choices=("auto", "docling", "mineru", "pymupdf"),
-        default="auto",
-        help="PDF layout reader; auto tries Docling, MinerU, then PyMuPDF",
+        choices=("pymupdf", "baseline", "docling", "mineru", "auto"),
+        default="pymupdf",
+        help="PDF reader; pymupdf is the main layout method, others are benchmarks",
     )
     args = parser.parse_args()
     outputs = extract_directory(

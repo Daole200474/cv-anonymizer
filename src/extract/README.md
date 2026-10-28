@@ -7,8 +7,9 @@ The JSON contract follows `extracted_cv_sample.json`.
 The pipeline is hybrid: a selectable PDF layout reader produces text in reading
 order, a local multilingual encoder classifies short section headings when the
 model is available, and deterministic parsers produce the structured fields.
-The default `auto` reader tries Docling, then MinerU, and finally falls back to
-PyMuPDF so the module still works offline without optional layout packages.
+The main method is PyMuPDF with layout-aware reading order. Docling and MinerU
+are optional benchmark readers for difficult CVs; they are not the default
+pipeline.
 The model is downloaded to `src/extract/models/`, which is ignored by Git.
 
 Extraction uses a separate virtual environment at `src/extract/.venv`. Do not
@@ -24,7 +25,7 @@ cd C:\Users\DaoLe\Documents\KLTN\cv-anonymizer\src\extract
 py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
-python -m pip install pymupdf "docling>=2,<3" transformers
+python -m pip install pymupdf transformers
 ```
 
 ## Cách chạy thường dùng
@@ -43,11 +44,11 @@ cd C:\Users\DaoLe\Documents\KLTN\cv-anonymizer\src\extract
 Sau đó chọn **một** trong các lệnh sau:
 
 ```powershell
-# Khuyến nghị: tự thử Docling → MinerU → PyMuPDF
-.\run-cv-extract.ps1 -Reader auto
-
-# Chỉ dùng PyMuPDF (nhẹ và nhanh)
+# Khuyến nghị: phương pháp chính PyMuPDF + layout ordering
 .\run-cv-extract.ps1 -Reader pymupdf
+
+# Baseline: block order thô để so sánh
+.\run-cv-extract.ps1 -Reader baseline
 
 # Chỉ dùng Docling (layout-aware)
 .\run-cv-extract.ps1 -Reader docling
@@ -58,6 +59,9 @@ Sau đó chọn **một** trong các lệnh sau:
 
 Script đọc toàn bộ PDF đã che trong `data/private/anonymized/` và ghi JSON vào
 `data/private/extracted/`.
+
+`baseline` là cách đọc block thô để benchmark. `pymupdf` là phương pháp layout
+chính. `docling`, `mineru` và `auto` chỉ dùng khi muốn so sánh trên CV khó.
 
 Nếu PowerShell chặn chạy script, dùng trong terminal hiện tại:
 
@@ -88,9 +92,9 @@ cd C:\Users\DaoLe\Documents\KLTN\cv-anonymizer\src\extract
 .\.venv\Scripts\python.exe .\run_extract.py --reader mineru
 ```
 
-`--reader auto` là lựa chọn khuyến nghị khi chạy thực tế. `--reader docling`
-hoặc `--reader mineru` sẽ báo lỗi rõ ràng nếu package/CLI chưa được cài; không
-im lặng đổi sang reader khác để kết quả benchmark không bị trộn phương pháp.
+`--reader docling` hoặc `--reader mineru` sẽ báo lỗi rõ ràng nếu package/CLI
+chưa được cài; không im lặng đổi sang reader khác để kết quả benchmark không bị
+trộn phương pháp.
 
 ### Lỗi Windows `WinError 1314` khi Docling tải model
 

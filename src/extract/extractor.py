@@ -163,6 +163,21 @@ def _extract_blocks_pymupdf(path: Path) -> list[str]:
     return lines
 
 
+def _extract_blocks_baseline(path: Path) -> list[str]:
+    """Raw PyMuPDF block order used as the benchmark baseline."""
+    document = pymupdf.open(path)
+    lines: list[str] = []
+    try:
+        for page in document:
+            for block in page.get_text("blocks"):
+                if len(block) < 5:
+                    continue
+                lines.extend(_clean(line) for line in block[4].splitlines() if _clean(line))
+    finally:
+        document.close()
+    return lines
+
+
 def _extract_blocks_docling(path: Path) -> list[str]:
     from docling.document_converter import DocumentConverter
 
@@ -201,9 +216,10 @@ def _extract_blocks_mineru(path: Path) -> list[str]:
     raise RuntimeError("MinerU did not produce Markdown output")
 
 
-def extract_blocks(path: Path, reader: str = "auto") -> list[str]:
+def extract_blocks(path: Path, reader: str = "pymupdf") -> list[str]:
     """Read a PDF using a layout backend, falling back safely when unavailable."""
     readers = {
+        "baseline": _extract_blocks_baseline,
         "docling": _extract_blocks_docling,
         "mineru": _extract_blocks_mineru,
         "pymupdf": _extract_blocks_pymupdf,
@@ -509,7 +525,7 @@ def _experience(lines: list[str]) -> list[dict[str, object]]:
     return [{"company": companies[0] if companies else "[ORGANIZATION]", "role": roles[0] if roles else "Not specified", "start_date": start.strip(), "end_date": end_clean, "is_current": end_clean.casefold() in {"present", "now", "hiện nay"}, "responsibilities": _items_from_lines(lines[:20]), "projects": []}]
 
 
-def extract_document(path: Path, classifier: SectionClassifier, reader: str = "auto") -> dict:
+def extract_document(path: Path, classifier: SectionClassifier, reader: str = "pymupdf") -> dict:
     lines = extract_blocks(path, reader=reader)
     sections = split_sections(lines, classifier)
     technical, tools, domain, soft, languages = _technical_skills(sections.get("skills", []))
@@ -539,7 +555,7 @@ def extract_directory(
     input_dir: Path,
     output_dir: Path,
     model_dir: Path | None = None,
-    reader: str = "auto",
+    reader: str = "pymupdf",
 ) -> list[Path]:
     output_dir.mkdir(parents=True, exist_ok=True)
     classifier = SectionClassifier(model_dir)
