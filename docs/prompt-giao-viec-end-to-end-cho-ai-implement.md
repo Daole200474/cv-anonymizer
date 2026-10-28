@@ -161,24 +161,87 @@ KHÔNG fine-tune. Làm 3 thứ này:
   + JD JSON, output là điểm theo từng tiêu chí + điểm tổng + xếp hạng
   + nhận xét, kèm 2-3 ví dụ output mẫu dùng dữ liệu tổng hợp.
 
-#### Gói 5 — Chạy end-to-end LOCAL, giao diện chạy localhost
-- Nối các gói lại thành 1 luồng chạy được bằng 1 lệnh hoặc 1 app local:
+#### Gói 5 — Chạy end-to-end LOCAL (CLI hoặc báo cáo HTML)
+- Nối các gói lại thành 1 luồng chạy được bằng 1 lệnh:
   upload CV tổng hợp -> che -> trích JSON -> chấm với JD mẫu -> xếp hạng
   -> hiển thị bảng xếp hạng kèm điểm từng tiêu chí và nhận xét.
-- Giao diện ở bước này CHỈ CHẠY LOCALHOST, ví dụ FastAPI + HTML đơn giản,
-  hoặc CLI tạo ra 1 file HTML báo cáo. KHÔNG mở port ra internet, KHÔNG
-  deploy lên AWS, KHÔNG cần domain.
 - Luồng demo phải chạy được từ đầu tới cuối trên CV tổng hợp mà không
   cần người dùng bấm thêm bước nào ở giữa, trừ khi gặp file scan thì
   dừng ở REVIEW_REQUIRED như đã ghi.
-- Kết quả Gói 5: hướng dẫn chạy local trong README, ảnh chụp màn hình
-  hoặc file HTML mẫu (dùng dữ liệu tổng hợp), và log chạy end-to-end.
+- Kết quả Gói 5: hướng dẫn chạy local trong README, file HTML báo cáo
+  mẫu (dùng dữ liệu tổng hợp), và log chạy end-to-end.
 
-#### Gói 6 — Test, tài liệu, PR
+#### Gói 6 — Giao diện web cho nhà tuyển dụng và ứng viên (BỔ SUNG 2026-10-29)
+Làm giao diện web thật, cùng 1 code base Python, CHỈ CHẠY LOCALHOST ở
+bước này, nhưng viết sao cho bê nguyên lên server EC2 được mà không cần
+viết lại. KHÔNG deploy lên AWS trong gói này, KHÔNG cần domain ở bước này.
+
+Công nghệ ĐÃ CHỐT, không tự đổi sang stack khác:
+- Backend + giao diện: FastAPI + Jinja2 render phía server, Tailwind CSS,
+  JavaScript vanilla cho upload và cập nhật trạng thái. KHÔNG làm React,
+  Next.js hay frontend riêng, KHÔNG cần Node ở production, KHÔNG cần lo
+  CORS giữa 2 service.
+- Database: SQLAlchemy, local chạy SQLite, lên server đổi biến môi trường
+  `DATABASE_URL` sang Postgres trong Docker là chạy, không sửa code.
+- Cấu trúc deploy chuẩn bị sẵn: 1 file `docker-compose.yml` gồm container
+  web (FastAPI + Jinja) + container database, Nginx sẽ đứng ngoài ở bước
+  deploy sau này, không phải việc của gói này. Viết sẵn file compose và
+  Dockerfile, nhưng CHỈ chạy local để test, KHÔNG push lên EC2, KHÔNG
+  tạo S3, KHÔNG cài HTTPS ở đây.
+
+5 màn hình BẮT BUỘC, đủ cho đồ án trong 1 tháng, không làm thêm màn hình
+phụ:
+1. Đăng nhập nhà tuyển dụng.
+2. Danh sách JD và tạo JD mới (tiêu đề, mô tả, kỹ năng bắt buộc, kỹ năng
+   cộng thêm, số năm tối thiểu, trọng số từng tiêu chí).
+3. Trang chi tiết JD với bảng xếp hạng ứng viên, sắp xếp theo điểm tổng,
+   mỗi dòng hiện điểm từng tiêu chí.
+4. Trang chi tiết ứng viên: điểm từng tiêu chí, kỹ năng khớp và thiếu,
+   nhận xét 4 phần theo Gói 4, trạng thái xử lý, nút tải CV ĐÃ CHE.
+   KHÔNG có nút tải CV thật ở bất kỳ đâu.
+5. Form ứng viên nộp CV theo link riêng của từng JD, kèm tick đồng ý xử
+   lý CV trước khi upload. Ứng viên KHÔNG cần tạo tài khoản.
+
+Bảo mật BẮT BUỘC ở mức vừa đủ cho đồ án, làm đủ các mục này, không làm
+tới mức doanh nghiệp:
+- Mật khẩu nhà tuyển dụng hash bằng bcrypt, không lưu dạng text. Tài
+  khoản ban đầu tạo bằng biến môi trường, không cho đăng ký công khai.
+  Session cookie đặt HttpOnly, Secure (khi chạy HTTPS sau này) và SameSite.
+- Phân quyền: nhà tuyển dụng chỉ thấy JD và ứng viên của mình. Kiểm tra
+  quyền ở backend cho mọi route, không chỉ giấu nút ở giao diện.
+- Link nộp CV của từng JD là UUID không đoán được, không dùng ID tăng
+  dần kiểu 1, 2, 3. Link này chỉ dùng để nộp, không dùng để xem danh
+  sách ứng viên.
+- Upload chỉ nhận PDF và DOCX, tối đa 20MB/file, kiểm tra cả đuôi file
+  và loại file thật, tên file lưu bằng UUID, không dùng tên file người
+  dùng gửi lên. File quá lớn, sai định dạng hoặc là file thực thi thì
+  từ chối ngay, ghi log, không lưu file.
+- CV thật: xử lý xong thì xóa, không lưu lâu, không cho tải về qua API
+  hay giao diện. Chỉ lưu và chỉ cho tải CV ĐÃ CHE, và chỉ nhà tuyển dụng
+  sở hữu JD đó mới tải được.
+- Chỉ gửi text ĐÃ CHE sang API Google, giống mục 4.
+- Jinja bật autoescape, truy vấn dùng ORM và tham số hóa, không nối
+  chuỗi SQL. Mật khẩu và key chỉ ở biến môi trường, không commit `.env`.
+- Giới hạn số lần đăng nhập sai và số lần upload trong 1 phút để tránh
+  spam. Log chỉ ghi mã job và mã JD, không ghi tên, email hay số điện
+  thoại.
+- KHÔNG làm trong gói này, để vào hướng phát triển: đăng nhập Google hay
+  SSO, xác minh email, quên mật khẩu bằng email, xác thực 2 lớp, quét
+  virus ClamAV, nhật ký audit đầy đủ, cho ai cũng đăng ký thành nhà
+  tuyển dụng.
+- Kết quả Gói 6: app web chạy được bằng `docker compose up` ở local,
+  hướng dẫn chạy trong README, ảnh chụp màn hình 5 màn hình trên (dùng
+  dữ liệu tổng hợp), và danh sách kiểm tra bảo mật đã làm, ghi rõ mục
+  nào đã làm, mục nào chưa.
+
+#### Gói 7 — Test, tài liệu, PR
 - Chạy toàn bộ test cũ, không được làm hỏng test cũ. Viết thêm test cho:
   rule validation của extract, scoring deterministic, comment không bịa
   (test kiểm tra comment chỉ nhắc tới kỹ năng có trong JSON), anonymize
-  không rò rỉ trên CV tổng hợp.
+  không rò rỉ trên CV tổng hợp, và giao diện: nhà tuyển dụng chưa đăng
+  nhập thì không xem được JD, nhà tuyển dụng A không xem được JD của
+  nhà tuyển dụng B, upload sai định dạng hoặc quá 20MB thì bị từ chối,
+  không có route nào tải được CV thật.
 - Cập nhật README và tài liệu trong repo, ghi rõ: cái gì đã làm xong,
   cái gì chưa làm, cách chạy từng lệnh, giới hạn đã biết.
 - Mở 1 PR về main, mô tả PR phải có: danh sách gói đã làm, kết quả test
@@ -225,6 +288,9 @@ Trong mọi trường hợp trên: KHÔNG tự quyết thay người dùng, KHÔ
 
 - [ ] Code extract, scoring, check, UI local đều chạy được bằng lệnh
       ghi trong README, không cần người dùng sửa code mới chạy được.
+- [ ] Giao diện web 5 màn hình chạy được bằng `docker compose up` ở
+      local, đúng công nghệ FastAPI + Jinja2, đúng danh sách bảo mật
+      bắt buộc ở Gói 6, không có route tải CV thật.
 - [ ] 100% JSON output parse được và đúng schema v1.0, không có
       `end_date: "Present"`, không có GPA dạng chuỗi, không có `...`.
 - [ ] Báo cáo kiểm tra ghi rõ tỷ lệ PASS/REVIEW/FAIL, không giấu FAIL.
@@ -238,7 +304,7 @@ Trong mọi trường hợp trên: KHÔNG tự quyết thay người dùng, KHÔ
 
 ### 7. Cách làm việc khi treo máy
 
-- Làm theo thứ tự Gói 0 tới Gói 6, không nhảy gói.
+- Làm theo thứ tự Gói 0 tới Gói 7, không nhảy gói.
 - Commit thường xuyên vào branch của bạn, mỗi commit 1 ý, message rõ ràng.
 - Không chờ người dùng trả lời ở giữa. Nếu 1 gói kẹt, ghi log và làm
   gói tiếp theo.
@@ -257,7 +323,10 @@ Trong mọi trường hợp trên: KHÔNG tự quyết thay người dùng, KHÔ
 - Những việc AI có thể làm trước mà không cần Đạo: kiểm kê code, chạy
   anonymize lên CV tổng hợp, implement extract theo PR #41, bộ kiểm tra
   tự động, JD JSON mẫu + rubric + nhận xét mẫu, chạy end-to-end local,
-  test và PR.
+  giao diện web FastAPI + Jinja2 5 màn hình kèm bảo mật mức đồ án
+  (bổ sung 2026-10-29, Gói 6 trong prompt), test và PR.
+- Gói giao diện KHÔNG bao gồm deploy lên AWS, HTTPS, domain, S3 thật —
+  những việc đó Đạo làm sau, khi AI đã giao app chạy local được.
 - Nếu AI implement báo kẹt vì thiếu API key, đó là kẹt thật, không phải
   lỗi của AI — Đạo chỉ cần cung cấp key qua biến môi trường trên máy
   local đó, không gửi key qua chat, rồi cho AI chạy lại Gói 2 và Gói 3.
