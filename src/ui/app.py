@@ -40,7 +40,7 @@ def check_password(password: str, stored: str) -> bool:
 
 @app.get("/", response_class=HTMLResponse)
 def home(request: Request):
-    return templates.TemplateResponse("login.html", {"request": request})
+    return templates.TemplateResponse(request=request, name="login.html", context={})
 
 
 @app.post("/login")
@@ -69,7 +69,7 @@ def jobs(request: Request):
         return RedirectResponse("/", status_code=303)
     conn = db()
     rows = conn.execute("select * from jobs where recruiter_id=? order by rowid desc", (recruiter,)).fetchall()
-    return templates.TemplateResponse("jobs.html", {"request": request, "jobs": rows})
+    return templates.TemplateResponse(request=request, name="jobs.html", context={"jobs": rows})
 
 
 @app.post("/jobs")
@@ -92,7 +92,7 @@ def job_detail(request: Request, job_id: str):
     row = db().execute("select * from jobs where id=? and recruiter_id=?", (job_id, recruiter)).fetchone()
     if row is None:
         return HTMLResponse("Not found", status_code=404)
-    return templates.TemplateResponse("job.html", {"request": request, "job": row})
+    return templates.TemplateResponse(request=request, name="job.html", context={"job": row})
 
 
 @app.post("/submit/{job_id}")
