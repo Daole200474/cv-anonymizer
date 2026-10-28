@@ -21,7 +21,7 @@ SECTION_COLORS = {
     "education": "#0ea5e9",
     "skills": "#10b981",
     "experience": "#f97316",
-    "projects": "#eab308",
+    "projects": "#f59e0b",
     "certifications": "#ec4899",
     "awards": "#ef4444",
     "activities": "#14b8a6",
@@ -134,7 +134,7 @@ def _html(payload: dict[str, Any], pages: list[dict[str, str]], blocks: list[dic
     for block in blocks:
         status = block_status.get(block["id"])
         block["reviewStatus"] = status or "unreviewed"
-        block["reviewColor"] = {"invalid": "#dc3545", "uncertain": "#eab308", "ok": "#22a06b"}.get(status, block["color"])
+        block["reviewColor"] = {"invalid": "#991b1b", "uncertain": "#92400e", "ok": "#166534"}.get(status, block["color"])
     data = {"document": payload, "pages": pages, "blocks": blocks, "fields": fields, "outputName": output_name}
     data_json = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
     return r"""<!doctype html>
@@ -147,7 +147,7 @@ body{margin:0}.top{position:sticky;top:0;z-index:4;background:#12233f;color:#fff
 const DATA=__DATA__;
 const colors={header:'#64748b',summary:'#8b5cf6',education:'#0ea5e9',skills:'#10b981',experience:'#f97316',projects:'#eab308',certifications:'#ec4899',awards:'#ef4444',activities:'#14b8a6'};
 let selected=null;
-document.getElementById('legend').innerHTML=Object.entries(colors).map(([k,v])=>`<span><i class="dot" style="background:${v}"></i>${k}</span>`).join('')+'<span><i class="dot" style="background:#22a06b"></i>đúng</span><span><i class="dot" style="background:#eab308"></i>uncertain</span><span><i class="dot" style="background:#dc3545"></i>sai/thiếu</span>';
+document.getElementById('legend').innerHTML=Object.entries(colors).map(([k,v])=>`<span><i class="dot" style="background:${v}"></i>${k}</span>`).join('')+'<span><i class="dot" style="background:#166534"></i>đúng</span><span><i class="dot" style="background:#92400e"></i>uncertain</span><span><i class="dot" style="background:#991b1b"></i>sai/thiếu</span>';
 const blocksById=Object.fromEntries(DATA.blocks.map(b=>[b.id,b]));
 function renderPages(){document.getElementById('pages').innerHTML=DATA.pages.map(p=>{const boxes=DATA.blocks.filter(b=>b.page===p.page).map(b=>`<div id="box-${b.id}" class="box" title="${esc(b.text)}" style="left:${b.x/p.width*100}%;top:${b.y/p.height*100}%;width:${b.w/p.width*100}%;height:${b.h/p.height*100}%;border-color:${b.reviewColor||b.color}" onclick="selectBlock('${b.id}')"></div>`).join('');return `<div class="page"><img src="${p.image}" alt="Trang ${p.page}">${boxes}</div>`}).join('')||'<div class="empty">Không có ảnh trang</div>'}
 function toggleFields(){document.getElementById('fieldPanel').classList.toggle('open')}
