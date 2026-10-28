@@ -10,6 +10,7 @@ from pathlib import Path
 from fastapi import FastAPI, File, Form, Request, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
+from fastapi.staticfiles import StaticFiles
 import bcrypt
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -18,6 +19,7 @@ DB_PATH = Path(os.getenv("DATABASE_PATH", RUNTIME / "e2e.sqlite3"))
 UPLOAD_ROOT = RUNTIME / "e2e_uploads"
 templates = Jinja2Templates(directory=str(Path(__file__).with_name("templates")))
 app = FastAPI(title="CV Anonymizer Local MVP")
+app.mount("/static", StaticFiles(directory=str(Path(__file__).with_name("static"))), name="static")
 
 
 def db() -> sqlite3.Connection:
@@ -26,6 +28,7 @@ def db() -> sqlite3.Connection:
     conn.row_factory = sqlite3.Row
     conn.execute("create table if not exists recruiters (id text primary key, username text unique, password_hash text not null)")
     conn.execute("create table if not exists jobs (id text primary key, recruiter_id text not null, title text not null, description text not null)")
+    conn.execute("create table if not exists submissions (id text primary key, job_id text not null, filename text not null, path text not null, status text not null)")
     conn.commit()
     return conn
 
@@ -40,6 +43,11 @@ def check_password(password: str, stored: str) -> bool:
 
 @app.get("/", response_class=HTMLResponse)
 def home(request: Request):
+    return templates.TemplateResponse(request=request, name="home.html", context={})
+
+
+@app.get("/recruiter/login", response_class=HTMLResponse)
+def recruiter_login(request: Request):
     return templates.TemplateResponse(request=request, name="login.html", context={})
 
 
@@ -92,7 +100,18 @@ def job_detail(request: Request, job_id: str):
     row = db().execute("select * from jobs where id=? and recruiter_id=?", (job_id, recruiter)).fetchone()
     if row is None:
         return HTMLResponse("Not found", status_code=404)
-    return templates.TemplateResponse(request=request, name="job.html", context={"job": row})
+    submissions = db().execute("select * from submissions where job_id=? order by rowid desc", (job_id,)).fetchall()
+    return templates.TemplateResponse(request=request, name="job.html", context={"job": row, "submissions": submissions, "apply_url": f"/apply/{job_id}"})
+
+
+@app.get("/apply/{job_id}", response_class=HTMLResponse)
+def apply_page(request: Request, job_id: str):
+    job = db().execute("select * from jobs where id=?", (job_id,)).fetchone()
+    if job is None and job_id == "demo":
+        job = {"id": "demo", "title": "Synthetic QA Engineer", "description": "A demo candidate intake link using synthetic local data."}
+    if job is None:
+        return HTMLResponse("Not found", status_code=404)
+    return templates.TemplateResponse(request=request, name="apply.html", context={"job": job})
 
 
 @app.post("/submit/{job_id}")
@@ -100,6 +119,8 @@ async def submit_cv(job_id: str, request: Request, consent: str = Form(...), fil
     if consent != "on":
         return HTMLResponse("Consent is required", status_code=400)
     job = db().execute("select id from jobs where id=?", (job_id,)).fetchone()
+    if job is None and job_id == "demo":
+        return templates.TemplateResponse(request=request, name="submitted.html", context={"job": job_id})
     if job is None:
         return HTMLResponse("Not found", status_code=404)
     target = UPLOAD_ROOT / job_id
@@ -111,5 +132,19 @@ async def submit_cv(job_id: str, request: Request, consent: str = Form(...), fil
         data = await upload.read()
         if len(data) > 20 * 1024 * 1024:
             return HTMLResponse("File exceeds 20MB", status_code=400)
-        (target / f"{uuid.uuid4()}{suffix}").write_bytes(data)
-    return HTMLResponse("CV received for local processing")
+        stored = target / f"{uuid.uuid4()}{suffix}"
+        stored.write_bytes(data)
+        db().execute("insert into submissions values (?,?,?,?,?)", (str(uuid.uuid4()), job_id, upload.filename or stored.name, str(stored), "received"))
+    db().commit()
+    return templates.TemplateResponse(request=request, name="submitted.html", context={"job": job_id})
+
+
+@app.get("/candidates/{submission_id}", response_class=HTMLResponse)
+def candidate_detail(request: Request, submission_id: str):
+    recruiter = request.cookies.get("recruiter_id")
+    if not recruiter:
+        return RedirectResponse("/recruiter/login", status_code=303)
+    row = db().execute("select submissions.*, jobs.title from submissions join jobs on jobs.id=submissions.job_id where submissions.id=? and jobs.recruiter_id=?", (submission_id, recruiter)).fetchone()
+    if row is None:
+        return HTMLResponse("Not found", status_code=404)
+    return templates.TemplateResponse(request=request, name="candidate.html", context={"candidate": row})
