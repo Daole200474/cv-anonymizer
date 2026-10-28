@@ -1,6 +1,7 @@
 param(
     [Parameter(Mandatory = $true)]
-    [string]$DocumentId
+    [string]$DocumentId,
+    [switch]$NoOpen
 )
 
 $ErrorActionPreference = "Stop"
@@ -23,3 +24,6 @@ New-Item -ItemType Directory -Force -Path (Split-Path -Parent $output) | Out-Nul
 & $python $builder --pdf $pdf --json $json --output $output
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 Write-Output "open=$output"
+if (-not $NoOpen) {
+    Start-Process -FilePath $output
+}
