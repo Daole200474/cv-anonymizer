@@ -120,6 +120,8 @@ def _html(payload: dict[str, Any], pages: list[dict[str, str]], blocks: list[dic
     fields = []
     for field in _field_refs(payload, blocks):
         field["status"] = _status(field["path"], field["value"], uncertain)
+        if field["status"] == "ok" and not field["refs"]:
+            field["status"] = "unmapped"
         fields.append(field)
     block_status: dict[str, str] = {}
     for field in fields:
@@ -130,11 +132,11 @@ def _html(payload: dict[str, Any], pages: list[dict[str, str]], blocks: list[dic
             elif field["status"] == "uncertain" or previous == "uncertain":
                 block_status[block_id] = "uncertain"
             else:
-                block_status[block_id] = "ok"
+                block_status[block_id] = "matched"
     for block in blocks:
         status = block_status.get(block["id"])
         block["reviewStatus"] = status or "unreviewed"
-        block["reviewColor"] = {"invalid": "#991b1b", "uncertain": "#92400e", "ok": "#166534"}.get(status, block["color"])
+        block["reviewColor"] = {"invalid": "#991b1b", "uncertain": "#92400e", "matched": "#166534"}.get(status, block["color"])
     data = {"document": payload, "pages": pages, "blocks": blocks, "fields": fields, "outputName": output_name}
     data_json = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
     return r"""<!doctype html>
@@ -145,9 +147,9 @@ body{margin:0}.top{position:sticky;top:0;z-index:4;background:#12233f;color:#fff
 </style><body><main class="layout"><section class="panel"><div class="legend" id="legend"></div><div class="pages" id="pages"></div></section><section id="fieldPanel" class="panel field-panel"><div class="note">Bấm field để làm sáng khung nguồn bên trái. Vàng = uncertain, đỏ = thiếu/sai định dạng. Có thể sửa trực tiếp.</div><div class="fields" id="fields"></div></section></main>
 <script>
 const DATA=__DATA__;
-const colors={header:'#64748b',summary:'#8b5cf6',education:'#0ea5e9',skills:'#10b981',experience:'#f97316',projects:'#eab308',certifications:'#ec4899',awards:'#ef4444',activities:'#14b8a6'};
+const colors={header:'#64748b',summary:'#8b5cf6',education:'#0ea5e9',skills:'#10b981',experience:'#f97316',projects:'#f59e0b',certifications:'#ec4899',awards:'#ef4444',activities:'#14b8a6'};
 let selected=null;
-document.getElementById('legend').innerHTML=Object.entries(colors).map(([k,v])=>`<span><i class="dot" style="background:${v}"></i>${k}</span>`).join('')+'<span><i class="dot" style="background:#166534"></i>đúng</span><span><i class="dot" style="background:#92400e"></i>uncertain</span><span><i class="dot" style="background:#991b1b"></i>sai/thiếu</span>';
+document.getElementById('legend').innerHTML=Object.entries(colors).map(([k,v])=>`<span><i class="dot" style="background:${v}"></i>${k}</span>`).join('')+'<span><i class="dot" style="background:#166534"></i>khớp nguồn</span><span><i class="dot" style="background:#92400e"></i>uncertain</span><span><i class="dot" style="background:#991b1b"></i>sai/thiếu</span><span><i class="dot" style="background:#64748b"></i>chưa đối chiếu</span>';
 const blocksById=Object.fromEntries(DATA.blocks.map(b=>[b.id,b]));
 function renderPages(){document.getElementById('pages').innerHTML=DATA.pages.map(p=>{const boxes=DATA.blocks.filter(b=>b.page===p.page).map(b=>`<div id="box-${b.id}" class="box" title="${esc(b.text)}" style="left:${b.x/p.width*100}%;top:${b.y/p.height*100}%;width:${b.w/p.width*100}%;height:${b.h/p.height*100}%;border-color:${b.reviewColor||b.color}" onclick="selectBlock('${b.id}')"></div>`).join('');return `<div class="page"><img src="${p.image}" alt="Trang ${p.page}">${boxes}</div>`}).join('')||'<div class="empty">Không có ảnh trang</div>'}
 function toggleFields(){document.getElementById('fieldPanel').classList.toggle('open')}
