@@ -18,7 +18,6 @@ mới nên được liên kết từ đây hoặc từ README của module liên
 | Hiểu pipeline toàn hệ thống                       | [docs/pipeline.md](docs/pipeline.md)                             |
 | Biết nơi đặt dữ liệu local và quyền truy cập | [data/README.md](data/README.md)                                 |
 | Chạy hoặc sửa anonymizer                           | [src/anonymize/README.md](src/anonymize/README.md)               |
-| UI test che CV nội bộ                               | [src/anonymize/ui/README.md](src/anonymize/ui/README.md)         |
 | Vận hành anonymizer trên Server VM                 | [src/anonymize/README_SERVER.md](src/anonymize/README_SERVER.md) |
 
 ### Documentation ownership / File nào là nguồn chuẩn?
@@ -89,19 +88,33 @@ To anonymize a local CV, place it in `data/private/raw/` and run:
 cv-anonymize anonymize "your-cv-file-name"
 ```
 
-To anonymize every supported CV in `data/private/raw/` and create redacted PDFs, run:
+To anonymize every supported CV in `data/private/raw/` and create redacted PDFs, run the CLI:
 
 ```powershell
 cv-anonymize anonymize-all
 ```
 
-Để ẩn danh hóa toàn bộ CV hợp lệ trong `data/private/raw/` và tạo PDF đã che, chạy:
+The CLI command only runs anonymization. It does not create review artifacts.
+
+Để chạy toàn bộ quy trình local gồm che CV và tạo review checklist, chạy script
+từ thư mục `src/anonymize`:
 
 ```powershell
-cv-anonymize anonymize-all
+.\scripts\run-cv-test.ps1
 ```
 
-The result is written to `data/private/anonymized/`. Review artifacts and the filename mapping remain under `data/private/`; this whole directory is ignored by Git.
+`run-cv-test.ps1` gọi `cv-anonymize anonymize-all`, sau đó tạo review cho từng
+file trong `data/private/raw/`. Kết quả PDF nằm ở `data/private/anonymized/`,
+review ở `data/private/reviews/`, mapping ở `data/private/audit/`.
+
+The CLI command and the helper script are intentionally different:
+
+| Lệnh | Chức năng |
+|---|---|
+| `cv-anonymize anonymize-all` | Chỉ che toàn bộ PDF/DOCX trong `data/private/raw/` |
+| `.\scripts\run-cv-test.ps1` | Chạy `anonymize-all` rồi tạo review checklist cho từng file |
+
+Review artifacts and the filename mapping remain under `data/private/`; this whole directory is ignored by Git.
 
 Kết quả được ghi vào `data/private/anonymized/`. File review và mapping cũng nằm trong `data/private/`; toàn bộ thư mục này bị Git bỏ qua.
 
@@ -137,9 +150,9 @@ cv-anonymizer/
 └── tests/                         # Test chung giữa các module (khi cần)
 ```
 
-`src/anonymize/` contains the current CV anonymization module and its boss-test UI. `src/extract/`, `src/scoring/`, and `tests/` are planned modules. Real data and generated pipeline artifacts belong only in `data/private/`, never in a source module.
+`src/anonymize/` contains the current CV anonymization module. `src/extract/`, `src/scoring/`, `src/ui/`, and `tests/` are planned modules. Real data and generated pipeline artifacts belong only in `data/private/`, never in a source module.
 
-`src/anonymize/` chứa module ẩn danh hóa CV hiện tại và UI riêng cho boss-test. `src/extract/`, `src/scoring/` và `tests/` là các module dự kiến phát triển. Dữ liệu thật và file pipeline tạo ra chỉ nằm trong `data/private/`, không đặt trong thư mục source.
+`src/anonymize/` chứa module ẩn danh hóa CV hiện tại. `src/extract/`, `src/scoring/`, `src/ui/` và `tests/` là các module dự kiến phát triển. Dữ liệu thật và file pipeline tạo ra chỉ nằm trong `data/private/`, không đặt trong thư mục source.
 
 Khi bắt đầu một module mới, tạo `src/<module>/README.md` và thêm link vào bảng **Start here** ở đầu file này. Không cần tạo README cho folder trống hoặc cache.
 
