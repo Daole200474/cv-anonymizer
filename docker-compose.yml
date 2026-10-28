@@ -31,6 +31,22 @@ services:
     volumes:
       - api_runtime:/runtime
 
+  web:
+    build:
+      context: .
+      dockerfile: src/ui/Dockerfile
+    restart: unless-stopped
+    environment:
+      DATABASE_PATH: /runtime/e2e.sqlite3
+      CV_ANONYMIZER_RUNTIME_DIR: /runtime
+      RECRUITER_USERNAME: ${RECRUITER_USERNAME:-demo}
+      RECRUITER_PASSWORD: ${RECRUITER_PASSWORD:-demo-local-only}
+    ports:
+      - "127.0.0.1:8001:8001"
+    volumes:
+      - web_runtime:/runtime
+
 volumes:
   minio_data:
   api_runtime:
+  web_runtime:

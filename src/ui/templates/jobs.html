@@ -1,0 +1,1 @@
+<!doctype html><html><body><h1>Job list</h1><form method="post" action="/jobs"><input name="title" placeholder="Title"><textarea name="description" placeholder="Description"></textarea><button>Create job</button></form><ul>{% for job in jobs %}<li><a href="/jobs/{{ job.id }}">{{ job.title }}</a></li>{% endfor %}</ul></body></html>

@@ -1,0 +1,1 @@
+<!doctype html><html><body><h1>{{ job.title }}</h1><p>{{ job.description }}</p><h2>Candidate submission</h2><form method="post" enctype="multipart/form-data" action="/submit/{{ job.id }}"><input type="file" name="files" multiple accept=".pdf,.docx"><label><input type="checkbox" name="consent"> I agree to processing</label><button>Submit CV</button></form></body></html>
