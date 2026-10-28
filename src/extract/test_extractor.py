@@ -3,7 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pymupdf
-from extractor import SectionClassifier, extract_document
+from extractor import SectionClassifier, extract_blocks, extract_document
 
 
 def test_extract_document_matches_sample_contract(tmp_path: Path):
@@ -38,3 +38,13 @@ def test_extract_document_matches_sample_contract(tmp_path: Path):
     assert result["personal_projects"]
     assert result["education"][0]["gpa"] == {"value": 3.3, "scale": 4.0}
     assert result["education"][0]["degree"] == "Bachelor"
+
+
+def test_markdown_reader_can_be_selected(monkeypatch, tmp_path: Path):
+    source = tmp_path / "12345678-1234-4234-8234-123456789abc.pdf"
+    source.write_bytes(b"not parsed by the fake reader")
+    monkeypatch.setattr(
+        "extractor._extract_blocks_docling",
+        lambda _path: ["EDUCATION", "[SCHOOL]", "GPA: 3.3/4.0"],
+    )
+    assert extract_blocks(source, reader="docling") == ["EDUCATION", "[SCHOOL]", "GPA: 3.3/4.0"]

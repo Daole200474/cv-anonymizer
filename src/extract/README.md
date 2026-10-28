@@ -4,9 +4,11 @@ This module reads only anonymized PDFs from `data/private/anonymized/` and
 writes one JSON file per document to the local-only `data/private/extracted/`.
 The JSON contract follows `extracted_cv_sample.json`.
 
-The first implementation is hybrid: PyMuPDF reconstructs text in PDF reading
+The pipeline is hybrid: a selectable PDF layout reader produces text in reading
 order, a local multilingual encoder classifies short section headings when the
 model is available, and deterministic parsers produce the structured fields.
+The default `auto` reader tries Docling, then MinerU, and finally falls back to
+PyMuPDF so the module still works offline without optional layout packages.
 The model is downloaded to `src/extract/models/`, which is ignored by Git.
 
 Run from this directory:
@@ -25,6 +27,28 @@ the command can be run from the repository root or from `src/extract`:
 cd C:\Users\DaoLe\Documents\KLTN\cv-anonymizer
 .\src\anonymize\.venv\Scripts\python.exe .\src\extract\run_extract.py
 ```
+
+Chọn reader cụ thể để benchmark:
+
+```powershell
+# PyMuPDF: nhẹ, luôn có trong môi trường anonymize
+.\src\anonymize\.venv\Scripts\python.exe .\src\extract\run_extract.py --reader pymupdf
+
+# Docling: layout-aware, chạy local sau khi cài package
+.\src\anonymize\.venv\Scripts\python.exe -m pip install "docling>=2,<3"
+.\src\anonymize\.venv\Scripts\python.exe .\src\extract\run_extract.py --reader docling
+
+# MinerU: layout-aware/OCR, cài local CLI sau khi chuẩn bị model theo hướng dẫn MinerU
+.\src\anonymize\.venv\Scripts\python.exe -m pip install "mineru>=4,<5"
+.\src\anonymize\.venv\Scripts\python.exe .\src\extract\run_extract.py --reader mineru
+```
+
+`--reader auto` là lựa chọn khuyến nghị khi chạy thực tế. `--reader docling`
+hoặc `--reader mineru` sẽ báo lỗi rõ ràng nếu package/CLI chưa được cài; không
+im lặng đổi sang reader khác để kết quả benchmark không bị trộn phương pháp.
+
+Mỗi lần chạy ghi reader đã chọn vào `manifest.json`, giúp so sánh kết quả giữa
+Docling, MinerU và PyMuPDF.
 
 Results are written to:
 
