@@ -103,6 +103,32 @@ cv-anonymize anonymize-all
 
 The result is written to `data/private/anonymized/`. Review artifacts and the filename mapping remain under `data/private/`; this whole directory is ignored by Git.
 
+## Local E2E MVP
+
+The end-to-end local demo uses only synthetic anonymized PDFs and never needs a
+real CV or API key:
+
+```powershell
+python -m src.e2e_local.run
+```
+
+It writes extracted schema v1.0 JSON, deterministic JD scores, and an HTML
+report under `data/private/e2e-local/`. Validate an extracted directory with:
+
+```powershell
+python src/extract/check_extraction.py `
+  --input data/private/e2e-local/extracted `
+  --output data/private/e2e-local/reports/extract-check.json
+```
+
+Run the local recruiter/candidate UI with:
+
+```powershell
+uvicorn src.ui.app:app --reload --host 127.0.0.1 --port 8001
+```
+
+See [docs/e2e-local/README.md](docs/e2e-local/README.md) for the complete local flow.
+
 Kết quả được ghi vào `data/private/anonymized/`. File review và mapping cũng nằm trong `data/private/`; toàn bộ thư mục này bị Git bỏ qua.
 
 ## Project map / Sơ đồ thư mục
