@@ -1,29 +1,19 @@
-# Tài liệu test che CV cho sếp (đợt test bước anonymize)
+# docs/boss-test
 
-> Trạng thái: API và UI đã được implement trong `src/anonymize/`. Các file ở đây lưu yêu cầu, quyết định và đặc tả để tham khảo.
+## 1. What does this directory do? / Thư mục này làm gì?
 
-## Đọc theo thứ tự nào?
+This directory records the requirements, UI specification, storage proposal, and tracking plan for the internal boss-test anonymization flow.
 
-1. **NHIEM_VU_API_UI.md** — đọc đầu tiên. Đây là nhiệm vụ giao cho team implement, gồm API, UI, MinIO, quy tắc Git/bảo mật và tiêu chí xong.
-2. **DE_XUAT_API_VA_LUU_TRU.md** — đề xuất API + so sánh lưu trữ (MinIO cho test, S3 cho production sau, Drive không làm backend).
-3. **GIAO_DIEN_CHE_CV_SPEC.md** — đặc tả giao diện test: 1 trang, upload, policy, trạng thái job, ánh xạ sang API.
-4. **UI đang chạy:** `../../src/anonymize/ui/index.html` — giao diện thật được FastAPI phục vụ tại `/`.
+Thư mục này ghi yêu cầu, đặc tả UI, đề xuất lưu trữ và kế hoạch theo dõi cho luồng che CV test nội bộ.
 
-## Quyết định đã chốt cho đợt test này (2026-10-26)
+## 2. What does this directory contain? / Thư mục này chứa những gì?
 
-- Sếp test trong công ty, không test ở nhà. Server nội bộ, CV thật không rời khỏi mạng công ty.
-- Test bằng CV thật luôn, lô nhỏ trước rồi mới lô lớn.
-- Lần test đầu: che cả tên trường + tên công ty (chế độ blind). Chế độ này chỉ để kiểm tra độ sạch của che, chưa dùng để chấm điểm.
-- Lưu trữ test: MinIO trên cùng server. API: FastAPI bọc core anonymize hiện có, không viết lại core.
-- Giao diện: HTML/CSS/JS thuần, FastAPI phục vụ file tĩnh.
+- [NHIEM_VU_API_UI.md](NHIEM_VU_API_UI.md) — implementation scope and checklist / phạm vi và checklist.
+- [DE_XUAT_API_VA_LUU_TRU.md](DE_XUAT_API_VA_LUU_TRU.md) — API and storage proposal / đề xuất API và lưu trữ.
+- [GIAO_DIEN_CHE_CV_SPEC.md](GIAO_DIEN_CHE_CV_SPEC.md) — anonymizer UI specification / đặc tả UI anonymizer.
 
-## Chưa làm trong đợt này — đừng tự thêm vào
+## 3. How do I use it? / Sử dụng như thế nào?
 
-- Cloudflare Tunnel, OVHcloud, scoring theo JD, giao diện recruiter đầy đủ, S3 production.
-- Retention CV gốc: đề xuất xóa khi sếp xác nhận đã tải xong, tối đa 7 ngày — chờ chốt cuối, nhưng code phải có cơ chế xóa theo hạn.
+Read `NHIEM_VU_API_UI.md` first, then use the linked specification files while implementing. Run the anonymizer commands from [src/anonymize/README.md](../../src/anonymize/README.md).
 
-## Quy tắc khi làm theo tài liệu này
-
-- Làm trên branch riêng, mở Pull Request vào `main`, không push thẳng `main`.
-- Không commit CV thật, file output, `mapping.csv`, `.env`, token, key.
-- Không hiển thị hay cho tải CV gốc qua UI/API download.
+Đọc `NHIEM_VU_API_UI.md` trước, sau đó dùng các file đặc tả khi implement. Chạy lệnh anonymizer theo [README src/anonymize](../../src/anonymize/README.md).

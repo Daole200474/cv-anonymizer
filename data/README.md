@@ -1,27 +1,17 @@
-# Local data layout
+# Data
 
-`data/private/` is created locally when the pipeline runs and is ignored by Git.
-It is the only location for real CVs, generated results, review artifacts, and
-the anonymization mapping file.
+## 1. What does this directory do? / Thư mục này làm gì?
 
-```text
-data/private/
-├── raw/                       # Original CVs: anonymize may read this folder
-├── anonymized/                # PDF CV đã che; chỉ chứa PDF output của anonymize
-├── extracted/                 # Structured JSON output for the scoring module
-├── scores/                    # Ranking and explanation output for the UI
-├── reviews/                   # Restricted review artifacts
-└── audit/
-    └── anonymize-mapping.csv  # Links original and anonymized filenames
-```
+This directory defines where project inputs, generated outputs, and safe shared samples live. Real candidate data is local-only and ignored by Git.
 
-Rules:
+Thư mục này quy định nơi chứa input, output sinh ra và sample an toàn. Dữ liệu ứng viên thật chỉ ở local và bị Git bỏ qua.
 
-- Never commit `data/private/` or share its contents through a GitHub Issue or PR.
-- `extract`, `scoring`, and `ui` must never read `raw/`.
-- The `process` command creates JSON and must write to `extracted/`, never `anonymized/`.
-- Each `review` command creates one `.review.json`; the original CV remains in `raw/`.
-- Put only synthetic, non-identifiable fixtures in `data/samples/` if the project
-  needs shared sample data.
-- Large approved datasets should live in controlled storage outside this repository;
-  keep only metadata and instructions in `docs/`.
+## 2. What does this directory contain? / Thư mục này chứa những gì?
+
+- `private/` — local-only CVs, outputs, reviews, and mappings; its safety README is local-only because Git ignores this path / CV, output, review, mapping local-only; README an toàn chỉ tồn tại local vì Git ignore đường dẫn này.
+
+## 3. How do I use it? / Sử dụng như thế nào?
+
+Place local input under `data/private/raw/`; run the module command from [src/anonymize/README.md](../src/anonymize/README.md). Never commit or share `data/private/`; delete local runtime data after the test according to the retention policy.
+
+Đặt input local vào `data/private/raw/`; chạy lệnh trong [README anonymize](../src/anonymize/README.md). Không commit hoặc chia sẻ `data/private/`; xóa dữ liệu runtime local sau test theo chính sách lưu trữ.
