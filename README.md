@@ -48,6 +48,18 @@ git commit -m "feat: mo ta ngan gon"
 git push -u origin feature/short-task-name
 ```
 
+Useful inspection commands / Các lệnh xem trạng thái thường dùng:
+
+```powershell
+git status                         # trạng thái file hiện tại
+git branch                        # branch local
+git branch -a                     # branch local và remote
+git remote -v                     # repository GitHub đang kết nối
+git log --oneline --decorate -10  # 10 commit gần nhất
+git diff                          # thay đổi chưa stage
+git diff --cached                 # thay đổi đã stage
+```
+
 When continuing an existing branch, update it from `main` before coding:
 
 Khi tiếp tục một branch đã có, cập nhật branch từ `main` trước khi code:
