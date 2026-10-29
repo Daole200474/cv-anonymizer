@@ -9,12 +9,12 @@ Date: 2026-10-29
   extraction plan requires layout-first blocks, per-section LLM extraction, a
   second missing-field pass, and validation; those pieces were not complete on
   `main`.
-- `src/scoring/`: placeholder only (`.gitkeep`). No deterministic JD rubric yet.
-- `src/ui/`: not present on `main`; the local MVP UI must be added.
+- `src/scoring/`: deterministic JD rubric is implemented in `rubric.py` and exposed by the scoring CLI.
+- `src/ui/`: local candidate/recruiter MVP is implemented with FastAPI and Jinja2.
 - `docs/decisions/`: not present on `main`; therefore no ADR is treated as
   accepted in this branch.
-- Existing tests are concentrated in `src/anonymize/tests/`; there is one
-  extractor test and no scoring/UI/e2e suite.
+- Tests now cover anonymization, extraction schema, deterministic scoring, UI
+  authentication/upload validation, E2E fixtures, and synthetic leakage scans.
 
 ## Scope and blockers
 

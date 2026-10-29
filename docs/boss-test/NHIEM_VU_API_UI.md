@@ -9,7 +9,7 @@
 - Repo: `Daole200474/cv-anonymizer` (private). Chỉ bước anonymize là chạy được.
 - Core hiện có, KHÔNG viết lại: CLI `cv-anonymize anonymize "<file>"` (1 CV) và `anonymize-all` (cả thư mục), input PDF/DOCX, output PDF đã che tên file UUID, che bằng semantic tag theo ADR-005 (`[FULL_NAME]`, `[+84_PHONE]`, ...).
 - CV scan: OCR local, nếu độ tin cậy thấp hoặc chưa review thủ công thì fail-closed, không xuất file.
-- Chưa có: API, UI, MinIO chạy thật. Nhiệm vụ này là làm 3 thứ đó, bọc ngoài core.
+- Bản test local hiện đã có API/UI và storage S3-compatible (RustFS) trong Docker Compose; các mục triển khai production vẫn cần kiểm tra riêng trên server.
 
 ## 2. Server đã sẵn sàng tới đâu
 

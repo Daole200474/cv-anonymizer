@@ -178,7 +178,7 @@ cv-anonymizer/
 │   ├── anonymize/                # Ẩn danh hóa CV, che thông tin cá nhân
 │   ├── extract/                  # Trích xuất text, layout và dữ liệu cấu trúc
 │   ├── scoring/                  # Chấm điểm mức độ phù hợp với JD
-│   └── ui/                       # Giao diện dành cho recruiter
+│   └── ui/                       # Giao diện local cho candidate và recruiter
 ├── data/                          # Dữ liệu pipeline
 │   ├── README.md                  # Quy tắc ownership và data flow
 │   ├── private/                  # Local-only: CV thật, output, review, mapping
@@ -189,9 +189,9 @@ cv-anonymizer/
 └── tests/                         # Test chung giữa các module (khi cần)
 ```
 
-`src/anonymize/` contains the current CV anonymization module. `src/extract/`, `src/scoring/`, `src/ui/`, and `tests/` are planned modules. Real data and generated pipeline artifacts belong only in `data/private/`, never in a source module.
+`src/anonymize/` contains the CV anonymization module. `src/extract/` handles structured extraction, `src/scoring/` provides deterministic JD scoring, `src/ui/` contains the local candidate/recruiter MVP, and `tests/` contains cross-module tests. Real data and generated pipeline artifacts belong only in `data/private/`, never in a source module.
 
-`src/anonymize/` chứa module ẩn danh hóa CV hiện tại. `src/extract/`, `src/scoring/`, `src/ui/` và `tests/` là các module dự kiến phát triển. Dữ liệu thật và file pipeline tạo ra chỉ nằm trong `data/private/`, không đặt trong thư mục source.
+`src/anonymize/` chứa module ẩn danh hóa CV. `src/extract/` dùng để trích xuất dữ liệu có cấu trúc, `src/scoring/` chấm điểm theo JD, `src/ui/` là MVP giao diện candidate/recruiter, còn `tests/` chứa test liên module. Dữ liệu thật và file pipeline tạo ra chỉ nằm trong `data/private/`, không đặt trong thư mục source.
 
 Khi bắt đầu một module mới, tạo `src/<module>/README.md` và thêm link vào bảng **Start here** ở đầu file này. Không cần tạo README cho folder trống hoặc cache.
 

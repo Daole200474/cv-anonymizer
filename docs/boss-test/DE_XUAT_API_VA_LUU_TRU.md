@@ -5,7 +5,7 @@
 - Phạm vi bản này: **chỉ bước anonymize**. Chưa làm extract, chưa làm scoring, chưa làm UI recruiter.
 - Cơ sở hiện có trong repo (không viết lại core):
   - CLI: `cv-anonymize anonymize "<ten-file>"` cho 1 CV, `cv-anonymize anonymize-all` cho toàn bộ thư mục.
-  - Input: PDF hoặc DOCX trong `private_inputs/`; output: PDF đã che trong `private_outputs/`, tên file là UUID.
+  - Input: PDF hoặc DOCX trong `data/private/raw/`; output: PDF đã che trong `data/private/anonymized/`, tên file là UUID.
   - Mặc định che: tên, email, SĐT, URL cá nhân, địa chỉ, ngày sinh, giới tính, CCCD/CMND, vùng ảnh/QR, tên người tham chiếu — theo tag ngữ nghĩa ADR-005 (`[FULL_NAME]`, `[+84_PHONE]`, ...). Ngày sinh và giới tính có thể điều chỉnh bằng policy.
   - CV scan (ảnh): OCR local, nếu độ tin cậy thấp hoặc chưa review thủ công thì **fail-closed, không xuất file**.
 

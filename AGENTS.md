@@ -17,7 +17,7 @@
 - `data/private/`: runtime local-only cho toàn pipeline; dữ liệu thật luôn local.
 - `data/samples/`: chỉ dành cho dữ liệu synthetic an toàn để chia sẻ, nếu cần.
 - `.vscode/settings.json`: chỉ ẩn cache tự sinh trong VS Code; không ẩn dữ liệu runtime cần người vận hành kiểm tra.
-- `src/extract/`, `src/scoring/`: module dự kiến phát triển.
+- `src/extract/`: module trích xuất JSON từ CV đã che; `src/scoring/`: module chấm điểm theo JD.
 - `src/anonymize/ui/`: UI riêng cho bước anonymize/boss-test; không phải recruiter UI.
 - `.github/`: CI và templates cho workflow trên GitHub.
 
