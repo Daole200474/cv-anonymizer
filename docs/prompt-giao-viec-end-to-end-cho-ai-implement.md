@@ -46,7 +46,7 @@ tự merge PR của người khác.
    mapping, file output chứa dữ liệu thật. Key chỉ đọc từ biến môi
    trường, ví dụ `GEMINI_API_KEY` hoặc `GOOGLE_API_KEY`, không hardcode.
 3. KHÔNG MERGE vào main, KHÔNG push trực tiếp lên main, KHÔNG force-push.
-   Chỉ làm trên 1 branch mới, ví dụ `feat/e2e-local-mvp`, và mở PR về main.
+   Chỉ làm trên 1 branch mới, ví dụ `feat/local-mvp`, và mở PR về main.
 4. KHÔNG ĐỔI schema v1.0, KHÔNG ĐỔI chính sách che (masking policy),
    KHÔNG ĐỔI ADR đã accepted. Nếu thấy schema hay chính sách có lỗi,
    ghi thành đề xuất trong PR, kèm lý do và ví dụ, không tự sửa rồi
@@ -73,7 +73,7 @@ tự merge PR của người khác.
   trong repo, tự tạo 5 CV tổng hợp mới bằng dữ liệu GIẢ RÕ RÀNG (tên
   giả, công ty giả, số điện thoại giả dạng tag, không giống dữ liệu thật)
   để làm test, và ghi rõ 5 CV này là do bạn tự tạo.
-- Kết quả Gói 0: 1 file `docs/e2e-local/00-kiem-ke.md` ghi hiện trạng,
+- Kết quả Gói 0: một báo cáo kiểm kê ghi hiện trạng,
   cái gì có, cái gì thiếu, cái gì kẹt.
 
 #### Gói 1 — Chạy anonymize lên CV tổng hợp, tạo tập test đã che
