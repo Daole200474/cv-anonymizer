@@ -1,4 +1,4 @@
-"""One-command schema v1.0 extractor used by the local E2E MVP."""
+"""One-command schema v1.0 extractor for anonymized CVs."""
 
 from __future__ import annotations
 
