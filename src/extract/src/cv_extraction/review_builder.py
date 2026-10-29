@@ -12,7 +12,10 @@ from typing import Any
 
 import pymupdf
 
-from extractor import SectionClassifier
+try:
+    from .extractor import SectionClassifier
+except ImportError:  # Allow direct execution by the PowerShell review wrapper.
+    from extractor import SectionClassifier
 
 
 SECTION_COLORS = {

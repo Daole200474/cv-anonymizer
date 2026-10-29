@@ -15,17 +15,17 @@ if ([string]::IsNullOrWhiteSpace($env:LLM_MODEL)) {
     $env:LLM_MODEL = [Environment]::GetEnvironmentVariable("LLM_MODEL", "User")
 }
 
-$extractRoot = $PSScriptRoot
+$extractRoot = Split-Path -Parent $PSScriptRoot
 $repositoryRoot = Split-Path -Parent (Split-Path -Parent $extractRoot)
 $python = Join-Path $extractRoot ".venv\Scripts\python.exe"
-$runner = Join-Path $extractRoot "run_extract.py"
+$runner = Join-Path $PSScriptRoot "run_extract.py"
 
 if (-not (Test-Path -LiteralPath $python -PathType Leaf)) {
     Write-Error "SETUP_REQUIRED: create src\extract\.venv and install extraction dependencies first."
     exit 1
 }
 if (-not (Test-Path -LiteralPath $runner -PathType Leaf)) {
-    Write-Error "RUNNER_NOT_FOUND: src\extract\run_extract.py is missing."
+    Write-Error "RUNNER_NOT_FOUND: src\extract\scripts\run_extract.py is missing."
     exit 1
 }
 
