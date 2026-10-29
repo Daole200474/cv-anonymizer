@@ -1,5 +1,15 @@
 # Quy định che và giữ thông tin trên CV (CV Redaction Policy)
 
+## Các bước làm / Processing steps
+
+1. Nhận PDF/DOCX/image tổng hợp từ `data/private/raw/`.
+2. Phát hiện PII bằng detector và semantic tags.
+3. Thay PII bằng placeholder hoặc blackout theo policy.
+4. Ghi PDF đã che vào `data/private/anonymized/` và mapping hạn chế vào `data/private/audit/`.
+5. Chạy test rò rỉ trước khi chuyển output cho extraction.
+
+Lệnh chạy và test chi tiết: [`src/anonymize/README.md`](../../src/anonymize/README.md).
+
 Tài liệu quy định các trường thông tin cần che (ẩn danh) và các trường thông tin cần giữ lại nhằm đảm bảo tuân thủ **Nghị định 13/2023/NĐ-CP** và tiêu chuẩn **Tuyển dụng ẩn danh (Blind Hiring)**, trong khi vẫn bảo toàn đầy đủ dữ liệu chuyên môn để chấm điểm ứng viên.
 
 ---

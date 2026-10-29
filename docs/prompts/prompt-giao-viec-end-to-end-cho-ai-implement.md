@@ -20,9 +20,9 @@ Người quyết định: Lê Thành Đạo. Bạn KHÔNG phải người quyế
 và đánh giá độ phù hợp với mô tả công việc.
 
 Đọc kỹ, theo đúng thứ tự này, trước khi viết code:
-1. `docs/tong-hop-quy-trinh-du-an.md` trên main — toàn bộ quy trình,
+1. `docs/reports/project-summary.md` trên main — toàn bộ quy trình,
    mục tiêu, và những gì còn mở. Đây là bản tổng hợp mới nhất (2026-10-29).
-2. `docs/extract/phuong-phap-trich-xuat-chuan-cho-ai-implement.md`
+2. `docs/research/giai-phap-trich-xuat-da-layout.md`
    (branch docs/extract-method, PR #41) — phương pháp trích xuất chuẩn.
 3. `docs/decisions/` — chỉ ADR nào ghi `accepted` mới là quyết định có
    hiệu lực. ADR nào ghi `proposed` thì KHÔNG được coi là đã chốt.
