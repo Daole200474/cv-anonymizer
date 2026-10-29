@@ -14,7 +14,6 @@ Git and are not included in the PR.
 | `.github/` | no | tao-moi | CI/template description stays in `.github/README.md`. |
 | `docs/` | no | tao-moi | Existing docs are mapped by the docs README. |
 | `docs/boss-test/` | yes, many sections | viet-lai-theo-3-cau-hoi | Detailed requirements remain in its linked files. |
-| `docs/e2e-local/` | yes, many sections | viet-lai-theo-3-cau-hoi | Detailed inventory remains in `00-kiem-ke.md`. |
 | `docs/extract/` | no | tao-moi | Extraction method remains in its linked file. |
 | `docs/papers/` | no, below threshold | khong-tao-vi-duoi-nguong | Papers group is empty except `.gitkeep`. |
 | `data/` | yes, many sections | viet-lai-theo-3-cau-hoi | Runtime details remain local-only. |

@@ -12,7 +12,6 @@ Thư mục này chứa tài liệu dùng chung về kiến trúc, pipeline, chí
 - [pipeline.md](pipeline.md) — pipeline order / thứ tự pipeline.
 - [dataset.md](dataset.md) — dataset policy / chính sách dataset.
 - [boss-test/](boss-test/README.md) — boss-test documents / tài liệu boss-test.
-- [e2e-local/](e2e-local/README.md) — synthetic local check / kiểm thử synthetic local.
 - [extract/](extract/README.md) — extraction research / tài liệu extraction.
 - [papers/](papers/) — papers and references / bài báo và tài liệu tham khảo.
 - [prompt-giao-viec-end-to-end-cho-ai-implement.md](prompt-giao-viec-end-to-end-cho-ai-implement.md) — implementation prompt / prompt giao việc.

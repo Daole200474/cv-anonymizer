@@ -15,8 +15,8 @@ import bcrypt
 
 ROOT = Path(__file__).resolve().parents[2]
 RUNTIME = Path(os.getenv("CV_ANONYMIZER_RUNTIME_DIR", ROOT / "data" / "private"))
-DB_PATH = Path(os.getenv("DATABASE_PATH", RUNTIME / "e2e.sqlite3"))
-UPLOAD_ROOT = RUNTIME / "e2e_uploads"
+DB_PATH = Path(os.getenv("DATABASE_PATH", RUNTIME / "ui.sqlite3"))
+UPLOAD_ROOT = RUNTIME / "uploads"
 templates = Jinja2Templates(directory=str(Path(__file__).with_name("templates")))
 app = FastAPI(title="CV Anonymizer Local MVP")
 app.mount("/static", StaticFiles(directory=str(Path(__file__).with_name("static"))), name="static")

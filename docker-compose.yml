@@ -37,7 +37,7 @@ services:
       dockerfile: src/ui/Dockerfile
     restart: unless-stopped
     environment:
-      DATABASE_PATH: /runtime/e2e.sqlite3
+      DATABASE_PATH: /runtime/ui.sqlite3
       CV_ANONYMIZER_RUNTIME_DIR: /runtime
       RECRUITER_USERNAME: ${RECRUITER_USERNAME:-demo}
       RECRUITER_PASSWORD: ${RECRUITER_PASSWORD:-demo-local-only}

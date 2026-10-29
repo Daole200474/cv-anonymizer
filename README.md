@@ -20,7 +20,6 @@ Luồng tổng thể là `CV gốc → anonymize → extract → chấm theo JD 
 - [src/extract/](src/extract/README.md) — structured extraction module / module trích xuất.
 - [src/scoring/](src/scoring/README.md) — deterministic JD scoring / chấm điểm theo JD.
 - [src/ui/](src/ui/README.md) — candidate and recruiter local UI / UI local.
-- [src/e2e_local/](src/e2e_local/README.md) — synthetic integration check / kiểm thử tích hợp synthetic.
 - [tests/](tests/README.md) — cross-module tests / test liên module.
 - [.github/](.github/README.md) — CI and GitHub templates / CI và template GitHub.
 - [report/](report/README.md) — local report, slides, and figures / báo cáo, slide, hình local.
