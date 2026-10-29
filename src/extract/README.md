@@ -1,8 +1,10 @@
+	
+
 # CV extraction
 
 ## Lệnh review nhanh
 
-Khi đã có PDF đã che và JSON tương ứng, chỉ cần thay `DocumentId` bằng ID CV:
+Khi đã có PDF đã che và JSON tương ứng, thay `DocumentId` bằng ID của CV:
 
 ```powershell
 cd C:\Users\DaoLe\Documents\KLTN\cv-anonymizer
@@ -19,9 +21,8 @@ The JSON contract follows `extracted_cv_sample.json`.
 The pipeline is hybrid: a selectable PDF layout reader produces text in reading
 order, a local multilingual encoder classifies short section headings when the
 model is available, and deterministic parsers produce the structured fields.
-The main method is PyMuPDF with layout-aware reading order. Docling and MinerU
-are optional benchmark readers for difficult CVs; they are not the default
-pipeline.
+The default `auto` reader tries Docling, then MinerU, and finally falls back to
+PyMuPDF so the module still works offline without optional layout packages.
 The model is downloaded to `src/extract/models/`, which is ignored by Git.
 
 Extraction uses a separate virtual environment at `src/extract/.venv`. Do not
@@ -37,7 +38,7 @@ cd C:\Users\DaoLe\Documents\KLTN\cv-anonymizer\src\extract
 py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
-python -m pip install pymupdf transformers
+python -m pip install pymupdf "docling>=2,<3" transformers
 ```
 
 ## Cách chạy thường dùng
@@ -56,11 +57,11 @@ cd C:\Users\DaoLe\Documents\KLTN\cv-anonymizer\src\extract
 Sau đó chọn **một** trong các lệnh sau:
 
 ```powershell
-# Khuyến nghị: phương pháp chính PyMuPDF + layout ordering
-.\run-cv-extract.ps1 -Reader pymupdf
+# Khuyến nghị: tự thử Docling → MinerU → PyMuPDF
+.\run-cv-extract.ps1 -Reader auto
 
-# Baseline: block order thô để so sánh
-.\run-cv-extract.ps1 -Reader baseline
+# Chỉ dùng PyMuPDF (nhẹ và nhanh)
+.\run-cv-extract.ps1 -Reader pymupdf
 
 # Chỉ dùng Docling (layout-aware)
 .\run-cv-extract.ps1 -Reader docling
@@ -72,42 +73,11 @@ Sau đó chọn **một** trong các lệnh sau:
 Script đọc toàn bộ PDF đã che trong `data/private/anonymized/` và ghi JSON vào
 `data/private/extracted/`.
 
-`baseline` là cách đọc block thô để benchmark. `pymupdf` là phương pháp layout
-chính. `docling`, `mineru` và `auto` chỉ dùng khi muốn so sánh trên CV khó.
-
 Nếu PowerShell chặn chạy script, dùng trong terminal hiện tại:
 
 ```powershell
 Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
 ```
-
-## Review trực quan offline
-
-Sau khi đã có một PDF đã che và JSON tương ứng, tạo trang review bằng một lệnh:
-
-```powershell
-cd C:\Users\DaoLe\Documents\KLTN\cv-anonymizer
-.\src\extract\run-cv-review.ps1 -DocumentId 24714f2c-9ef3-4085-8f48-2ce8ae9a3795
-```
-
-Script tự tạo và mở file HTML bằng trình duyệt. Trang review không cần server
-và không upload dữ liệu. Màn hình chính chỉ giữ ảnh PDF với khung
-màu theo section và thanh legend cố định khi cuộn. Màu xanh là field đúng,
-vàng là uncertain, đỏ là thiếu/sai định dạng. Bảng JSON chỉ dùng trong bước
-review nâng cao khi cần chỉnh trực tiếp.
-
-Nếu chỉ muốn tạo file mà không mở trình duyệt:
-
-```powershell
-.\src\extract\run-cv-review.ps1 `
-  -DocumentId 24714f2c-9ef3-4085-8f48-2ce8ae9a3795 `
-  -NoOpen
-```
-
-Ground truth được tải xuống từ trình duyệt dưới dạng
-`ground-truth-<document_id>.json`; bản sửa cũng được lưu tạm trong
-`localStorage`. File HTML review và JSON ground truth đều là dữ liệu local-only,
-không commit lên Git.
 
 Generated JSON and the manifest are local runtime artifacts and must not be
 committed with real candidate data.
@@ -132,9 +102,9 @@ cd C:\Users\DaoLe\Documents\KLTN\cv-anonymizer\src\extract
 .\.venv\Scripts\python.exe .\run_extract.py --reader mineru
 ```
 
-`--reader docling` hoặc `--reader mineru` sẽ báo lỗi rõ ràng nếu package/CLI
-chưa được cài; không im lặng đổi sang reader khác để kết quả benchmark không bị
-trộn phương pháp.
+`--reader auto` là lựa chọn khuyến nghị khi chạy thực tế. `--reader docling`
+hoặc `--reader mineru` sẽ báo lỗi rõ ràng nếu package/CLI chưa được cài; không
+im lặng đổi sang reader khác để kết quả benchmark không bị trộn phương pháp.
 
 ### Lỗi Windows `WinError 1314` khi Docling tải model
 
@@ -155,3 +125,22 @@ Results are written to:
 ```text
 C:\Users\DaoLe\Documents\KLTN\cv-anonymizer\data\private\extracted\
 ```
+
+## Gemini LLM enrichment (optional)
+
+The normal command is offline and does not call Gemini. To enable the optional
+second pass, set `LLM_API_KEY` and `LLM_MODEL` in the current
+PowerShell session, then run:
+
+```powershell
+cd C:\Users\DaoLe\Documents\KLTN\cv-anonymizer
+
+$env:LLM_API_KEY="YOUR_GEMINI_API_KEY"
+$env:LLM_MODEL="gemini-3.6-flash"
+
+.\src\extract\run-cv-extract.ps1 -Reader pymupdf -Llm
+```
+
+This writes the enriched JSON to `data\private\extracted`. The native Gemini
+endpoint is used; `gemini-3.6-flash` is the default stable model. Never commit the
+API key or send non-anonymized CVs to an external model.

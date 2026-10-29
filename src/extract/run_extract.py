@@ -19,9 +19,14 @@ def main() -> int:
         default="pymupdf",
         help="PDF reader; pymupdf is the main layout method, others are benchmarks",
     )
+    parser.add_argument(
+        "--llm", action="store_true",
+        help="Enrich the deterministic result with Gemini using LLM_API_KEY",
+    )
     args = parser.parse_args()
     outputs = extract_directory(
-        args.input.resolve(), args.output.resolve(), args.model.resolve(), reader=args.reader
+        args.input.resolve(), args.output.resolve(), args.model.resolve(),
+        reader=args.reader, use_llm=args.llm,
     )
     print(f"extracted={len(outputs)} output={args.output.resolve()}")
     return 0

@@ -98,6 +98,7 @@ review cho từng file vào `data/private/reviews/`.*
   ```powershell
   cv-anonymize anonymize-all
   ```
+
   Lệnh này **chỉ che CV**, không tạo review checklist.
 * **Chạy 1 file lẻ theo tên:**
   ```powershell

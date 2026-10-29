@@ -556,18 +556,24 @@ def extract_directory(
     output_dir: Path,
     model_dir: Path | None = None,
     reader: str = "pymupdf",
+    use_llm: bool = False,
 ) -> list[Path]:
     output_dir.mkdir(parents=True, exist_ok=True)
     classifier = SectionClassifier(model_dir)
     outputs: list[Path] = []
     for source in sorted(input_dir.glob("*.pdf")):
         payload = extract_document(source, classifier, reader=reader)
+        if use_llm:
+            from llm_enricher import enrich_payload
+
+            payload = enrich_payload(payload, "\n".join(extract_blocks(source, reader=reader)))
         destination = output_dir / f"{source.stem}.json"
         destination.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
         outputs.append(destination)
     manifest = {
         "input_count": len(outputs),
         "reader": reader,
+        "llm": use_llm,
         "model": str(model_dir) if classifier.available else "heuristic-fallback",
         "outputs": [path.name for path in outputs],
     }

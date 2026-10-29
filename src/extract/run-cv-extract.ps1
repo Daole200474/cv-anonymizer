@@ -1,9 +1,19 @@
 param(
     [ValidateSet("pymupdf", "baseline", "docling", "mineru", "auto")]
-    [string]$Reader = "pymupdf"
+    [string]$Reader = "pymupdf",
+    [switch]$Llm
 )
 
 $ErrorActionPreference = "Stop"
+
+# Integrated terminals can inherit an old process environment. Fall back to
+# the persistent Windows User variables so -Llm works without manual loading.
+if ([string]::IsNullOrWhiteSpace($env:LLM_API_KEY)) {
+    $env:LLM_API_KEY = [Environment]::GetEnvironmentVariable("LLM_API_KEY", "User")
+}
+if ([string]::IsNullOrWhiteSpace($env:LLM_MODEL)) {
+    $env:LLM_MODEL = [Environment]::GetEnvironmentVariable("LLM_MODEL", "User")
+}
 
 $extractRoot = $PSScriptRoot
 $repositoryRoot = Split-Path -Parent (Split-Path -Parent $extractRoot)
@@ -19,7 +29,9 @@ if (-not (Test-Path -LiteralPath $runner -PathType Leaf)) {
     exit 1
 }
 
-& $python $runner --reader $Reader
+$arguments = @("--reader", $Reader)
+if ($Llm) { $arguments += "--llm" }
+& $python $runner @arguments
 if ($LASTEXITCODE -ne 0) {
     exit $LASTEXITCODE
 }
