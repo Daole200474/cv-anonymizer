@@ -27,18 +27,10 @@ Luồng tổng thể là `CV gốc → anonymize → extract → chấm theo JD 
 
 ## 3. How do I use it? / Sử dụng như thế nào?
 
-From the repository root, install the anonymizer module and run its tests:
+For setup and commands, open the README of the module you want to run.
 
-Từ thư mục gốc, cài module anonymizer và chạy test:
+Từ thư mục gốc, mở README của module tương ứng để xem lệnh cài đặt chính xác.
 
-```powershell
-cd .\src\anonymize
-py -3.12 -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install -e ".[dev,ocr,server]"
-python -m pytest
-```
-
-Use the linked module README for anonymize, extract, scoring, and UI commands. Before committing, read the [security rules](AGENTS.md) and never add real CVs, mappings, secrets, or `.env` files.
+Use the linked module README for anonymize, extract, scoring, and UI commands. Before committing, read the [security rules](AGENTS.md) and the [Git/PR workflow](CONTRIBUTING.md); never add real CVs, mappings, secrets, or `.env` files.
 
 Dùng README của từng module để chạy anonymize, extract, scoring và UI. Trước khi commit, đọc [quy tắc an toàn](AGENTS.md) và không thêm CV thật, mapping, secret hoặc file `.env`.
