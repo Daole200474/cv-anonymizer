@@ -1,0 +1,42 @@
+param(
+    [ValidateSet("pymupdf", "baseline", "docling", "mineru", "auto")]
+    [string]$Reader = "pymupdf",
+    [switch]$Llm
+)
+
+$ErrorActionPreference = "Stop"
+
+# Integrated terminals can inherit an old process environment. Fall back to
+# the persistent Windows User variables so -Llm works without manual loading.
+if ([string]::IsNullOrWhiteSpace($env:LLM_API_KEY)) {
+    $env:LLM_API_KEY = [Environment]::GetEnvironmentVariable("LLM_API_KEY", "User")
+}
+if ([string]::IsNullOrWhiteSpace($env:LLM_MODEL)) {
+    $env:LLM_MODEL = [Environment]::GetEnvironmentVariable("LLM_MODEL", "User")
+}
+
+$extractRoot = $PSScriptRoot
+$repositoryRoot = Split-Path -Parent (Split-Path -Parent $extractRoot)
+$python = Join-Path $extractRoot ".venv\Scripts\python.exe"
+$runner = Join-Path $extractRoot "run_extract.py"
+
+if (-not (Test-Path -LiteralPath $python -PathType Leaf)) {
+    Write-Error "SETUP_REQUIRED: create src\extract\.venv and install extraction dependencies first."
+    exit 1
+}
+if (-not (Test-Path -LiteralPath $runner -PathType Leaf)) {
+    Write-Error "RUNNER_NOT_FOUND: src\extract\run_extract.py is missing."
+    exit 1
+}
+
+$arguments = @("--reader", $Reader)
+if ($Llm) { $arguments += "--llm" }
+& $python $runner @arguments
+if ($LASTEXITCODE -ne 0) {
+    exit $LASTEXITCODE
+}
+
+$outputDir = Join-Path $repositoryRoot "data\private\extracted"
+Write-Output "done=1"
+Write-Output "reader=$Reader"
+Write-Output "output=$outputDir"

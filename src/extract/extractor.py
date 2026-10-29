@@ -11,6 +11,9 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
+import subprocess
+import tempfile
 import unicodedata
 from collections import defaultdict
 from collections.abc import Iterable
@@ -92,7 +95,29 @@ def _dedupe(items: Iterable[str]) -> list[str]:
     return result
 
 
-def extract_blocks(path: Path) -> list[str]:
+def _markdown_to_lines(markdown: str) -> list[str]:
+    """Turn layout-reader Markdown into parser-friendly logical lines."""
+    lines: list[str] = []
+    for raw in markdown.splitlines():
+        line = raw.strip()
+        if not line or line.startswith("```") or line.startswith("<!--"):
+            continue
+        line = re.sub(r"^#{1,6}\s*", "", line)
+        line = re.sub(r"^\s*(?:[-*+]\s+|\d+[.)]\s+)", "", line)
+        line = re.sub(r"!\[[^]]*\]\([^)]*\)", "", line)
+        line = re.sub(r"\[([^]]+)\]\([^)]*\)", r"\1", line)
+        if line.startswith("|") and line.endswith("|"):
+            line = line.strip("|")
+            if re.fullmatch(r"[\s|:-]+", line):
+                continue
+            line = " ".join(part.strip() for part in line.split("|") if part.strip())
+        line = _clean(re.sub(r"[*_`]+", "", line))
+        if line:
+            lines.append(line)
+    return lines
+
+
+def _extract_blocks_pymupdf(path: Path) -> list[str]:
     document = pymupdf.open(path)
     pages: list[tuple[int, list[tuple[float, float, str]]]] = []
     try:
@@ -136,6 +161,81 @@ def extract_blocks(path: Path) -> list[str]:
             for _x, _y, text in sorted(columns[column], key=lambda item: (item[1], item[0])):
                 lines.append(text)
     return lines
+
+
+def _extract_blocks_baseline(path: Path) -> list[str]:
+    """Raw PyMuPDF block order used as the benchmark baseline."""
+    document = pymupdf.open(path)
+    lines: list[str] = []
+    try:
+        for page in document:
+            for block in page.get_text("blocks"):
+                if len(block) < 5:
+                    continue
+                lines.extend(_clean(line) for line in block[4].splitlines() if _clean(line))
+    finally:
+        document.close()
+    return lines
+
+
+def _extract_blocks_docling(path: Path) -> list[str]:
+    from docling.document_converter import DocumentConverter
+
+    try:
+        document = DocumentConverter().convert(str(path)).document
+    except OSError as exc:
+        if getattr(exc, "winerror", None) == 1314:
+            raise RuntimeError(
+                "Docling model download needs Windows symlink permission. "
+                "Enable Windows Developer Mode or run the terminal as Administrator, "
+                "then retry."
+            ) from exc
+        raise
+    return _markdown_to_lines(document.export_to_markdown())
+
+
+def _extract_blocks_mineru(path: Path) -> list[str]:
+    executable = shutil.which("mineru")
+    if not executable:
+        raise RuntimeError("MinerU CLI was not found; install mineru and add it to PATH")
+    with tempfile.TemporaryDirectory(prefix="cv-extract-mineru-") as directory:
+        output = Path(directory) / "document.md"
+        completed = subprocess.run(
+            [executable, "parse", str(path), "-o", str(output)],
+            check=True,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+        )
+        markdown_files = [output, *Path(directory).rglob("*.md")]
+        for markdown_file in markdown_files:
+            if markdown_file.is_file():
+                return _markdown_to_lines(markdown_file.read_text(encoding="utf-8"))
+        if completed.stdout.strip():
+            return _markdown_to_lines(completed.stdout)
+    raise RuntimeError("MinerU did not produce Markdown output")
+
+
+def extract_blocks(path: Path, reader: str = "pymupdf") -> list[str]:
+    """Read a PDF using a layout backend, falling back safely when unavailable."""
+    readers = {
+        "baseline": _extract_blocks_baseline,
+        "docling": _extract_blocks_docling,
+        "mineru": _extract_blocks_mineru,
+        "pymupdf": _extract_blocks_pymupdf,
+    }
+    if reader not in {"auto", *readers}:
+        raise ValueError(f"Unsupported reader: {reader}")
+    if reader == "auto":
+        for candidate in ("docling", "mineru"):
+            try:
+                lines = readers[candidate](path)
+                if lines:
+                    return lines
+            except Exception:  # noqa: BLE001 - optional readers must not break offline runs
+                continue
+        return _extract_blocks_pymupdf(path)
+    return readers[reader](path)
 
 
 class SectionClassifier:
@@ -425,8 +525,8 @@ def _experience(lines: list[str]) -> list[dict[str, object]]:
     return [{"company": companies[0] if companies else "[ORGANIZATION]", "role": roles[0] if roles else "Not specified", "start_date": start.strip(), "end_date": end_clean, "is_current": end_clean.casefold() in {"present", "now", "hiện nay"}, "responsibilities": _items_from_lines(lines[:20]), "projects": []}]
 
 
-def extract_document(path: Path, classifier: SectionClassifier) -> dict:
-    lines = extract_blocks(path)
+def extract_document(path: Path, classifier: SectionClassifier, reader: str = "pymupdf") -> dict:
+    lines = extract_blocks(path, reader=reader)
     sections = split_sections(lines, classifier)
     technical, tools, domain, soft, languages = _technical_skills(sections.get("skills", []))
     if not technical and not tools:
@@ -451,15 +551,31 @@ def extract_document(path: Path, classifier: SectionClassifier) -> dict:
     return result
 
 
-def extract_directory(input_dir: Path, output_dir: Path, model_dir: Path | None = None) -> list[Path]:
+def extract_directory(
+    input_dir: Path,
+    output_dir: Path,
+    model_dir: Path | None = None,
+    reader: str = "pymupdf",
+    use_llm: bool = False,
+) -> list[Path]:
     output_dir.mkdir(parents=True, exist_ok=True)
     classifier = SectionClassifier(model_dir)
     outputs: list[Path] = []
     for source in sorted(input_dir.glob("*.pdf")):
-        payload = extract_document(source, classifier)
+        payload = extract_document(source, classifier, reader=reader)
+        if use_llm:
+            from llm_enricher import enrich_payload
+
+            payload = enrich_payload(payload, "\n".join(extract_blocks(source, reader=reader)))
         destination = output_dir / f"{source.stem}.json"
         destination.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
         outputs.append(destination)
-    manifest = {"input_count": len(outputs), "model": str(model_dir) if classifier.available else "heuristic-fallback", "outputs": [path.name for path in outputs]}
+    manifest = {
+        "input_count": len(outputs),
+        "reader": reader,
+        "llm": use_llm,
+        "model": str(model_dir) if classifier.available else "heuristic-fallback",
+        "outputs": [path.name for path in outputs],
+    }
     (output_dir / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
     return outputs

@@ -1,7 +1,7 @@
 # Đặc tả giao diện test che CV (bản tối thiểu cho sếp)
 
 - Ngày: 2026-10-26
-- Kèm theo: `giao-dien-che-cv-demo.html` — bản demo bấm được, chưa nối API thật.
+- UI hiện hành: `../../src/anonymize/ui/index.html` — được FastAPI phục vụ cùng API.
 - Phạm vi: chỉ phục vụ đợt test bước anonymize. Không làm scoring, không làm JD, không làm UI recruiter đầy đủ (đó là bước 5 của pipeline, làm sau).
 
 ## 1. Một trang duy nhất, 3 khối
@@ -75,7 +75,7 @@ UI phải poll (hỏi lại) trạng thái mỗi vài giây khi job còn PROCESS
 
 ## 6. Thứ tự làm cho team implement
 
-1. Chốt bản demo này với sếp (sửa chữ, sửa thứ tự nút nếu sếp muốn).
+1. Chốt UI hiện hành với sếp (sửa chữ, sửa thứ tự nút nếu sếp muốn).
 2. Làm API `POST /jobs` + worker + `GET /jobs` + download trước, UI nối vào đúng 5 endpoint ở mục 4.
 3. Thêm MinIO (bucket tách raw/anonymized), API key, retention/xóa.
 4. Sau khi sếp test ok đợt blind này, mới bàn UI recruiter đầy đủ (bước 5: xem CV + điểm + lọc theo JD).

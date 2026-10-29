@@ -1,13 +1,13 @@
 # Tài liệu test che CV cho sếp (đợt test bước anonymize)
 
-> Trạng thái: ĐỀ XUẤT, chưa phải code đã chạy. Đọc theo thứ tự dưới đây rồi mới làm.
+> Trạng thái: API và UI đã được implement trong `src/anonymize/`. Các file ở đây lưu yêu cầu, quyết định và đặc tả để tham khảo.
 
 ## Đọc theo thứ tự nào?
 
 1. **NHIEM_VU_API_UI.md** — đọc đầu tiên. Đây là nhiệm vụ giao cho team implement, gồm API, UI, MinIO, quy tắc Git/bảo mật và tiêu chí xong.
 2. **DE_XUAT_API_VA_LUU_TRU.md** — đề xuất API + so sánh lưu trữ (MinIO cho test, S3 cho production sau, Drive không làm backend).
 3. **GIAO_DIEN_CHE_CV_SPEC.md** — đặc tả giao diện test: 1 trang, upload, policy, trạng thái job, ánh xạ sang API.
-4. **giao-dien-che-cv-demo.html** — bản demo giao diện bấm được, dữ liệu giả, chưa nối API thật. Mở bằng trình duyệt để xem luồng, không phải bản chạy thật.
+4. **UI đang chạy:** `../../src/anonymize/ui/index.html` — giao diện thật được FastAPI phục vụ tại `/`.
 
 ## Quyết định đã chốt cho đợt test này (2026-10-26)
 

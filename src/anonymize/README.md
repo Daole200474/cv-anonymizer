@@ -88,14 +88,18 @@ privacy:
 .\scripts\run-cv-test.ps1
 ```
 
-*Script sẽ tự động quét toàn bộ file trong `data/private/raw/`, che dữ liệu, xuất PDF sang `data/private/anonymized/`, và sinh file review vào `data/private/reviews/`.*
+*Script sẽ gọi `cv-anonymize anonymize-all` để quét toàn bộ file trong
+`data/private/raw/`, xuất PDF sang `data/private/anonymized/`, sau đó sinh file
+review cho từng file vào `data/private/reviews/`.*
 
 #### Cách B: Chạy bằng lệnh CLI
 
 * **Chạy toàn bộ thư mục (Batch mode):**
   ```powershell
-  cv-anonymize process --input ..\..\data\private\raw --output ..\..\data\private\extracted
+  cv-anonymize anonymize-all
   ```
+
+  Lệnh này **chỉ che CV**, không tạo review checklist.
 * **Chạy 1 file lẻ theo tên:**
   ```powershell
   cv-anonymize anonymize "ten_file_cv"
