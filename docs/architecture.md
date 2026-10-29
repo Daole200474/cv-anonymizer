@@ -1,4 +1,9 @@
 # Architecture
+- Trang thai: accepted
+- Ngay: 2026-10-29
+- Doi tuong doc: Ca nhom
+- Pham vi: File nay mo ta kien truc module va data flow. File nay KHONG noi ve lenh cai dat chi tiet.
+- File lien quan: [Pipeline](pipeline.md), [Overview](overview.md)
 
 The system is organized as four pipeline modules:
 

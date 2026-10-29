@@ -1,4 +1,9 @@
 # Đặc tả giao diện test che CV (bản tối thiểu cho sếp)
+- Trang thai: accepted
+- Ngay: 2026-10-29
+- Doi tuong doc: AI implement, Nguoi review
+- Pham vi: Yeu cau giao dien anonymize boss-test. File nay KHONG mo ta recruiter UI.
+- File lien quan: [Boss-test map](README.md), [API va storage](api-va-luu-tru.md)
 
 - Ngày: 2026-10-26
 - UI hiện hành: `../../src/anonymize/ui/index.html` — được FastAPI phục vụ cùng API.

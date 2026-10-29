@@ -1,4 +1,9 @@
 # Đề xuất: API che CV cho sếp test + nơi lưu trữ
+- Trang thai: proposed
+- Ngay: 2026-10-29
+- Doi tuong doc: Dao, Nguoi review
+- Pham vi: De xuat API va storage cho dot boss-test. File nay KHONG la ADR accepted.
+- File lien quan: [Boss-test map](README.md), [Tracking plan](tracking-plan.md)
 
 - Ngày: 2026-10-26
 - Repo: `Daole200474/cv-anonymizer` (private, đã kiểm tra ngày 2026-10-26)

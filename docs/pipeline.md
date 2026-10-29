@@ -1,4 +1,9 @@
 # Project Pipeline — Hệ thống trích xuất & đánh giá CV
+- Trang thai: accepted
+- Ngay: 2026-10-29
+- Doi tuong doc: Ca nhom
+- Pham vi: File nay mo ta thu tu pipeline. File nay KHONG thay the huong dan chay tung module.
+- File lien quan: [Architecture](architecture.md), [Overview](overview.md)
 
 Mục tiêu: từ CV thật → ẩn danh đúng luật bảo vệ dữ liệu cá nhân Việt Nam →
 trích xuất dữ liệu có cấu trúc → chấm điểm phù hợp với JD → giao diện cho
@@ -47,7 +52,7 @@ Ra  : "Candidate B | [+84_PHONE] | [EMAIL] | Ngày sinh: [DOB]"
   (không sót thông tin thật, không che nhầm ngày đi làm).
 - **Trạng thái:** đã xong.
 
-Chi tiết kỹ thuật: xem [anonymization-rules.md](anonymization-rules.md).
+Chi tiết kỹ thuật: xem [anonymize module](modules/anonymize.md).
 
 ### Giai đoạn 2 — Trích xuất → JSON
 

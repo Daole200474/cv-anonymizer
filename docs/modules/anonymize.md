@@ -1,4 +1,9 @@
 # Quy định che và giữ thông tin trên CV (CV Redaction Policy)
+- Trang thai: accepted
+- Ngay: 2026-10-29
+- Doi tuong doc: AI implement | Nguoi review
+- Pham vi: File nay quy dinh truong can che/giu. File nay KHONG noi ve API deploy hay scoring.
+- File lien quan: [Anonymizer README](../../src/anonymize/README.md), [Dataset policy](../dataset.md)
 
 Tài liệu quy định các trường thông tin cần che (ẩn danh) và các trường thông tin cần giữ lại nhằm đảm bảo tuân thủ **Nghị định 13/2023/NĐ-CP** và tiêu chuẩn **Tuyển dụng ẩn danh (Blind Hiring)**, trong khi vẫn bảo toàn đầy đủ dữ liệu chuyên môn để chấm điểm ứng viên.
 
