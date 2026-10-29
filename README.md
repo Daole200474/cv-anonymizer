@@ -27,10 +27,39 @@ Luồng tổng thể là `CV gốc → anonymize → extract → chấm theo JD 
 
 ## 3. How do I use it? / Sử dụng như thế nào?
 
-For setup and commands, open the README of the module you want to run.
+Project setup and Git workflow / Thiết lập dự án và quy trình Git:
 
-Từ thư mục gốc, mở README của module tương ứng để xem lệnh cài đặt chính xác.
+```powershell
+# Lần đầu: clone repository
+cd C:\Users\DaoLe\Documents\KLTN
+git clone https://github.com/Daole200474/cv-anonymizer.git
+cd cv-anonymizer
 
-Use the linked module README for anonymize, extract, scoring, and UI commands. Before committing, read the [security rules](AGENTS.md) and the [Git/PR workflow](CONTRIBUTING.md); never add real CVs, mappings, secrets, or `.env` files.
+# Mỗi lần bắt đầu task: lấy main mới nhất và tạo branch riêng
+git switch main
+git pull --ff-only origin main
+git switch -c feature/short-task-name
 
-Dùng README của từng module để chạy anonymize, extract, scoring và UI. Trước khi commit, đọc [quy tắc an toàn](AGENTS.md) và không thêm CV thật, mapping, secret hoặc file `.env`.
+# Sau khi sửa code: kiểm tra, commit và đẩy branch lên GitHub
+git status
+git diff --check
+git add <file-da-sua>
+git commit -m "feat: mo ta ngan gon"
+git push -u origin feature/short-task-name
+```
+
+When continuing an existing branch, update it from `main` before coding:
+
+Khi tiếp tục một branch đã có, cập nhật branch từ `main` trước khi code:
+
+```powershell
+git switch main
+git pull --ff-only origin main
+git switch feature/short-task-name
+git merge main
+git push
+```
+
+After pushing, open a Pull Request to `main`; do not push directly to `main`. For module-specific commands, read the linked README files in section 2. Before committing, read [AGENTS.md](AGENTS.md) and [CONTRIBUTING.md](CONTRIBUTING.md); never add real CVs, mappings, secrets, or `.env` files.
+
+Sau khi push, mở Pull Request vào `main`; không push trực tiếp vào `main`. Lệnh riêng của từng module nằm trong các README đã link ở mục 2. Trước khi commit, đọc [AGENTS.md](AGENTS.md) và [CONTRIBUTING.md](CONTRIBUTING.md); không thêm CV thật, mapping, secret hoặc file `.env`.
