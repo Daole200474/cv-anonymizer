@@ -1,48 +1,18 @@
-# Local E2E MVP
+# docs/e2e-local
 
-Run the synthetic end-to-end demo from the repository root:
+## 1. What does this directory do? / Thư mục này làm gì?
 
-```powershell
-python -m src.e2e_local.run
-```
+This directory documents the synthetic end-to-end integration check. It is for regression testing, not real CV processing.
 
-The command creates five synthetic anonymized PDFs under
-`data/private/e2e-local/`, extracts schema v1.0 JSON, validates the output,
-scores it against a synthetic JD, and writes an HTML report. No real CV or API
-key is needed; the LLM provider falls back to a deterministic mock.
+Thư mục này mô tả kiểm thử tích hợp end-to-end bằng dữ liệu synthetic. Nó dùng để regression test, không xử lý CV thật.
 
-Validate an existing extracted directory:
+## 2. What does this directory contain? / Thư mục này chứa những gì?
 
-```powershell
-python src/extract/check_extraction.py `
-  --input data/private/e2e-local/extracted `
-  --output data/private/e2e-local/reports/extract-check.json
-```
+- [README.md](README.md) — this scope and usage map / phạm vi và cách dùng.
+- [00-kiem-ke.md](00-kiem-ke.md) — local E2E inventory / kiểm kê E2E local.
 
-Run the schema v1.0 extractor directly with the offline mock provider:
+## 3. How do I use it? / Sử dụng như thế nào?
 
-```powershell
-python src/extract/run.py `
-  --input data/private/e2e-local/anonymized `
-  --output data/private/e2e-local/extracted `
-  --provider mock
-```
+Run `python -m src.e2e_local.run` from the repository root when a synthetic integration check is needed. Generated artifacts stay under ignored `data/private/e2e-local/`.
 
-Use `--provider gemini` only when `LLM_API_KEY` is available in the environment.
-
-Scan synthetic anonymized PDFs for email/phone leakage:
-
-```powershell
-python -m src.e2e_local.leakage `
-  --input data/private/e2e-local/anonymized `
-  --output data/private/e2e-local/reports/leakage.json
-```
-
-Run the local web MVP:
-
-```powershell
-uvicorn src.ui.app:app --reload --host 127.0.0.1 --port 8001
-```
-
-This branch intentionally does not deploy to AWS or expose a real-CV download
-route.
+Chạy `python -m src.e2e_local.run` từ thư mục gốc khi cần kiểm thử tích hợp synthetic. Output sinh ra nằm trong `data/private/e2e-local/` và bị Git bỏ qua.

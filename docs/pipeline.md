@@ -47,7 +47,7 @@ Ra  : "Candidate B | [+84_PHONE] | [EMAIL] | Ngày sinh: [DOB]"
   (không sót thông tin thật, không che nhầm ngày đi làm).
 - **Trạng thái:** đã xong.
 
-Chi tiết kỹ thuật: xem [anonymization-rules.md](anonymization-rules.md).
+Chi tiết kỹ thuật: xem [src/anonymize/README.md](../src/anonymize/README.md).
 
 ### Giai đoạn 2 — Trích xuất → JSON
 
