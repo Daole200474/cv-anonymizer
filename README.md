@@ -153,8 +153,11 @@ cv-anonymizer/
 ├── docs/                         # Tài liệu chi tiết của đề tài
 │   ├── pipeline.md                # Luồng xử lý toàn bộ hệ thống
 │   ├── architecture.md            # Cấu trúc và trách nhiệm các module
-│   ├── anonymization-rules.md     # Quy tắc che/đổi thông tin cá nhân
-│   ├── extraction-plan.md         # Kế hoạch trích xuất text và layout CV
+│   ├── modules/                   # Tài liệu theo module
+│   ├── prompts/                   # Prompt cho AI implement
+│   ├── decisions/                 # Index ADR accepted
+│   ├── extract/                   # Phương pháp extraction chi tiết
+│   └── archive/                   # Tài liệu lịch sử
 │   ├── dataset.md                 # Quy tắc quản lý dữ liệu và nhãn
 │   └── papers/                    # Bài báo, tài liệu tham khảo
 ├── src/                          # Source code của hệ thống
@@ -182,8 +185,8 @@ Khi bắt đầu một module mới, tạo `src/<module>/README.md` và thêm li
 
 - [Project pipeline](docs/pipeline.md)[Luồng toàn bộ dự án](docs/pipeline.md)
 - [Architecture](docs/architecture.md)[Cấu trúc và trách nhiệm các module](docs/architecture.md)
-- [Anonymization rules](docs/anonymization-rules.md)[Quy tắc ẩn danh hóa](docs/anonymization-rules.md)
-- [Extraction plan](docs/extraction-plan.md)[Kế hoạch trích xuất](docs/extraction-plan.md)
+- [Anonymization module](docs/modules/anonymize.md) / [Quy tắc ẩn danh hóa](docs/modules/anonymize.md)
+- [Extract module](docs/modules/extract.md) / [Kế hoạch trích xuất cũ](docs/archive/extraction-plan.md)
 - [Dataset policy](docs/dataset.md)
   [Quy tắc dữ liệu](docs/dataset.md)
 

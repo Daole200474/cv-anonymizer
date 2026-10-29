@@ -1,4 +1,9 @@
 # Nhiệm vụ giao cho team implement: API + UI test che CV
+- Trang thai: accepted
+- Ngay: 2026-10-29
+- Doi tuong doc: AI implement, Nguoi review
+- Pham vi: Scope va acceptance checklist cho boss-test. File nay KHONG la implementation code.
+- File lien quan: [Boss-test map](README.md), [UI spec](ui-spec.md)
 
 - Ngày giao: 2026-10-26
 - Người chốt: Đạo. Sếp test trong công ty, không test ở nhà.
@@ -44,7 +49,7 @@ Policy — bắt buộc, không dùng default ngầm:
 
 ## 4. Làm UI — 1 trang, HTML/CSS/JS thuần, FastAPI phục vụ file tĩnh
 
-Tham khảo UI hiện hành tại `../../src/anonymize/ui/index.html` và đặc tả `GIAO_DIEN_CHE_CV_SPEC.md`.
+Tham khảo UI hiện hành tại `../../src/anonymize/ui/index.html` và đặc tả `ui-spec.md`.
 - 1 trang, tiếng Việt, 3 khối: Upload → Danh sách job → Ghi chú.
 - Upload kéo-thả, chọn nhiều file, hiện tên + dung lượng, xóa từng file trước khi gửi.
 - Checkbox policy như mục 3 (`school`, `company`, `dob`, `gender`), ghi rõ chú thích blind vs scoring ngay dưới checkbox.

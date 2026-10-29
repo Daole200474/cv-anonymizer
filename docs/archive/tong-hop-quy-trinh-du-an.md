@@ -1,4 +1,5 @@
 # Tổng hợp toàn bộ quy trình và mong muốn của dự án
+> Archived on 2026-10-29. The active short overview is [docs/overview.md](../overview.md).
 
 *Tài liệu tổng hợp tới ngày 2026-10-29, viết cho Đạo và cho AI implement
 đọc để nắm toàn bộ bức tranh trước khi làm tiếp. Tài liệu này chỉ tổng

@@ -1,4 +1,5 @@
 # Extraction Plan
+> Archived on 2026-10-29. The active module map is [docs/modules/extract.md](../modules/extract.md).
 
 1. Accept only an anonymized document.
 2. Extract text blocks and their coordinates from the PDF.

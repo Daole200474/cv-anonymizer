@@ -1,4 +1,9 @@
 # PROMPT GIAO VIỆC END-TO-END CHO AI IMPLEMENT
+- Trang thai: accepted
+- Ngay: 2026-10-29
+- Doi tuong doc: AI implement
+- Pham vi: Prompt giao viec end-to-end. File nay KHONG thay the ADR, schema hay runbook module.
+- File lien quan: [Extract method](../extract/phuong-phap-trich-xuat-chuan-cho-ai-implement.md), [Documentation map](../README.md)
 # (Copy nguyên văn đoạn trong khung PROMPT bên dưới và đưa cho AI implement.
 #  Người dùng đang treo máy, AI làm tự động, không hỏi lại, không chờ người dùng.)
 
@@ -20,7 +25,7 @@ Người quyết định: Lê Thành Đạo. Bạn KHÔNG phải người quyế
 và đánh giá độ phù hợp với mô tả công việc.
 
 Đọc kỹ, theo đúng thứ tự này, trước khi viết code:
-1. `docs/tong-hop-quy-trinh-du-an.md` trên main — toàn bộ quy trình,
+1. `docs/overview.md` trên main — bản đồ quy trình,
    mục tiêu, và những gì còn mở. Đây là bản tổng hợp mới nhất (2026-10-29).
 2. `docs/extract/phuong-phap-trich-xuat-chuan-cho-ai-implement.md`
    (branch docs/extract-method, PR #41) — phương pháp trích xuất chuẩn.

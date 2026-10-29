@@ -1,4 +1,9 @@
 # Phương pháp trích xuất chuẩn cho AI implement — bước Extract
+- Trang thai: accepted
+- Ngay: 2026-10-29
+- Doi tuong doc: AI implement
+- Pham vi: File nay la prompt/phuong phap extract. File nay KHONG noi ve anonymize, scoring hay UI.
+- File lien quan: [Extract module](../modules/extract.md), [Schema sample](../../src/extract/extracted_cv_sample.json)
 
 *Tài liệu tự chứa, đưa nguyên văn cho AI implement bước trích xuất.
 Phạm vi duy nhất: bước Extract. Không sửa bước Anonymize, không làm Scoring,

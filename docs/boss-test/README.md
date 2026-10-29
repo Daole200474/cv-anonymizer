@@ -1,12 +1,17 @@
 # Tài liệu test che CV cho sếp (đợt test bước anonymize)
+- Trang thai: accepted
+- Ngay: 2026-10-29
+- Doi tuong doc: Dao, AI implement, Nguoi review
+- Pham vi: Tai lieu boss-test va lien ket den cac file chi tiet. File nay KHONG la runbook production.
+- File lien quan: [API va storage](api-va-luu-tru.md), [UI spec](ui-spec.md), [Tracking plan](tracking-plan.md)
 
 > Trạng thái: API và UI đã được implement trong `src/anonymize/`. Các file ở đây lưu yêu cầu, quyết định và đặc tả để tham khảo.
 
 ## Đọc theo thứ tự nào?
 
-1. **NHIEM_VU_API_UI.md** — đọc đầu tiên. Đây là nhiệm vụ giao cho team implement, gồm API, UI, MinIO, quy tắc Git/bảo mật và tiêu chí xong.
-2. **DE_XUAT_API_VA_LUU_TRU.md** — đề xuất API + so sánh lưu trữ (MinIO cho test, S3 cho production sau, Drive không làm backend).
-3. **GIAO_DIEN_CHE_CV_SPEC.md** — đặc tả giao diện test: 1 trang, upload, policy, trạng thái job, ánh xạ sang API.
+1. **tracking-plan.md** — đọc đầu tiên. Đây là nhiệm vụ giao cho team implement, gồm API, UI, storage, quy tắc Git/bảo mật và tiêu chí xong.
+2. **api-va-luu-tru.md** — đề xuất API + so sánh lưu trữ.
+3. **ui-spec.md** — đặc tả giao diện test: upload, policy, trạng thái job và ánh xạ sang API.
 4. **UI đang chạy:** `../../src/anonymize/ui/index.html` — giao diện thật được FastAPI phục vụ tại `/`.
 
 ## Quyết định đã chốt cho đợt test này (2026-10-26)

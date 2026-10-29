@@ -1,4 +1,9 @@
 # Dataset Policy
+- Status: accepted
+- Date: 2026-10-29
+- Audience: Entire team
+- Scope: Data storage, sharing, and privacy rules. Not extraction or anonymization logic.
+- Related files: [Architecture](architecture.md), [Anonymization module](modules/anonymize.md)
 
 - Do not commit real CVs, client data, identifiers, or credentials.
 - Keep original CVs only in `data/private/raw/`, which is ignored by Git.
