@@ -114,7 +114,7 @@ Vấn đề Đạo gặp: trích xuất chưa ổn, còn nhiều thông tin chư
 được, và mỗi phần làm ra đều phải kiểm tra bằng mắt rất mệt.
 
 Phương pháp đã chọn, viết trong tài liệu
-`docs/extract/phuong-phap-trich-xuat-chuan-cho-ai-implement.md`,
+`docs/research/giai-phap-trich-xuat-da-layout.md`,
 đã đẩy lên GitHub ở branch `docs/extract-method`, commit `1d88dc14`,
 PR #41 về main, vẫn đang mở, Đạo là người merge:
 

@@ -116,7 +116,7 @@ AI xử lý phần thừa theo nguyên tắc sau, không xóa thông tin:
   file quy tắc đó, ví dụ: `Trước khi commit, xem quy tắc an toàn tại
   [docs/security.md](docs/security.md).`
 - Phần pipeline chi tiết: chuyển vào `docs/pipeline.md` và
-  `docs/architecture.md`. Trong README gốc, ở mục 1 (Làm gì) chỉ được
+  `src/README.md`. Trong README gốc, ở mục 1 (Làm gì) chỉ được
   giữ 1 dòng luồng tổng thể, ví dụ `CV thật -> Che -> Trich -> Cham
   voi JD -> Giao dien`, kèm link tới `docs/pipeline.md`.
 - Nếu một phần thừa không có file đích rõ ràng, AI KHÔNG tự tạo file
@@ -135,7 +135,7 @@ lệch nội dung nhau.
 - Liệt kê toàn bộ thư mục trong repo, kèm số file và số thư mục con
   trực tiếp, và README hiện tại của thư mục đó có hay không, đang trả
   lời mấy câu hỏi, đang chứa thêm mục gì ngoài 3 câu hỏi.
-- Tạo file `docs/reorg/README-MAPPING.md` trong branch của bạn, với 1
+- Cập nhật bản đồ `docs/README.md` trong branch của bạn, với 1
   dòng cho MỖI thư mục, ghi rõ: Thư mục -> Có README chưa -> Hành động
   (tao-moi | viet-lai-theo-3-cau-hoi | giu-nguyen | khong-tao-vi-duoi-nguong |
   tao-readme-an-toan-cho-thu-muc-nhay-cam | readme-nhay-cam-chi-local-vi-gitignore)
