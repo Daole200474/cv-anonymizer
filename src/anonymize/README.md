@@ -19,24 +19,44 @@ Module này che thông tin định danh trực tiếp từ PDF, DOCX và image �
 
 ## 3. How do I use it? / Sử dụng như thế nào?
 
-From this directory create/activate `.venv`, install `python -m pip install -e ".[dev,ocr,server]"`, then run `cv-anonymize anonymize-all` or `.\scripts\run-cv-test.ps1`. Detailed server instructions are in [README_SERVER.md](README_SERVER.md); Git clone/branch/commit/push instructions are in [CONTRIBUTING.md](../../CONTRIBUTING.md); safety rules are in [AGENTS.md](../../AGENTS.md).
+### First-time setup / Chạy lần đầu
 
-Từ thư mục này tạo/kích hoạt `.venv`, cài `python -m pip install -e ".[dev,ocr,server]"`, rồi chạy `cv-anonymize anonymize-all` hoặc `.\scripts\run-cv-test.ps1`. Hướng dẫn server ở [README_SERVER.md](README_SERVER.md); lệnh Git clone/branch/commit/push ở [CONTRIBUTING.md](../../CONTRIBUTING.md); quy tắc an toàn ở [AGENTS.md](../../AGENTS.md).
-
-Minimal repository setup / Thiết lập repository tối thiểu:
+Run these commands from the repository root. The virtual environment and package only need to be created and installed once (or again after dependency changes):
 
 ```powershell
-git clone https://github.com/Daole200474/cv-anonymizer.git
-cd cv-anonymizer
-git switch main
-git pull --ff-only origin main
-git switch -c feature/short-task-name
-# sửa code rồi:
-git add <file-da-sua>
-git commit -m "feat: mo ta ngan gon"
-git push -u origin feature/short-task-name
+cd C:\Users\DaoLe\Documents\KLTN\cv-anonymizer\src\anonymize
+py -3.12 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install -e ".[dev,ocr,server]"
+python -m pytest
 ```
 
-The complete branch, PR, and safety workflow is in [CONTRIBUTING.md](../../CONTRIBUTING.md).
+### Every later run / Chạy những lần sau
 
-Quy trình đầy đủ về branch, PR và an toàn xem tại [CONTRIBUTING.md](../../CONTRIBUTING.md).
+Open a new PowerShell, move to this directory, activate the existing environment, then choose the command you need:
+
+```powershell
+cd C:\Users\DaoLe\Documents\KLTN\cv-anonymizer\src\anonymize
+.\.venv\Scripts\Activate.ps1
+```
+
+```powershell
+# Anonymize all supported input files
+cv-anonymize anonymize-all
+
+# Run the local test workflow
+.\scripts\run-cv-test.ps1
+
+# Anonymize one file by its name/path
+cv-anonymize anonymize "<ten-file-cv>"
+
+# Run tests only
+python -m pytest
+```
+
+Do not run `py -3.12 -m venv .venv` or reinstall the package on every run. Repeat the setup commands only if `.venv` was deleted or `pyproject.toml` dependencies changed. Detailed server instructions are in [README_SERVER.md](README_SERVER.md); safety rules are in [AGENTS.md](../../AGENTS.md).
+
+## 4. Private data directory rules / Quy tắc thư mục dữ liệu riêng tư
+
+See [`data/private/README.md`](../../data/private/README.md) for the folder structure, data lifecycle, and privacy rules.

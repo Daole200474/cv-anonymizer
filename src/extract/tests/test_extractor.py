@@ -1,9 +1,12 @@
 from __future__ import annotations
 
 from pathlib import Path
+import sys
 
 import pymupdf
-from extractor import SectionClassifier, extract_blocks, extract_document
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from cv_extraction.extractor import SectionClassifier, extract_blocks, extract_document
 
 
 def test_extract_document_matches_sample_contract(tmp_path: Path):
@@ -44,7 +47,7 @@ def test_markdown_reader_can_be_selected(monkeypatch, tmp_path: Path):
     source = tmp_path / "12345678-1234-4234-8234-123456789abc.pdf"
     source.write_bytes(b"not parsed by the fake reader")
     monkeypatch.setattr(
-        "extractor._extract_blocks_docling",
+        "cv_extraction.extractor._extract_blocks_docling",
         lambda _path: ["EDUCATION", "[SCHOOL]", "GPA: 3.3/4.0"],
     )
     assert extract_blocks(source, reader="docling") == ["EDUCATION", "[SCHOOL]", "GPA: 3.3/4.0"]

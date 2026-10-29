@@ -1,11 +1,15 @@
 from __future__ import annotations
 
 import argparse
+import sys
 from pathlib import Path
 
-from extractor import extract_directory
+EXTRACT_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(EXTRACT_ROOT / "src"))
 
-BASE_DIR = Path(__file__).resolve().parent
+from cv_extraction.extractor import extract_directory
+
+BASE_DIR = EXTRACT_ROOT
 
 
 def main() -> int:

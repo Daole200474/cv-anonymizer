@@ -2,9 +2,12 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
 
-from schema import validate_payload
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from cv_extraction.schema import validate_payload
 
 
 def check_directory(input_dir: Path) -> dict[str, object]:

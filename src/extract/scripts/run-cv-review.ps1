@@ -5,10 +5,10 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$extractRoot = $PSScriptRoot
+$extractRoot = Split-Path -Parent $PSScriptRoot
 $repositoryRoot = Split-Path -Parent (Split-Path -Parent $extractRoot)
 $python = Join-Path $extractRoot ".venv\Scripts\python.exe"
-$builder = Join-Path $extractRoot "review_builder.py"
+$builder = Join-Path $extractRoot "src\cv_extraction\review_builder.py"
 $pdf = Join-Path $repositoryRoot "data\private\anonymized\$DocumentId.pdf"
 $json = Join-Path $repositoryRoot "data\private\extracted\$DocumentId.json"
 $output = Join-Path $repositoryRoot "data\private\reviews\$DocumentId.review.html"

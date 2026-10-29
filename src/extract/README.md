@@ -8,16 +8,67 @@ Module này đọc PDF đã che và ghi JSON có cấu trúc theo schema v1.0, k
 
 ## 2. What does this directory contain? / Thư mục này chứa những gì?
 
-- [run-cv-extract.ps1](run-cv-extract.ps1) — normal extraction command / lệnh extraction thường dùng.
-- [run-cv-review.ps1](run-cv-review.ps1) — offline visual review command / lệnh review trực quan offline.
-- [run_extract.py](run_extract.py) — extraction runner / runner extraction.
-- [extractor.py](extractor.py) — layout and field extraction / trích xuất layout và trường.
-- [schema.py](schema.py) — schema normalization and validation / chuẩn hóa và kiểm tra schema.
+- [scripts/](scripts/) — PowerShell and Python entrypoints for extraction and review / entrypoint PowerShell và Python.
+- [src/cv_extraction/](src/cv_extraction/) — extraction package, readers, schema, and review builder / package extraction.
+- [tests/](tests/) — extraction tests / test extraction.
 - [extracted_cv_sample.json](extracted_cv_sample.json) — schema v1.0 sample / mẫu schema v1.0.
-- [models/](models/) — local ignored model cache / cache model local bị bỏ qua.
+- [models/](models/) — local ignored model cache; never commit it.
+- `.venv/`, `__pycache__/`, `.pytest_cache/`, `.ruff_cache/` — local generated environment/cache; never commit them.
+- Runtime JSON, manifests, and HTML reviews are written to `data/private/`, not this directory.
 
 ## 3. How do I use it? / Sử dụng như thế nào?
 
-Create/activate `src/extract/.venv`, install its reader dependencies, then from the repository root run `.\src\extract\run-cv-extract.ps1 -Reader pymupdf`. Input is `data/private/anonymized/`; output is `data/private/extracted/`.
+### First-time setup / Chạy lần đầu
 
-Tạo/kích hoạt `src/extract/.venv`, cài dependency reader, rồi từ thư mục gốc chạy `.\src\extract\run-cv-extract.ps1 -Reader pymupdf`. Input là `data/private/anonymized/`; output là `data/private/extracted/`.
+Create a separate environment for extraction. Run once, or repeat only after deleting `.venv` or changing dependencies:
+
+```powershell
+cd C:\Users\DaoLe\Documents\KLTN\cv-anonymizer\src\extract
+py -3.12 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install pymupdf transformers
+```
+
+Install optional layout readers only when needed:
+
+```powershell
+python -m pip install "docling>=2,<3"
+python -m pip install "mineru>=4,<5"
+```
+
+### Every later run / Chạy những lần sau
+
+```powershell
+cd C:\Users\DaoLe\Documents\KLTN\cv-anonymizer\src\extract
+.\.venv\Scripts\Activate.ps1
+```
+
+Choose one reader. The script reads all anonymized PDFs from `data/private/anonymized/` and writes JSON plus `manifest.json` to `data/private/extracted/`:
+
+```powershell
+# Recommended fallback chain: Docling -> MinerU -> PyMuPDF
+.\scripts\run-cv-extract.ps1 -Reader auto
+
+# Lightweight local reader
+.\scripts\run-cv-extract.ps1 -Reader pymupdf
+
+# Optional layout-aware readers (must be installed first)
+.\scripts\run-cv-extract.ps1 -Reader docling
+.\scripts\run-cv-extract.ps1 -Reader mineru
+```
+
+Optional Gemini enrichment reads `LLM_API_KEY` and `LLM_MODEL` from the environment; it sends only anonymized text:
+
+```powershell
+.\scripts\run-cv-extract.ps1 -Reader pymupdf -Llm
+```
+
+To create and open an offline visual review for one document, where `<document-id>` matches both the anonymized PDF and extracted JSON:
+
+```powershell
+cd C:\Users\DaoLe\Documents\KLTN\cv-anonymizer
+.\src\extract\scripts\run-cv-review.ps1 -DocumentId <document-id>
+```
+
+The review HTML is created in `data/private/reviews/`. Do not commit files from `data/private/` or API keys.

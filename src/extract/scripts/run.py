@@ -4,11 +4,14 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
 
-from extractor import SectionClassifier, extract_blocks, extract_document, split_sections
-from llm_extract import MockProvider, extract_by_sections, provider_from_environment
-from schema import normalize_payload, preserve_placeholders, validate_payload
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from cv_extraction.extractor import SectionClassifier, extract_blocks, extract_document, split_sections
+from cv_extraction.llm_extract import MockProvider, extract_by_sections, provider_from_environment
+from cv_extraction.schema import normalize_payload, preserve_placeholders, validate_payload
 
 
 def main() -> int:

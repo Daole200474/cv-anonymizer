@@ -564,7 +564,7 @@ def extract_directory(
     for source in sorted(input_dir.glob("*.pdf")):
         payload = extract_document(source, classifier, reader=reader)
         if use_llm:
-            from llm_enricher import enrich_payload
+            from .llm_enricher import enrich_payload
 
             payload = enrich_payload(payload, "\n".join(extract_blocks(source, reader=reader)))
         destination = output_dir / f"{source.stem}.json"

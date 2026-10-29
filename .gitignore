@@ -1,6 +1,11 @@
 # Private CV data and generated pipeline outputs
 # Runtime data belongs only in data/private/ and must never be committed.
-data/private/
+data/private/**
+!data/private/
+!data/private/README.md
+!data/private/*/
+!data/private/*/README.md
+!data/private/*/.gitkeep
 private_inputs/
 private_outputs/
 private_extractions/
