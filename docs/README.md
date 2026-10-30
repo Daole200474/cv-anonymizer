@@ -10,12 +10,16 @@ Thư mục này chứa tài liệu dùng chung về kiến trúc, pipeline, chí
 
 - [architecture.md](architecture.md) — system architecture and deployment boundary / kiến trúc hệ thống.
 - [pipeline.md](pipeline.md) — short end-to-end flow / luồng tổng thể ngắn gọn.
+- [project-plan.md](project-plan.md) — deadline, milestones, scope, and completion criteria / kế hoạch, mốc và tiêu chí hoàn thành.
+- [project-plan-vi.md](project-plan-vi.md) — Vietnamese delivery plan / bản kế hoạch tiếng Việt.
 - [modules/](modules/) — one guide per module / hướng dẫn từng module.
 - [decisions/](decisions/) — ADRs; only `accepted` decisions are effective / quyết định kiến trúc.
 - [research/](research/) — research beyond papers / nghiên cứu rộng hơn paper.
 - [reports/](reports/) — dated QA and benchmark results / báo cáo theo ngày.
 - [prompts/](prompts/) — reusable prompts for AI implementers / prompt dùng giao việc cho AI.
 - [boss-test/](boss-test/README.md) — boss-test documents / tài liệu boss-test.
+
+Literature metadata is organized separately in [`report/papers/`](../report/papers/), with four module folders and one shared `references.xlsx` workbook.
 
 ## 3. How do I use it? / Sử dụng như thế nào?
 

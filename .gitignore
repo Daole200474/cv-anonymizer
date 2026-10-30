@@ -61,3 +61,8 @@ report/*
 !report/slides/.gitkeep
 !report/figures/
 !report/figures/.gitkeep
+!report/papers/
+!report/papers/**/
+!report/papers/**/README.md
+!report/papers/README.md
+!report/papers/references.xlsx
