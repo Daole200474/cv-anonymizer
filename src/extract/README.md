@@ -67,8 +67,8 @@ Optional Gemini enrichment reads `LLM_API_KEY` and `LLM_MODEL` from the environm
 To create and open an offline visual review for one document, where `<document-id>` matches both the anonymized PDF and extracted JSON:
 
 ```powershell
-cd C:\Users\DaoLe\Documents\KLTN\cv-anonymizer
-.\src\extract\scripts\run-cv-review.ps1 -DocumentId <document-id>
+cd C:\Users\DaoLe\Documents\KLTN\cv-anonymizer\src\extract
+.\scripts\run-cv-review.ps1 -DocumentId <document-id>
 ```
 
 The review HTML is created in `data/private/reviews/`. Do not commit files from `data/private/` or API keys.
