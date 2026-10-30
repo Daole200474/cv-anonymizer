@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import io
+import hashlib
+import subprocess
 import time
 from pathlib import Path
 from uuid import UUID
@@ -113,3 +115,54 @@ def test_job_upload_status_and_zip_download_never_exposes_original_name(tmp_path
 
     assert client.delete(f"/jobs/{job_id}").status_code == 204
     assert client.get(f"/jobs/{job_id}").status_code == 404
+
+
+def test_push_done_job_uses_scp_checksum_and_is_idempotent(tmp_path: Path, monkeypatch):
+    runtime = tmp_path / "runtime"
+    store = JobStore(runtime)
+    client = TestClient(create_app(store))
+    response = client.post(
+        "/jobs",
+        files={"files": ("synthetic.pdf", _synthetic_pdf(), "application/pdf")},
+        data={
+            "redact_school": "true",
+            "redact_company": "true",
+            "redact_dob": "true",
+            "redact_gender": "true",
+        },
+    )
+    job_id = response.json()["job_id"]
+    finished = _wait_for_done(client, job_id)
+    file_id = finished["files"][0]["file_id"]
+    output_path = runtime / "anonymized" / job_id / f"{file_id}.pdf"
+    checksum = hashlib.sha256(output_path.read_bytes()).hexdigest()
+
+    monkeypatch.setenv("PUSH_AWS_HOST", "203.0.113.10")
+    monkeypatch.setenv("PUSH_AWS_USER", "ec2-user")
+    monkeypatch.setenv("PUSH_AWS_DIR", "/home/ec2-user/data/anonymized")
+    monkeypatch.setenv("PUSH_KEY_PATH", "/home/devops/.ssh/company-push-key")
+    calls: list[list[str]] = []
+    remote_exists = False
+
+    def fake_run(args, **kwargs):
+        nonlocal remote_exists
+        calls.append(args)
+        if args[0] == "scp":
+            remote_exists = True
+            return subprocess.CompletedProcess(args, 0, "", "")
+        if not remote_exists:
+            return subprocess.CompletedProcess(args, 1, "", "known host")
+        return subprocess.CompletedProcess(args, 0, f"{checksum}  remote.pdf\n", "")
+
+    monkeypatch.setattr("cv_privacy_processor.api.subprocess.run", fake_run)
+    pushed = client.post("/storage/push", json={"job_id": job_id, "actor": "dao"})
+    assert pushed.status_code == 200
+    assert pushed.json()["results"][0]["status"] == "pushed"
+    assert "candidate-real-name" not in pushed.text
+    assert (runtime / "push_log.jsonl").is_file()
+
+    calls.clear()
+    skipped = client.post("/storage/push", json={"job_id": job_id})
+    assert skipped.status_code == 200
+    assert skipped.json()["results"][0]["status"] == "skipped_already_pushed"
+    assert all(args[0] == "ssh" for args in calls)
