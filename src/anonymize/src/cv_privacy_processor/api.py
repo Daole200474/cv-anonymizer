@@ -36,7 +36,7 @@ MAX_FILES_PER_JOB = 1000
 MAX_UPLOAD_BYTES = 20 * 1024 * 1024
 MAX_BATCH_BYTES = 1024 * 1024 * 1024
 SUPPORTED_EXTENSIONS = frozenset({".pdf", ".docx", ".png", ".jpg", ".jpeg"})
-PUBLIC_STATUSES = frozenset({"QUEUED", "PROCESSING", "DONE", "REVIEW_REQUIRED", "FAILED"})
+PUBLIC_STATUSES = frozenset({"QUEUED", "PROCESSING", "DONE", "REVIEW_REQUIRED", "FAILED", "DELETED"})
 
 
 class FileResponseModel(BaseModel):
@@ -61,6 +61,30 @@ class JobResponse(BaseModel):
 class FileListResponse(BaseModel):
     job_id: UUID
     files: list[FileResponseModel]
+
+
+class StorageFileResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    file_id: UUID
+    extension: str
+    status: str
+    output_name: str | None = None
+    raw_available: bool
+    anonymized_available: bool
+
+
+class StorageJobResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    job_id: UUID
+    status: str
+    created_at: datetime
+    files: list[StorageFileResponse]
+
+
+class StorageJobListResponse(BaseModel):
+    jobs: list[StorageJobResponse]
 
 
 class DownloadSelection(BaseModel):
@@ -154,6 +178,110 @@ class JobStore:
     def get(self, job_id: UUID) -> dict[str, Any]:
         with self._lock:
             return self._load(job_id)
+
+    def list_records(self) -> list[dict[str, Any]]:
+        records: list[dict[str, Any]] = []
+        with self._lock:
+            for path in sorted(self.jobs_dir.glob("*.json"), key=lambda item: item.stat().st_mtime, reverse=True):
+                try:
+                    records.append(json.loads(path.read_text(encoding="utf-8")))
+                except (OSError, ValueError):
+                    continue
+        return records
+
+    def _file_record(self, job_id: UUID, file_id: UUID) -> tuple[dict[str, Any], dict[str, Any]]:
+        record = self.get(job_id)
+        for item in record.get("files", []):
+            if item.get("file_id") == str(file_id):
+                return record, item
+        raise HTTPException(status_code=404, detail="Không tìm thấy file trong job.")
+
+    def raw_path(self, job_id: UUID, file_id: UUID) -> Path:
+        _record, item = self._file_record(job_id, file_id)
+        if item.get("raw_deleted"):
+            raise HTTPException(status_code=404, detail="Không tìm thấy CV gốc.")
+        path = self._job_dir(job_id) / f"{file_id}{item.get('extension', '')}"
+        if not path.is_file():
+            raise HTTPException(status_code=404, detail="Không tìm thấy CV gốc.")
+        return path
+
+    def _rewrite_mapping(self, job_id: UUID, removed_file_id: UUID | None = None) -> None:
+        mapping = self.mapping_path(job_id)
+        if not mapping.is_file():
+            return
+        if removed_file_id is None:
+            mapping.unlink(missing_ok=True)
+        else:
+            import csv
+
+            kept: list[list[str]] = []
+            with mapping.open("r", encoding="utf-8-sig", newline="") as handle:
+                for row in csv.reader(handle):
+                    if not row or row[0] == "anonymized_file":
+                        if row:
+                            kept.append(row)
+                        continue
+                    if row[0] != f"{removed_file_id}.pdf":
+                        kept.append(row)
+            if len(kept) <= 1:
+                mapping.unlink(missing_ok=True)
+            else:
+                with mapping.open("w", encoding="utf-8", newline="") as handle:
+                    csv.writer(handle, lineterminator="\n").writerows(kept)
+        self.storage.delete(self.storage.anonymized_bucket, self.storage.mapping_key(str(job_id)))
+        if mapping.is_file():
+            self.storage.put_file(self.storage.anonymized_bucket, self.storage.mapping_key(str(job_id)), mapping)
+
+    def delete_raw_file(self, job_id: UUID, file_id: UUID) -> None:
+        record, item = self._file_record(job_id, file_id)
+        if record.get("status") in {"QUEUED", "PROCESSING"}:
+            raise HTTPException(status_code=409, detail="Job đang xử lý, chưa thể xóa CV gốc.")
+        path = self._job_dir(job_id) / f"{file_id}{item.get('extension', '')}"
+        path.unlink(missing_ok=True)
+        self.storage.delete(self.storage.raw_bucket, self.storage.raw_key(str(job_id), str(file_id), item.get("extension", "")))
+        self._rewrite_mapping(job_id, file_id)
+        item["raw_deleted"] = True
+        self._save(record)
+
+    def delete_raw(self, job_id: UUID) -> None:
+        record = self.get(job_id)
+        if record.get("status") in {"QUEUED", "PROCESSING"}:
+            raise HTTPException(status_code=409, detail="Job đang xử lý, chưa thể xóa CV gốc.")
+        for item in record.get("files", []):
+            file_id = item["file_id"]
+            path = self._job_dir(job_id) / f"{file_id}{item.get('extension', '')}"
+            path.unlink(missing_ok=True)
+            self.storage.delete(self.storage.raw_bucket, self.storage.raw_key(str(job_id), file_id, item.get("extension", "")))
+            item["raw_deleted"] = True
+        self._rewrite_mapping(job_id)
+        self._save(record)
+
+    def delete_anonymized_file(self, job_id: UUID, file_id: UUID) -> None:
+        record, item = self._file_record(job_id, file_id)
+        path = self.output_dir / str(job_id) / f"{file_id}.pdf"
+        path.unlink(missing_ok=True)
+        self.storage.delete(self.storage.anonymized_bucket, self.storage.anonymized_key(str(job_id), str(file_id)))
+        self._rewrite_mapping(job_id, file_id)
+        (self.output_dir / f"{job_id}.zip").unlink(missing_ok=True)
+        item["output_deleted"] = True
+        item["output_name"] = None
+        if item.get("status") == "DONE":
+            item["status"] = "DELETED"
+        self._save(record)
+
+    def delete_anonymized(self, job_id: UUID) -> None:
+        record = self.get(job_id)
+        for item in record.get("files", []):
+            file_id = item["file_id"]
+            (self.output_dir / str(job_id) / f"{file_id}.pdf").unlink(missing_ok=True)
+            self.storage.delete(self.storage.anonymized_bucket, self.storage.anonymized_key(str(job_id), file_id))
+            item["output_deleted"] = True
+            item["output_name"] = None
+            if item.get("status") == "DONE":
+                item["status"] = "DELETED"
+        self._rewrite_mapping(job_id)
+        (self.output_dir / f"{job_id}.zip").unlink(missing_ok=True)
+        self._save(record)
 
     def delete(self, job_id: UUID) -> None:
         with self._lock:
@@ -326,6 +454,31 @@ def _response(record: dict[str, Any]) -> JobResponse:
     )
 
 
+def _storage_response(record: dict[str, Any], store: JobStore) -> StorageJobResponse:
+    files: list[StorageFileResponse] = []
+    job_id = UUID(record["job_id"])
+    for item in record.get("files", []):
+        file_id = UUID(item["file_id"])
+        raw_path = store._job_dir(job_id) / f"{file_id}{item.get('extension', '')}"
+        output_path = store.output_dir / str(job_id) / f"{file_id}.pdf"
+        files.append(
+            StorageFileResponse(
+                file_id=file_id,
+                extension=item.get("extension", ""),
+                status=item.get("status", "FAILED"),
+                output_name=item.get("output_name"),
+                raw_available=raw_path.is_file() and not item.get("raw_deleted", False),
+                anonymized_available=output_path.is_file() and not item.get("output_deleted", False),
+            )
+        )
+    return StorageJobResponse(
+        job_id=job_id,
+        status=_public_status(record),
+        created_at=datetime.fromisoformat(record["created_at"]),
+        files=files,
+    )
+
+
 def create_app(store: JobStore | None = None) -> FastAPI:
     job_store = store or JobStore()
     app = FastAPI(title="CV Anonymizer API", version="0.1.0")
@@ -333,6 +486,10 @@ def create_app(store: JobStore | None = None) -> FastAPI:
     @app.get("/health")
     def health() -> dict[str, str]:
         return {"status": "ok"}
+
+    @app.get("/storage/jobs", response_model=StorageJobListResponse)
+    def list_storage_jobs() -> StorageJobListResponse:
+        return StorageJobListResponse(jobs=[_storage_response(record, job_store) for record in job_store.list_records()])
 
     @app.post("/jobs", response_model=JobResponse, status_code=202)
     async def create_job(
@@ -434,6 +591,28 @@ def create_app(store: JobStore | None = None) -> FastAPI:
                 if item["status"] == "DONE"
             ],
         )
+
+    @app.get("/jobs/{job_id}/raw/{file_id}")
+    def download_raw_file(job_id: UUID, file_id: UUID) -> FileResponse:
+        path = job_store.raw_path(job_id, file_id)
+        media_types = {".pdf": "application/pdf", ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg"}
+        return FileResponse(path, media_type=media_types.get(path.suffix.lower(), "application/octet-stream"), filename=path.name)
+
+    @app.delete("/jobs/{job_id}/raw/{file_id}", status_code=204)
+    def delete_raw_file(job_id: UUID, file_id: UUID) -> None:
+        job_store.delete_raw_file(job_id, file_id)
+
+    @app.delete("/jobs/{job_id}/raw", status_code=204)
+    def delete_raw_files(job_id: UUID) -> None:
+        job_store.delete_raw(job_id)
+
+    @app.delete("/jobs/{job_id}/anonymized/{file_id}", status_code=204)
+    def delete_anonymized_file(job_id: UUID, file_id: UUID) -> None:
+        job_store.delete_anonymized_file(job_id, file_id)
+
+    @app.delete("/jobs/{job_id}/anonymized", status_code=204)
+    def delete_anonymized_files(job_id: UUID) -> None:
+        job_store.delete_anonymized(job_id)
 
     def _zip_response(job_id: UUID, selected_ids: set[UUID] | None = None) -> FileResponse:
         record = job_store.get(job_id)

@@ -92,5 +92,24 @@ def test_job_upload_status_and_zip_download_never_exposes_original_name(tmp_path
     with zipfile.ZipFile(io.BytesIO(selected_archive.content)) as zipped:
         assert zipped.namelist() == [f"{file_id}.pdf", "anonymize-mapping.csv"]
 
+    storage_jobs = client.get("/storage/jobs")
+    assert storage_jobs.status_code == 200
+    storage_file = storage_jobs.json()["jobs"][0]["files"][0]
+    assert storage_file["raw_available"] is True
+    assert storage_file["anonymized_available"] is True
+    raw = client.get(f"/jobs/{job_id}/raw/{file_id}")
+    assert raw.status_code == 200
+    assert raw.content.startswith(b"%PDF-")
+
+    assert client.delete(f"/jobs/{job_id}/raw/{file_id}").status_code == 204
+    after_raw_delete = client.get("/storage/jobs").json()["jobs"][0]["files"][0]
+    assert after_raw_delete["raw_available"] is False
+    assert after_raw_delete["anonymized_available"] is True
+
+    assert client.delete(f"/jobs/{job_id}/anonymized/{file_id}").status_code == 204
+    after_output_delete = client.get("/storage/jobs").json()["jobs"][0]["files"][0]
+    assert after_output_delete["raw_available"] is False
+    assert after_output_delete["anonymized_available"] is False
+
     assert client.delete(f"/jobs/{job_id}").status_code == 204
     assert client.get(f"/jobs/{job_id}").status_code == 404
