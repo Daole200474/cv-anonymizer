@@ -1,0 +1,76 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+import bcrypt
+from fastapi.testclient import TestClient
+
+from app import app
+
+
+def _pdf_bytes() -> bytes:
+    return b"%PDF-1.4\nsynthetic anonymized PDF\n%%EOF\n"
+
+
+def _client(monkeypatch, tmp_path: Path) -> TestClient:
+    data_dir = tmp_path / "anonymized"
+    data_dir.mkdir()
+    (data_dir / "candidate-001.pdf").write_bytes(_pdf_bytes())
+    (data_dir / "mapping.csv").write_text("not served", encoding="utf-8")
+    outside = tmp_path / "outside.pdf"
+    outside.write_bytes(_pdf_bytes())
+    try:
+        (data_dir / "outside-link.pdf").symlink_to(outside)
+    except OSError:
+        # Windows may require Developer Mode/admin rights for symlink creation.
+        pass
+    monkeypatch.setenv("VIEWER_DATA_DIR", str(data_dir))
+    monkeypatch.setenv("VIEWER_USERNAME", "dao")
+    monkeypatch.setenv("VIEWER_PASSWORD_HASH", bcrypt.hashpw(b"secret", bcrypt.gensalt()).decode())
+    monkeypatch.setenv("VIEWER_SESSION_SECRET", "local-test-secret-that-is-long-enough")
+    return TestClient(app)
+
+
+def test_health_is_public_and_root_requires_login(monkeypatch, tmp_path):
+    client = _client(monkeypatch, tmp_path)
+    assert client.get("/health").json() == {"status": "ok"}
+    response = client.get("/", follow_redirects=False)
+    assert response.status_code == 303
+    assert response.headers["location"] == "/login"
+
+
+def test_login_and_list_anonymized_pdf(monkeypatch, tmp_path):
+    client = _client(monkeypatch, tmp_path)
+    bad = client.post("/login", data={"username": "dao", "password": "wrong"}, follow_redirects=False)
+    assert bad.status_code == 303
+    assert bad.headers["location"] == "/login?error=invalid"
+
+    good = client.post("/login", data={"username": "dao", "password": "secret"}, follow_redirects=False)
+    assert good.status_code == 303
+    page = client.get("/")
+    assert page.status_code == 200
+    assert "candidate-001.pdf" in page.text
+    assert "mapping.csv" not in page.text
+    assert "outside-link.pdf" not in page.text
+
+
+def test_pdf_view_and_download_are_protected_and_path_safe(monkeypatch, tmp_path):
+    client = _client(monkeypatch, tmp_path)
+    assert client.get("/cv/candidate-001.pdf", follow_redirects=False).status_code == 303
+    client.post("/login", data={"username": "dao", "password": "secret"})
+
+    detail = client.get("/cv/candidate-001.pdf")
+    assert detail.status_code == 200
+    assert "/cv/candidate-001.pdf/content" in detail.text
+    inline = client.get("/cv/candidate-001.pdf/content")
+    assert inline.status_code == 200
+    assert inline.headers["content-type"].startswith("application/pdf")
+    assert inline.content.startswith(b"%PDF-")
+    download = client.get("/cv/candidate-001.pdf/download")
+    assert download.status_code == 200
+    assert download.content.startswith(b"%PDF-")
+
+    assert client.get("/cv/mapping.csv/content").status_code == 404
+    assert client.get("/cv/../outside.pdf/content", follow_redirects=False).status_code in {404, 307}
+    if (Path(tmp_path) / "anonymized" / "outside-link.pdf").exists():
+        assert client.get("/cv/outside-link.pdf/content").status_code == 404

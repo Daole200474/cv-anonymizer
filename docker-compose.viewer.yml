@@ -1,0 +1,13 @@
+services:
+  viewer:
+    build:
+      context: ./src/anonymize/ui/viewer
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      VIEWER_DATA_DIR: /data/anonymized
+    volumes:
+      - /home/ec2-user/data/anonymized:/data/anonymized:ro
+    ports:
+      - "8002:8002"
