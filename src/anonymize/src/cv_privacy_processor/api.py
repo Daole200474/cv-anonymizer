@@ -10,11 +10,15 @@ from __future__ import annotations
 
 from dataclasses import replace
 from datetime import datetime, timezone
+import hashlib
 import json
 import multiprocessing
 import os
 from pathlib import Path
+import re
+import shlex
 import shutil
+import subprocess
 import threading
 from typing import Any
 from uuid import UUID, uuid4
@@ -70,6 +74,7 @@ class StorageFileResponse(BaseModel):
     extension: str
     status: str
     output_name: str | None = None
+    push_status: str | None = None
     raw_available: bool
     anonymized_available: bool
 
@@ -89,6 +94,23 @@ class StorageJobListResponse(BaseModel):
 
 class DownloadSelection(BaseModel):
     file_ids: list[UUID] = Field(default_factory=list)
+
+
+class PushJobRequest(BaseModel):
+    job_id: UUID
+    actor: str | None = None
+
+
+class PushFileResult(BaseModel):
+    filename: str
+    status: str
+    sha256: str | None = None
+    error: str | None = None
+
+
+class PushJobResponse(BaseModel):
+    job_id: UUID
+    results: list[PushFileResult]
 
 
 def _runtime_root() -> Path:
@@ -430,6 +452,183 @@ class JobStore:
     def mapping_path(self, job_id: UUID) -> Path:
         return self.mapping_dir / f"{job_id}.csv"
 
+    def push_log_path(self) -> Path:
+        return self.root / "push_log.jsonl"
+
+    def _push_config(self) -> dict[str, str]:
+        values = {
+            "host": os.environ.get("PUSH_AWS_HOST", "").strip(),
+            "user": os.environ.get("PUSH_AWS_USER", "").strip(),
+            "remote_dir": os.environ.get("PUSH_AWS_DIR", "").strip(),
+            "key_path": os.environ.get("PUSH_KEY_PATH", "").strip(),
+        }
+        if any(not value for value in values.values()):
+            raise HTTPException(status_code=503, detail="Push AWS chưa được cấu hình trên server công ty.")
+        if any("\n" in value or "\r" in value for value in values.values()):
+            raise HTTPException(status_code=503, detail="Cấu hình push AWS không hợp lệ.")
+        if not values["remote_dir"].startswith("/") or any(char in values["remote_dir"] for char in "`$;|&"):
+            raise HTTPException(status_code=503, detail="PUSH_AWS_DIR không hợp lệ.")
+        if not re.fullmatch(r"[A-Za-z0-9_.@:-]+", values["host"]):
+            raise HTTPException(status_code=503, detail="PUSH_AWS_HOST không hợp lệ.")
+        if not re.fullmatch(r"[A-Za-z0-9_.-]+", values["user"]):
+            raise HTTPException(status_code=503, detail="PUSH_AWS_USER không hợp lệ.")
+        return values
+
+    @staticmethod
+    def _sha256(path: Path) -> str:
+        digest = hashlib.sha256()
+        with path.open("rb") as handle:
+            for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+                digest.update(chunk)
+        return digest.hexdigest()
+
+    @staticmethod
+    def _safe_output_path(job_id: UUID, item: dict[str, Any], output_dir: Path) -> Path:
+        filename = str(item.get("output_name") or "")
+        if Path(filename).name != filename or Path(filename).suffix.lower() != ".pdf":
+            raise ValueError("INVALID_ANONYMIZED_FILENAME")
+        job_output_dir = (output_dir / str(job_id)).resolve()
+        candidate = job_output_dir / filename
+        if candidate.is_symlink():
+            raise ValueError("ANONYMIZED_FILE_NOT_FOUND")
+        path = candidate.resolve()
+        if not path.is_relative_to(job_output_dir) or not path.is_file():
+            raise ValueError("ANONYMIZED_FILE_NOT_FOUND")
+        return path
+
+    @staticmethod
+    def _ssh_base(config: dict[str, str]) -> list[str]:
+        return [
+            "ssh",
+            "-i",
+            config["key_path"],
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            "StrictHostKeyChecking=yes",
+            "-o",
+            "ConnectTimeout=10",
+            f"{config['user']}@{config['host']}",
+        ]
+
+    def _remote_sha256(self, config: dict[str, str], remote_path: str) -> str | None:
+        command = f"sha256sum -- {shlex.quote(remote_path)}"
+        try:
+            result = subprocess.run(
+                self._ssh_base(config) + [command],
+                capture_output=True,
+                text=True,
+                timeout=30,
+                check=False,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            return None
+        if result.returncode != 0:
+            return None
+        match = re.search(r"\b([0-9a-fA-F]{64})\b", result.stdout or "")
+        return match.group(1).lower() if match else None
+
+    def _scp(self, config: dict[str, str], source: Path, remote_path: str) -> tuple[bool, str | None]:
+        destination = f"{config['user']}@{config['host']}:{remote_path}"
+        try:
+            result = subprocess.run(
+                [
+                    "scp",
+                    "-i",
+                    config["key_path"],
+                    "-o",
+                    "BatchMode=yes",
+                    "-o",
+                    "StrictHostKeyChecking=yes",
+                    "-o",
+                    "ConnectTimeout=10",
+                    str(source),
+                    destination,
+                ],
+                capture_output=True,
+                text=True,
+                timeout=120,
+                check=False,
+            )
+        except FileNotFoundError:
+            return False, "SCP_NOT_AVAILABLE"
+        except subprocess.TimeoutExpired:
+            return False, "SCP_TIMEOUT"
+        if result.returncode != 0:
+            return False, "SCP_FAILED"
+        return True, None
+
+    def _append_push_log(self, job_id: UUID, filename: str, sha256: str | None, actor: str, status: str, error: str | None = None) -> None:
+        payload = {
+            "job_id": str(job_id),
+            "filename": filename,
+            "sha256": sha256,
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "actor": actor[:100],
+            "status": status,
+        }
+        if error:
+            payload["error"] = error
+        path = self.push_log_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps(payload, ensure_ascii=False) + "\n")
+
+    def push_job(self, job_id: UUID, actor: str | None = None) -> list[PushFileResult]:
+        config = self._push_config()
+        record = self.get(job_id)
+        if record.get("status") != "DONE":
+            raise HTTPException(status_code=409, detail="Chỉ có thể đẩy job ở trạng thái DONE.")
+        actor_name = (actor or os.environ.get("PUSH_ACTOR", "unknown")).strip() or "unknown"
+        if "\n" in actor_name or "\r" in actor_name:
+            actor_name = "unknown"
+        results: list[PushFileResult] = []
+        for item in record.get("files", []):
+            filename = str(item.get("output_name") or "")
+            if item.get("status") != "DONE":
+                continue
+            try:
+                source = self._safe_output_path(job_id, item, self.output_dir)
+                checksum = self._sha256(source)
+                remote_path = f"{config['remote_dir'].rstrip('/')}/{source.name}"
+                existing = self._remote_sha256(config, remote_path)
+                if existing:
+                    if existing == checksum:
+                        status = "skipped_already_pushed"
+                        item["push_status"] = status
+                        self._append_push_log(job_id, filename, checksum, actor_name, status)
+                        results.append(PushFileResult(filename=filename, status=status, sha256=checksum))
+                    else:
+                        status = "failed"
+                        error = "REMOTE_CHECKSUM_MISMATCH"
+                        item["push_status"] = status
+                        self._append_push_log(job_id, filename, checksum, actor_name, status, error)
+                        results.append(PushFileResult(filename=filename, status=status, sha256=checksum, error=error))
+                    continue
+                pushed, error = self._scp(config, source, remote_path)
+                if not pushed:
+                    item["push_status"] = "failed"
+                    self._append_push_log(job_id, filename, checksum, actor_name, "failed", error)
+                    results.append(PushFileResult(filename=filename, status="failed", sha256=checksum, error=error))
+                    continue
+                remote_checksum = self._remote_sha256(config, remote_path)
+                if remote_checksum != checksum:
+                    error = "CHECKSUM_MISMATCH"
+                    item["push_status"] = "failed"
+                    self._append_push_log(job_id, filename, checksum, actor_name, "failed", error)
+                    results.append(PushFileResult(filename=filename, status="failed", sha256=checksum, error=error))
+                    continue
+                item["push_status"] = "pushed"
+                self._append_push_log(job_id, filename, checksum, actor_name, "pushed")
+                results.append(PushFileResult(filename=filename, status="pushed", sha256=checksum))
+            except (OSError, ValueError) as exc:
+                error = str(exc) or "PUSH_VALIDATION_FAILED"
+                item["push_status"] = "failed"
+                self._append_push_log(job_id, filename or "unknown", None, actor_name, "failed", error)
+                results.append(PushFileResult(filename=filename or "unknown", status="failed", error=error))
+        self._save(record)
+        return results
+
 
 def _run_job_process(root: str, job_id: str) -> None:
     store = JobStore(Path(root))
@@ -467,6 +666,7 @@ def _storage_response(record: dict[str, Any], store: JobStore) -> StorageJobResp
                 extension=item.get("extension", ""),
                 status=item.get("status", "FAILED"),
                 output_name=item.get("output_name"),
+                push_status=item.get("push_status"),
                 raw_available=raw_path.is_file() and not item.get("raw_deleted", False),
                 anonymized_available=output_path.is_file() and not item.get("output_deleted", False),
             )
@@ -490,6 +690,11 @@ def create_app(store: JobStore | None = None) -> FastAPI:
     @app.get("/storage/jobs", response_model=StorageJobListResponse)
     def list_storage_jobs() -> StorageJobListResponse:
         return StorageJobListResponse(jobs=[_storage_response(record, job_store) for record in job_store.list_records()])
+
+    @app.post("/storage/push", response_model=PushJobResponse)
+    def push_storage_job(payload: PushJobRequest) -> PushJobResponse:
+        results = job_store.push_job(payload.job_id, payload.actor)
+        return PushJobResponse(job_id=payload.job_id, results=results)
 
     @app.post("/jobs", response_model=JobResponse, status_code=202)
     async def create_job(

@@ -40,3 +40,23 @@ Follow [`viewer/README.md`](viewer/README.md). The viewer reads only the externa
 Do not open the HTML files with `file://`; run the corresponding FastAPI application first.
 
 Không mở HTML bằng `file://`; hãy chạy đúng ứng dụng FastAPI trước.
+
+## 4. Push anonymized PDFs to AWS / Đẩy PDF đã che lên AWS
+
+The internal storage page has an **Đẩy lên AWS** button for jobs in `DONE` status. The browser only calls `POST /storage/push` with the `job_id`; it never receives an AWS key, token or SSH path. The company server performs SCP/SSH, verifies SHA-256, skips an already matching remote file, and writes `push_log.jsonl` under the API runtime directory. Raw CVs and mapping files are never sent.
+
+Trang quản lý nội bộ có nút **Đẩy lên AWS** cho job ở trạng thái `DONE`. Trình duyệt chỉ gọi `POST /storage/push` với `job_id`, không nhận key AWS, token hoặc đường dẫn SSH. Server công ty tự chạy SCP/SSH, kiểm tra SHA-256, bỏ qua file đã có cùng hash và ghi `push_log.jsonl` trong runtime API. CV gốc và mapping không bao giờ được gửi.
+
+Configure these variables only on the company server. Do not commit them:
+
+```text
+PUSH_AWS_HOST=<Elastic-IP-EC2>
+PUSH_AWS_USER=ec2-user
+PUSH_AWS_DIR=/home/ec2-user/data/anonymized
+PUSH_KEY_PATH=/home/devops/.ssh/company-push-key
+PUSH_ACTOR=devops
+```
+
+The AWS host must already trust the public key for `PUSH_KEY_PATH`. Host-key checking is strict; the code does not accept an unknown host key automatically. The push operation does not delete files from the company server.
+
+Public key setup and AWS security-group rules must be performed manually by the operator. Unit tests mock SCP/SSH and never contact AWS.
