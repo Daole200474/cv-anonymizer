@@ -661,8 +661,8 @@ def create_app(store: JobStore | None = None) -> FastAPI:
         Path(os.environ["CV_ANONYMIZER_UI_DIR"]).expanduser()
         if os.environ.get("CV_ANONYMIZER_UI_DIR")
         else Path("/nonexistent"),
-        Path("/app/ui"),
-        Path(__file__).resolve().parents[2] / "ui",
+        Path("/app/ui/anonymizer"),
+        Path(__file__).resolve().parents[2] / "ui" / "anonymizer",
     ]
     ui_dir = next((candidate for candidate in ui_candidates if candidate.is_dir()), None)
     if ui_dir is not None:

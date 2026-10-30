@@ -1,0 +1,5 @@
+<!doctype html>
+<html lang="vi">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CV Viewer · Đăng nhập</title><link rel="stylesheet" href="/static/style.css"></head>
+<body class="auth-page"><main class="auth-card"><div class="eyebrow">AWS anonymized viewer</div><h1>Đăng nhập viewer</h1><p class="muted">Chỉ xem các CV đã được che. CV gốc không được đưa lên AWS.</p>{% if error == 'invalid' %}<div class="alert error">Thông tin đăng nhập không đúng.</div>{% elif error == 'not_configured' %}<div class="alert error">Viewer chưa được cấu hình tài khoản.</div>{% endif %}<form method="post" action="/login"><label>Tài khoản<input name="username" autocomplete="username" required></label><label>Mật khẩu<input type="password" name="password" autocomplete="current-password" required></label><button class="primary" type="submit">Đăng nhập</button></form></main></body>
+</html>
