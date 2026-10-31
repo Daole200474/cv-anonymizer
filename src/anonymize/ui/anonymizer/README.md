@@ -53,6 +53,9 @@ Mở giao diện bằng địa chỉ nội bộ của server, ví dụ `http://1
 1. Upload một hoặc nhiều CV tổng hợp.
 2. Chọn các trường cần che và bấm **Bắt đầu che**.
 3. Mở **Quản lý job và dữ liệu trên server** để xem file gốc, PDF đã che, ZIP và mapping.
+   - Bấm **Mở CV gốc** để xem CV chưa che ở khung bên trái.
+   - Bấm **Xem PDF** tương ứng để mở PDF đã che ở khung bên phải và so sánh trực tiếp.
+   - Hai khung preview chỉ hiển thị trong trang quản lý nội bộ; không tạo bản sao mới trên server.
 4. Chỉ khi job ở trạng thái `DONE` mới dùng **Đẩy lên AWS**.
 
 CV gốc, mapping và file runtime không được commit lên GitHub. Chỉ PDF đã che mới được phép đẩy sang viewer AWS.

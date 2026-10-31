@@ -74,3 +74,16 @@ def test_pdf_view_and_download_are_protected_and_path_safe(monkeypatch, tmp_path
     assert client.get("/cv/../outside.pdf/content", follow_redirects=False).status_code in {404, 307}
     if (Path(tmp_path) / "anonymized" / "outside-link.pdf").exists():
         assert client.get("/cv/outside-link.pdf/content").status_code == 404
+
+
+def test_delete_pdf_requires_login_and_removes_only_selected_file(monkeypatch, tmp_path):
+    client = _client(monkeypatch, tmp_path)
+    denied = client.post("/cv/candidate-001.pdf/delete", follow_redirects=False)
+    assert denied.status_code == 303
+    assert Path(tmp_path, "anonymized", "candidate-001.pdf").exists()
+
+    client.post("/login", data={"username": "dao", "password": "secret"})
+    response = client.post("/cv/candidate-001.pdf/delete", follow_redirects=False)
+    assert response.status_code == 303
+    assert response.headers["location"] == "/"
+    assert not Path(tmp_path, "anonymized", "candidate-001.pdf").exists()

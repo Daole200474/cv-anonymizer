@@ -109,6 +109,7 @@ def listed_pdfs() -> list[dict[str, object]]:
                 "modified_at": datetime.fromtimestamp(stat.st_mtime, tz=timezone.utc),
                 "view_url": f"/cv/{quote(resolved.name)}",
                 "download_url": f"/cv/{quote(resolved.name)}/download",
+                "delete_url": f"/cv/{quote(resolved.name)}/delete",
             }
         )
     return sorted(files, key=lambda item: str(item["filename"]).casefold())
@@ -205,3 +206,17 @@ def download_pdf(request: Request, filename: str):
     except FileNotFoundError:
         return HTMLResponse("Not found", status_code=404)
     return FileResponse(path, media_type="application/pdf", filename=path.name)
+
+
+@app.post("/cv/{filename}/delete")
+def delete_pdf(request: Request, filename: str):
+    """Delete one anonymized PDF after authenticated confirmation in the UI."""
+    redirect = require_login(request)
+    if redirect:
+        return redirect
+    try:
+        path = safe_pdf(filename)
+    except FileNotFoundError:
+        return HTMLResponse("Not found", status_code=404)
+    path.unlink()
+    return RedirectResponse("/", status_code=303)

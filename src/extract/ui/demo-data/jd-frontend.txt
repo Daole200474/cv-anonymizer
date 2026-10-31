@@ -1,0 +1,1 @@
+Frontend Developer cần React, TypeScript, JavaScript, HTML, CSS và responsive design. Ứng viên phối hợp với designer để xây dựng giao diện web và cải thiện accessibility.

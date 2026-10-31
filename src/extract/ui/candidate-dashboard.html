@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Candidate Dashboard · CV Extraction</title>
+  <style>
+    :root{--ink:#14243a;--muted:#64748b;--line:#d8e2ee;--bg:#eef4f8;--card:#fff;--navy:#102a43;--blue:#1976a8;--cyan:#38bdf8;--green:#15803d;--amber:#b45309;--red:#b42318;--purple:#7758d9;--shadow:0 18px 45px #102a4317}
+    *{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 10% 0,#d9f0fc 0,#eef4f8 38%,#f8fafc 100%);font:15px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink)}
+    header{background:linear-gradient(120deg,#071c33,#123f61 60%,#16799d);color:#fff;padding:34px max(22px,calc((100% - 1240px)/2));box-shadow:0 10px 32px #071c3335}.eyebrow{font-size:12px;letter-spacing:.14em;text-transform:uppercase;opacity:.7;font-weight:800}.hero{display:flex;justify-content:space-between;gap:24px;align-items:end}h1{font-size:clamp(28px,5vw,52px);margin:8px 0 3px;letter-spacing:-.045em}.hero p{margin:0;color:#d5e8f4;max-width:650px}.pill{border:1px solid #ffffff4d;border-radius:999px;padding:9px 14px;background:#ffffff13;white-space:nowrap;font-weight:700}
+    main{max-width:1240px;margin:0 auto;padding:26px 18px 60px}.toolbar,.panel,.card{background:var(--card);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow)}.toolbar{padding:18px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;gap:12px;align-items:end}.field label{display:block;font-size:12px;color:var(--muted);font-weight:800;text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px}.field input{width:100%;border:1px solid var(--line);border-radius:10px;padding:11px;background:#fbfdff;color:var(--ink)}button{border:0;border-radius:10px;padding:11px 15px;font:inherit;font-weight:800;cursor:pointer}.primary{background:var(--blue);color:#fff}.secondary{background:#eaf1f7;color:var(--ink)}button:hover{filter:brightness(.96)}button:disabled{opacity:.45;cursor:not-allowed}.hint{color:var(--muted);font-size:13px;margin:12px 3px 0}.error{color:var(--red);font-weight:700;margin:12px 3px;min-height:21px}
+    #dashboard{display:none}.layout{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(320px,.65fr);gap:18px;margin-top:18px}.panel{padding:22px}.identity{display:flex;justify-content:space-between;gap:18px;border-bottom:1px solid var(--line);padding-bottom:18px}.identity h2{font-size:30px;margin:0;letter-spacing:-.03em}.id{font:12px ui-monospace,monospace;color:var(--muted);word-break:break-all}.role{display:inline-flex;background:#e7f6fd;color:#0d6795;border:1px solid #a8def2;border-radius:999px;padding:6px 10px;font-weight:800;height:max-content}.summary{font-size:17px;line-height:1.65;margin:18px 0;color:#2b425b}.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.stat{background:#f5f8fb;border:1px solid var(--line);border-radius:13px;padding:12px}.stat b{display:block;font-size:24px;color:var(--navy)}.stat span{font-size:12px;color:var(--muted)}
+    .section-title{display:flex;align-items:center;justify-content:space-between;margin:24px 0 10px}.section-title h3{margin:0;font-size:17px}.tag{font-size:11px;border-radius:999px;padding:4px 8px;font-weight:800;background:#edf2f7;color:var(--muted)}.tag.derived{background:#fff5da;color:var(--amber)}.tag.uncertain{background:#fff0ef;color:var(--red)}.fact-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.fact{border:1px solid var(--line);border-radius:14px;padding:15px;background:linear-gradient(140deg,#fff,#f8fbfd)}.fact h4{margin:0 0 8px;font-size:15px}.fact ul{margin:0;padding-left:18px;color:#30465d}.fact li{margin:4px 0}.muted{color:var(--muted)}.empty{color:var(--muted);font-style:italic}.education,.experience{border:1px solid var(--line);border-radius:13px;padding:13px;margin:8px 0}.experience strong{font-size:15px}.experience small{color:var(--muted)}
+    .fit-card{background:linear-gradient(145deg,#102a43,#155b80);color:#fff;border:0}.fit-card .muted{color:#c9dfeb}.fit-title{display:flex;justify-content:space-between;align-items:center;gap:10px}.fit-title h2{margin:0;font-size:21px}.match-score{font-size:42px;font-weight:900;letter-spacing:-.06em}.score-note{font-size:12px;color:#c9dfeb}.role-fit{background:#ffffff12;border:1px solid #ffffff2b;border-radius:13px;padding:13px;margin-top:12px}.role-fit-head{display:flex;justify-content:space-between;gap:12px}.role-fit strong{font-size:15px}.bar{height:8px;background:#ffffff24;border-radius:99px;overflow:hidden;margin:9px 0}.bar i{display:block;height:100%;background:var(--cyan);border-radius:99px}.role-fit small{color:#c9dfeb}.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}.chip{border-radius:999px;padding:4px 8px;font-size:11px;font-weight:800;background:#e7f6fd;color:#0d6795}.chip.missing{background:#fff0ef;color:#a72d26}.uncertainty{border-left:4px solid var(--amber);background:#fff9ec;border-radius:9px;padding:12px;color:#704b13}.uncertainty div{margin:7px 0}.note{font-size:12px;color:#d8e8ef;margin-top:15px}.source{font-size:11px;color:var(--muted);margin-top:15px}
+    @media(max-width:900px){.toolbar{grid-template-columns:1fr 1fr}.layout{grid-template-columns:1fr}.hero{align-items:start;flex-direction:column}.stats{grid-template-columns:repeat(2,1fr)}}@media(max-width:560px){.toolbar,.fact-grid{grid-template-columns:1fr}.identity{flex-direction:column}.stats{grid-template-columns:repeat(2,1fr)}main{padding:16px 10px 40px}.panel{padding:16px}}
+    .scout-shell{position:relative;overflow:hidden;background:linear-gradient(145deg,#071c33,#0e3858 58%,#146f89);color:#fff;border:0}.scout-shell:before{content:"";position:absolute;width:330px;height:330px;border:1px solid #ffffff22;border-radius:50%;right:-110px;top:-150px;box-shadow:0 0 0 28px #ffffff08,0 0 0 56px #ffffff05}.scout-shell>*{position:relative}.identity{border-bottom-color:#ffffff2b}.identity-main{display:flex;align-items:center;gap:14px}.avatar{display:grid;place-items:center;width:64px;height:64px;border-radius:18px;background:linear-gradient(145deg,#38bdf8,#7758d9);font-size:25px;font-weight:950;box-shadow:0 10px 25px #020b163d}.scout-shell .id,.scout-shell .summary,.scout-shell .source{color:#b7d1df}.scout-shell h2{color:#fff}.scout-shell .role{background:#ffffff18;border-color:#ffffff42;color:#bdeeff}.evidence-strip{display:flex;align-items:center;gap:16px;margin:18px 0;padding:14px;border:1px solid #ffffff20;border-radius:15px;background:#ffffff0d}.evidence-ring{--coverage:0deg;width:72px;height:72px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(#38bdf8 var(--coverage),#ffffff1c 0);position:relative;flex:none}.evidence-ring:after{content:"";position:absolute;inset:7px;background:#0e3858;border-radius:50%}.evidence-ring span{position:relative;z-index:1;font-weight:900}.evidence-copy strong{display:block;font-size:15px}.evidence-copy small{color:#b7d1df}.skill-cloud{display:flex;flex-wrap:wrap;gap:7px;margin-top:10px}.skill-chip{padding:6px 10px;border-radius:999px;background:#ffffff12;border:1px solid #ffffff25;color:#d9f4ff;font-size:12px;font-weight:750}.skill-chip.primary{background:#38bdf826;border-color:#38bdf86e;color:#e5faff}.scout-shell .stat{background:#ffffff0d;border-color:#ffffff1f}.scout-shell .stat b{color:#fff}.scout-shell .stat span{color:#b7d1df}.timeline{position:relative;padding-left:21px}.timeline:before{content:"";position:absolute;left:6px;top:5px;bottom:5px;width:2px;background:linear-gradient(#38bdf8,#7758d9,#d8e2ee)}.timeline .experience{position:relative;background:#fbfdff}.timeline .experience:before{content:"";position:absolute;left:-21px;top:18px;width:10px;height:10px;background:#38bdf8;border:3px solid #fff;border-radius:50%;box-shadow:0 0 0 2px #38bdf8}.fit-card{box-shadow:0 16px 40px #102a4340}.fit-card .role-fit{transition:transform .18s,background .18s}.fit-card .role-fit:hover{transform:translateY(-2px);background:#ffffff1d}.scout-kicker{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#91cde4;font-weight:900;margin-bottom:5px}
+  </style>
+</head>
+<body>
+  <header><div class="hero"><div><div class="eyebrow">Offline CV extraction workspace</div><h1>Candidate Dashboard</h1><p>Candidate card trực quan từ JSON extraction. Chỉ dùng dữ liệu CV đã anonymize; mọi điểm phù hợp JD đều được đánh dấu là suy luận.</p></div><div class="pill">Local only · No upload</div></div></header>
+  <main>
+    <section class="toolbar" aria-label="Chọn dữ liệu">
+      <div class="field"><label for="jsonFile">Candidate JSON</label><input id="jsonFile" type="file" accept=".json,application/json"></div>
+      <div class="field"><label for="jdFile">JD file (optional)</label><input id="jdFile" type="file" accept=".txt,.md,text/plain,text/markdown"></div>
+      <div class="field"><label for="roleFile">Role profiles (optional)</label><input id="roleFile" type="file" accept=".json,application/json"></div>
+      <button id="reset" class="secondary" type="button">Làm mới</button>
+    </section>
+    <p class="hint">Chọn một JSON trong <code>data/private/extracted/</code>. Có thể dán JD vào ô bên dưới sau khi mở JSON.</p>
+    <div id="error" class="error" role="alert"></div>
+    <section id="dashboard">
+      <div class="layout">
+        <article class="panel scout-shell">
+          <div class="identity"><div class="identity-main"><div id="avatarInitial" class="avatar">CV</div><div><div id="candidateId" class="id"></div><h2 id="candidateName">Ứng viên anonymized</h2></div></div><div id="targetRole" class="role">Chưa suy ra role</div></div>
+          <p id="summary" class="summary"></p>
+          <div id="stats" class="stats"></div>
+          <div class="evidence-strip"><div id="coverageRing" class="evidence-ring"><span id="coverageValue">0%</span></div><div class="evidence-copy"><div class="scout-kicker">Evidence profile</div><strong id="coverageLabel">Chưa có dữ liệu</strong><small>Coverage của các nhóm dữ kiện trong JSON, không phải điểm năng lực.</small></div></div>
+          <div class="section-title"><h3>Skill constellation</h3><span class="tag">extracted</span></div><div id="skillCloud" class="skill-cloud"></div>
+          <div class="section-title"><h3>Thông tin theo nhóm</h3><span class="tag">extracted</span></div>
+          <div id="facts" class="fact-grid"></div>
+          <div class="section-title"><h3>Học vấn</h3><span class="tag">extracted</span></div><div id="education"></div>
+          <div class="section-title"><h3>Kinh nghiệm & dự án</h3><span class="tag">extracted</span></div><div id="experience"></div>
+          <div class="source">Nguồn hiển thị: JSON schema v1.0. Dashboard không sửa file JSON.</div>
+        </article>
+        <aside>
+          <section class="panel fit-card"><div class="fit-title"><h2>JD fit & vị trí phù hợp</h2><span class="tag derived">derived</span></div><p id="jdState" class="muted">Chưa có JD — chỉ hiển thị role suy ra từ CV.</p><div id="fitContent"></div><p class="note">Điểm match chỉ hỗ trợ review, không phải quyết định tuyển dụng.</p></section>
+          <section class="panel" style="margin-top:18px"><div class="section-title" style="margin-top:0"><h3>Trường cần review</h3><span id="uncertainCount" class="tag uncertain">0</span></div><div id="uncertain" class="uncertainty"><span class="empty">Không có trường uncertain.</span></div></section>
+          <section class="panel" style="margin-top:18px"><label for="jdText" style="font-weight:800">Dán JD để so khớp</label><textarea id="jdText" rows="8" placeholder="Ví dụ: Manual Tester cần Jira, Postman, API testing..." style="width:100%;margin-top:8px;border:1px solid var(--line);border-radius:10px;padding:10px;font:inherit;resize:vertical"></textarea><button id="match" class="primary" type="button" style="margin-top:9px;width:100%">Cập nhật JD fit</button></section>
+        </aside>
+      </div>
+    </section>
+  </main>
+  <script>
+    'use strict';
+    const $ = (id) => document.getElementById(id);
+    const defaultProfiles = {version:'1.0',roles:[
+      {id:'qa-manual',label:'QA / Manual Tester',keywords:['manual tester','quality assurance','quality control','qa','qc','test case','test scenario'],skills:['manual testing','black-box testing','white-box testing','api testing','ui/ux testing','regression testing'],tools:['jira','postman','sql']},
+      {id:'qa-automation',label:'Automation QA',keywords:['automation tester','automation qa','sdet','automated testing'],skills:['automation testing','api testing','regression testing','test automation'],tools:['selenium','playwright','cypress','pytest','postman']},
+      {id:'backend',label:'Backend Developer',keywords:['backend developer','back-end developer','server-side','api developer'],skills:['backend development','api development','database','software development'],tools:['python','java','node.js','sql','postgresql','mysql']},
+      {id:'frontend',label:'Frontend Developer',keywords:['frontend developer','front-end developer','web developer','ui developer'],skills:['frontend development','web development','ui/ux','responsive design'],tools:['javascript','typescript','react','vue','angular','html','css']},
+      {id:'data-analyst',label:'Data Analyst',keywords:['data analyst','business analyst','reporting analyst'],skills:['data analysis','data visualization','statistics','reporting'],tools:['sql','python','excel','power bi','tableau']}
+    ]};
+    let candidate = null, profiles = defaultProfiles, jdText = '';
+    const esc = (v) => String(v ?? '').replace(/[&<>'"]/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));
+    const arr = (v) => Array.isArray(v) ? v : [];
+    const text = (v) => typeof v === 'string' ? v : (v == null ? '' : String(v));
+    const norm = (v) => text(v).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[đĐ]/g,'d').replace(/[^a-z0-9+#.]+/g,' ').trim();
+    const flat = (v) => { if(Array.isArray(v)) return v.flatMap(flat); if(v && typeof v==='object') return Object.values(v).flatMap(flat); return v == null ? [] : [text(v)]; };
+    const unique = (xs) => [...new Set(xs.map(text).map(x=>x.trim()).filter(Boolean))];
+    function list(items){ return items.length ? `<ul>${items.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>` : '<span class="empty">Chưa có dữ liệu.</span>'; }
+    function card(title, values, tag='extracted'){ return `<div class="fact"><h4>${esc(title)} <span class="tag">${tag}</span></h4>${list(values)}</div>`; }
+    function fieldValues(){
+      const s = candidate.skills || {};
+      return {
+        'Technical skills': unique(arr(s.technical_skills)),
+        'Tools': unique([...arr(s.tools), ...arr(s.domain_knowledge)]),
+        'Certifications': arr(candidate.certifications).map(x=>`${x.name || 'Certification'}${x.issuer ? ` · ${x.issuer}` : ''}${x.year ? ` (${x.year})` : ''}`),
+        'Languages': arr(s.languages).map(x=>`${x.language || 'Language'}${x.proficiency ? ` · ${x.proficiency}` : ''}`),
+        'Soft skills': unique(arr(s.soft_skills))
+      };
+    }
+    function workYears(){ const v = candidate.candidate_profile?.total_years_experience; return v?.value == null ? '—' : `${v.value} năm`; }
+    function renderCandidate(){
+      const profile = candidate.candidate_profile || {}, contact = candidate.contact || {}, edu = arr(candidate.education), exp = arr(candidate.work_experience);
+      $('candidateId').textContent = `DOCUMENT · ${candidate.document_id || 'unknown'}`;
+      $('candidateName').textContent = contact.name || 'Ứng viên anonymized';
+      $('targetRole').textContent = profile.target_role?.value || 'Chưa suy ra role';
+      $('summary').textContent = profile.summary || 'Chưa có summary trong JSON.';
+      const s = candidate.skills || {}, stats = [['Skills',arr(s.technical_skills).length],['Tools',arr(s.tools).length],['Kinh nghiệm',exp.length],['GPA',edu[0]?.gpa?.value ?? '—']];
+      $('stats').innerHTML = stats.map(([label,value])=>`<div class="stat"><b>${esc(value)}</b><span>${esc(label)}</span></div>`).join('');
+      const groups = [arr(s.technical_skills), arr(s.tools), exp, edu, arr(candidate.certifications), arr(s.languages)];
+      const coverage = Math.round(groups.filter(x=>x.length).length / groups.length * 100);
+      $('coverageValue').textContent = `${coverage}%`;
+      $('coverageLabel').textContent = `${groups.filter(x=>x.length).length}/6 nhóm dữ kiện có thông tin`;
+      $('coverageRing').style.setProperty('--coverage', `${coverage * 3.6}deg`);
+      const skillItems = unique([...arr(s.technical_skills), ...arr(s.tools), ...arr(s.domain_knowledge), ...arr(s.soft_skills)]).slice(0, 24);
+      $('skillCloud').innerHTML = skillItems.length ? skillItems.map((x,i)=>`<span class="skill-chip ${i < 5 ? 'primary' : ''}">${esc(x)}</span>`).join('') : '<span class="empty">Chưa có skill.</span>';
+      const values = fieldValues(); $('facts').innerHTML = Object.entries(values).map(([k,v])=>card(k,v)).join('');
+      $('education').innerHTML = edu.length ? edu.map(x=>`<div class="education"><strong>${esc(x.degree || 'Education')} · ${esc(x.major || 'Major chưa có')}</strong><div>${esc(x.institution || 'Institution anonymized')} · ${esc(x.start_year || '?')}–${esc(x.end_year || '?')}</div><small>GPA: ${esc(x.gpa?.value ?? '—')}/${esc(x.gpa?.scale ?? '—')}</small></div>`).join('') : '<span class="empty">Chưa có học vấn.</span>';
+      $('experience').innerHTML = exp.length ? `<div class="timeline">${exp.map(x=>`<div class="experience"><strong>${esc(x.role || 'Role chưa có')} · ${esc(x.company || '[ORGANIZATION]')}</strong><br><small>${esc(x.start_date || '?')} – ${esc(x.end_date || (x.is_current ? 'Hiện tại' : '?'))}</small>${x.responsibilities?.length ? list(flat(x.responsibilities).map(y=>typeof y==='string'?y:y.text||'')) : ''}</div>`).join('')}</div>` : '<span class="empty">Chưa có kinh nghiệm.</span>';
+      renderUncertain(); renderFit(); $('dashboard').style.display = 'block';
+    }
+    function renderUncertain(){ const items = arr(candidate.uncertain_fields); $('uncertainCount').textContent = items.length; $('uncertain').innerHTML = items.length ? items.map(x=>`<div><strong>${esc(x.field || 'field')}</strong> · confidence ${esc(x.confidence ?? '—')}<br><span>${esc(x.note || '')}</span></div>`).join('') : '<span class="empty">Không có trường uncertain.</span>'; }
+    function candidateTerms(){ const s=candidate.skills||{}, p=candidate.candidate_profile||{}; return {skills:unique([...arr(s.technical_skills),...arr(s.soft_skills),...arr(s.domain_knowledge)]),tools:unique(arr(s.tools)),roles:unique([p.target_role?.value,...arr(candidate.work_experience).map(x=>x.role)]),all:unique(flat([s,p.target_role?.value, candidate.work_experience, candidate.personal_projects, candidate.education]).filter(x=>text(x).length>2))}; }
+    function present(term, hay){ const t=norm(term); return t && hay.some(x=>{const h=norm(x);return h===t||h.includes(t)||t.includes(h)}); }
+    function scoreRole(role, terms, jd){ const hay=terms.all; const jdNorm=norm(jd); const profileTerms=unique([...role.keywords,...role.skills,...role.tools]); const relevant=jdNorm ? profileTerms.filter(x=>jdNorm.includes(norm(x))) : profileTerms; const required=relevant.length?relevant:profileTerms; const matched=required.filter(x=>present(x,hay)); const missing=required.filter(x=>!present(x,hay)); const roleHit=role.keywords.some(x=>present(x,terms.roles)); const score=required.length ? Math.round((matched.length/required.length)*100) : (roleHit?65:0); return {role,score,matched,missing}; }
+    function renderFit(){ const content=$('fitContent'); const p=candidate?.candidate_profile?.target_role; if(!jdText.trim()){ $('jdState').textContent='Chưa có JD — chỉ hiển thị role suy ra từ CV.'; content.innerHTML=`<div class="role-fit"><strong>${esc(p?.value || 'Chưa suy ra role')}</strong><p class="muted">${p?.confidence != null ? `Confidence: ${esc(p.confidence)}` : 'Không có confidence trong JSON.'}</p></div>`; return; } $('jdState').textContent='JD đã nạp · điểm bên dưới là derived'; const terms=candidateTerms(); const rows=profiles.roles.map(r=>scoreRole(r,terms,jdText)).sort((a,b)=>b.score-a.score).slice(0,3); content.innerHTML=rows.map(x=>`<div class="role-fit"><div class="role-fit-head"><strong>${esc(x.role.label)}</strong><strong>${x.score}%</strong></div><div class="bar"><i style="width:${x.score}%"></i></div><small>Khớp: ${x.matched.length?x.matched.map(esc).join(', '):'chưa thấy'} </small>${x.missing.length?`<div class="chips">${x.missing.map(y=>`<span class="chip missing">Thiếu: ${esc(y)}</span>`).join('')}</div>`:''}</div>`).join(''); }
+    $('jsonFile').onchange=async(e)=>{ const file=e.target.files?.[0]; if(!file)return; try{ candidate=JSON.parse(await file.text()); if(!candidate || typeof candidate!=='object')throw new Error('JSON phải là object.'); renderCandidate(); }catch(err){$('error').textContent=`Không đọc được JSON: ${err.message}`;$('dashboard').style.display='none';} };
+    $('jdFile').onchange=async(e)=>{ const file=e.target.files?.[0]; if(!file)return; jdText=await file.text(); $('jdText').value=jdText; if(candidate)renderFit(); };
+    $('roleFile').onchange=async(e)=>{ const file=e.target.files?.[0]; if(!file)return; try{ const loaded=JSON.parse(await file.text()); if(!Array.isArray(loaded.roles))throw new Error('Thiếu mảng roles.'); profiles=loaded; if(candidate)renderFit(); }catch(err){$('error').textContent=`Role profile không hợp lệ: ${err.message}`;} };
+    $('jdText').oninput=()=>{jdText=$('jdText').value}; $('match').onclick=()=>{jdText=$('jdText').value; if(candidate)renderFit()};
+    $('reset').onclick=()=>{candidate=null;jdText='';profiles=defaultProfiles;['jsonFile','jdFile','roleFile'].forEach(id=>$(id).value='');$('jdText').value='';$('error').textContent='';$('dashboard').style.display='none'};
+  </script>
+</body>
+</html>

@@ -1,0 +1,26 @@
+{
+  "schema_version": "1.0",
+  "document_id": "demo-frontend-002",
+  "contact": {"name": "[NAME_002]", "email": null, "phone": null, "location": null, "links": {"github": null, "linkedin": null, "portfolio": null}},
+  "candidate_profile": {
+    "summary": "Ứng viên tổng hợp phát triển giao diện web responsive với React, TypeScript và các công cụ kiểm thử UI.",
+    "target_role": {"value": "Frontend Developer", "confidence": 0.86, "inferred": true, "note": "Suy từ project và technical skills"},
+    "total_years_experience": {"value": 1.5, "derived": true}
+  },
+  "education": [{"degree": "Bachelor", "major": "Software Engineering", "institution": "[SCHOOL_002]", "start_year": 2021, "end_year": 2025, "gpa": {"value": 3.1, "scale": 4.0}}],
+  "skills": {
+    "technical_skills": ["Frontend Development", "Responsive Design", "UI/UX Testing", "Component Design"],
+    "tools": ["JavaScript", "TypeScript", "React", "HTML", "CSS", "Git"],
+    "domain_knowledge": ["E-commerce", "Design Systems"],
+    "soft_skills": ["Creativity", "Teamwork", "Attention to Detail"],
+    "languages": [{"language": "English", "proficiency": "Intermediate", "scale": "self-reported", "evidence": null}],
+    "tools_note": "Experience level is not explicitly stated in the anonymized CV."
+  },
+  "work_experience": [{"id": "exp-demo-fe", "company": "[ORGANIZATION_002]", "role": "Frontend Intern", "start_date": "2024-06", "end_date": "2025-12", "is_current": false, "date_granularity": "month", "responsibilities": [{"lang": "en", "text": "Built responsive React components from product requirements."}, {"lang": "en", "text": "Worked with designers to improve usability and accessibility."}], "projects": []}],
+  "certifications": [],
+  "personal_projects": [{"id": "pp-demo-fe", "name": "Event Booking Web App", "role": "Frontend Developer", "start_date": null, "end_date": null, "team_size": 3, "technologies": ["React", "TypeScript", "CSS"], "responsibilities": [{"lang": "en", "text": "Implemented search, booking and responsive dashboard screens."}]}],
+  "activities": [],
+  "awards": [],
+  "uncertain_fields": [{"field": "skills.tools", "confidence": 0.62, "note": "Tools được liệt kê nhưng không có mức độ thành thạo."}],
+  "extraction_metadata": {"anonymized_input": true, "source_languages": ["en"], "extracted_at": "2026-10-31T00:00:00Z"}
+}
