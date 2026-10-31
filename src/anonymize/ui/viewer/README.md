@@ -46,7 +46,7 @@ Open `http://127.0.0.1:8002/`. The empty directory message is a valid state. Cop
 
 ### AWS Docker deployment / Chạy Docker trên AWS
 
-Keep the data outside the repository and mount it read-only:
+Keep the data outside the repository and mount only the anonymized directory. The viewer needs read-write access because the authenticated operator can delete individual anonymized PDFs:
 
 ```yaml
 services:
@@ -57,7 +57,7 @@ services:
     environment:
       VIEWER_DATA_DIR: /data/anonymized
     volumes:
-      - /home/ec2-user/data/anonymized:/data/anonymized:ro
+      - /home/ec2-user/data/anonymized:/data/anonymized:rw
     ports:
       - "8002:8002"
 ```

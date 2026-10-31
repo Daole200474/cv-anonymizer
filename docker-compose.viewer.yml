@@ -8,6 +8,7 @@ services:
     environment:
       VIEWER_DATA_DIR: /data/anonymized
     volumes:
-      - /home/ec2-user/data/anonymized:/data/anonymized:ro
+      # Viewer can delete individual anonymized PDFs; raw CVs are never mounted here.
+      - /home/ec2-user/data/anonymized:/data/anonymized:rw
     ports:
       - "8002:8002"

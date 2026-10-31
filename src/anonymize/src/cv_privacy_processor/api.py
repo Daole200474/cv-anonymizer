@@ -803,6 +803,17 @@ def create_app(store: JobStore | None = None) -> FastAPI:
         media_types = {".pdf": "application/pdf", ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg"}
         return FileResponse(path, media_type=media_types.get(path.suffix.lower(), "application/octet-stream"), filename=path.name)
 
+    @app.get("/jobs/{job_id}/raw/{file_id}/view")
+    def view_raw_file(job_id: UUID, file_id: UUID) -> FileResponse:
+        path = job_store.raw_path(job_id, file_id)
+        media_types = {".pdf": "application/pdf", ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg"}
+        return FileResponse(
+            path,
+            media_type=media_types.get(path.suffix.lower(), "application/octet-stream"),
+            filename=path.name,
+            content_disposition_type="inline",
+        )
+
     @app.delete("/jobs/{job_id}/raw/{file_id}", status_code=204)
     def delete_raw_file(job_id: UUID, file_id: UUID) -> None:
         job_store.delete_raw_file(job_id, file_id)
@@ -853,6 +864,16 @@ def create_app(store: JobStore | None = None) -> FastAPI:
     def download_file(job_id: UUID, file_id: UUID) -> FileResponse:
         path = job_store.output_path(job_id, file_id)
         return FileResponse(path, media_type="application/pdf", filename=f"{file_id}.pdf")
+
+    @app.get("/jobs/{job_id}/anonymized/{file_id}/view")
+    def view_anonymized_file(job_id: UUID, file_id: UUID) -> FileResponse:
+        path = job_store.output_path(job_id, file_id)
+        return FileResponse(
+            path,
+            media_type="application/pdf",
+            filename=f"{file_id}.pdf",
+            content_disposition_type="inline",
+        )
 
     @app.delete("/jobs/{job_id}", status_code=204)
     def delete_job(job_id: UUID) -> None:
