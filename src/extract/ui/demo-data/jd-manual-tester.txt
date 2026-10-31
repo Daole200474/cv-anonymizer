@@ -1,0 +1,1 @@
+Manual Tester / QA cần thiết kế test case, thực hiện regression testing, kiểm thử REST API bằng Postman, quản lý bug trên Jira và sử dụng SQL cơ bản.

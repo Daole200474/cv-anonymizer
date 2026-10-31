@@ -1,0 +1,25 @@
+{
+  "schema_version": "1.0",
+  "document_id": "demo-qa-001",
+  "contact": {"name": "[NAME_001]", "email": null, "phone": null, "location": null, "links": {"github": null, "linkedin": null, "portfolio": null}},
+  "candidate_profile": {
+    "summary": "Ứng viên tổng hợp có nền tảng kiểm thử phần mềm, tập trung vào manual testing, API testing và quản lý lỗi.",
+    "target_role": {"value": "Manual Tester - QC", "confidence": 0.91, "inferred": true, "note": "Suy từ vai trò và kỹ năng trong CV"},
+    "total_years_experience": {"value": 2.5, "derived": true}
+  },
+  "education": [{"degree": "Bachelor", "major": "Information Technology", "institution": "[SCHOOL_001]", "start_year": 2020, "end_year": 2024, "gpa": {"value": 3.45, "scale": 4.0}}],
+  "skills": {
+    "technical_skills": ["Manual Testing", "API Testing", "Regression Testing", "Black-box Testing"],
+    "tools": ["Jira", "Postman", "SQL", "Git"],
+    "domain_knowledge": ["E-commerce", "CRM"],
+    "soft_skills": ["Communication", "Teamwork", "Problem Solving"],
+    "languages": [{"language": "English", "proficiency": "Upper-intermediate", "scale": "self-reported", "evidence": null}]
+  },
+  "work_experience": [{"id": "exp-demo-qa", "company": "[ORGANIZATION_001]", "role": "Quality Control Tester", "start_date": "2022-07", "end_date": "2025-01", "is_current": false, "date_granularity": "month", "responsibilities": [{"lang": "en", "text": "Designed test cases and reported defects in Jira."}, {"lang": "en", "text": "Tested REST APIs with Postman and performed regression testing."}], "projects": [{"id": "proj-demo-qa", "name": "Retail Order Platform", "start_date": null, "end_date": null, "role": "QA Tester", "technologies": ["Postman", "Jira", "SQL"], "responsibilities": [{"lang": "en", "text": "Validated checkout and order synchronization flows."}]}]}],
+  "certifications": [{"name": "ISTQB Certified Tester Foundation Level", "issuer": "ISTQB", "year": 2024, "score": null}],
+  "personal_projects": [],
+  "activities": [],
+  "awards": [],
+  "uncertain_fields": [{"field": "contact.name", "confidence": 0.5, "note": "Tên đã được anonymize."}, {"field": "work_experience[0].company", "confidence": 0.5, "note": "Tên công ty đã được anonymize."}],
+  "extraction_metadata": {"anonymized_input": true, "source_languages": ["en"], "extracted_at": "2026-10-31T00:00:00Z"}
+}

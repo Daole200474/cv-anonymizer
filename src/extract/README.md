@@ -72,3 +72,18 @@ cd C:\Users\DaoLe\Documents\KLTN\cv-anonymizer\src\extract
 ```
 
 The review HTML is created in `data/private/reviews/`. Do not commit files from `data/private/` or API keys.
+
+### Candidate dashboard / Dashboard trực quan ứng viên
+
+Open the offline dashboard to inspect one extracted JSON as a candidate card. The dashboard reads only the file you choose in the browser; it makes no network request and does not edit the JSON:
+
+```powershell
+cd C:\Users\DaoLe\Documents\KLTN\cv-anonymizer\src\extract
+.\scripts\run-cv-dashboard.ps1
+```
+
+Choose one JSON from `data/private/extracted/`. Optionally paste a JD or choose a `.txt`/`.md` JD file. To customize role matching, choose `ui/role_profiles.json`; the default profiles are QA/Tester, Automation QA, Backend, Frontend and Data Analyst.
+
+For a safe demo without CV data, use one of the synthetic files in `ui/demo-data/`: `candidate-qa.json`, `candidate-frontend.json` or `candidate-data.json`.
+
+The six cards show extracted facts only: technical skills, tools, experience, education/GPA, certifications and languages. JD matching and role fit are derived review signals, not hiring decisions. Do not open or commit real CVs or files from `data/private/`.
