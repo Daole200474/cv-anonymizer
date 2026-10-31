@@ -26,10 +26,10 @@
     function fileRow(job,file,kind){
       const raw=kind==='raw'; const available=raw?file.raw_available:file.anonymized_available;
       if(!available)return `<div class="file"><span class="file-id">${esc(file.file_id)}${esc(file.extension)} <span class="muted">(đã xóa)</span></span></div>`;
-      const href=raw?`/jobs/${encodeURIComponent(job.job_id)}/raw/${encodeURIComponent(file.file_id)}`:`/jobs/${encodeURIComponent(job.job_id)}/download/${encodeURIComponent(file.file_id)}`;
+      const href=raw?`/jobs/${encodeURIComponent(job.job_id)}/raw/${encodeURIComponent(file.file_id)}/view`:`/jobs/${encodeURIComponent(job.job_id)}/anonymized/${encodeURIComponent(file.file_id)}/view`;
       const del=raw?`/jobs/${encodeURIComponent(job.job_id)}/raw/${encodeURIComponent(file.file_id)}`:`/jobs/${encodeURIComponent(job.job_id)}/anonymized/${encodeURIComponent(file.file_id)}`;
       const pushLabel=file.push_status==='pushed'?'Đã đẩy AWS':file.push_status==='skipped_already_pushed'?'Đã có trên AWS':file.push_status==='failed'?'Đẩy lại AWS':'';
-      return `<div class="file"><span class="file-id">${esc(file.file_id)}${esc(file.extension)}${pushLabel?` <span class="muted">· ${pushLabel}</span>`:''}</span><div class="file-actions"><button class="secondary" data-preview-kind="${raw?'raw':'anonymized'}" data-preview-url="${href}" data-preview-name="${esc(file.file_id)}${esc(file.extension)}">${raw?'Mở CV gốc':'Xem PDF'}</button>${raw?'':`<button class="disabled" title="Chưa triển khai" disabled>Đẩy lên Drive</button>`}<button class="danger" data-delete-url="${del}" data-label="${raw?'CV gốc':'PDF đã che'}">Xóa</button></div></div>`;
+      return `<div class="file"><span class="file-id">${esc(file.file_id)}${esc(file.extension)}${pushLabel?` <span class="muted">· ${pushLabel}</span>`:''}</span><div class="file-actions"><button class="secondary" data-preview-kind="${raw?'raw':'anonymized'}" data-preview-url="${href}" data-preview-name="${esc(file.file_id)}${esc(file.extension)}">${raw?'Mở CV gốc':'Xem PDF'}</button><button class="danger" data-delete-url="${del}" data-label="${raw?'CV gốc':'PDF đã che'}">Xóa</button></div></div>`;
     }
     function panel(job,kind){
       const raw=kind==='raw'; const files=job.files.filter(f=>raw?f.raw_available:f.anonymized_available); const count=files.length;
