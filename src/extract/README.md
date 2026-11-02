@@ -84,6 +84,6 @@ cd C:\Users\DaoLe\Documents\KLTN\cv-anonymizer\src\extract
 
 Choose one JSON from `data/private/extracted/`. Optionally paste a JD or choose a `.txt`/`.md` JD file. To customize role matching, choose `ui/role_profiles.json`; the default profiles are QA/Tester, Automation QA, Backend, Frontend and Data Analyst.
 
-For a safe demo without CV data, use one of the synthetic files in `ui/demo-data/`: `candidate-qa.json`, `candidate-frontend.json` or `candidate-data.json`.
+For a safe demo without CV data, use one of the synthetic files in `ui/demo-data/`: `candidate-qa.json`, `candidate-frontend.json` or `candidate-data.json`. Matching JD examples are available as `jd-manual-tester.txt`, `jd-frontend.txt`, `jd-automation-qa.txt`, `jd-backend-developer.txt` and `jd-data-analyst.txt`.
 
 The six cards show extracted facts only: technical skills, tools, experience, education/GPA, certifications and languages. JD matching and role fit are derived review signals, not hiring decisions. Do not open or commit real CVs or files from `data/private/`.

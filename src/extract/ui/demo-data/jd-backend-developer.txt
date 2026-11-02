@@ -1,0 +1,1 @@
+Backend Developer responsible for backend and API development, database integration, and reliable software services. Required skills include Python or Java, SQL, REST API development, and experience with PostgreSQL or MySQL. The role includes debugging, writing tests, and collaborating with frontend engineers.
