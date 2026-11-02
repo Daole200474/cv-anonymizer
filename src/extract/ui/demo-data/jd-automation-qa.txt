@@ -1,0 +1,1 @@
+Automation QA Engineer needed for API and UI test automation. The role requires Selenium or Playwright, pytest, Postman, regression testing, test automation, and CI-friendly test reporting. Experience writing maintainable automated test cases and investigating failures is preferred.
