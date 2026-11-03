@@ -1,0 +1,23 @@
+# src/ui/tests
+
+## 1. What does this directory do? / Thư mục này làm gì?
+
+This directory contains regression tests for the recruiter UI in `src/ui`.
+
+Thư mục này chứa regression test cho recruiter UI trong `src/ui`.
+
+## 2. What does this directory contain? / Thư mục này chứa những gì?
+
+- [test_ui.py](test_ui.py) — authentication, job creation, and upload validation tests / test đăng nhập, tạo job và kiểm tra file upload.
+
+## 3. How do I use it? / Sử dụng như thế nào?
+
+From the repository root run:
+
+```powershell
+python -m pytest src/ui/tests -q
+```
+
+Tests use synthetic fixtures and must not read real files from `data/private/`.
+
+Test dùng fixture synthetic và không được đọc file thật trong `data/private/`.

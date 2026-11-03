@@ -12,6 +12,7 @@ Module này cung cấp giao diện candidate và dashboard recruiter local cho v
 - [templates/](templates/) — Jinja HTML pages / các trang HTML Jinja.
 - [static/](static/) — browser styles and assets / style và asset trình duyệt.
 - [Dockerfile](Dockerfile) — local UI container / container UI local.
+- [tests/](tests/) — recruiter UI regression tests / regression test cho recruiter UI.
 
 ## 3. How do I use it? / Sử dụng như thế nào?
 
@@ -54,3 +55,13 @@ docker run --rm -p 8001:8001 cv-anonymizer-ui
 ```
 
 Then open `http://127.0.0.1:8001/`.
+
+### Tests / Kiểm thử
+
+From the repository root, run:
+
+```powershell
+python -m pytest src/ui/tests -q
+```
+
+The tests use synthetic data only and do not read `data/private/`.
