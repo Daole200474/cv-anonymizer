@@ -40,7 +40,7 @@ The CV-anonymization path uses two more dedicated agents:
 ```text
 storage-vault-agent (AppRole: cv-anonymizer-storage)
   -> reads kv/cv-anonymizer/storage only
-  -> renders RustFS access_key and secret_key files
+  -> renders RustFS access_key and secret_key files in a volume mounted only by RustFS and this Agent
   -> RustFS reads them through RUSTFS_*_KEY_FILE
 
 api-vault-agent (AppRole: cv-anonymizer-api)
