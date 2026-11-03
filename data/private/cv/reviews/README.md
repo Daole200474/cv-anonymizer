@@ -1,4 +1,4 @@
-# data/private/reviews
+# data/private/cv/reviews
 
 ## 1. What does this directory do? / Thư mục này làm gì?
 

@@ -29,7 +29,7 @@ SESSION_MAX_AGE = 8 * 60 * 60
 
 
 def data_dir() -> Path:
-    configured = os.getenv("VIEWER_DATA_DIR", "data/private/anonymized")
+    configured = os.getenv("VIEWER_DATA_DIR", "data/private/cv/anonymized")
     return Path(configured).expanduser().resolve()
 
 

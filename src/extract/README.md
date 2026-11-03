@@ -44,7 +44,7 @@ cd C:\Users\DaoLe\Documents\KLTN\cv-anonymizer\src\extract
 .\.venv\Scripts\Activate.ps1
 ```
 
-Choose one reader. The script reads all anonymized PDFs from `data/private/anonymized/` and writes JSON plus `manifest.json` to `data/private/extracted/`:
+Choose one reader. The script reads all anonymized PDFs from `data/private/cv/anonymized/` and writes JSON plus `manifest.json` to `data/private/cv/extracted/`:
 
 ```powershell
 # Recommended fallback chain: Docling -> MinerU -> PyMuPDF
@@ -71,7 +71,7 @@ cd C:\Users\DaoLe\Documents\KLTN\cv-anonymizer\src\extract
 .\scripts\run-cv-review.ps1 -DocumentId <document-id>
 ```
 
-The review HTML is created in `data/private/reviews/`. Do not commit files from `data/private/` or API keys.
+The review HTML is created in `data/private/cv/reviews/`. Do not commit files from `data/private/` or API keys.
 
 ### Candidate dashboard / Dashboard trực quan ứng viên
 
@@ -82,7 +82,7 @@ cd C:\Users\DaoLe\Documents\KLTN\cv-anonymizer\src\extract
 .\scripts\run-cv-dashboard.ps1
 ```
 
-Choose one JSON from `data/private/extracted/`. Optionally paste a JD or choose a `.txt`/`.md` JD file. To customize role matching, choose `ui/role_profiles.json`; the default profiles are QA/Tester, Automation QA, Backend, Frontend and Data Analyst.
+Choose one JSON from `data/private/cv/extracted/`. Optionally paste a JD or choose a `.txt`/`.md` JD file. To customize role matching, choose `ui/role_profiles.json`; the default profiles are QA/Tester, Automation QA, Backend, Frontend and Data Analyst.
 
 For a safe demo without CV data, use one of the synthetic files in `ui/demo-data/`: `candidate-qa.json`, `candidate-frontend.json` or `candidate-data.json`. Matching JD examples are available as `jd-manual-tester.txt`, `jd-frontend.txt`, `jd-automation-qa.txt`, `jd-backend-developer.txt` and `jd-data-analyst.txt`.
 

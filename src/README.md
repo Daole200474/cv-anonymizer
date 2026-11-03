@@ -26,7 +26,7 @@ Data flows forward only:
 raw CV → anonymized CV → structured JSON → score and explanation
 ```
 
-The `extract`, `scoring`, and `ui` modules must never access `data/private/raw/` directly. Use their module README for implementation and run commands.
+The `extract`, `scoring`, and `ui` modules must never access `data/private/cv/raw/` directly. Use their module README for implementation and run commands.
 ## 3. How do I use it? / Sử dụng như thế nào?
 
 Use the README of the module you are changing; install dependencies in that module's environment before running its commands.

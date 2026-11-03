@@ -21,7 +21,7 @@ Keep school and company fields when the job is intended for downstream scoring. 
 
 **Status:** proposed
 
-Keep raw CVs local-only and prevent extract, scoring, and UI modules from reading `data/private/raw/` directly.
+Keep raw CVs local-only and prevent extract, scoring, and UI modules from reading `data/private/cv/raw/` directly.
 
 ## ADR-003: Schema v1.0 extraction contract
 

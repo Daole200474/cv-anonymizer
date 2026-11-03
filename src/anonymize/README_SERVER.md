@@ -39,7 +39,7 @@ cd ~/cv-anonymizer
 ### 2. Đưa các file CV cần test vào Server
 
 Copy các file CV của ứng viên (`.pdf`, `.docx`, `.png`) vào thư mục:
-👉 **`~/cv-anonymizer/data/private/raw/`**
+👉 **`~/cv-anonymizer/data/private/cv/raw/`**
 
 *(Xem chi tiết 2 cách chuyển file bằng WinSCP hoặc lệnh SCP ở [Mục 1](#1-cach-dua-file-cv-len-server-va-tai-ket-qua-ve-may)).*
 
@@ -51,7 +51,7 @@ Trên màn hình dòng lệnh của server, chạy đúng **1 lệnh**:
 bash scripts/run-cv-test.sh
 ```
 
-Hệ thống sẽ tự động quét toàn bộ CV trong `data/private/raw/`, che sạch thông tin nhạy cảm và xuất kết quả chỉ sau vài giây!
+Hệ thống sẽ tự động quét toàn bộ CV trong `data/private/cv/raw/`, che sạch thông tin nhạy cảm và xuất kết quả chỉ sau vài giây!
 
 ### 4. Tải kết quả về máy tính cá nhân để xem
 
@@ -59,10 +59,10 @@ Trên máy tính cá nhân của bạn (mở một tab PowerShell mới), chạy
 
 ```powershell
 # Tải các file PDF đã che tên, SĐT, email...
-scp devops@192.168.1.185:~/cv-anonymizer/data/private/anonymized/*.pdf "$HOME\Desktop\"
+scp devops@192.168.1.185:~/cv-anonymizer/data/private/cv/anonymized/*.pdf "$HOME\Desktop\"
 
 # Tải file mapping để đối chiếu file gốc vs file ẩn danh
-scp devops@192.168.1.185:~/cv-anonymizer/data/private/audit/anonymize-mapping.csv "$HOME\Desktop\"
+scp devops@192.168.1.185:~/cv-anonymizer/data/private/cv/audit/anonymize-mapping.csv "$HOME\Desktop\"
 ```
 
 ---
@@ -72,7 +72,7 @@ scp devops@192.168.1.185:~/cv-anonymizer/data/private/audit/anonymize-mapping.cs
 ### Bước 2: Bỏ file CV vào thư mục nào?
 
 Đặt toàn bộ file CV cần test (`.pdf`, `.docx`, `.png`) vào thư mục:
-👉 **`data/private/raw/`**
+👉 **`data/private/cv/raw/`**
 
 Vì Server Linux không có giao diện đồ họa để click đúp mở file PDF, ta dùng một trong hai cách sau để truyền nhận file giữa máy tính và server:
 
@@ -81,25 +81,25 @@ Vì Server Linux không có giao diện đồ họa để click đúp mở file 
 1. Tải và mở phần mềm **WinSCP**.
 2. Chọn giao thức **SFTP** (Port `22`), Host name: `192.168.1.185`, User: `devops`, nhập Mật khẩu.
 3. Màn hình bên trái là máy tính của bạn, màn hình bên phải là server:
-   - **Để đưa CV lên:** Kéo thả các file CV từ máy tính thả vào thư mục `cv-anonymizer/data/private/raw/`.
-   - **Để lấy kết quả về:** Vào thư mục `cv-anonymizer/data/private/anonymized/`, kéo các file PDF về máy tính của bạn để click đúp mở xem trực tiếp.
+   - **Để đưa CV lên:** Kéo thả các file CV từ máy tính thả vào thư mục `cv-anonymizer/data/private/cv/raw/`.
+   - **Để lấy kết quả về:** Vào thư mục `cv-anonymizer/data/private/cv/anonymized/`, kéo các file PDF về máy tính của bạn để click đúp mở xem trực tiếp.
 
 ### Cách B: Dùng lệnh SCP trên PowerShell (Nhanh chóng cho Dev)
 
 * **Đưa toàn bộ file CV từ máy tính lên Server:**
   **Cách đưa file từ máy tính lên thư mục này:**
-* **Cách 1 (Dễ nhất):** Dùng phần mềm **WinSCP**, đăng nhập vào server rồi kéo thả các file CV từ máy tính vào thư mục `cv-anonymizer/data/private/raw/`.
+* **Cách 1 (Dễ nhất):** Dùng phần mềm **WinSCP**, đăng nhập vào server rồi kéo thả các file CV từ máy tính vào thư mục `cv-anonymizer/data/private/cv/raw/`.
 * **Cách 2 (Bằng lệnh PowerShell trên máy bạn):**
   ```powershell
-  scp D:\ThuMucCV\* devops@192.168.1.185:~/cv-anonymizer/data/private/raw/
+  scp D:\ThuMucCV\* devops@192.168.1.185:~/cv-anonymizer/data/private/cv/raw/
   ```
 * **Tải toàn bộ kết quả PDF và file tra cứu về máy tính:**
   ```powershell
   # Tải toàn bộ file PDF đã che
-  scp devops@192.168.1.185:~/cv-anonymizer/data/private/anonymized/* "$HOME\Desktop\KetQua_CV\"
+  scp devops@192.168.1.185:~/cv-anonymizer/data/private/cv/anonymized/* "$HOME\Desktop\KetQua_CV\"
 
   # Tải bảng đối chiếu file gốc vs file ẩn danh
-  scp devops@192.168.1.185:~/cv-anonymizer/data/private/audit/anonymize-mapping.csv "$HOME\Desktop\KetQua_CV\"
+  scp devops@192.168.1.185:~/cv-anonymizer/data/private/cv/audit/anonymize-mapping.csv "$HOME\Desktop\KetQua_CV\"
   ```
 
 ---
@@ -114,7 +114,7 @@ Tại màn hình SSH của server, gõ đúng **1 lệnh**:
 bash scripts/run-cv-test.sh
 ```
 
-*(Hệ thống sẽ tự động quét và che sạch toàn bộ Họ tên, SĐT, Email, CMND, Địa chỉ, Ảnh chân dung... của tất cả CV trong `data/private/raw/`)*.
+*(Hệ thống sẽ tự động quét và che sạch toàn bộ Họ tên, SĐT, Email, CMND, Địa chỉ, Ảnh chân dung... của tất cả CV trong `data/private/cv/raw/`)*.
 
 Module **CV Anonymizer** đóng vai trò là "bức tường lửa bảo mật dữ liệu" (Privacy Firewall) đầu vào của hệ thống tuyển dụng:
 
@@ -144,27 +144,27 @@ Sau khi chạy xong, kết quả được xuất ra:
 
 ```powershell
 # 1. Tải toàn bộ file PDF đã che về một thư mục (ví dụ ngoài Desktop)
-scp devops@192.168.1.185:~/cv-anonymizer/data/private/anonymized/* "$HOME\Desktop\KetQua_CV\"
+scp devops@192.168.1.185:~/cv-anonymizer/data/private/cv/anonymized/* "$HOME\Desktop\KetQua_CV\"
 
-### A. File PDF đã ẩn danh (`data/private/anonymized/`)
+### A. File PDF đã ẩn danh (`data/private/cv/anonymized/`)
 * Tên file đầu ra được đặt theo mã UUID chuẩn (ví dụ: `2a42082b-b9b2-4ee1-bcf3-406a3e2e8316.pdf`) để bảo mật tuyệt đối, không làm lộ tên ứng viên từ tên file gốc.
 * Khi mở file PDF: Các vùng Họ tên, SĐT, Email, Ảnh chân dung đã được bôi đen và dán nhãn che phủ vĩnh viễn.
 
 ### B. Bảng đối chiếu `anonymize-mapping.csv`
-Khi cần biết **file UUID này là của ứng viên nào trong file gốc**, hãy mở file `data/private/audit/anonymize-mapping.csv`:
+Khi cần biết **file UUID này là của ứng viên nào trong file gốc**, hãy mở file `data/private/cv/audit/anonymize-mapping.csv`:
 ```csv
 anonymized_file,original_file,document_id,timestamp
 2a42082b-b9b2-4ee1-bcf3-406a3e2e8316.pdf,Nguyen_Van_A_CV.pdf,2a42082b-b9b2-4ee1-bcf3-406a3e2e8316,2026-10-24 14:00:00
 # 2. Tải file đối chiếu mapping.csv về để tra cứu
-scp devops@192.168.1.185:~/cv-anonymizer/data/private/audit/anonymize-mapping.csv "$HOME\Desktop\KetQua_CV\"
+scp devops@192.168.1.185:~/cv-anonymizer/data/private/cv/audit/anonymize-mapping.csv "$HOME\Desktop\KetQua_CV\"
 ```
 
 * **Lệnh xem nhanh trên Server Linux:**
   ```bash
-  cat data/private/audit/anonymize-mapping.csv | column -s, -t
+  cat data/private/cv/audit/anonymize-mapping.csv | column -s, -t
   ```
 
-### C. Báo cáo kiểm duyệt chi tiết (`data/private/reviews/`)
+### C. Báo cáo kiểm duyệt chi tiết (`data/private/cv/reviews/`)
 
 Mỗi file có dạng `<document_id>.review.json` ghi nhận số lượng từng loại thông tin đã che (`pii_replacement_counts`) và các cờ rủi ro (`risk_flags`).
 
@@ -176,14 +176,14 @@ Mỗi file có dạng `<document_id>.review.json` ghi nhận số lượng từn
 
 Mở thư mục vừa tải về trên máy tính:
 
-1. **File PDF (`data/private/anonymized/`):** Tên file là mã UUID (ví dụ `2a42082b...pdf`). Mở lên sẽ thấy toàn bộ thông tin cá nhân đã được bôi đen và xóa khỏi file. Kỹ năng và kinh nghiệm vẫn giữ nguyên.
-2. **File `data/private/audit/anonymize-mapping.csv`:** Mở bằng Excel hoặc Notepad để tra cứu: File UUID này là của ứng viên nào trong CV gốc.
+1. **File PDF (`data/private/cv/anonymized/`):** Tên file là mã UUID (ví dụ `2a42082b...pdf`). Mở lên sẽ thấy toàn bộ thông tin cá nhân đã được bôi đen và xóa khỏi file. Kỹ năng và kinh nghiệm vẫn giữ nguyên.
+2. **File `data/private/cv/audit/anonymize-mapping.csv`:** Mở bằng Excel hoặc Notepad để tra cứu: File UUID này là của ứng viên nào trong CV gốc.
 
 Khi Developer chỉnh sửa code ở máy cá nhân (Local) và muốn cập nhật thư mục `~/cv-anonymizer` trên Server:
 ------------------------------------------------------------------------------------------------------
 
 > [!NOTE]
-> Việc cập nhật đè code **hoàn toàn an toàn**: Nó chỉ ghi đè các file Python mới, **không hề làm mất môi trường `.venv`** và **không xóa các file CV test** của Sếp trong `data/private/raw/`.
+> Việc cập nhật đè code **hoàn toàn an toàn**: Nó chỉ ghi đè các file Python mới, **không hề làm mất môi trường `.venv`** và **không xóa các file CV test** của Sếp trong `data/private/cv/raw/`.
 
 ### Quy trình 3 lệnh để cập nhật:
 

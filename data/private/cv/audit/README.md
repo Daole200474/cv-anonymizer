@@ -1,4 +1,4 @@
-# data/private/audit
+# data/private/cv/audit
 
 ## 1. What does this directory do? / Thư mục này làm gì?
 

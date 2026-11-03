@@ -2,10 +2,10 @@
 
 ## Các bước làm / Processing steps
 
-1. Nhận PDF/DOCX/image tổng hợp từ `data/private/raw/`.
+1. Nhận PDF/DOCX/image tổng hợp từ `data/private/cv/raw/`.
 2. Phát hiện PII bằng detector và semantic tags.
 3. Thay PII bằng placeholder hoặc blackout theo policy.
-4. Ghi PDF đã che vào `data/private/anonymized/` và mapping hạn chế vào `data/private/audit/`.
+4. Ghi PDF đã che vào `data/private/cv/anonymized/` và mapping hạn chế vào `data/private/cv/audit/`.
 5. Chạy test rò rỉ trước khi chuyển output cho extraction.
 
 Lệnh chạy và test chi tiết: [`src/anonymize/README.md`](../../src/anonymize/README.md).

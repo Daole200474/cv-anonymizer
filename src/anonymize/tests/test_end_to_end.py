@@ -59,7 +59,7 @@ def test_quick_anonymize_resolves_pdf_name_from_private_inputs(tmp_path: Path, m
     import pymupdf
 
     runtime_dir = tmp_path / "runtime"
-    input_dir = runtime_dir / "raw"
+    input_dir = runtime_dir / "cv" / "raw"
     input_dir.mkdir(parents=True)
     source = input_dir / "synthetic_cv.PDF"
     document = pymupdf.open()
@@ -70,8 +70,8 @@ def test_quick_anonymize_resolves_pdf_name_from_private_inputs(tmp_path: Path, m
 
     assert main(["anonymize", "synthetic_cv"]) == 0
     assert "anonymized_pdf_created=1" in capsys.readouterr().out
-    assert list((runtime_dir / "anonymized").glob("*.pdf"))
-    mapping_csv = runtime_dir / "audit" / "anonymize-mapping.csv"
+    assert list((runtime_dir / "cv" / "anonymized").glob("*.pdf"))
+    mapping_csv = runtime_dir / "cv" / "audit" / "anonymize-mapping.csv"
     assert mapping_csv.is_file()
     content = mapping_csv.read_text(encoding="utf-8-sig")
     assert "synthetic_cv.PDF" in content
@@ -83,7 +83,7 @@ def test_quick_anonymize_resolves_docx_from_private_inputs(tmp_path: Path, monke
     import pymupdf
 
     runtime_dir = tmp_path / "runtime"
-    input_dir = runtime_dir / "raw"
+    input_dir = runtime_dir / "cv" / "raw"
     input_dir.mkdir(parents=True)
     source = input_dir / "candidate_cv.docx"
 
@@ -109,10 +109,10 @@ def test_quick_anonymize_resolves_docx_from_private_inputs(tmp_path: Path, monke
 
     assert main(["anonymize", "candidate_cv"]) == 0
     assert "anonymized_pdf_created=1" in capsys.readouterr().out
-    outputs = list((runtime_dir / "anonymized").glob("*.pdf"))
+    outputs = list((runtime_dir / "cv" / "anonymized").glob("*.pdf"))
     assert len(outputs) == 1
 
-    mapping_csv = runtime_dir / "audit" / "anonymize-mapping.csv"
+    mapping_csv = runtime_dir / "cv" / "audit" / "anonymize-mapping.csv"
     assert mapping_csv.is_file()
     content = mapping_csv.read_text(encoding="utf-8-sig")
     assert "candidate_cv.docx" in content
@@ -136,7 +136,7 @@ def test_review_command_defaults_to_runtime_reviews_directory(tmp_path: Path, mo
     monkeypatch.setenv("CV_ANONYMIZER_RUNTIME_DIR", str(runtime_dir))
     assert main(["review", "--input", str(source)]) == 0
     assert "review_created=1" in capsys.readouterr().out
-    review_dir = runtime_dir / "reviews"
+    review_dir = runtime_dir / "cv" / "reviews"
     assert review_dir.is_dir()
     review_files = list(review_dir.glob("*.review.json"))
     assert len(review_files) == 1
@@ -147,7 +147,7 @@ def test_mapping_recreates_header_and_appends_rows_after_manual_clear(tmp_path: 
     import csv
 
     runtime_dir = tmp_path / "runtime"
-    mapping_csv = runtime_dir / "audit" / "anonymize-mapping.csv"
+    mapping_csv = runtime_dir / "cv" / "audit" / "anonymize-mapping.csv"
     mapping_csv.parent.mkdir(parents=True)
     mapping_csv.write_text("\n \n", encoding="utf-8")
     monkeypatch.setenv("CV_ANONYMIZER_RUNTIME_DIR", str(runtime_dir))
@@ -167,7 +167,7 @@ def test_quick_anonymize_resolves_png_from_private_inputs(tmp_path: Path, monkey
     from cv_privacy_processor.extractors.ocr import OcrResult, OcrWord
 
     runtime_dir = tmp_path / "runtime"
-    input_dir = runtime_dir / "raw"
+    input_dir = runtime_dir / "cv" / "raw"
     input_dir.mkdir(parents=True)
     source = input_dir / "candidate_img.png"
     img = Image.new("RGB", (600, 800), color="white")
@@ -185,10 +185,10 @@ def test_quick_anonymize_resolves_png_from_private_inputs(tmp_path: Path, monkey
     monkeypatch.setenv("CV_ANONYMIZER_RUNTIME_DIR", str(runtime_dir))
     assert main(["anonymize", "candidate_img", "--manual-review-completed"]) == 0
     assert "anonymized_pdf_created=1" in capsys.readouterr().out
-    outputs = list((runtime_dir / "anonymized").glob("*.pdf"))
+    outputs = list((runtime_dir / "cv" / "anonymized").glob("*.pdf"))
     assert len(outputs) == 1
 
-    mapping_csv = runtime_dir / "audit" / "anonymize-mapping.csv"
+    mapping_csv = runtime_dir / "cv" / "audit" / "anonymize-mapping.csv"
     assert mapping_csv.is_file()
     content = mapping_csv.read_text(encoding="utf-8-sig")
     assert "candidate_img.png" in content

@@ -36,7 +36,7 @@ if ($LASTEXITCODE -ne 0) {
     exit $LASTEXITCODE
 }
 
-$outputDir = Join-Path $repositoryRoot "data\private\extracted"
+$outputDir = Join-Path $repositoryRoot "data\private\cv\extracted"
 Write-Output "done=1"
 Write-Output "reader=$Reader"
 Write-Output "output=$outputDir"

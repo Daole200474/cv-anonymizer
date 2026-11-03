@@ -12,7 +12,7 @@ CV input
   → src/ui          → local candidate/recruiter views
 ```
 
-Runtime data stays under `data/private/`. The extract, scoring, and UI modules must never read `data/private/raw/` directly; they consume anonymized outputs or structured results.
+Runtime data stays under `data/private/`. The extract, scoring, and UI modules must never read `data/private/cv/raw/` directly; they consume anonymized outputs or structured results.
 
 ## Internal/server deployment boundary
 
