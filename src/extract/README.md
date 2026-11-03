@@ -86,4 +86,6 @@ Choose one JSON from `data/private/extracted/`. Optionally paste a JD or choose 
 
 For a safe demo without CV data, use one of the synthetic files in `ui/demo-data/`: `candidate-qa.json`, `candidate-frontend.json` or `candidate-data.json`. Matching JD examples are available as `jd-manual-tester.txt`, `jd-frontend.txt`, `jd-automation-qa.txt`, `jd-backend-developer.txt` and `jd-data-analyst.txt`.
 
+The dashboard also shows an offline SVG radar chart with six transparent dimensions: technical skills, tools, experience, projects, education and communication. Without a JD it is an evidence profile; with a JD it becomes a derived keyword-match profile. It is not a hiring score.
+
 The six cards show extracted facts only: technical skills, tools, experience, education/GPA, certifications and languages. JD matching and role fit are derived review signals, not hiring decisions. Do not open or commit real CVs or files from `data/private/`.
