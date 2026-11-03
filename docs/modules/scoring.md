@@ -16,3 +16,9 @@ The normalized JD contains six validated weights: skills, tools, experience, pro
 An omitted JD criterion is `not_specified` (`score: null`) rather than a perfect score. Final totals renormalize weights across criteria that the JD actually specifies, so an incomplete JD does not award points for requirements it never stated.
 
 Implementation and test details: [`src/scoring/README.md`](../../src/scoring/README.md).
+
+Matching research and the recommended context-aware method are documented in
+[`docs/reports/semantic-matching-comparison.md`](../reports/semantic-matching-comparison.md).
+The current exact matcher remains the baseline; semantic/taxonomy matching is
+not production-approved until the synthetic gold-set benchmark and an accepted
+ADR define thresholds and aliases.
