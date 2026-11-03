@@ -2,21 +2,42 @@ from __future__ import annotations
 
 import argparse
 import json
+from datetime import datetime, timezone
 from pathlib import Path
 
+from .jd import DEFAULT_WEIGHTS, JDParserBlocked, MockJDParser, load_and_normalize
+from .report import write_report
 from .rubric import score_directory
 
 
+def _weights(value: str | None) -> dict[str, float] | None:
+    if not value:
+        return None
+    parsed = json.loads(value)
+    return {key: float(number) for key, number in parsed.items()}
+
+
 def main() -> int:
-    parser = argparse.ArgumentParser()
+    parser = argparse.ArgumentParser(description="Normalize a JD and score extracted CV JSON files")
     parser.add_argument("--cv-dir", type=Path, required=True)
-    parser.add_argument("--jd", type=Path, required=True)
-    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--jd", type=Path, required=True, help="Canonical JD JSON or TXT/Markdown")
+    parser.add_argument("--output-dir", type=Path, default=None)
+    parser.add_argument("--weights-json", help="Weights JSON for TXT/Markdown JD input")
+    parser.add_argument("--mock-jd-json", type=Path, help="Test-only mock parser payload for TXT input")
     args = parser.parse_args()
-    results = score_directory(args.cv_dir, args.jd)
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"scored={len(results)} output={args.output}")
+
+    parser_provider = None
+    if args.mock_jd_json:
+        parser_provider = MockJDParser(json.loads(args.mock_jd_json.read_text(encoding="utf-8")))
+    try:
+        jd = load_and_normalize(args.jd, parser=parser_provider, weights=_weights(args.weights_json))
+    except JDParserBlocked as exc:
+        raise SystemExit(f"PARSER_BLOCKED: {exc}") from exc
+    results = score_directory(args.cv_dir, jd)
+    output_dir = args.output_dir or Path("data/private/scored") / datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    write_report(output_dir, jd, results)
+    print(f"normalized_jd={output_dir / 'normalized-jd.json'}")
+    print(f"scored={len(results)} output={output_dir}")
     return 0
 
 

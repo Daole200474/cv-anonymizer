@@ -10,12 +10,15 @@ UI = ROOT / "ui"
 
 def test_dashboard_assets_are_present_and_configurable():
     html = (UI / "candidate-dashboard.html").read_text(encoding="utf-8")
+    ranking = (UI / "ranking-dashboard.html").read_text(encoding="utf-8")
     profiles = json.loads((UI / "role_profiles.json").read_text(encoding="utf-8"))
 
     assert "type=\"file\" accept=\".json,application/json\"" in html
     assert "jdFile" in html and "roleFile" in html
     assert "uncertain_fields" in html
     assert "JD fit & vị trí phù hợp" in html
+    assert "normalized JD JSON" in ranking
+    assert "multiple" in ranking
     assert len(profiles["roles"]) >= 5
     assert all({"id", "label", "keywords", "skills", "tools"} <= set(role) for role in profiles["roles"])
 

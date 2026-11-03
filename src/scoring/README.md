@@ -1,19 +1,36 @@
-# src/scoring
+# Scoring module
 
-## 1. What does this directory do? / Thư mục này làm gì?
+This module normalizes a JD into a validated JSON object, then compares it with extracted anonymized CV JSON files using a deterministic rubric. The LLM is used only for JD normalization; it never decides the candidate score.
 
-This module computes deterministic, evidence-based candidate scores against a job description.
+## Run with canonical JD JSON
 
-Module này chấm điểm ứng viên theo JD bằng rubric deterministic và evidence rõ ràng.
+From the repository root:
 
-## 2. What does this directory contain? / Thư mục này chứa những gì?
+```powershell
+.\src\scoring\scripts\run-scoring.ps1 `
+  -CvDir .\src\extract\ui\demo-data `
+  -Jd .\src\scoring\examples\jd-qa.json
+```
 
-- [rubric.py](rubric.py) — scoring rules / luật chấm điểm.
-- [cli.py](cli.py) — scoring command-line entry / entry point CLI.
-- [__init__.py](__init__.py) — package marker / khai báo package.
+Runtime output is written to `data/private/scored/<run-id>/` unless `-OutputDir` is provided. It contains `normalized-jd.json`, `results.json`, `manifest.json`, and `ranking.html`.
 
-## 3. How do I use it? / Sử dụng như thế nào?
+Open `ranking.html` directly, or use `src/extract/scripts/run-cv-ranking.ps1` for the interactive offline dashboard.
 
-Use the scoring CLI from the repository root with extracted JSON and a JD JSON; run `python -m pytest tests/test_ui.py` for the current cross-module smoke test.
+## Normalize a TXT/Markdown JD with Gemini
 
-Dùng scoring CLI từ thư mục gốc với JSON extraction và JD JSON; chạy `python -m pytest tests/test_ui.py` để smoke test liên module hiện tại.
+Set `LLM_API_KEY`, `LLM_MODEL`, and optionally `LLM_GEMINI_BASE_URL` in the current PowerShell session. Then provide weights as JSON because a text JD does not contain a reliable weight declaration:
+
+```powershell
+.\src\scoring\scripts\run-scoring.ps1 `
+  -CvDir .\src\extract\ui\demo-data `
+  -Jd .\src\extract\ui\demo-data\jd-manual-tester.txt `
+  -WeightsJson '{"skills":0.30,"tools":0.25,"experience":0.20,"projects":0.10,"education_certifications":0.10,"languages":0.05}'
+```
+
+TXT parsing calls Gemini, then validates the returned JD JSON. Without an API key, the parser stops with `PARSER_BLOCKED` rather than inventing a JD. Tests can use `--mock-jd-json` with the Python CLI.
+
+## Contract
+
+The six scoring criteria are `skills`, `tools`, `experience`, `projects`, `education_certifications`, and `languages`. Default weights are 30%, 25%, 20%, 10%, 10%, and 5%. A JD must contain all six weights and their sum must equal `1.0`.
+
+Scores are derived review signals. They are not hiring decisions. Missing evidence is reported as “Không thấy trong CV”, and uncertain fields from the CV are carried into the result.

@@ -11,6 +11,6 @@ Compare extracted CV JSON with a job description using a deterministic, explaina
 
 ## Rubric and labeling
 
-Start with equal weights and explicit evidence. Keep ranking separate from the recruiter’s final decision. Labelled synthetic CV/JD pairs are required before tuning weights or fine-tuning a model.
+The normalized JD contains six validated weights: skills, tools, experience, projects, education/certifications, and languages. The default profile is 30%, 25%, 20%, 10%, 10%, and 5%; a canonical JD may override these values only when they sum to `1.0`. Keep ranking separate from the recruiter’s final decision. LLM parsing is used only to normalize TXT/Markdown JD input; scoring remains deterministic.
 
 Implementation and test details: [`src/scoring/README.md`](../../src/scoring/README.md).

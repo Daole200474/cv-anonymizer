@@ -1,0 +1,33 @@
+{
+  "jd_id": "synthetic-qa-001",
+  "title": "Synthetic QA Engineer",
+  "role": "Manual Tester",
+  "must_have": {
+    "skills": ["API testing", "regression testing"],
+    "tools": ["Postman"],
+    "min_years_experience": 2,
+    "projects": [],
+    "education": [],
+    "certifications": [],
+    "languages": []
+  },
+  "nice_to_have": {
+    "skills": ["test case design"],
+    "tools": ["Jira"],
+    "min_years_experience": null,
+    "projects": [],
+    "education": [],
+    "certifications": [],
+    "languages": []
+  },
+  "weights": {
+    "skills": 0.30,
+    "tools": 0.25,
+    "experience": 0.20,
+    "projects": 0.10,
+    "education_certifications": 0.10,
+    "languages": 0.05
+  },
+  "uncertain_fields": [],
+  "source": {"type": "synthetic", "parser": "manual", "confidence": 1.0}
+}

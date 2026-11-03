@@ -87,3 +87,12 @@ Choose one JSON from `data/private/extracted/`. Optionally paste a JD or choose 
 For a safe demo without CV data, use one of the synthetic files in `ui/demo-data/`: `candidate-qa.json`, `candidate-frontend.json` or `candidate-data.json`. Matching JD examples are available as `jd-manual-tester.txt`, `jd-frontend.txt`, `jd-automation-qa.txt`, `jd-backend-developer.txt` and `jd-data-analyst.txt`.
 
 The six cards show extracted facts only: technical skills, tools, experience, education/GPA, certifications and languages. JD matching and role fit are derived review signals, not hiring decisions. Do not open or commit real CVs or files from `data/private/`.
+
+To compare several synthetic/extracted candidates against a normalized JD JSON, open the offline ranking dashboard:
+
+```powershell
+cd C:\Users\DaoLe\Documents\KLTN\cv-anonymizer\src\extract
+.\scripts\run-cv-ranking.ps1
+```
+
+Select multiple candidate JSON files and `data/private/scored/<run-id>/normalized-jd.json`. The page sorts candidates by derived score and does not make network requests.
