@@ -89,6 +89,22 @@ sudo docker run --rm --user 0:0 --entrypoint /bin/sh \
   -ec 'chown -R 100:1000 /vault/bootstrap /vault/secrets && chmod 500 /vault/bootstrap && chmod 700 /vault/secrets'
 ```
 
+The `storage` rendered-secrets volume is the one exception: RustFS runs as a
+different user from the Vault Agent, so it must be able to traverse the
+directory. When initializing the storage pair, use the same command with the
+storage volume names, but set its rendered-secrets directory to `0755`:
+
+```bash
+sudo docker run --rm --user 0:0 --entrypoint /bin/sh \
+  -v cv-anonymizer-storage-vault-bootstrap:/vault/bootstrap \
+  -v cv-anonymizer-storage-vault-secrets:/vault/secrets \
+  hashicorp/vault@sha256:962a92876e168d68eaaa24b0b8b49bbce1cb63024060a67bba95cd158a366fc2 \
+  -ec 'chown -R 100:1000 /vault/bootstrap /vault/secrets && chmod 500 /vault/bootstrap && chmod 755 /vault/secrets'
+```
+
+`storage-agent.hcl` renders the two credential files with mode `0444`; do not
+make the bootstrap credentials readable by RustFS.
+
 Use a short-lived `dao-admin` session to write the AppRole credentials into the bootstrap volume. Redirecting the commands prevents the Role ID and Secret ID from appearing in the terminal:
 
 ```bash
