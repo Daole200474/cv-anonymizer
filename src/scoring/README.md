@@ -47,3 +47,5 @@ The validated JSON is written to `data/private/jd/normalized/Manual_Tester/norma
 The six scoring criteria are `skills`, `tools`, `experience`, `projects`, `education_certifications`, and `languages`. Default weights are 30%, 25%, 20%, 10%, 10%, and 5%. A JD must contain all six weights and their sum must equal `1.0`.
 
 Scores are derived review signals. They are not hiring decisions. Missing evidence is reported as “Không thấy trong CV”, and uncertain fields from the CV are carried into the result.
+
+If a JD does not mention a criterion, that criterion is returned as `score: null` with `status: "not_specified"`; it is not treated as 100%. The final score is normalized over the active criteria only, and the report records `active_criteria`, `active_weight`, and `effective_weights`.

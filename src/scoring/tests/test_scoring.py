@@ -65,3 +65,18 @@ def test_directory_skips_manifest_and_writes_safe_html(tmp_path: Path):
     html = build_ranking_html(results, jd())
     assert "candidate-001" in html
     assert "<script" not in html.lower()
+
+
+def test_unspecified_jd_criteria_are_not_scored_or_awarded_full_points():
+    payload = jd()
+    payload["must_have"]["tools"] = []
+    payload["nice_to_have"]["tools"] = []
+    payload["must_have"]["education"] = []
+    payload["must_have"]["certifications"] = []
+    payload["must_have"]["languages"] = []
+    result = score_cv(cv(), payload)
+    assert result["criteria"]["tools"]["score"] is None
+    assert result["criteria"]["tools"]["status"] == "not_specified"
+    assert "tools" not in result["active_criteria"]
+    assert result["active_weight"] < 1.0
+    assert abs(sum(result["effective_weights"].values()) - 1.0) < 1e-5

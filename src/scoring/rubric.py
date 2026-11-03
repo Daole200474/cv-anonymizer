@@ -57,9 +57,19 @@ def _criterion_score(must: list[str], nice: list[str], candidate: list[str]) -> 
     must_hit, must_missing = _match(must, candidate)
     nice_hit, nice_missing = _match(nice, candidate)
     denominator = len(must) + 0.5 * len(nice)
-    score = 100.0 if not denominator else round((len(must_hit) + 0.5 * len(nice_hit)) / denominator * 100, 2)
+    if not denominator:
+        return {
+            "score": None,
+            "status": "not_specified",
+            "must_have": {"matched": [], "missing": []},
+            "nice_to_have": {"matched": [], "missing": []},
+            "evidence": [],
+            "missing": [],
+        }
+    score = round((len(must_hit) + 0.5 * len(nice_hit)) / denominator * 100, 2)
     return {
         "score": score,
+        "status": "scored",
         "must_have": {"matched": must_hit, "missing": must_missing},
         "nice_to_have": {"matched": nice_hit, "missing": nice_missing},
         "evidence": must_hit + nice_hit,
@@ -78,22 +88,33 @@ def score_cv(cv: dict[str, Any], jd: dict[str, Any]) -> dict[str, Any]:
     min_years = jd["must_have"].get("min_years_experience")
     years_value = (cv.get("candidate_profile", {}).get("total_years_experience") or {})
     years = years_value.get("value") if isinstance(years_value, dict) else years_value
-    if min_years is not None:
+    if min_years is not None and float(min_years) > 0:
         try:
             experience_score = 100.0 if float(years or 0) >= float(min_years) else float(years or 0) / float(min_years) * 100
         except (TypeError, ValueError, ZeroDivisionError):
             experience_score = 0.0
         criteria["experience"]["score"] = round(max(0.0, min(100.0, experience_score)), 2)
-    total = round(sum(criteria[key]["score"] * jd["weights"][key] for key in CRITERIA), 2)
+        criteria["experience"]["status"] = "scored"
+    active = [key for key in CRITERIA if criteria[key]["score"] is not None]
+    active_weight = sum(jd["weights"][key] for key in active)
+    effective_weights = {
+        key: round(jd["weights"][key] / active_weight, 6) if key in active and active_weight else 0.0
+        for key in CRITERIA
+    }
+    total = round(
+        sum(criteria[key]["score"] * effective_weights[key] for key in active), 2
+    ) if active else None
     missing = [f"{key}: {item}" for key in CRITERIA for item in criteria[key]["missing"]]
     evidence = [f"{key}: {item}" for key in CRITERIA for item in criteria[key]["evidence"]]
     uncertain = cv.get("uncertain_fields") if isinstance(cv.get("uncertain_fields"), list) else []
     return {
         "document_id": cv.get("document_id"), "jd_id": jd["jd_id"], "score": total,
-        "weights": jd["weights"], "criteria": criteria, "evidence": evidence,
+        "weights": jd["weights"], "effective_weights": effective_weights,
+        "active_criteria": active, "active_weight": round(active_weight, 6),
+        "criteria": criteria, "evidence": evidence,
         "missing": missing, "uncertain": uncertain,
         "comment": {
-            "summary": f"JD match score: {total}/100.",
+            "summary": f"JD match score: {total}/100." if total is not None else "No JD criteria were specified.",
             "strengths": evidence[:5],
             "gaps": [f"Không thấy trong CV: {item}" for item in missing[:5]],
             "interview_questions": [f"Hãy xác minh bằng chứng cho {item}." for item in missing[:3]],
@@ -107,4 +128,4 @@ def score_directory(cv_dir: Path, jd: dict[str, Any] | Path) -> list[dict[str, A
     for path in sorted(cv_dir.glob("*.json")):
         if path.name != "manifest.json":
             results.append(score_cv(json.loads(path.read_text(encoding="utf-8")), normalized_jd))
-    return sorted(results, key=lambda item: (-item["score"], str(item.get("document_id") or "")))
+    return sorted(results, key=lambda item: (-(item["score"] if item["score"] is not None else -1), str(item.get("document_id") or "")))

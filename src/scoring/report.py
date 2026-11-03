@@ -12,14 +12,18 @@ def build_ranking_html(results: list[dict[str, Any]], jd: dict[str, Any]) -> str
     rows = []
     for index, item in enumerate(results, 1):
         criteria = item.get("criteria", {})
-        breakdown = " ".join(
-            f"<span class='metric'>{html.escape(key)}: {float(value.get('score', 0)):.1f}</span>"
-            for key, value in criteria.items()
-        )
+        breakdown_parts = []
+        for key, value in criteria.items():
+            score = value.get("score")
+            label = "N/A" if score is None else f"{float(score):.1f}"
+            breakdown_parts.append(f"<span class='metric'>{html.escape(key)}: {label}</span>")
+        breakdown = " ".join(breakdown_parts)
         missing = ", ".join(html.escape(str(value)) for value in item.get("missing", [])[:5]) or "None"
+        total = item.get("score")
+        total_label = "N/A" if total is None else f"{float(total):.2f}"
         rows.append(
             f"<tr><td>{index}</td><td><code>{html.escape(str(item.get('document_id') or 'unknown'))}</code></td>"
-            f"<td><strong>{float(item.get('score', 0)):.2f}</strong></td><td>{breakdown}</td>"
+            f"<td><strong>{total_label}</strong></td><td>{breakdown}</td>"
             f"<td>{missing}</td></tr>"
         )
     title = html.escape(str(jd.get("title", "JD")))
@@ -41,7 +45,10 @@ def write_report(output_dir: Path, jd: dict[str, Any], results: list[dict[str, A
         "candidate_count": len(results),
         "jd_id": jd["jd_id"],
         "weights_source": jd.get("source", {}).get("weights_source", "jd"),
-        "scores": {"min": min((r["score"] for r in results), default=0), "max": max((r["score"] for r in results), default=0)},
+        "scores": {
+            "min": min((r["score"] for r in results if r["score"] is not None), default=None),
+            "max": max((r["score"] for r in results if r["score"] is not None), default=None),
+        },
     }
     (output_dir / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
 
