@@ -6,6 +6,20 @@ This project uses HashiCorp Vault to keep deployment secrets out of Git, `.env`,
 
 The current server design is a single-node Vault instance with TLS, Raft integrated storage, Shamir unseal keys, and a persistent audit volume. It is appropriate for the project VM but is not highly available: after a VM or Vault restart, an operator must unseal it with the configured key threshold.
 
+## Compose modes
+
+Do not run `docker-compose.yml` by itself: it deliberately fails closed when storage credentials are missing. Choose exactly one override:
+
+```bash
+# Developer machine only; reads ignored local .env values.
+docker compose -f docker-compose.yml -f docker-compose.local.yml up -d
+
+# Server; Vault Agents provide all service credentials.
+sudo docker compose -f docker-compose.yml -f docker-compose.vault.yml up -d
+```
+
+The Vault override never reads `.env` for web, storage, or API credentials.
+
 ## Web sidecar
 
 `docker-compose.vault.yml` is an opt-in production override for the recruiter web service. It starts one Vault Agent dedicated to `web`:
@@ -19,6 +33,24 @@ Vault Agent (AppRole: cv-anonymizer-web)
 
 The agent and app share only the rendered-secrets volume. AppRole bootstrap credentials live in a distinct external Docker volume. Neither volume is source controlled.
 
+## Storage and API sidecars
+
+The CV-anonymization path uses two more dedicated agents:
+
+```text
+storage-vault-agent (AppRole: cv-anonymizer-storage)
+  -> reads kv/cv-anonymizer/storage only
+  -> renders RustFS access_key and secret_key files in a volume mounted only by RustFS and this Agent
+  -> RustFS reads them through RUSTFS_*_KEY_FILE
+
+api-vault-agent (AppRole: cv-anonymizer-api)
+  -> reads kv/cv-anonymizer/api only
+  -> renders api.json
+  -> anonymize API loads the JSON before Uvicorn starts
+```
+
+This prevents MinIO/RustFS credentials from being injected by `.env` into either container. The base compose file refuses to start storage or API without a configured credential source, so it cannot silently fall back to RustFS defaults.
+
 ## Server prerequisites
 
 Before applying the override, an operator must have:
@@ -27,10 +59,22 @@ Before applying the override, an operator must have:
 - the Vault CA certificate at `/opt/vault/bootstrap/ca.crt`;
 - the `kv/cv-anonymizer/web` KV v2 secret, containing `RECRUITER_USERNAME` and `RECRUITER_PASSWORD`;
 - the `cv-anonymizer-web` AppRole with read access only to that path.
+- the `kv/cv-anonymizer/storage` and `kv/cv-anonymizer/api` KV v2 secrets;
+- the matching least-privilege `cv-anonymizer-storage` and `cv-anonymizer-api` AppRoles.
 
 Do not put any of these secret values in this repository, in `.env.example`, or in a Compose file.
 
 ## One-time AppRole bootstrap
+
+Each agent gets distinct bootstrap and rendered-secret volumes:
+
+| Service | Bootstrap volume | Rendered-secret volume |
+| --- | --- | --- |
+| `web` | `cv-anonymizer-web-vault-bootstrap` | `cv-anonymizer-web-vault-secrets` |
+| `storage` | `cv-anonymizer-storage-vault-bootstrap` | `cv-anonymizer-storage-vault-secrets` |
+| `api` | `cv-anonymizer-api-vault-bootstrap` | `cv-anonymizer-api-vault-secrets` |
+
+Create and initialize each pair with the same permissions as the web example below. Generate each Role ID and Secret ID from its matching AppRole; never reuse the web AppRole credential for storage or API.
 
 Create the two Docker volumes on the server and make them writable by the Vault image user (`uid=100`, `gid=1000`):
 
@@ -72,11 +116,15 @@ From the repository root on the server:
 
 ```bash
 sudo docker compose -f docker-compose.yml -f docker-compose.vault.yml config -q
-sudo docker compose -f docker-compose.yml -f docker-compose.vault.yml up -d --build web-vault-agent web
-sudo docker compose -f docker-compose.yml -f docker-compose.vault.yml logs --tail=100 web-vault-agent web
+sudo docker compose -f docker-compose.yml -f docker-compose.vault.yml up -d \
+  storage-vault-agent api-vault-agent web-vault-agent
+sudo docker compose -f docker-compose.yml -f docker-compose.vault.yml up -d --no-deps --force-recreate \
+  storage api web
+sudo docker compose -f docker-compose.yml -f docker-compose.vault.yml logs --tail=100 \
+  storage-vault-agent api-vault-agent web-vault-agent storage api web
 ```
 
-Open the recruiter login page and authenticate with the credentials stored in Vault. Only after that succeeds may an operator remove any `RECRUITER_USERNAME` and `RECRUITER_PASSWORD` entries from the server-only `.env` file. Do not remove the MinIO variables yet: `storage` and `api` still use `.env` until their own Vault Agent migration is deployed.
+Open the recruiter login page and authenticate with the credentials stored in Vault. Run anonymization only with synthetic fixtures first, then verify the anonymized output and storage behavior. Only after these checks succeed may an operator remove `RECRUITER_*` and `MINIO_*` credentials from the server-only `.env` file.
 
 ## Operations
 
