@@ -28,7 +28,9 @@ template {
 EOT
 
   destination          = "/vault/secrets/access_key"
-  perms                = "0400"
+  # RustFS runs as a different non-root UID from Vault Agent. This volume is
+  # mounted only by RustFS and this Agent, so it must be readable by RustFS.
+  perms                = "0444"
   error_on_missing_key = true
 }
 
@@ -40,6 +42,7 @@ template {
 EOT
 
   destination          = "/vault/secrets/secret_key"
-  perms                = "0400"
+  # See the access-key template above.
+  perms                = "0444"
   error_on_missing_key = true
 }
