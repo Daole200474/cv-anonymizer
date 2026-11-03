@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="vi">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{ job.job_title or 'Job' }} · CV Viewer</title><link rel="stylesheet" href="/static/style.css"></head>
+<body><header><div><a class="back" href="/">← Danh sách job</a><div class="eyebrow">AWS anonymized viewer</div><h1>{{ job.job_title or 'Job chưa đặt tên' }}</h1><p>{{ job_id }} · chỉ có CV đã che và file được phép chuyển</p></div><form method="post" action="/logout"><button class="ghost" type="submit">Đăng xuất</button></form></header>
+<main>
+  <section class="card">
+    <h2>JD và score tổng hợp</h2>
+    {% if job.jd %}<p><a class="button primary" href="/job/{{ job_id }}/asset/{{ job.jd.path }}">Mở/Tải JD</a></p>{% else %}<p class="muted">Job này không có JD đính kèm.</p>{% endif %}
+    {% if job.job_score_files %}<div class="file-list">{% for score in job.job_score_files %}<article class="file-row"><div class="file-main"><strong>Score tổng hợp</strong><span class="muted">{{ score.attachment_id }}</span></div><a class="button secondary" href="/job/{{ job_id }}/asset/{{ score.path }}">Mở/Tải</a></article>{% endfor %}</div>{% endif %}
+  </section>
+  <section class="card" style="margin-top:18px"><div class="section-head"><div><h2>Ứng viên đã che</h2><p class="muted">{{ job.candidates|length }} CV</p></div></div>
+    <div class="file-list">{% for candidate in job.candidates %}<article class="file-row"><div class="file-main"><strong>{{ candidate.file_id }}</strong><span class="muted">{{ candidate.score_files|length }} score riêng</span></div><div class="actions"><a class="button primary" href="/job/{{ job_id }}/asset/{{ candidate.cv }}">Xem/Tải CV</a>{% for score in candidate.score_files %}<a class="button secondary" href="/job/{{ job_id }}/asset/{{ score.path }}">Score</a>{% endfor %}</div></article>{% endfor %}</div>
+  </section>
+</main></body></html>

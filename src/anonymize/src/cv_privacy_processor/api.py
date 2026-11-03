@@ -42,6 +42,7 @@ MAX_FILES_PER_JOB = 1000
 MAX_UPLOAD_BYTES = 20 * 1024 * 1024
 MAX_BATCH_BYTES = 1024 * 1024 * 1024
 SUPPORTED_EXTENSIONS = frozenset({".pdf", ".docx", ".png", ".jpg", ".jpeg"})
+SUPPORTED_ATTACHMENT_EXTENSIONS = frozenset({".pdf", ".docx", ".txt", ".md", ".xlsx", ".csv"})
 PUBLIC_STATUSES = frozenset({"QUEUED", "PROCESSING", "DONE", "REVIEW_REQUIRED", "FAILED", "DELETED"})
 
 
@@ -52,6 +53,14 @@ class FileResponseModel(BaseModel):
     status: str
     output_name: str | None = None
     reason: str | None = None
+    score_attachment_count: int = 0
+
+
+class AttachmentResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    attachment_id: UUID
+    extension: str
 
 
 class JobResponse(BaseModel):
@@ -62,6 +71,9 @@ class JobResponse(BaseModel):
     created_at: datetime
     policy: dict[str, bool]
     files: list[FileResponseModel]
+    job_title: str | None = None
+    jd: AttachmentResponse | None = None
+    job_score_files: list[AttachmentResponse] = Field(default_factory=list)
 
 
 class FileListResponse(BaseModel):
@@ -79,6 +91,7 @@ class StorageFileResponse(BaseModel):
     push_status: str | None = None
     raw_available: bool
     anonymized_available: bool
+    score_attachment_count: int = 0
 
 
 class StorageJobResponse(BaseModel):
@@ -88,6 +101,9 @@ class StorageJobResponse(BaseModel):
     status: str
     created_at: datetime
     files: list[StorageFileResponse]
+    job_title: str | None = None
+    jd_available: bool = False
+    job_score_file_count: int = 0
 
 
 class StorageJobListResponse(BaseModel):
@@ -149,11 +165,13 @@ class JobStore:
         self.raw_dir = self.root / "raw"
         self.output_dir = self.root / "anonymized"
         self.mapping_dir = self.root / "mappings"
+        self.attachments_dir = self.root / "attachments"
         self.storage = ObjectStorage()
         self.jobs_dir.mkdir(parents=True, exist_ok=True)
         self.raw_dir.mkdir(parents=True, exist_ok=True)
         self.output_dir.mkdir(parents=True, exist_ok=True)
         self.mapping_dir.mkdir(parents=True, exist_ok=True)
+        self.attachments_dir.mkdir(parents=True, exist_ok=True)
         self._lock = threading.RLock()
 
     def _metadata_path(self, job_id: UUID) -> Path:
@@ -175,7 +193,13 @@ class JobStore:
         temporary.replace(target)
 
     def create_job(
-        self, policy: Policy, files: list[dict[str, Any]], job_id: UUID | None = None
+        self,
+        policy: Policy,
+        files: list[dict[str, Any]],
+        job_id: UUID | None = None,
+        *,
+        job_title: str | None = None,
+        attachments: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         job_id = job_id or uuid4()
         record = {
@@ -184,10 +208,32 @@ class JobStore:
             "created_at": datetime.now(timezone.utc).isoformat(),
             "policy": _policy_payload(policy),
             "files": files,
+            "job_title": job_title or None,
+            "attachments": attachments or {"jd": None, "job_scores": [], "candidate_scores": {}},
         }
         with self._lock:
             self._save(record)
         return record
+
+    def attachment_root(self, job_id: UUID) -> Path:
+        return self.attachments_dir / str(job_id)
+
+    def attachment_path(self, job_id: UUID, attachment: dict[str, Any]) -> Path:
+        attachment_id = str(attachment.get("attachment_id", ""))
+        extension = str(attachment.get("extension", ""))
+        if not re.fullmatch(r"[0-9a-f-]{36}", attachment_id) or extension not in SUPPORTED_ATTACHMENT_EXTENSIONS:
+            raise HTTPException(status_code=404, detail="KhÃ´ng tÃ¬m tháº¥y file Ä‘Ã­nh kÃ¨m.")
+        scope = str(attachment.get("scope", ""))
+        if scope == "jd":
+            path = self.attachment_root(job_id) / "jd" / f"{attachment_id}{extension}"
+        elif scope == "job_score":
+            path = self.attachment_root(job_id) / "job-scores" / f"{attachment_id}{extension}"
+        elif scope == "candidate_score":
+            candidate_id = str(attachment.get("candidate_file_id", ""))
+            path = self.attachment_root(job_id) / "candidate-scores" / candidate_id / f"{attachment_id}{extension}"
+        else:
+            raise HTTPException(status_code=404, detail="KhÃ´ng tÃ¬m tháº¥y file Ä‘Ã­nh kÃ¨m.")
+        return path
 
     def enqueue(self, job_id: UUID) -> None:
         # A separate process keeps PDF/OCR native libraries isolated from the API
@@ -313,6 +359,7 @@ class JobStore:
             for path in (self._job_dir(job_id), self.output_dir / str(job_id)):
                 if path.exists():
                     shutil.rmtree(path)
+            shutil.rmtree(self.attachment_root(job_id), ignore_errors=True)
             self.mapping_path(job_id).unlink(missing_ok=True)
             for item in record.get("files", []):
                 self.storage.delete(
@@ -560,6 +607,19 @@ class JobStore:
             return False, "SCP_FAILED"
         return True, None
 
+    def _remote_mkdir(self, config: dict[str, str], remote_dir: str) -> bool:
+        try:
+            result = subprocess.run(
+                self._ssh_base(config) + [f"mkdir -p -- {shlex.quote(remote_dir)}"],
+                capture_output=True,
+                text=True,
+                timeout=30,
+                check=False,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            return False
+        return result.returncode == 0
+
     def _append_push_log(self, job_id: UUID, filename: str, sha256: str | None, actor: str, status: str, error: str | None = None) -> None:
         payload = {
             "job_id": str(job_id),
@@ -584,50 +644,103 @@ class JobStore:
         actor_name = (actor or os.environ.get("PUSH_ACTOR", "unknown")).strip() or "unknown"
         if "\n" in actor_name or "\r" in actor_name:
             actor_name = "unknown"
-        results: list[PushFileResult] = []
+        attachments = record.get("attachments") or {}
+        base_dir = f"{config['remote_dir'].rstrip('/')}/jobs/{job_id}"
+        assets: list[tuple[Path, str, dict[str, Any] | None]] = []
+        manifest: dict[str, Any] = {
+            "schema_version": 1,
+            "job_id": str(job_id),
+            "job_title": record.get("job_title"),
+            "created_at": record.get("created_at"),
+            "jd": None,
+            "job_score_files": [],
+            "candidates": [],
+        }
         for item in record.get("files", []):
-            filename = str(item.get("output_name") or "")
             if item.get("status") != "DONE":
                 continue
+            source = self._safe_output_path(job_id, item, self.output_dir)
+            relative = f"candidates/{item['file_id']}.pdf"
+            assets.append((source, relative, item))
+            manifest["candidates"].append({"file_id": item["file_id"], "cv": relative, "score_files": []})
+        candidate_manifest = {item["file_id"]: item for item in manifest["candidates"]}
+
+        def add_attachment(attachment: dict[str, Any], relative: str, collection: list[dict[str, Any]] | None = None) -> None:
+            source = self.attachment_path(job_id, attachment)
+            if not source.is_file():
+                return
+            assets.append((source, relative, attachment))
+            entry = {"attachment_id": attachment["attachment_id"], "path": relative}
+            if collection is not None:
+                collection.append(entry)
+            elif attachment.get("scope") == "jd":
+                manifest["jd"] = entry
+
+        if attachments.get("jd"):
+            jd = attachments["jd"]
+            add_attachment(jd, f"jd/{jd['attachment_id']}{jd['extension']}")
+        for attachment in attachments.get("job_scores", []):
+            add_attachment(attachment, f"score-reports/job/{attachment['attachment_id']}{attachment['extension']}", manifest["job_score_files"])
+        for candidate_id, score_files in (attachments.get("candidate_scores") or {}).items():
+            target = candidate_manifest.get(candidate_id)
+            if target is None:
+                continue
+            for attachment in score_files:
+                add_attachment(
+                    attachment,
+                    f"score-reports/candidates/{candidate_id}/{attachment['attachment_id']}{attachment['extension']}",
+                    target["score_files"],
+                )
+
+        remote_dirs = {str(Path(relative).parent).replace("\\", "/") for _source, relative, _owner in assets}
+        if not all(self._remote_mkdir(config, f"{base_dir}/{directory}") for directory in remote_dirs):
+            raise HTTPException(status_code=502, detail="KhÃ´ng thá»ƒ táº¡o thÆ° má»¥c job trÃªn AWS.")
+        results: list[PushFileResult] = []
+        for source, relative, owner in assets:
+            filename = relative
+            checksum = self._sha256(source)
+            remote_path = f"{base_dir}/{relative}"
+            status = "failed"
+            error: str | None = None
             try:
-                source = self._safe_output_path(job_id, item, self.output_dir)
-                checksum = self._sha256(source)
-                remote_path = f"{config['remote_dir'].rstrip('/')}/{source.name}"
                 existing = self._remote_sha256(config, remote_path)
-                if existing:
-                    if existing == checksum:
-                        status = "skipped_already_pushed"
-                        item["push_status"] = status
-                        self._append_push_log(job_id, filename, checksum, actor_name, status)
-                        results.append(PushFileResult(filename=filename, status=status, sha256=checksum))
-                    else:
-                        status = "failed"
-                        error = "REMOTE_CHECKSUM_MISMATCH"
-                        item["push_status"] = status
-                        self._append_push_log(job_id, filename, checksum, actor_name, status, error)
-                        results.append(PushFileResult(filename=filename, status=status, sha256=checksum, error=error))
-                    continue
-                pushed, error = self._scp(config, source, remote_path)
-                if not pushed:
-                    item["push_status"] = "failed"
-                    self._append_push_log(job_id, filename, checksum, actor_name, "failed", error)
-                    results.append(PushFileResult(filename=filename, status="failed", sha256=checksum, error=error))
-                    continue
-                remote_checksum = self._remote_sha256(config, remote_path)
-                if remote_checksum != checksum:
-                    error = "CHECKSUM_MISMATCH"
-                    item["push_status"] = "failed"
-                    self._append_push_log(job_id, filename, checksum, actor_name, "failed", error)
-                    results.append(PushFileResult(filename=filename, status="failed", sha256=checksum, error=error))
-                    continue
-                item["push_status"] = "pushed"
-                self._append_push_log(job_id, filename, checksum, actor_name, "pushed")
-                results.append(PushFileResult(filename=filename, status="pushed", sha256=checksum))
+                if existing == checksum:
+                    status = "skipped_already_pushed"
+                elif existing:
+                    error = "REMOTE_CHECKSUM_MISMATCH"
+                else:
+                    pushed, error = self._scp(config, source, remote_path)
+                    if pushed and self._remote_sha256(config, remote_path) == checksum:
+                        status = "pushed"
+                    elif pushed:
+                        error = "CHECKSUM_MISMATCH"
+                if owner is not None:
+                    owner["push_status"] = status
+                self._append_push_log(job_id, filename, checksum, actor_name, status, error)
+                results.append(PushFileResult(filename=filename, status=status, sha256=checksum, error=error))
             except (OSError, ValueError) as exc:
                 error = str(exc) or "PUSH_VALIDATION_FAILED"
-                item["push_status"] = "failed"
-                self._append_push_log(job_id, filename or "unknown", None, actor_name, "failed", error)
-                results.append(PushFileResult(filename=filename or "unknown", status="failed", error=error))
+                if owner is not None:
+                    owner["push_status"] = "failed"
+                self._append_push_log(job_id, filename, checksum, actor_name, "failed", error)
+                results.append(PushFileResult(filename=filename, status="failed", sha256=checksum, error=error))
+        if results and not any(result.status == "failed" for result in results):
+            manifest_path = self.attachment_root(job_id) / "manifest.json"
+            manifest_path.parent.mkdir(parents=True, exist_ok=True)
+            manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+            manifest_remote = f"{base_dir}/manifest.json"
+            manifest_checksum = self._sha256(manifest_path)
+            existing = self._remote_sha256(config, manifest_remote)
+            if existing == manifest_checksum:
+                results.append(PushFileResult(filename="manifest.json", status="skipped_already_pushed", sha256=manifest_checksum))
+            elif existing:
+                results.append(PushFileResult(filename="manifest.json", status="failed", error="REMOTE_CHECKSUM_MISMATCH"))
+            else:
+                pushed, error = self._scp(config, manifest_path, manifest_remote)
+                if pushed and self._remote_sha256(config, manifest_remote) == manifest_checksum:
+                    results.append(PushFileResult(filename="manifest.json", status="pushed", sha256=manifest_checksum))
+                else:
+                    results.append(PushFileResult(filename="manifest.json", status="failed", error=error or "CHECKSUM_MISMATCH"))
         self._save(record)
         return results
 
@@ -638,12 +751,21 @@ def _run_job_process(root: str, job_id: str) -> None:
 
 
 def _response(record: dict[str, Any]) -> JobResponse:
+    attachments = record.get("attachments") or {}
+
+    def attachment_response(item: dict[str, Any]) -> AttachmentResponse:
+        return AttachmentResponse(
+            attachment_id=UUID(item["attachment_id"]),
+            extension=item["extension"],
+        )
+
     def file_response(item: dict[str, Any]) -> FileResponseModel:
         return FileResponseModel(
             file_id=UUID(item["file_id"]),
             status=item["status"],
             output_name=item.get("output_name"),
             reason=item.get("reason"),
+            score_attachment_count=len((attachments.get("candidate_scores") or {}).get(item["file_id"], [])),
         )
 
     return JobResponse(
@@ -652,12 +774,17 @@ def _response(record: dict[str, Any]) -> JobResponse:
         created_at=datetime.fromisoformat(record["created_at"]),
         policy=record["policy"],
         files=[file_response(item) for item in record["files"]],
+        job_title=record.get("job_title"),
+        jd=attachment_response(attachments["jd"]) if attachments.get("jd") else None,
+        job_score_files=[attachment_response(item) for item in attachments.get("job_scores", [])],
     )
 
 
 def _storage_response(record: dict[str, Any], store: JobStore) -> StorageJobResponse:
     files: list[StorageFileResponse] = []
     job_id = UUID(record["job_id"])
+    attachments = record.get("attachments") or {}
+    candidate_scores = attachments.get("candidate_scores") or {}
     for item in record.get("files", []):
         file_id = UUID(item["file_id"])
         raw_path = store._job_dir(job_id) / f"{file_id}{item.get('extension', '')}"
@@ -671,6 +798,7 @@ def _storage_response(record: dict[str, Any], store: JobStore) -> StorageJobResp
                 push_status=item.get("push_status"),
                 raw_available=raw_path.is_file() and not item.get("raw_deleted", False),
                 anonymized_available=output_path.is_file() and not item.get("output_deleted", False),
+            score_attachment_count=len(candidate_scores.get(item["file_id"], [])),
             )
         )
     return StorageJobResponse(
@@ -678,6 +806,9 @@ def _storage_response(record: dict[str, Any], store: JobStore) -> StorageJobResp
         status=_public_status(record),
         created_at=datetime.fromisoformat(record["created_at"]),
         files=files,
+        job_title=record.get("job_title"),
+        jd_available=bool(attachments.get("jd")),
+        job_score_file_count=len(attachments.get("job_scores", [])),
     )
 
 
@@ -702,6 +833,11 @@ def create_app(store: JobStore | None = None) -> FastAPI:
     async def create_job(
         background_tasks: BackgroundTasks,
         files: list[UploadFile] = File(...),
+        job_title: str | None = Form(None),
+        jd_file: UploadFile | None = File(None),
+        job_score_files: list[UploadFile] | None = File(None),
+        candidate_score_files: list[UploadFile] | None = File(None),
+        candidate_score_for: list[int] | None = Form(None),
         redact_school: bool | None = Form(None),
         redact_company: bool | None = Form(None),
         redact_dob: bool | None = Form(None),
@@ -729,10 +865,20 @@ def create_app(store: JobStore | None = None) -> FastAPI:
             redact_city=False,
             **{key: bool(value) for key, value in policy_values.items()},
         )
+        title = (job_title or "").strip() or None
+        if title and ("\n" in title or "\r" in title):
+            raise HTTPException(status_code=422, detail="TÃªn job khÃ´ng há»£p lá»‡.")
+        if title:
+            title = title[:160]
+        score_files = candidate_score_files or []
+        score_for = candidate_score_for or []
+        if len(score_files) != len(score_for):
+            raise HTTPException(status_code=422, detail="Thiáº¿u liÃªn káº¿t giá»¯a CV vÃ  file score.")
         job_id = uuid4()
         job_dir = job_store._job_dir(job_id)
         job_dir.mkdir(parents=True, exist_ok=True)
         file_records: list[dict[str, Any]] = []
+        attachments: dict[str, Any] = {"jd": None, "job_scores": [], "candidate_scores": {}}
         total_size = 0
         try:
             for upload in files:
@@ -768,12 +914,59 @@ def create_app(store: JobStore | None = None) -> FastAPI:
                         job_store.storage.raw_key(str(job_id), str(file_id), suffix),
                         target,
                     )
-            record = job_store.create_job(policy, file_records, job_id=job_id)
+            async def save_attachment(upload: UploadFile, scope: str, candidate_index: int | None = None) -> dict[str, Any]:
+                nonlocal total_size
+                suffix = Path(upload.filename or "").suffix.lower()
+                if suffix not in SUPPORTED_ATTACHMENT_EXTENSIONS:
+                    await upload.close()
+                    raise HTTPException(status_code=422, detail="Äá»‹nh dáº¡ng JD/score khÃ´ng Ä‘Æ°á»£c há»— trá»£.")
+                attachment_id = uuid4()
+                item: dict[str, Any] = {"attachment_id": str(attachment_id), "extension": suffix, "scope": scope}
+                if candidate_index is not None:
+                    if candidate_index < 0 or candidate_index >= len(file_records):
+                        await upload.close()
+                        raise HTTPException(status_code=422, detail="File score khÃ´ng gÃ¡n Ä‘Æ°á»£c vÃ o CV.")
+                    item["candidate_file_id"] = file_records[candidate_index]["file_id"]
+                target = job_store.attachment_path(job_id, item)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                size = 0
+                try:
+                    with target.open("wb") as handle:
+                        while chunk := await upload.read(1024 * 1024):
+                            size += len(chunk)
+                            total_size += len(chunk)
+                            if size > MAX_UPLOAD_BYTES:
+                                raise HTTPException(status_code=413, detail="File JD/score quÃ¡ lÃ³n.")
+                            if total_size > MAX_BATCH_BYTES:
+                                raise HTTPException(status_code=413, detail="Tá»•ng dung lÆ°á»£ng má»—i Ä‘á»£t tá»‘i Ä‘a lÃ  1 GB.")
+                            handle.write(chunk)
+                except Exception:
+                    target.unlink(missing_ok=True)
+                    raise
+                finally:
+                    await upload.close()
+                return item
+
+            if jd_file is not None and jd_file.filename:
+                attachments["jd"] = await save_attachment(jd_file, "jd")
+            for upload in job_score_files or []:
+                if upload.filename:
+                    attachments["job_scores"].append(await save_attachment(upload, "job_score"))
+            for upload, candidate_index in zip(score_files, score_for, strict=True):
+                if not upload.filename:
+                    continue
+                score = await save_attachment(upload, "candidate_score", candidate_index)
+                attachments["candidate_scores"].setdefault(score["candidate_file_id"], []).append(score)
+            record = job_store.create_job(
+                policy, file_records, job_id=job_id, job_title=title, attachments=attachments
+            )
         except HTTPException:
             shutil.rmtree(job_dir, ignore_errors=True)
+            shutil.rmtree(job_store.attachment_root(job_id), ignore_errors=True)
             raise
         except Exception:
             shutil.rmtree(job_dir, ignore_errors=True)
+            shutil.rmtree(job_store.attachment_root(job_id), ignore_errors=True)
             raise HTTPException(status_code=500, detail="Không thể nhận file.") from None
         background_tasks.add_task(job_store.enqueue, UUID(record["job_id"]))
         return _response(record)
