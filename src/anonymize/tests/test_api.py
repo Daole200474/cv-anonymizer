@@ -150,6 +150,39 @@ def test_docx_raw_preview_is_converted_to_a_temporary_inline_pdf(tmp_path: Path,
     assert not list(raw_dir.glob("preview-*"))
 
 
+def test_job_accepts_optional_jd_and_score_attachments(tmp_path: Path):
+    client = TestClient(create_app(JobStore(tmp_path / "runtime")))
+    response = client.post(
+        "/jobs",
+        files=[
+            ("files", ("candidate.pdf", _synthetic_pdf(), "application/pdf")),
+            ("jd_file", ("role.txt", b"Python developer", "text/plain")),
+            ("job_score_files", ("summary.csv", b"candidate,score\nA,90\n", "text/csv")),
+            ("candidate_score_files", ("candidate-score.txt", b"synthetic score", "text/plain")),
+        ],
+        data={
+            "job_title": "Synthetic role",
+            "candidate_score_for": "0",
+            "redact_school": "true",
+            "redact_company": "true",
+            "redact_dob": "true",
+            "redact_gender": "true",
+        },
+    )
+    assert response.status_code == 202
+    created = response.json()
+    assert created["job_title"] == "Synthetic role"
+    assert created["jd"]["extension"] == ".txt"
+    assert len(created["job_score_files"]) == 1
+    assert created["files"][0]["score_attachment_count"] == 1
+    finished = _wait_for_done(client, created["job_id"])
+    stored = client.get("/storage/jobs").json()["jobs"][0]
+    assert stored["jd_available"] is True
+    assert stored["job_score_file_count"] == 1
+    assert stored["files"][0]["score_attachment_count"] == 1
+    assert finished["status"] == "DONE"
+
+
 def test_push_done_job_uses_scp_checksum_and_is_idempotent(tmp_path: Path, monkeypatch):
     runtime = tmp_path / "runtime"
     store = JobStore(runtime)
@@ -175,17 +208,21 @@ def test_push_done_job_uses_scp_checksum_and_is_idempotent(tmp_path: Path, monke
     monkeypatch.setenv("PUSH_AWS_DIR", "/home/ec2-user/data/anonymized")
     monkeypatch.setenv("PUSH_KEY_PATH", "/home/devops/.ssh/company-push-key")
     calls: list[list[str]] = []
-    remote_exists = False
+    remote_hashes: dict[str, str] = {}
 
     def fake_run(args, **kwargs):
-        nonlocal remote_exists
         calls.append(args)
         if args[0] == "scp":
-            remote_exists = True
+            remote_path = str(args[-1]).split(":", 1)[1]
+            remote_hashes[remote_path] = hashlib.sha256(Path(args[-2]).read_bytes()).hexdigest()
             return subprocess.CompletedProcess(args, 0, "", "")
-        if not remote_exists:
-            return subprocess.CompletedProcess(args, 1, "", "known host")
-        return subprocess.CompletedProcess(args, 0, f"{checksum}  remote.pdf\n", "")
+        command = str(args[-1])
+        if command.startswith("mkdir -p"):
+            return subprocess.CompletedProcess(args, 0, "", "")
+        for remote_path, remote_checksum in remote_hashes.items():
+            if remote_path in command:
+                return subprocess.CompletedProcess(args, 0, f"{remote_checksum}  remote\n", "")
+        return subprocess.CompletedProcess(args, 1, "", "not found")
 
     monkeypatch.setattr("cv_privacy_processor.api.subprocess.run", fake_run)
     pushed = client.post("/storage/push", json={"job_id": job_id, "actor": "dao"})

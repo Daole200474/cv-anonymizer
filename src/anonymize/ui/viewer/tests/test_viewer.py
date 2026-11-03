@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import json
 
 import bcrypt
 from fastapi.testclient import TestClient
@@ -87,3 +88,30 @@ def test_delete_pdf_requires_login_and_removes_only_selected_file(monkeypatch, t
     assert response.status_code == 303
     assert response.headers["location"] == "/"
     assert not Path(tmp_path, "anonymized", "candidate-001.pdf").exists()
+
+
+def test_job_manifest_groups_optional_jd_and_scores(monkeypatch, tmp_path):
+    client = _client(monkeypatch, tmp_path)
+    root = Path(tmp_path, "anonymized", "jobs", "11111111-1111-1111-1111-111111111111")
+    (root / "candidates").mkdir(parents=True)
+    (root / "jd").mkdir()
+    (root / "score-reports" / "job").mkdir(parents=True)
+    (root / "candidates" / "candidate.pdf").write_bytes(_pdf_bytes())
+    (root / "jd" / "jd.txt").write_text("synthetic jd", encoding="utf-8")
+    (root / "score-reports" / "job" / "summary.csv").write_text("score", encoding="utf-8")
+    (root / "manifest.json").write_text(json.dumps({
+        "schema_version": 1,
+        "job_id": root.name,
+        "job_title": "Synthetic job",
+        "jd": {"attachment_id": "jd", "path": "jd/jd.txt"},
+        "job_score_files": [{"attachment_id": "score", "path": "score-reports/job/summary.csv"}],
+        "candidates": [{"file_id": "candidate", "cv": "candidates/candidate.pdf", "score_files": []}],
+    }), encoding="utf-8")
+    client.post("/login", data={"username": "dao", "password": "secret"})
+    listing = client.get("/")
+    assert "Synthetic job" in listing.text
+    detail = client.get(f"/job/{root.name}")
+    assert detail.status_code == 200
+    asset = client.get(f"/job/{root.name}/asset/candidates/candidate.pdf")
+    assert asset.status_code == 200
+    assert client.get(f"/job/{root.name}/asset/../manifest.json").status_code in {404, 307}

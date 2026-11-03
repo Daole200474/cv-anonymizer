@@ -5,8 +5,10 @@ from __future__ import annotations
 from datetime import datetime, timezone
 import hashlib
 import hmac
+import json
 import os
 from pathlib import Path
+import re
 import time
 from urllib.parse import quote
 
@@ -115,6 +117,81 @@ def listed_pdfs() -> list[dict[str, object]]:
     return sorted(files, key=lambda item: str(item["filename"]).casefold())
 
 
+def _safe_relative_path(value: object) -> str | None:
+    text = str(value or "")
+    path = Path(text)
+    if not text or path.is_absolute() or ".." in path.parts or "\\" in text:
+        return None
+    return path.as_posix()
+
+
+def listed_jobs() -> list[dict[str, object]]:
+    root = data_dir() / "jobs"
+    if not root.is_dir():
+        return []
+    jobs: list[dict[str, object]] = []
+    for manifest_path in root.glob("*/manifest.json"):
+        if manifest_path.is_symlink():
+            continue
+        job_id = manifest_path.parent.name
+        if not re.fullmatch(r"[0-9a-f-]{36}", job_id):
+            continue
+        try:
+            data = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if data.get("job_id") != job_id or not isinstance(data.get("candidates"), list):
+            continue
+        jobs.append(
+            {
+                "job_id": job_id,
+                "title": str(data.get("job_title") or "Job chưa đặt tên"),
+                "candidate_count": len(data["candidates"]),
+                "detail_url": f"/job/{quote(job_id)}",
+            }
+        )
+    return sorted(jobs, key=lambda item: str(item["job_id"]), reverse=True)
+
+
+def load_job(job_id: str) -> dict[str, object]:
+    if not re.fullmatch(r"[0-9a-f-]{36}", job_id):
+        raise FileNotFoundError
+    manifest_path = data_dir() / "jobs" / job_id / "manifest.json"
+    try:
+        data = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        raise FileNotFoundError from None
+    if data.get("job_id") != job_id or not isinstance(data.get("candidates"), list):
+        raise FileNotFoundError
+    return data
+
+
+def safe_job_asset(job_id: str, relative: str) -> Path:
+    manifest = load_job(job_id)
+    allowed: set[str] = set()
+    jd = manifest.get("jd")
+    if isinstance(jd, dict) and _safe_relative_path(jd.get("path")):
+        allowed.add(_safe_relative_path(jd["path"]) or "")
+    for item in manifest.get("job_score_files", []):
+        if isinstance(item, dict) and _safe_relative_path(item.get("path")):
+            allowed.add(_safe_relative_path(item["path"]) or "")
+    for candidate in manifest.get("candidates", []):
+        if not isinstance(candidate, dict):
+            continue
+        for value in [candidate.get("cv"), *[score.get("path") for score in candidate.get("score_files", []) if isinstance(score, dict)]]:
+            cleaned = _safe_relative_path(value)
+            if cleaned:
+                allowed.add(cleaned)
+    cleaned = _safe_relative_path(relative)
+    if not cleaned or cleaned not in allowed:
+        raise FileNotFoundError
+    root = (data_dir() / "jobs" / job_id).resolve()
+    candidate = (root / cleaned).resolve()
+    if candidate.is_symlink() or not candidate.is_file() or not candidate.is_relative_to(root):
+        raise FileNotFoundError
+    return candidate
+
+
 @app.get("/health")
 def health() -> dict[str, str]:
     return {"status": "ok"}
@@ -164,8 +241,36 @@ def listing(request: Request):
     redirect = require_login(request)
     if redirect:
         return redirect
-    files = listed_pdfs()
-    return templates.TemplateResponse(request=request, name="list.html", context={"files": files})
+    return templates.TemplateResponse(
+        request=request,
+        name="list.html",
+        context={"files": listed_pdfs(), "jobs": listed_jobs()},
+    )
+
+
+@app.get("/job/{job_id}", response_class=HTMLResponse)
+def job_detail(request: Request, job_id: str):
+    redirect = require_login(request)
+    if redirect:
+        return redirect
+    try:
+        job = load_job(job_id)
+    except FileNotFoundError:
+        return HTMLResponse("Not found", status_code=404)
+    return templates.TemplateResponse(request=request, name="job.html", context={"job": job, "job_id": job_id})
+
+
+@app.get("/job/{job_id}/asset/{relative:path}")
+def job_asset(request: Request, job_id: str, relative: str):
+    redirect = require_login(request)
+    if redirect:
+        return redirect
+    try:
+        path = safe_job_asset(job_id, relative)
+    except FileNotFoundError:
+        return HTMLResponse("Not found", status_code=404)
+    disposition = "inline" if path.suffix.lower() == ".pdf" else "attachment"
+    return FileResponse(path, filename=path.name, content_disposition_type=disposition)
 
 
 @app.get("/cv/{filename}", response_class=HTMLResponse)
