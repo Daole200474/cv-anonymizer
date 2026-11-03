@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import os
+import time
+import urllib.error
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
@@ -79,14 +81,41 @@ class GeminiJDParser:
             "contents": [{"role": "user", "parts": [{"text": prompt}]}],
             "generationConfig": {"temperature": 0, "responseMimeType": "application/json"},
         }).encode("utf-8")
-        request = urllib.request.Request(
-            f"{self.base_url.rstrip('/')}/models/{self.model}:generateContent?key={self.api_key}",
-            data=body,
-            headers={"Content-Type": "application/json"},
-            method="POST",
-        )
-        with urllib.request.urlopen(request, timeout=self.timeout) as response:
-            data = json.loads(response.read().decode("utf-8"))
+        fallback_models = [
+            item.strip() for item in os.getenv(
+                "LLM_FALLBACK_MODELS", "gemini-3.5-flash-lite,gemini-3.7-flash,gemini-3.8-flash"
+            ).split(",") if item.strip() and item.strip() != self.model
+        ]
+        data: dict[str, Any] | None = None
+        last_error: Exception | None = None
+        attempts = max(1, int(os.getenv("LLM_RETRY_ATTEMPTS", "4")))
+        for model in [self.model, *fallback_models]:
+            request = urllib.request.Request(
+                f"{self.base_url.rstrip('/')}/models/{model}:generateContent?key={self.api_key}",
+                data=body,
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            for attempt in range(attempts):
+                try:
+                    with urllib.request.urlopen(request, timeout=self.timeout) as response:
+                        data = json.loads(response.read().decode("utf-8"))
+                    break
+                except urllib.error.HTTPError as exc:
+                    details = exc.read().decode("utf-8", errors="replace")[:1000]
+                    last_error = JDValidationError(f"Gemini HTTP {exc.code}: {details}")
+                    if exc.code not in {429, 500, 503}:
+                        raise last_error from exc
+                    if attempt < attempts - 1:
+                        time.sleep(2 ** attempt)
+                except (urllib.error.URLError, TimeoutError) as exc:
+                    last_error = JDValidationError(f"Gemini request failed: {exc}")
+                    if attempt < attempts - 1:
+                        time.sleep(2 ** attempt)
+            if data is not None:
+                break
+        if data is None:
+            raise last_error or JDValidationError("Gemini request failed")
         content = "\n".join(
             str(part.get("text", ""))
             for part in data["candidates"][0]["content"]["parts"]
