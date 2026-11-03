@@ -198,10 +198,7 @@ def test_push_done_job_uses_scp_checksum_and_is_idempotent(tmp_path: Path, monke
         },
     )
     job_id = response.json()["job_id"]
-    finished = _wait_for_done(client, job_id)
-    file_id = finished["files"][0]["file_id"]
-    output_path = runtime / "anonymized" / job_id / f"{file_id}.pdf"
-    checksum = hashlib.sha256(output_path.read_bytes()).hexdigest()
+    _wait_for_done(client, job_id)
 
     monkeypatch.setenv("PUSH_AWS_HOST", "203.0.113.10")
     monkeypatch.setenv("PUSH_AWS_USER", "ec2-user")
