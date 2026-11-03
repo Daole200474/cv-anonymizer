@@ -167,8 +167,10 @@ def normalize_jd_text(text: str, *, parser: JDParser | None = None, weights: dic
     if not text.strip():
         raise JDValidationError("JD text is empty")
     parsed = (parser or provider_from_environment()).parse(text)
-    if weights is not None:
-        parsed["weights"] = weights
+    parsed["weights"] = weights or dict(DEFAULT_WEIGHTS)
+    source = dict(parsed.get("source") or {})
+    source.setdefault("weights_source", "override" if weights else "default")
+    parsed["source"] = source
     return validate_jd(parsed)
 
 

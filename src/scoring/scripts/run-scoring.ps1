@@ -3,7 +3,8 @@ param(
     [Parameter(Mandatory = $true)][string]$CvDir,
     [Parameter(Mandatory = $true)][string]$Jd,
     [string]$WeightsJson = "",
-    [string]$OutputDir = ""
+    [string]$OutputDir = "",
+    [switch]$NormalizeOnly
 )
 
 $srcRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
@@ -19,6 +20,7 @@ if ($WeightsJson) {
     $arguments += "--weights-json=$WeightsJson"
 }
 if ($OutputDir) { $arguments += @("--output-dir", $OutputDir) }
+if ($NormalizeOnly) { $arguments += "--normalize-only" }
 try {
     & $python @arguments
     if ($LASTEXITCODE -ne 0) { throw "Scoring failed with exit code $LASTEXITCODE" }

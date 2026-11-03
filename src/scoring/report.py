@@ -44,3 +44,17 @@ def write_report(output_dir: Path, jd: dict[str, Any], results: list[dict[str, A
         "scores": {"min": min((r["score"] for r in results), default=0), "max": max((r["score"] for r in results), default=0)},
     }
     (output_dir / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def write_normalized_jd(output_dir: Path, jd: dict[str, Any]) -> None:
+    """Write only the validated JD artifact for parser/extraction checks."""
+    output_dir.mkdir(parents=True, exist_ok=True)
+    (output_dir / "normalized-jd.json").write_text(
+        json.dumps(jd, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+    manifest = {
+        "status": "NORMALIZED",
+        "jd_id": jd["jd_id"],
+        "weights_source": jd.get("source", {}).get("weights_source", "default"),
+    }
+    (output_dir / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")

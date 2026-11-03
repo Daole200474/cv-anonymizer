@@ -42,6 +42,12 @@ def test_txt_parser_normalizes_mock_payload_and_overrides_weights():
     assert parsed["source"]["parser"] == "mock"
 
 
+def test_txt_parser_uses_default_weights_when_not_overridden():
+    parsed = normalize_jd_text("Need a tester", parser=MockJDParser(jd()))
+    assert parsed["weights"] == DEFAULT_WEIGHTS
+    assert parsed["source"]["weights_source"] == "default"
+
+
 def test_score_is_deterministic_and_contains_evidence():
     first = score_cv(cv(), jd())
     second = score_cv(cv(), jd())

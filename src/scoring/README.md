@@ -29,6 +29,19 @@ Set `LLM_API_KEY`, `LLM_MODEL`, and optionally `LLM_GEMINI_BASE_URL` in the curr
 
 TXT parsing calls Gemini, then validates the returned JD JSON. Without an API key, the parser stops with `PARSER_BLOCKED` rather than inventing a JD. Tests can use `--mock-jd-json` with the Python CLI.
 
+### Normalize JD only / Chỉ trích xuất JD sang JSON
+
+For parser testing, no manual weights are required and CV scoring is skipped:
+
+```powershell
+.\src\scoring\scripts\run-scoring.ps1 `
+  -CvDir .\data\private\cv\extracted `
+  -Jd .\data\private\jd\raw\Manual_Tester.md `
+  -NormalizeOnly
+```
+
+The validated JSON is written to `data/private/jd/normalized/Manual_Tester/normalized-jd.json`. Default weights are attached as metadata for later scoring.
+
 ## Contract
 
 The six scoring criteria are `skills`, `tools`, `experience`, `projects`, `education_certifications`, and `languages`. Default weights are 30%, 25%, 20%, 10%, 10%, and 5%. A JD must contain all six weights and their sum must equal `1.0`.
