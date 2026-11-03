@@ -7,7 +7,8 @@ services:
   web-vault-agent:
     image: hashicorp/vault@sha256:962a92876e168d68eaaa24b0b8b49bbce1cb63024060a67bba95cd158a366fc2
     restart: unless-stopped
-    command: agent -config=/vault/config/web-agent.hcl
+    # The Vault image entrypoint recognizes `server`, but not bare `agent`.
+    command: vault agent -config=/vault/config/web-agent.hcl
     volumes:
       - ./deploy/vault/web-agent.hcl:/vault/config/web-agent.hcl:ro
       - /opt/vault/bootstrap/ca.crt:/vault/tls/ca.crt:ro
