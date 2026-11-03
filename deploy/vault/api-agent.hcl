@@ -26,7 +26,11 @@ template {
   "MINIO_ROOT_USER": {{ .Data.data.MINIO_ROOT_USER | toJSON }},
   "MINIO_ROOT_PASSWORD": {{ .Data.data.MINIO_ROOT_PASSWORD | toJSON }},
   "MINIO_RAW_BUCKET": {{ .Data.data.MINIO_RAW_BUCKET | toJSON }},
-  "MINIO_ANONYMIZED_BUCKET": {{ .Data.data.MINIO_ANONYMIZED_BUCKET | toJSON }}
+  "MINIO_ANONYMIZED_BUCKET": {{ .Data.data.MINIO_ANONYMIZED_BUCKET | toJSON }},
+  "PUSH_AWS_HOST": {{ .Data.data.PUSH_AWS_HOST | toJSON }},
+  "PUSH_AWS_USER": {{ .Data.data.PUSH_AWS_USER | toJSON }},
+  "PUSH_AWS_DIR": {{ .Data.data.PUSH_AWS_DIR | toJSON }},
+  "PUSH_KEY_PATH": {{ .Data.data.PUSH_KEY_PATH | toJSON }}
 }
 {{- end -}}
 EOT

@@ -64,6 +64,19 @@ Before applying the override, an operator must have:
 
 Do not put any of these secret values in this repository, in `.env.example`, or in a Compose file.
 
+### Optional AWS push configuration
+
+The internal `storage.html` page can push **only anonymized PDFs** to the
+separate AWS viewer host. When that feature is used, add these four values to
+`kv/cv-anonymizer/api` as well: `PUSH_AWS_HOST`, `PUSH_AWS_USER`,
+`PUSH_AWS_DIR`, and `PUSH_KEY_PATH`. The API Agent renders them only into its
+private `api.json`; they must not be injected from the server `.env` file.
+
+`PUSH_KEY_PATH` is the path inside the API container (currently
+`/run/secrets/company-push-key`), not the private-key content. Keep the
+private key and `known_hosts` as read-only server mounts, out of Git and out of
+Vault. The AWS host must trust that key, and host-key checking remains strict.
+
 ## One-time AppRole bootstrap
 
 Each agent gets distinct bootstrap and rendered-secret volumes:
