@@ -43,6 +43,8 @@ The home page links to two flows:
 - `/apply/demo` — candidate submission demo.
 - `/recruiter/login` — recruiter workspace. For local-only testing, the default credentials are `demo` / `demo-local-only`; set `RECRUITER_USERNAME` and `RECRUITER_PASSWORD` before starting the server to change them.
 
+When creating a job, a recruiter may provide a `.txt`, `.md`, or normalized `.json` JD file, or fill the structured fields (role, skills, tools, minimum years, education, certifications, languages). The UI stores the JD input with the job so the scoring pipeline can normalize and validate it later. Candidates only upload PDF/DOCX; they do not need to know the extraction schema.
+
 The UI stores its SQLite database and uploaded files under `data/private/` (or `CV_ANONYMIZER_RUNTIME_DIR` if configured). Use synthetic/anonymized files only and never commit the database, uploads, or credentials.
 
 ### Docker / Chạy bằng Docker

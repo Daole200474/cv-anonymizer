@@ -7,6 +7,8 @@ import pymupdf
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from cv_extraction.extractor import SectionClassifier, extract_blocks, extract_document
+from cv_extraction.schema import normalize_payload, preserve_placeholders, validate_payload
+from cv_extraction.llm_enricher import _merge_evidence
 
 
 def test_extract_document_matches_sample_contract(tmp_path: Path):
@@ -51,3 +53,32 @@ def test_markdown_reader_can_be_selected(monkeypatch, tmp_path: Path):
         lambda _path: ["EDUCATION", "[SCHOOL]", "GPA: 3.3/4.0"],
     )
     assert extract_blocks(source, reader="docling") == ["EDUCATION", "[SCHOOL]", "GPA: 3.3/4.0"]
+
+
+def test_normalize_payload_repairs_common_llm_shape_errors():
+    payload = {
+        "document_id": "candidate-1",
+        "extracted_at": "2026-11-04T00:00:00Z",
+        "candidate_profile": {"target_role": "QA Engineer", "total_years_experience": 3},
+        "skills": {"tools_and_frameworks": ["Postman"]},
+        "work_experience": [{"company": "[ORGANIZATION]", "start_date": "2023", "end_date": "Present", "is_current": True}],
+        "education": [{"institution": "[SCHOOL]", "gpa": 3.3, "start_year": 2020, "end_year": 2024}],
+    }
+    normalized = normalize_payload(payload, document_id="candidate-1")
+    normalized = preserve_placeholders(normalized, "[SCHOOL] [ORGANIZATION]")
+    assert normalized["schema_version"] == "1.0"
+    assert normalized["candidate_profile"]["target_role"]["value"] == "QA Engineer"
+    assert normalized["skills"]["tools"] == ["Postman"]
+    assert normalized["work_experience"][0]["end_date"] is None
+    assert normalized["education"][0]["gpa"] == {"value": 3.3, "scale": None}
+    assert validate_payload(normalized, "[SCHOOL] [ORGANIZATION]") == []
+
+
+def test_llm_merge_does_not_erase_baseline_evidence_with_empty_values():
+    merged = _merge_evidence(
+        {"skills": {"technical_skills": ["API testing"]}, "work_experience": [{"role": "Tester"}]},
+        {"skills": {"technical_skills": [], "tools": ["Postman"]}, "work_experience": []},
+    )
+    assert merged["skills"]["technical_skills"] == ["API testing"]
+    assert merged["skills"]["tools"] == ["Postman"]
+    assert merged["work_experience"] == [{"role": "Tester"}]

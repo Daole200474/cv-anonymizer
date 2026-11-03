@@ -558,15 +558,23 @@ def extract_directory(
     reader: str = "pymupdf",
     use_llm: bool = False,
 ) -> list[Path]:
+    from .schema import normalize_payload, preserve_placeholders, validate_payload
+
     output_dir.mkdir(parents=True, exist_ok=True)
     classifier = SectionClassifier(model_dir)
     outputs: list[Path] = []
     for source in sorted(input_dir.glob("*.pdf")):
         payload = extract_document(source, classifier, reader=reader)
+        source_text = "\n".join(extract_blocks(source, reader=reader))
         if use_llm:
             from .llm_enricher import enrich_payload
 
-            payload = enrich_payload(payload, "\n".join(extract_blocks(source, reader=reader)))
+            payload = enrich_payload(payload, source_text)
+        payload = normalize_payload(payload, document_id=payload.get("document_id", source.stem))
+        payload = preserve_placeholders(payload, source_text)
+        errors = validate_payload(payload, source_text)
+        if errors:
+            raise ValueError(f"INVALID_EXTRACTION {source.name}: {'; '.join(errors)}")
         destination = output_dir / f"{source.stem}.json"
         destination.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
         outputs.append(destination)

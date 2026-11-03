@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import json
 import sqlite3
 import uuid
 from pathlib import Path
@@ -27,7 +28,10 @@ def db() -> sqlite3.Connection:
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     conn.execute("create table if not exists recruiters (id text primary key, username text unique, password_hash text not null)")
-    conn.execute("create table if not exists jobs (id text primary key, recruiter_id text not null, title text not null, description text not null)")
+    conn.execute("create table if not exists jobs (id text primary key, recruiter_id text not null, title text not null, description text not null, jd_input text not null default '{}')")
+    columns = {row[1] for row in conn.execute("pragma table_info(jobs)").fetchall()}
+    if "jd_input" not in columns:
+        conn.execute("alter table jobs add column jd_input text not null default '{}'")
     conn.execute("create table if not exists submissions (id text primary key, job_id text not null, filename text not null, path text not null, status text not null)")
     conn.commit()
     return conn
@@ -81,13 +85,54 @@ def jobs(request: Request):
 
 
 @app.post("/jobs")
-def create_job(request: Request, title: str = Form(...), description: str = Form(...)):
+async def create_job(
+    request: Request,
+    title: str = Form(...),
+    description: str = Form(...),
+    role: str = Form(""),
+    skills: str = Form(""),
+    tools: str = Form(""),
+    min_years_experience: str = Form(""),
+    education: str = Form(""),
+    certifications: str = Form(""),
+    languages: str = Form(""),
+    jd_file: UploadFile | None = File(None),
+):
     recruiter = request.cookies.get("recruiter_id")
     if not recruiter:
         return RedirectResponse("/", status_code=303)
     jid = str(uuid.uuid4())
     conn = db()
-    conn.execute("insert into jobs values (?,?,?,?)", (jid, recruiter, title, description))
+    file_name = None
+    file_text = ""
+    if jd_file and jd_file.filename:
+        suffix = Path(jd_file.filename).suffix.lower()
+        if suffix not in {".txt", ".md", ".json"}:
+            return HTMLResponse("JD chỉ nhận .txt, .md hoặc .json", status_code=400)
+        file_text = (await jd_file.read()).decode("utf-8-sig")
+        if len(file_text.encode("utf-8")) > 2 * 1024 * 1024:
+            return HTMLResponse("JD vượt quá 2MB", status_code=400)
+        if suffix == ".json":
+            try:
+                json.loads(file_text)
+            except json.JSONDecodeError as exc:
+                return HTMLResponse(f"JD JSON không hợp lệ: {exc.msg}", status_code=400)
+        file_name = jd_file.filename
+    jd_input = {
+        "source_type": "file" if file_text else "fields",
+        "file_name": file_name,
+        "raw_text": file_text,
+        "fields": {
+            "role": role.strip(),
+            "skills": [x.strip() for x in skills.split(",") if x.strip()],
+            "tools": [x.strip() for x in tools.split(",") if x.strip()],
+            "min_years_experience": min_years_experience.strip() or None,
+            "education": [x.strip() for x in education.split(",") if x.strip()],
+            "certifications": [x.strip() for x in certifications.split(",") if x.strip()],
+            "languages": [x.strip() for x in languages.split(",") if x.strip()],
+        },
+    }
+    conn.execute("insert into jobs (id,recruiter_id,title,description,jd_input) values (?,?,?,?,?)", (jid, recruiter, title, description, json.dumps(jd_input, ensure_ascii=False)))
     conn.commit()
     return RedirectResponse(f"/jobs/{jid}", status_code=303)
 
