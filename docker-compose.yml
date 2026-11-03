@@ -1,15 +1,29 @@
 services:
   storage:
     image: rustfs/rustfs:latest
+    # Secrets must come from either docker-compose.local.yml or
+    # docker-compose.vault.yml. Do not allow RustFS to fall back to its
+    # built-in credential when this base file is run by mistake.
+    entrypoint:
+      - /bin/sh
+      - -ec
+    command:
+      - |
+        if [ -z "$$RUSTFS_ACCESS_KEY" ] && [ -z "$$RUSTFS_ACCESS_KEY_FILE" ]; then
+          echo "RUSTFS credential source is required. Use the local or Vault Compose override." >&2
+          exit 1
+        fi
+        if [ -z "$$RUSTFS_SECRET_KEY" ] && [ -z "$$RUSTFS_SECRET_KEY_FILE" ]; then
+          echo "RUSTFS credential source is required. Use the local or Vault Compose override." >&2
+          exit 1
+        fi
+        exec /entrypoint.sh rustfs
     environment:
       RUSTFS_VOLUMES: /data
       RUSTFS_ADDRESS: 0.0.0.0:9000
       RUSTFS_CONSOLE_ADDRESS: 0.0.0.0:9001
       RUSTFS_CONSOLE_ENABLE: "true"
-      RUSTFS_ACCESS_KEY: ${MINIO_ROOT_USER}
-      RUSTFS_SECRET_KEY: ${MINIO_ROOT_PASSWORD}
     restart: unless-stopped
-    env_file: .env
     volumes:
       - minio_data:/data
     ports:
@@ -20,7 +34,6 @@ services:
     build:
       context: ./src/anonymize
     restart: unless-stopped
-    env_file: .env
     environment:
       MINIO_ENDPOINT: http://storage:9000
       CV_ANONYMIZER_RUNTIME_DIR: /runtime
@@ -30,6 +43,23 @@ services:
       - "8000:8000"
     volumes:
       - api_runtime:/runtime
+    command:
+      - python
+      - -c
+      - |
+        import os
+        import sys
+
+        required = ("MINIO_ROOT_USER", "MINIO_ROOT_PASSWORD")
+        missing = [name for name in required if not os.environ.get(name)]
+        if missing:
+            raise SystemExit(
+                "MinIO credentials are required. Use the local or Vault Compose override."
+            )
+        os.execvp(
+            "uvicorn",
+            ["uvicorn", "cv_privacy_processor.api:app", "--host", "0.0.0.0", "--port", "8000"],
+        )
 
   web:
     build:
@@ -39,8 +69,6 @@ services:
     environment:
       DATABASE_PATH: /runtime/ui.sqlite3
       CV_ANONYMIZER_RUNTIME_DIR: /runtime
-      RECRUITER_USERNAME: ${RECRUITER_USERNAME:-demo}
-      RECRUITER_PASSWORD: ${RECRUITER_PASSWORD:-demo-local-only}
     ports:
       - "127.0.0.1:8001:8001"
     volumes:
