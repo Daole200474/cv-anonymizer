@@ -64,6 +64,14 @@ Optional Gemini enrichment reads `LLM_API_KEY` and `LLM_MODEL` from the environm
 .\scripts\run-cv-extract.ps1 -Reader pymupdf -Llm
 ```
 
+The enrichment prompt is provider/model-independent: it requires JSON-only output
+matching [`extracted_cv_sample.json`](extracted_cv_sample.json). The post-processor
+normalizes common model variations (string-or-array fields, `tools_and_frameworks`,
+GPA text, `YYYY/M` dates, nested projects and language objects), then validates the
+contract before writing a file. Values that are inferred, ambiguous or estimated
+must be listed in `uncertain_fields`; they are never silently converted into facts.
+This makes changing `LLM_MODEL` safe without changing the downstream scoring code.
+
 To create and open an offline visual review for one document, where `<document-id>` matches both the anonymized PDF and extracted JSON:
 
 ```powershell

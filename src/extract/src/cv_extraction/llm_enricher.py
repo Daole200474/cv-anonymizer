@@ -18,25 +18,51 @@ document_id, schema_version, candidate_profile, contact, skills, work_experience
 personal_projects, education, certifications, awards, activities, extraction_metadata,
 uncertain_fields.
 
-Rules:
+Required JSON shape:
+{
+  "document_id": "string", "schema_version": "1.0",
+  "candidate_profile": {"summary": "string", "target_role": {"value": "string", "confidence": 0.0, "inferred": true, "note": "string"}, "total_years_experience": {"value": 0.0, "derived": true}},
+  "contact": {"name": null, "email": null, "phone": null, "location": null, "links": {"github": null, "linkedin": null, "portfolio": null}},
+  "skills": {"technical_skills": [], "tools": [], "domain_knowledge": [], "soft_skills": [], "languages": [{"language": "", "proficiency": null, "scale": null, "evidence": null}]},
+  "work_experience": [{"id": "exp-1", "company": null, "role": null, "start_date": null, "end_date": null, "date_granularity": null, "is_current": false, "responsibilities": [{"lang": "", "text": ""}], "projects": [{"id": "", "name": "", "role": null, "start_date": null, "end_date": null, "team_size": null, "technologies": [], "responsibilities": [{"lang": "", "text": ""}]}]}],
+  "personal_projects": [{"id": "", "name": "", "role": null, "start_date": null, "end_date": null, "team_size": null, "technologies": [], "responsibilities": [{"lang": "", "text": ""}]}],
+  "education": [{"institution": null, "degree": null, "major": null, "start_year": null, "end_year": null, "gpa": {"value": 0.0, "scale": null}}],
+  "certifications": [{"name": "", "issuer": null, "year": null, "score": null}],
+  "awards": [{"title": "", "issuer": null, "year": null}],
+  "activities": [{"organization": null, "role": null, "start_date": null, "end_date": null, "period": null, "description": ""}],
+  "extraction_metadata": {"anonymized_input": true, "source_languages": [], "extracted_at": "", "llm_enriched": true},
+  "uncertain_fields": [{"field": "", "confidence": 0.0, "note": ""}]
+}
+
+Extraction rules:
 - The input is already anonymized. Never recover, guess, or replace PII. Preserve tags
-  exactly, including [NAME], [EMAIL], [+84_PHONE], [SCHOOL], and [ORGANIZATION_1].
+  exactly, including [NAME], [FULL_NAME], [EMAIL], [+84_PHONE], [SCHOOL], and
+  [ORGANIZATION] or [ORGANIZATION_1]. A redaction tag is valid evidence.
 - Extract only evidence present in the CV text. Missing values are null, [] or
-  "Not specified"; never invent a company, school, date, language, score, or project.
-- candidate_profile.target_role is an object with value, confidence, inferred, and note.
-  candidate_profile.total_years_experience is an object with numeric value and derived.
-- skills.technical_skills contains capabilities; skills.tools contains named tools,
-  frameworks, databases, or platforms; skills.domain_knowledge contains domains;
-  skills.soft_skills contains behaviors; skills.languages contains language objects.
-  Do not put equipment, salary, location, or benefits in skills.tools.
-- Each work_experience item has company, role, start_date, end_date, is_current,
-  responsibilities, and projects. Dates must be YYYY or YYYY-MM. For Present/current,
-  set is_current=true and end_date=null.
-- Each education item has institution, degree, major, start_year, end_year, and gpa.
-  GPA is null or {"value": number, "scale": number|null}; never convert a year into GPA.
-- Keep certifications, awards, activities, and personal_projects as arrays of objects.
-- uncertain_fields is an array of objects with field, confidence, and note whenever a
-  value is inferred, ambiguous, or only partially supported.
+  "Not specified"; never invent a company, school, date, language, score, project,
+  GPA, certification, or job title.
+- Keep every distinct supported item; do not summarize a list into one item and do
+  not drop projects nested under a work experience.
+- candidate_profile.target_role is an object. Set inferred=true and add an uncertain
+  field when the role is inferred from skills or responsibilities rather than stated.
+  total_years_experience must be calculated only from dated work entries; set derived=true.
+- technical_skills are capabilities and methods; tools are named software, frameworks,
+  databases, platforms, or standards. Never put equipment (laptop), salary, location,
+  benefits, personality, or generic duties in tools.
+- domain_knowledge contains business domains such as e-commerce, ERP, OTA, healthcare.
+  soft_skills contains behaviors such as teamwork or communication. languages must be
+  objects and proficiency must be null unless explicitly supported.
+- Each work experience and project must preserve dates as YYYY or YYYY-MM. For
+  Present/current/ongoing set is_current=true and end_date=null. Never use a year as GPA.
+- Each education item has institution, degree, major, start_year, end_year, and GPA
+  object or null. GPA values must come from an explicit GPA/score statement.
+- Keep certifications, awards, activities, and projects as arrays of objects. Do not
+  move a work project into personal_projects unless the CV labels it as personal.
+- uncertain_fields is required for inferred role, estimated experience, ambiguous dates,
+  low-confidence OCR, or any value that cannot be directly supported. Use confidence
+  between 0 and 1 and explain the reason.
+- Before returning JSON, check every non-empty value against the source text or an exact
+  deterministic derivation from it. Return JSON only, with no Markdown fences or commentary.
 """.strip()
 
 
@@ -44,7 +70,15 @@ def _json_from_text(text: str) -> dict[str, Any]:
     text = text.strip()
     if text.startswith("```"):
         text = text.split("\n", 1)[1].rsplit("```", 1)[0].strip()
-    value = json.loads(text)
+    try:
+        value = json.loads(text)
+    except json.JSONDecodeError:
+        # Some providers prepend a short sentence despite responseMimeType.
+        # Recover only the outer JSON object; never evaluate arbitrary text.
+        start, end = text.find("{"), text.rfind("}")
+        if start < 0 or end <= start:
+            raise
+        value = json.loads(text[start : end + 1])
     if not isinstance(value, dict):
         raise ValueError("LLM response must be a JSON object")
     return value

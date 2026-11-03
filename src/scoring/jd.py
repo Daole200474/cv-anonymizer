@@ -54,12 +54,25 @@ class GeminiJDParser:
 
     def parse(self, text: str) -> dict[str, Any]:
         prompt = (
-            "Convert this job description into the requested JSON schema. Return only valid JSON. "
-            "Do not invent requirements. Put uncertain or ambiguous values in uncertain_fields. "
-            "Keep lists empty when the JD does not state a requirement.\n\n"
+            "You are a deterministic job-description extraction engine. Return ONLY one valid JSON object; "
+            "never return Markdown or commentary.\n\n"
             "SCHEMA: jd_id, title, role, must_have, nice_to_have, weights, uncertain_fields, source.\n"
-            "must_have and nice_to_have contain skills, tools, min_years_experience, projects, "
-            "education, certifications, languages. Use null when a scalar is unknown.\n\n"
+            "Each must_have/nice_to_have object contains exactly: skills, tools, min_years_experience, "
+            "projects, education, certifications, languages. Lists are arrays; unknown scalar values are null.\n\n"
+            "RULES:\n"
+            "- Extract only requirements explicitly supported by the JD. Do not invent a tool, degree, year, "
+            "language, certificate, project, or role.\n"
+            "- Required/Must have/Bắt buộc goes to must_have. Preferred/Nice to have/Lợi thế goes to nice_to_have.\n"
+            "- tools contains named software, frameworks, databases, platforms, or standards such as Postman, "
+            "Jira, Selenium, SQL, Git, or OWASP Top 10. Do not put laptop, salary, location, benefits, or personality in tools.\n"
+            "- skills contains capabilities and methods. projects contains named project domains or systems only "
+            "when the JD requests that experience. education/certifications/languages are separate.\n"
+            "- Extract an explicit number of years into min_years_experience. If the JD does not state years, use null; "
+            "do not infer 0 from a junior title.\n"
+            "- If title or role is inferred from context, keep the value but add an uncertain_fields entry with a reason.\n"
+            "- Use empty arrays for categories not mentioned. Preserve the source language.\n"
+            "- weights must be exactly skills 0.30, tools 0.25, experience 0.20, projects 0.10, "
+            "education_certifications 0.10, languages 0.05 unless a user-supplied override is provided.\n\n"
             f"JOB DESCRIPTION:\n{text}"
         )
         body = json.dumps({
@@ -80,7 +93,13 @@ class GeminiJDParser:
         ).strip()
         if content.startswith("```"):
             content = content.split("\n", 1)[1].rsplit("```", 1)[0].strip()
-        value = json.loads(content)
+        try:
+            value = json.loads(content)
+        except json.JSONDecodeError:
+            start, end = content.find("{"), content.rfind("}")
+            if start < 0 or end <= start:
+                raise
+            value = json.loads(content[start : end + 1])
         if not isinstance(value, dict):
             raise JDValidationError("LLM response must be a JSON object")
         return value
@@ -168,7 +187,7 @@ def normalize_jd_text(text: str, *, parser: JDParser | None = None, weights: dic
         raise JDValidationError("JD text is empty")
     parsed = (parser or provider_from_environment()).parse(text)
     parsed["weights"] = weights or dict(DEFAULT_WEIGHTS)
-    source = dict(parsed.get("source") or {})
+    source = {"type": "txt", "parser": "llm", "confidence": 0.0, **dict(parsed.get("source") or {})}
     source.setdefault("weights_source", "override" if weights else "default")
     parsed["source"] = source
     return validate_jd(parsed)

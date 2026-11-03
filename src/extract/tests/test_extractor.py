@@ -82,3 +82,23 @@ def test_llm_merge_does_not_erase_baseline_evidence_with_empty_values():
     assert merged["skills"]["technical_skills"] == ["API testing"]
     assert merged["skills"]["tools"] == ["Postman"]
     assert merged["work_experience"] == [{"role": "Tester"}]
+
+
+def test_normalize_payload_repairs_nested_cv_shapes():
+    payload = {
+        "candidate_profile": {"total_years_experience": "3 years"},
+        "skills": {"tools_and_frameworks": "Postman", "languages": ["English"]},
+        "work_experience": [{
+            "start_date": "2022/1", "end_date": "Present",
+            "projects": [{"project_name": "Booking API", "technology": "Postman"}],
+        }],
+        "education": [{"start_year": "2020", "end_year": "2024", "gpa": "3.3/4.0"}],
+    }
+    normalized = normalize_payload(payload, document_id="candidate-2")
+    assert normalized["skills"]["tools"] == ["Postman"]
+    assert normalized["skills"]["languages"][0]["language"] == "English"
+    assert normalized["candidate_profile"]["total_years_experience"]["value"] == 3
+    assert normalized["work_experience"][0]["start_date"] == "2022-01"
+    assert normalized["work_experience"][0]["end_date"] is None
+    assert normalized["work_experience"][0]["projects"][0]["name"] == "Booking API"
+    assert normalized["education"][0]["gpa"] == {"value": 3.3, "scale": 4.0}
