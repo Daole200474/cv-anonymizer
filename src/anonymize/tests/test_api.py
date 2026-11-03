@@ -5,13 +5,14 @@ import hashlib
 import subprocess
 import time
 from pathlib import Path
-from uuid import UUID
+from uuid import UUID, uuid4
 import zipfile
 
 import pymupdf
 from fastapi.testclient import TestClient
 
 from cv_privacy_processor.api import JobStore, create_app
+from cv_privacy_processor.policy import Policy
 
 
 def _synthetic_pdf() -> bytes:
@@ -115,6 +116,38 @@ def test_job_upload_status_and_zip_download_never_exposes_original_name(tmp_path
 
     assert client.delete(f"/jobs/{job_id}").status_code == 204
     assert client.get(f"/jobs/{job_id}").status_code == 404
+
+
+def test_docx_raw_preview_is_converted_to_a_temporary_inline_pdf(tmp_path: Path, monkeypatch):
+    store = JobStore(tmp_path / "runtime")
+    client = TestClient(create_app(store))
+    job_id = uuid4()
+    file_id = uuid4()
+    raw_dir = store._job_dir(job_id)
+    raw_dir.mkdir(parents=True)
+    raw_path = raw_dir / f"{file_id}.docx"
+    raw_path.write_bytes(b"synthetic docx content")
+    store.create_job(
+        Policy(),
+        [{"file_id": str(file_id), "status": "DONE", "extension": ".docx"}],
+        job_id=job_id,
+    )
+
+    def fake_conversion(source: Path, destination: Path) -> Path:
+        assert source == raw_path
+        destination.write_bytes(_synthetic_pdf())
+        return destination
+
+    monkeypatch.setattr("cv_privacy_processor.api.convert_docx_to_pdf", fake_conversion)
+
+    response = client.get(f"/jobs/{job_id}/raw/{file_id}/view")
+
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "application/pdf"
+    assert response.headers["content-disposition"].startswith("inline")
+    assert response.headers["cache-control"] == "no-store, private"
+    assert response.content.startswith(b"%PDF-")
+    assert not list(raw_dir.glob("preview-*"))
 
 
 def test_push_done_job_uses_scp_checksum_and_is_idempotent(tmp_path: Path, monkeypatch):

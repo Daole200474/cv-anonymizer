@@ -19,6 +19,7 @@ import re
 import shlex
 import shutil
 import subprocess
+import tempfile
 import threading
 from typing import Any
 from uuid import UUID, uuid4
@@ -27,8 +28,9 @@ import zipfile
 from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field
+from starlette.background import BackgroundTask
 
-from .docx_converter import convert_docx_to_pdf
+from .docx_converter import DocxConversionError, convert_docx_to_pdf
 from .intake import IntakeError, inspect_file
 from .pdf_redaction import PdfRedactionError
 from .pipeline import create_anonymized_pdf
@@ -806,6 +808,25 @@ def create_app(store: JobStore | None = None) -> FastAPI:
     @app.get("/jobs/{job_id}/raw/{file_id}/view")
     def view_raw_file(job_id: UUID, file_id: UUID) -> FileResponse:
         path = job_store.raw_path(job_id, file_id)
+        if path.suffix.lower() == ".docx":
+            # Browsers download DOCX files instead of rendering them in the internal
+            # comparison iframe. Render a short-lived local PDF instead; the original
+            # remains untouched and the preview is removed after the response.
+            preview_dir = Path(tempfile.mkdtemp(prefix="preview-", dir=path.parent))
+            preview_path = preview_dir / "original.pdf"
+            try:
+                convert_docx_to_pdf(path, preview_path)
+            except DocxConversionError:
+                shutil.rmtree(preview_dir, ignore_errors=True)
+                raise HTTPException(status_code=422, detail="Không thể tạo bản xem trước PDF cho CV DOCX.") from None
+            return FileResponse(
+                preview_path,
+                media_type="application/pdf",
+                filename=f"{path.stem}.pdf",
+                content_disposition_type="inline",
+                headers={"Cache-Control": "no-store, private"},
+                background=BackgroundTask(shutil.rmtree, preview_dir, ignore_errors=True),
+            )
         media_types = {".pdf": "application/pdf", ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg"}
         return FileResponse(
             path,

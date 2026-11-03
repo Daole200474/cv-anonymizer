@@ -1,0 +1,120 @@
+# Production override: inject recruiter credentials with a Vault Agent sidecar.
+# Use with: docker compose -f docker-compose.yml -f docker-compose.vault.yml up -d
+#
+# The external volumes are provisioned on the server. They are deliberately not
+# created by Compose so a normal `down -v` cannot remove AppRole bootstrap data.
+services:
+  storage-vault-agent:
+    image: hashicorp/vault@sha256:962a92876e168d68eaaa24b0b8b49bbce1cb63024060a67bba95cd158a366fc2
+    restart: unless-stopped
+    command: vault agent -config=/vault/config/storage-agent.hcl
+    volumes:
+      - ./deploy/vault/storage-agent.hcl:/vault/config/storage-agent.hcl:ro
+      - /opt/vault/bootstrap/ca.crt:/vault/tls/ca.crt:ro
+      - storage_vault_bootstrap:/vault/bootstrap:ro
+      - storage_vault_secrets:/vault/secrets
+
+  api-vault-agent:
+    image: hashicorp/vault@sha256:962a92876e168d68eaaa24b0b8b49bbce1cb63024060a67bba95cd158a366fc2
+    restart: unless-stopped
+    command: vault agent -config=/vault/config/api-agent.hcl
+    volumes:
+      - ./deploy/vault/api-agent.hcl:/vault/config/api-agent.hcl:ro
+      - /opt/vault/bootstrap/ca.crt:/vault/tls/ca.crt:ro
+      - api_vault_bootstrap:/vault/bootstrap:ro
+      - api_vault_secrets:/vault/secrets
+
+  storage:
+    depends_on:
+      storage-vault-agent:
+        condition: service_started
+    environment:
+      RUSTFS_ACCESS_KEY_FILE: /vault/secrets/access_key
+      RUSTFS_SECRET_KEY_FILE: /vault/secrets/secret_key
+    volumes:
+      - storage_vault_secrets:/vault/secrets:ro
+
+  api:
+    depends_on:
+      storage:
+        condition: service_started
+      api-vault-agent:
+        condition: service_started
+    volumes:
+      - api_vault_secrets:/vault/secrets:ro
+    command:
+      - python
+      - -c
+      - |
+        import json
+        import os
+        import time
+        from pathlib import Path
+
+        path = Path("/vault/secrets/api.json")
+        while not path.is_file() or path.stat().st_size == 0:
+            time.sleep(1)
+        os.environ.update(
+            {key: str(value) for key, value in json.loads(path.read_text(encoding="utf-8")).items()}
+        )
+        os.execvp(
+            "uvicorn",
+            ["uvicorn", "cv_privacy_processor.api:app", "--host", "0.0.0.0", "--port", "8000"],
+        )
+
+  web-vault-agent:
+    image: hashicorp/vault@sha256:962a92876e168d68eaaa24b0b8b49bbce1cb63024060a67bba95cd158a366fc2
+    restart: unless-stopped
+    # The Vault image entrypoint recognizes `server`, but not bare `agent`.
+    command: vault agent -config=/vault/config/web-agent.hcl
+    volumes:
+      - ./deploy/vault/web-agent.hcl:/vault/config/web-agent.hcl:ro
+      - /opt/vault/bootstrap/ca.crt:/vault/tls/ca.crt:ro
+      - web_vault_bootstrap:/vault/bootstrap:ro
+      - web_vault_secrets:/vault/secrets
+
+  web:
+    depends_on:
+      web-vault-agent:
+        condition: service_started
+    volumes:
+      - web_vault_secrets:/vault/secrets:ro
+    command:
+      - python
+      - -c
+      - |
+        import json
+        import os
+        import time
+        from pathlib import Path
+
+        path = Path("/vault/secrets/web.json")
+        while not path.is_file() or path.stat().st_size == 0:
+            time.sleep(1)
+        os.environ.update(
+            {key: str(value) for key, value in json.loads(path.read_text(encoding="utf-8")).items()}
+        )
+        os.execvp(
+            "uvicorn",
+            ["uvicorn", "src.ui.app:app", "--host", "0.0.0.0", "--port", "8001"],
+        )
+
+volumes:
+  storage_vault_bootstrap:
+    external: true
+    name: cv-anonymizer-storage-vault-bootstrap
+  storage_vault_secrets:
+    external: true
+    name: cv-anonymizer-storage-vault-secrets
+  api_vault_bootstrap:
+    external: true
+    name: cv-anonymizer-api-vault-bootstrap
+  api_vault_secrets:
+    external: true
+    name: cv-anonymizer-api-vault-secrets
+  web_vault_bootstrap:
+    external: true
+    name: cv-anonymizer-web-vault-bootstrap
+  web_vault_secrets:
+    external: true
+    name: cv-anonymizer-web-vault-secrets
