@@ -1,14 +1,17 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
 import sys
 
 import pymupdf
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 from cv_extraction.extractor import SectionClassifier, extract_blocks, extract_document
 from cv_extraction.schema import normalize_payload, preserve_placeholders, validate_payload
 from cv_extraction.llm_enricher import _merge_evidence
+from check_extraction import check_directory
 
 
 def test_extract_document_matches_sample_contract(tmp_path: Path):
@@ -102,3 +105,13 @@ def test_normalize_payload_repairs_nested_cv_shapes():
     assert normalized["work_experience"][0]["end_date"] is None
     assert normalized["work_experience"][0]["projects"][0]["name"] == "Booking API"
     assert normalized["education"][0]["gpa"] == {"value": 3.3, "scale": 4.0}
+
+
+def test_check_directory_ignores_runtime_reports(tmp_path: Path):
+    payload = normalize_payload({}, document_id="candidate-1")
+    (tmp_path / "candidate-1.json").write_text(json.dumps(payload), encoding="utf-8")
+    (tmp_path / "manifest.json").write_text("{}", encoding="utf-8")
+    (tmp_path / "qa-report-latest.json").write_text("{}", encoding="utf-8")
+    report = check_directory(tmp_path)
+    assert report["total"] == 1
+    assert report["counts"]["FAIL"] == 0
