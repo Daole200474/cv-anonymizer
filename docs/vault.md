@@ -60,6 +60,7 @@ Inside that temporary container, authenticate as `dao-admin`, then run:
 ```sh
 vault read -field=role_id auth/approle/role/cv-anonymizer-web/role-id > /vault/bootstrap/role_id
 vault write -f -field=secret_id auth/approle/role/cv-anonymizer-web/secret-id > /vault/bootstrap/secret_id
+chown 100:1000 /vault/bootstrap/role_id /vault/bootstrap/secret_id
 chmod 400 /vault/bootstrap/role_id /vault/bootstrap/secret_id
 ```
 
@@ -70,7 +71,7 @@ Do not print, commit, or send the Secret ID. It has a 30-day TTL in the current 
 From the repository root on the server:
 
 ```bash
-sudo docker compose -f docker-compose.yml -f docker-compose.vault.yml config
+sudo docker compose -f docker-compose.yml -f docker-compose.vault.yml config -q
 sudo docker compose -f docker-compose.yml -f docker-compose.vault.yml up -d --build web-vault-agent web
 sudo docker compose -f docker-compose.yml -f docker-compose.vault.yml logs --tail=100 web-vault-agent web
 ```
