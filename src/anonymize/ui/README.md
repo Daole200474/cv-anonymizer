@@ -43,9 +43,9 @@ Không mở HTML bằng `file://`; hãy chạy đúng ứng dụng FastAPI trư�
 
 ## 4. Push anonymized PDFs to AWS / Đẩy PDF đã che lên AWS
 
-The internal storage page has an **Đẩy lên AWS** button for jobs in `DONE` status. The browser only calls `POST /storage/push` with the `job_id`; it never receives an AWS key, token or SSH path. The company server performs SCP/SSH, verifies SHA-256, skips an already matching remote file, and writes `push_log.jsonl` under the API runtime directory. Raw CVs and mapping files are never sent.
+The internal storage page has an **Đẩy lên AWS** button for jobs in `DONE` status. The browser only calls `POST /storage/push` with the `job_id`; it never receives an AWS key, token or SSH path. The company server performs SCP/SSH, verifies SHA-256, skips an already matching remote file, and writes `push_log.jsonl` under the API runtime directory. AWS receives a job package containing anonymized PDFs plus optional JD and optional score attachments. Raw CVs and mapping files are never sent.
 
-Trang quản lý nội bộ có nút **Đẩy lên AWS** cho job ở trạng thái `DONE`. Trình duyệt chỉ gọi `POST /storage/push` với `job_id`, không nhận key AWS, token hoặc đường dẫn SSH. Server công ty tự chạy SCP/SSH, kiểm tra SHA-256, bỏ qua file đã có cùng hash và ghi `push_log.jsonl` trong runtime API. CV gốc và mapping không bao giờ được gửi.
+Trang quản lý nội bộ có nút **Đẩy lên AWS** cho job ở trạng thái `DONE`. Trình duyệt chỉ gọi `POST /storage/push` với `job_id`, không nhận key AWS, token hoặc đường dẫn SSH. Server công ty tự chạy SCP/SSH, kiểm tra SHA-256, bỏ qua file đã có cùng hash và ghi `push_log.jsonl` trong runtime API. AWS nhận package theo từng job: PDF CV đã che cùng JD/score đính kèm nếu người vận hành đã chọn. CV gốc và mapping không bao giờ được gửi.
 
 Configure these variables only on the company server. Do not commit them:
 

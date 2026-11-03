@@ -2,9 +2,9 @@
 
 ## 1. What does this directory do? / Thư mục này làm gì?
 
-This is an authenticated viewer for PDFs that have already been anonymized. It can view, download, and delete individual anonymized PDFs. It never receives raw CVs, mapping files or upload requests.
+This is an authenticated viewer for job packages pushed from the company server. It groups anonymized PDFs with optional JD and optional score attachments. It never receives raw CVs, mapping files or upload requests.
 
-Đây là viewer có đăng nhập để xem, tải xuống và xóa từng PDF đã che. Viewer chạy trên AWS và không nhận CV gốc, mapping hoặc yêu cầu upload.
+Đây là viewer có đăng nhập để xem job gồm PDF đã che, JD và file score được phép chuyển. Viewer chạy trên AWS và không nhận CV gốc, mapping hoặc yêu cầu upload.
 
 ## 2. What does this directory contain? / Thư mục này chứa những gì?
 
@@ -62,6 +62,6 @@ services:
       - "8002:8002"
 ```
 
- The AWS viewer has no upload, anonymize, scoring or raw-CV route; it only deletes individual anonymized PDFs after login. Keep port 8002 restricted to the operator's IP until HTTPS/Nginx is configured.
+ The AWS viewer has no upload, anonymize, scoring or raw-CV route. It reads only completed job manifests plus allowed anonymized-CV, JD and score attachments. Keep port 8002 restricted to the operator's IP until HTTPS/Nginx is configured.
 
 AWS viewer không có route upload, anonymize, scoring hoặc xem CV gốc; chỉ có thể xóa từng PDF đã che sau khi đăng nhập. Chỉ mở port 8002 cho IP của người vận hành cho đến khi cấu hình HTTPS/Nginx.
