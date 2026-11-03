@@ -12,7 +12,12 @@ $python = Join-Path $repoRoot "src\anonymize\.venv\Scripts\python.exe"
 if (-not (Test-Path $python)) { $python = "python" }
 Push-Location $repoRoot
 $arguments = @("-m", "src.scoring.cli", "--cv-dir", $CvDir, "--jd", $Jd)
-if ($WeightsJson) { $arguments += @("--weights-json", $WeightsJson) }
+if ($WeightsJson) {
+    # Keep the JSON as one native-process argument on Windows. Passing the
+    # option and value as two array items can strip embedded quotes before
+    # Python receives the argument.
+    $arguments += "--weights-json=$WeightsJson"
+}
 if ($OutputDir) { $arguments += @("--output-dir", $OutputDir) }
 try {
     & $python @arguments

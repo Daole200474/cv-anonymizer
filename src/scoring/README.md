@@ -24,7 +24,7 @@ Set `LLM_API_KEY`, `LLM_MODEL`, and optionally `LLM_GEMINI_BASE_URL` in the curr
 .\src\scoring\scripts\run-scoring.ps1 `
   -CvDir .\src\extract\ui\demo-data `
   -Jd .\src\extract\ui\demo-data\jd-manual-tester.txt `
-  -WeightsJson '{"skills":0.30,"tools":0.25,"experience":0.20,"projects":0.10,"education_certifications":0.10,"languages":0.05}'
+  -WeightsJson "{`"skills`":0.30,`"tools`":0.25,`"experience`":0.20,`"projects`":0.10,`"education_certifications`":0.10,`"languages`":0.05}"
 ```
 
 TXT parsing calls Gemini, then validates the returned JD JSON. Without an API key, the parser stops with `PARSER_BLOCKED` rather than inventing a JD. Tests can use `--mock-jd-json` with the Python CLI.
