@@ -14,10 +14,9 @@ Thư mục này chứa tài liệu dùng chung về kiến trúc, pipeline, chí
 - [project-plan-vi.md](project-plan-vi.md) — Vietnamese delivery plan / bản kế hoạch tiếng Việt.
 - [modules/](modules/) — one guide per module / hướng dẫn từng module.
 - [decisions/](decisions/) — ADRs; only `accepted` decisions are effective / quyết định kiến trúc.
-- [research/](research/) — research beyond papers / nghiên cứu rộng hơn paper.
 - [reports/](reports/) — dated QA and benchmark results / báo cáo theo ngày.
 - [prompts/](prompts/) — reusable prompts for AI implementers / prompt dùng giao việc cho AI.
-- [boss-test/](boss-test/README.md) — boss-test documents / tài liệu boss-test.
+- [`report/papers/`](../report/papers/README.md) — literature metadata and module research notes / tài liệu tham khảo.
 
 Literature metadata is organized separately in [`report/papers/`](../report/papers/), with four module folders and one shared `references.xlsx` workbook.
 

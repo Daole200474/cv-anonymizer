@@ -54,7 +54,7 @@ hoặc `# src/anonymize`.
 
 Ví dụ về mức độ sâu, đây là ĐÚNG và SAI:
 - ĐÚNG, trong README gốc: `src/anonymize/ — Che thông tin định danh
-  trong CV. Xem [src/anonymize/README.md](src/anonymize/README.md).`
+  trong CV. Xem [src/anonymize/README.md](../../src/anonymize/README.md).`
   Chỉ 1 dòng, không nói nó dùng detector nào, không nói lệnh chi tiết.
 - SAI, trong README gốc: giải thích detector tên, regex, NER, cách che
   từng loại PII, lệnh chạy từng bước của anonymize. Những thứ đó phải
@@ -114,7 +114,7 @@ AI xử lý phần thừa theo nguyên tắc sau, không xóa thông tin:
   nếu cần tạo mới cho quy tắc an toàn. Trong README gốc, ở mục 3
   (Cách sử dụng) chỉ được giữ tối đa 1 dòng cảnh báo ngắn kèm link tới
   file quy tắc đó, ví dụ: `Trước khi commit, xem quy tắc an toàn tại
-  [docs/security.md](docs/security.md).`
+  [AGENTS.md](../../AGENTS.md).`
 - Phần pipeline chi tiết: chuyển vào `docs/pipeline.md` và
   `src/README.md`. Trong README gốc, ở mục 1 (Làm gì) chỉ được
   giữ 1 dòng luồng tổng thể, ví dụ `CV thật -> Che -> Trich -> Cham
