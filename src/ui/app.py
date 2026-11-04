@@ -15,6 +15,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import bcrypt
+from src.scoring.jd import JDParserBlocked, JDValidationError, normalize_jd_json, normalize_jd_text, validate_jd
 from fastapi import FastAPI, File, Form, Request, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
@@ -131,21 +132,13 @@ DEFAULT_WEIGHTS = {
 
 
 def normalized_jd_preview(title: str, fields: dict[str, object], raw_text: str, source_type: str) -> dict[str, object]:
-    """Build a transparent, non-LLM JD preview for the UI-first phase.
-
-    This is deliberately labelled ``ui-preview``. It gives recruiters a stable
-    structure to review before the real JD parser/worker is connected.
-    """
-    if source_type == "file" and raw_text.lstrip().startswith("{"):
-        parsed = parse_json(raw_text, None)
-        if isinstance(parsed, dict) and parsed.get("must_have") is not None:
-            return parsed
+    """Normalize explicitly labelled form fields without an LLM call."""
     years = fields.get("min_years_experience")
     try:
         years = float(years) if years not in (None, "") else None
     except (TypeError, ValueError):
         years = None
-    return {
+    return validate_jd({
         "jd_id": f"ui-preview-{uuid.uuid4()}",
         "title": title.strip(),
         "role": fields.get("role") or None,
@@ -161,8 +154,8 @@ def normalized_jd_preview(title: str, fields: dict[str, object], raw_text: str, 
         "nice_to_have": {"skills": [], "tools": [], "projects": [], "certifications": [], "languages": []},
         "weights": DEFAULT_WEIGHTS,
         "uncertain_fields": [],
-        "source": {"type": source_type, "parser": "ui-preview", "confidence": 0.5},
-    }
+        "source": {"type": source_type, "parser": "structured-form", "confidence": 1.0},
+    })
 
 
 def job_is_open(job: sqlite3.Row) -> bool:
@@ -262,9 +255,10 @@ def jobs(request: Request):
 @app.post("/jobs")
 async def create_job(
     request: Request,
-    title: str = Form(...), description: str = Form(...), role: str = Form(""),
+    title: str = Form(""), description: str = Form(""), role: str = Form(""),
     skills: str = Form(""), tools: str = Form(""), min_years_experience: str = Form(""),
     education: str = Form(""), certifications: str = Form(""), languages: str = Form(""),
+    input_mode: str = Form("structured"), jd_text: str = Form(""),
     status: str = Form("open"), open_at: str = Form(""), close_at: str = Form(""),
     max_submissions: str = Form(""), close_when_qualified: str = Form(""),
     qualified_threshold: str = Form(""), jd_file: UploadFile | None = File(None),
@@ -272,16 +266,20 @@ async def create_job(
     rid = recruiter_id(request)
     if not rid:
         return RedirectResponse("/recruiter/login", status_code=303)
-    if status not in JOB_STATUSES:
+    if status not in JOB_STATUSES or input_mode not in {"structured", "text"}:
         return HTMLResponse("Invalid job status", status_code=400)
     conn = db()
     jid = str(uuid.uuid4())
     file_name, file_text = None, ""
-    if jd_file and jd_file.filename:
+    if input_mode == "text" and jd_file and jd_file.filename:
         suffix = Path(jd_file.filename).suffix.lower()
         if suffix not in {".txt", ".md", ".json"}:
             return HTMLResponse("JD chỉ nhận .txt, .md hoặc .json", status_code=400)
-        file_text = (await jd_file.read()).decode("utf-8-sig")
+        raw_file = await jd_file.read(2 * 1024 * 1024 + 1)
+        try:
+            file_text = raw_file.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            return HTMLResponse("JD file must be UTF-8", status_code=400)
         if len(file_text.encode("utf-8")) > 2 * 1024 * 1024:
             return HTMLResponse("JD vượt quá 2MB", status_code=400)
         if suffix == ".json":
@@ -290,6 +288,13 @@ async def create_job(
             except json.JSONDecodeError as exc:
                 return HTMLResponse(f"JD JSON không hợp lệ: {exc.msg}", status_code=400)
         file_name = jd_file.filename
+    if input_mode == "text" and jd_text.strip() and file_text:
+        return HTMLResponse("Choose pasted JD or JD file, not both", status_code=400)
+    raw_text = file_text or jd_text.strip()
+    if input_mode == "structured" and not title.strip():
+        return HTMLResponse("Job title is required", status_code=400)
+    if input_mode == "text" and not raw_text:
+        return HTMLResponse("Paste a JD or select a JD file", status_code=400)
     fields = {
         "role": role.strip(), "skills": [x.strip() for x in skills.split(",") if x.strip()],
         "tools": [x.strip() for x in tools.split(",") if x.strip()],
@@ -298,9 +303,30 @@ async def create_job(
         "certifications": [x.strip() for x in certifications.split(",") if x.strip()],
         "languages": [x.strip() for x in languages.split(",") if x.strip()],
     }
-    source_type = "file" if file_text else "fields"
+    source_type = "structured" if input_mode == "structured" else ("json" if file_name and Path(file_name).suffix.lower() == ".json" else "text")
     weights = DEFAULT_WEIGHTS
-    jd_input = {"source_type": source_type, "file_name": file_name, "raw_text": file_text, "fields": fields, "normalized": normalized_jd_preview(title, fields, file_text, source_type), "validation_status": "preview"}
+    normalized = None
+    validation_status = "valid"
+    validation_error = None
+    try:
+        if input_mode == "structured":
+            normalized = normalized_jd_preview(title, fields, "", source_type)
+        elif source_type == "json":
+            normalized = normalize_jd_json(json.loads(raw_text))
+        else:
+            normalized = normalize_jd_text(raw_text, weights=weights)
+    except (JDParserBlocked, JDValidationError, ValueError, KeyError, OSError) as exc:
+        validation_status = "blocked"
+        validation_error = str(exc)
+    if normalized:
+        title = title.strip() or str(normalized["title"])
+    if not title.strip():
+        title = "JD đang chờ chuẩn hóa"
+    if input_mode == "text" and not description.strip():
+        description = raw_text[:600]
+    if validation_status != "valid":
+        status = "draft"
+    jd_input = {"source_type": source_type, "file_name": file_name, "raw_text": raw_text if input_mode == "text" else "", "fields": fields if input_mode == "structured" else {}, "normalized": normalized, "validation_status": validation_status, "validation_error": validation_error}
     conn.execute("insert into jobs (id,recruiter_id,title,description,jd_input,status,open_at,close_at,max_submissions,close_when_qualified,qualified_threshold,scoring_weights,visibility) values (?,?,?,?,?,?,?,?,?,?,?,?,?)", (jid, rid, title.strip(), description.strip(), json.dumps(jd_input, ensure_ascii=False), status, open_at or None, close_at or None, int(max_submissions) if max_submissions else None, 1 if close_when_qualified else 0, float(qualified_threshold) if qualified_threshold else None, json.dumps(weights), "public"))
     conn.commit()
     return RedirectResponse(f"/jobs/{jid}", status_code=303)
@@ -312,6 +338,12 @@ def update_job_status(request: Request, job_id: str, status: str = Form(...)):
     if not rid or status not in JOB_STATUSES:
         return HTMLResponse("Invalid request", status_code=400)
     conn = db()
+    job = conn.execute("select jd_input from jobs where id=? and recruiter_id=?", (job_id, rid)).fetchone()
+    if job is None:
+        return HTMLResponse("Not found", status_code=404)
+    jd = parse_json(job["jd_input"], {})
+    if status == "open" and jd.get("validation_status") != "valid":
+        return HTMLResponse("JD must be normalized and validated before publishing", status_code=409)
     conn.execute("update jobs set status=? where id=? and recruiter_id=?", (status, job_id, rid))
     conn.commit()
     return RedirectResponse(f"/jobs/{job_id}", status_code=303)
@@ -328,6 +360,31 @@ def job_detail(request: Request, job_id: str):
         return HTMLResponse("Not found", status_code=404)
     submissions = conn.execute("select * from submissions where job_id=? order by coalesce(score,-1) desc, rowid desc", (job_id,)).fetchall()
     return templates.TemplateResponse(request=request, name="job.html", context=job_context(job, submissions))
+
+
+@app.post("/jobs/{job_id}/retry-jd")
+def retry_jd(request: Request, job_id: str):
+    rid = recruiter_id(request)
+    if not rid:
+        return RedirectResponse("/recruiter/login", status_code=303)
+    conn = db()
+    job = conn.execute("select * from jobs where id=? and recruiter_id=?", (job_id, rid)).fetchone()
+    if job is None:
+        return HTMLResponse("Not found", status_code=404)
+    jd = parse_json(job["jd_input"], {})
+    if jd.get("source_type") not in {"text", "json"} or not jd.get("raw_text"):
+        return HTMLResponse("No JD text to retry", status_code=400)
+    try:
+        normalized = (normalize_jd_json(json.loads(jd["raw_text"])) if jd["source_type"] == "json"
+                      else normalize_jd_text(jd["raw_text"], weights=DEFAULT_WEIGHTS))
+        jd.update(normalized=normalized, validation_status="valid", validation_error=None)
+        title = job["title"] if job["title"] != "JD đang chờ chuẩn hóa" else str(normalized["title"])
+        conn.execute("update jobs set title=?,jd_input=? where id=?", (title, json.dumps(jd, ensure_ascii=False), job_id))
+    except (JDParserBlocked, JDValidationError, ValueError, KeyError, OSError) as exc:
+        jd.update(validation_status="blocked", validation_error=str(exc))
+        conn.execute("update jobs set jd_input=? where id=?", (json.dumps(jd, ensure_ascii=False), job_id))
+    conn.commit()
+    return RedirectResponse(f"/jobs/{job_id}", status_code=303)
 
 
 @app.get("/apply/{job_id}", response_class=HTMLResponse)

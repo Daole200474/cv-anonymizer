@@ -30,10 +30,19 @@ python -m pip install "fastapi>=0.115,<1" "uvicorn[standard]>=0.30,<1" "jinja2>=
 
 ### Every later run / Chạy những lần sau
 
+If `src/anonymize/.venv` is already installed with the `server` extra, use its Python directly. This also works while the extract `.venv` is active:
+
+```powershell
+cd C:\Users\DaoLe\Documents\KLTN\cv-anonymizer
+.\src\anonymize\.venv\Scripts\python.exe -m uvicorn src.ui.app:app --reload --host 127.0.0.1 --port 8001
+```
+
+If you chose the separate `.venv-ui` setup above instead, run:
+
 ```powershell
 cd C:\Users\DaoLe\Documents\KLTN\cv-anonymizer
 .\.venv-ui\Scripts\Activate.ps1
-uvicorn src.ui.app:app --reload --host 127.0.0.1 --port 8001
+python -m uvicorn src.ui.app:app --reload --host 127.0.0.1 --port 8001
 ```
 
 Open `http://127.0.0.1:8001/` in a browser. Stop the server with `Ctrl+C`.
@@ -43,7 +52,12 @@ The home page links to two flows:
 - `/jobs/open` — public job listing; only `open` jobs within deadline and quota are shown.
 - `/recruiter/login` — recruiter workspace. For local-only testing, the default credentials are `demo` / `demo-local-only`; set `RECRUITER_USERNAME` and `RECRUITER_PASSWORD` before starting the server to change them.
 
-When creating a job, a recruiter may provide a `.txt`, `.md`, or normalized `.json` JD file, or fill structured fields (role, skills, tools, minimum years, education, certifications, languages). The job detail shows a transparent `ui-preview` normalized JD and validation state; this is a preview only, not the final LLM parser.
+The Create job form has two input modes:
+
+- **Nhập từng trường:** enter the title, role, requirements and summary directly. The UI maps these fields into a validated JD JSON without an LLM call.
+- **Dán JD đầy đủ:** paste a complete recruitment post or select one `.txt`, `.md`, or normalized `.json` file. TXT/Markdown use the scoring module's Gemini JD parser and require `LLM_API_KEY` (optionally `LLM_MODEL` and `LLM_GEMINI_BASE_URL`) in the server process environment. JSON is validated directly. If parsing fails or the key is missing, the job stays in `draft`, shows the error on its detail page, and cannot be published. The `raw_text` is retained so it can be retried later.
+
+Both modes store the normalized JD in `jd_input.normalized`. The UI still does not run background CV processing.
 
 Candidates apply at `/apply/{job_id}` and can upload PDF/DOCX only. The UI-first pipeline stores `received` submissions and exposes later states (`anonymized`, `extracted`, `scored`, `reviewed`, `failed`) for the worker integration. Recruiters review one candidate at `/candidates/{submission_id}`: contact is hidden by default, confidence overrides are stored as auditable field reviews, and reveal requires a reason plus an audit record. Contact is never used for scoring.
 

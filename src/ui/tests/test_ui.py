@@ -87,3 +87,40 @@ def test_submission_quota_and_recruiter_trust_reveal_audit(tmp_path, monkeypatch
     assert reveal.status_code == 303
     assert ui.db().execute("select count(*) from contact_reveal_audits where submission_id=?", (submission,)).fetchone()[0] == 1
     assert ui.db().execute("select count(*) from field_reviews where submission_id=?", (submission,)).fetchone()[0] == 1
+
+
+def test_two_jd_input_modes_normalize_or_block_publish(tmp_path, monkeypatch):
+    monkeypatch.setattr(ui, "DB_PATH", tmp_path / "test.sqlite3")
+    monkeypatch.setattr(ui, "UPLOAD_ROOT", tmp_path / "uploads")
+    client = TestClient(ui.app)
+    client.post("/login", data={"username": "demo", "password": "demo-local-only"})
+    form = client.post("/jobs", data={"input_mode": "structured", "title": "Manual QA", "skills": "API testing, SQL", "status": "open"}, follow_redirects=False)
+    form_id = form.headers["location"].rsplit("/", 1)[-1]
+    form_jd = ui.parse_json(ui.db().execute("select jd_input from jobs where id=?", (form_id,)).fetchone()[0], {})
+    assert form_jd["normalized"]["must_have"]["skills"] == ["API testing", "SQL"]
+    assert form_jd["normalized"]["source"]["parser"] == "structured-form"
+
+    def unavailable(_text, **_kwargs):
+        raise ui.JDParserBlocked("LLM_API_KEY is not set")
+
+    monkeypatch.setattr(ui, "normalize_jd_text", unavailable)
+    text = client.post("/jobs", data={"input_mode": "text", "jd_text": "QA Engineer: Must have API testing", "status": "open"}, follow_redirects=False)
+    text_id = text.headers["location"].rsplit("/", 1)[-1]
+    text_job = ui.db().execute("select status,jd_input from jobs where id=?", (text_id,)).fetchone()
+    assert text_job["status"] == "draft"
+    assert ui.parse_json(text_job["jd_input"], {})["validation_status"] == "blocked"
+    assert client.post(f"/jobs/{text_id}/status", data={"status": "open"}, follow_redirects=False).status_code == 409
+    assert b"JD \xc4\x91ang ch\xe1\xbb\x9d chu\xe1\xba\xa9n h\xc3\xb3a" not in client.get("/jobs/open").content
+
+    def parsed(_text, **_kwargs):
+        return ui.validate_jd({
+            "jd_id": "synthetic-qa", "title": "QA Engineer", "role": "Manual Tester",
+            "must_have": {"skills": ["API testing"], "tools": ["Postman"]},
+            "nice_to_have": {}, "weights": ui.DEFAULT_WEIGHTS,
+        })
+
+    monkeypatch.setattr(ui, "normalize_jd_text", parsed)
+    retry = client.post(f"/jobs/{text_id}/retry-jd", follow_redirects=False)
+    assert retry.status_code == 303
+    assert client.post(f"/jobs/{text_id}/status", data={"status": "open"}, follow_redirects=False).status_code == 303
+    assert b"QA Engineer" in client.get("/jobs/open").content
