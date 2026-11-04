@@ -63,6 +63,15 @@ def display_datetime(value: str | None) -> str:
         return "Chưa ghi nhận"
 
 
+def datetime_local_value(value: str | None) -> str:
+    if not value:
+        return ""
+    try:
+        return datetime.fromisoformat(value).astimezone(timezone(timedelta(hours=7))).strftime("%Y-%m-%dT%H:%M")
+    except ValueError:
+        return ""
+
+
 def db() -> sqlite3.Connection:
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(DB_PATH)
@@ -242,7 +251,7 @@ def home(request: Request):
 def open_jobs(request: Request):
     rows = db().execute("select * from jobs where visibility='public' and status='open' order by rowid desc").fetchall()
     jobs = [row for row in rows if job_is_open(row)]
-    return templates.TemplateResponse(request=request, name="open_jobs.html", context={"jobs": jobs})
+    return templates.TemplateResponse(request=request, name="open_jobs.html", context={"jobs": jobs, "display_datetime": display_datetime})
 
 
 @app.get("/recruiter/login", response_class=HTMLResponse)
@@ -368,7 +377,9 @@ async def create_job(
     if validation_status != "valid":
         status = "draft"
     jd_input = {"source_type": source_type, "file_name": file_name, "raw_text": raw_text if input_mode == "text" else "", "fields": fields if input_mode == "structured" else {}, "normalized": normalized, "validation_status": validation_status, "validation_error": validation_error}
-    conn.execute("insert into jobs (id,recruiter_id,title,description,jd_input,status,open_at,close_at,last_opened_at,max_submissions,close_when_qualified,qualified_threshold,qualified_target,scoring_weights,visibility) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (jid, rid, title.strip(), description.strip(), json.dumps(jd_input, ensure_ascii=False), status, open_at or None, close_at or None, opened_timestamp(open_at) if status == "open" else None, int(max_submissions) if max_submissions else None, 1 if close_when_qualified else 0, float(qualified_threshold) if qualified_threshold else None, int(qualified_target) if qualified_target else None, json.dumps(weights), "public"))
+    if status == "open" and not open_at:
+        open_at = now_iso()
+    conn.execute("insert into jobs (id,recruiter_id,title,description,jd_input,status,open_at,close_at,last_opened_at,max_submissions,close_when_qualified,qualified_threshold,qualified_target,scoring_weights,visibility) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (jid, rid, title.strip(), description.strip(), json.dumps(jd_input, ensure_ascii=False), status, open_at, close_at, opened_timestamp(open_at) if status == "open" else None, int(max_submissions) if max_submissions else None, 1 if close_when_qualified else 0, float(qualified_threshold) if qualified_threshold else None, int(qualified_target) if qualified_target else None, json.dumps(weights), "public"))
     conn.commit()
     return RedirectResponse(f"/jobs/{jid}", status_code=303)
 
@@ -386,7 +397,8 @@ def update_job_status(request: Request, job_id: str, status: str = Form(...)):
     if status == "open" and jd.get("validation_status") != "valid":
         return HTMLResponse("JD must be normalized and validated before publishing", status_code=409)
     if status == "open" and job["status"] != "open":
-        conn.execute("update jobs set status=?,last_opened_at=? where id=? and recruiter_id=?", (status, opened_timestamp(job["open_at"]), job_id, rid))
+        opened = now_iso()
+        conn.execute("update jobs set status=?,open_at=?,last_opened_at=? where id=? and recruiter_id=?", (status, opened, opened, job_id, rid))
     else:
         conn.execute("update jobs set status=? where id=? and recruiter_id=?", (status, job_id, rid))
     conn.commit()
@@ -404,6 +416,71 @@ def job_detail(request: Request, job_id: str):
         return HTMLResponse("Not found", status_code=404)
     submissions = conn.execute("select * from submissions where job_id=? order by coalesce(score,-1) desc, rowid desc", (job_id,)).fetchall()
     return templates.TemplateResponse(request=request, name="job.html", context=job_context(job, submissions))
+
+
+@app.get("/jobs/{job_id}/edit", response_class=HTMLResponse)
+def edit_job_page(request: Request, job_id: str):
+    rid = recruiter_id(request)
+    if not rid:
+        return RedirectResponse("/recruiter/login", status_code=303)
+    job = db().execute("select * from jobs where id=? and recruiter_id=?", (job_id, rid)).fetchone()
+    if job is None:
+        return HTMLResponse("Not found", status_code=404)
+    return templates.TemplateResponse(request=request, name="edit_job.html", context={
+        "job": job, "jd": parse_json(job["jd_input"], {}), "datetime_local_value": datetime_local_value,
+    })
+
+
+@app.post("/jobs/{job_id}/edit")
+async def edit_job(
+    request: Request, job_id: str, title: str = Form(...), description: str = Form(""),
+    role: str = Form(""), skills: str = Form(""), tools: str = Form(""),
+    min_years_experience: str = Form(""), education: str = Form(""),
+    certifications: str = Form(""), languages: str = Form(""), jd_text: str = Form(""),
+    open_at: str = Form(""), close_at: str = Form(""), max_submissions: str = Form(""),
+    qualified_threshold: str = Form(""), qualified_target: str = Form(""),
+    close_when_qualified: str = Form(""),
+):
+    rid = recruiter_id(request)
+    if not rid:
+        return RedirectResponse("/recruiter/login", status_code=303)
+    conn = db()
+    job = conn.execute("select * from jobs where id=? and recruiter_id=?", (job_id, rid)).fetchone()
+    if job is None:
+        return HTMLResponse("Not found", status_code=404)
+    jd = parse_json(job["jd_input"], {})
+    try:
+        start = local_datetime_iso(open_at)
+        end = local_datetime_iso(close_at)
+        limit = int(max_submissions) if max_submissions else None
+        threshold = float(qualified_threshold) if qualified_threshold else None
+        target = int(qualified_target) if qualified_target else None
+        if (limit is not None and limit < 1) or (target is not None and target < 1) or (threshold is not None and not 0 <= threshold <= 100):
+            raise ValueError("Invalid limits")
+        if close_when_qualified and (threshold is None or target is None):
+            raise ValueError("Set score and target before automatic closing")
+    except ValueError as exc:
+        return HTMLResponse(f"Invalid job settings: {exc}", status_code=400)
+    fields = {"role": role.strip(), "skills": [x.strip() for x in skills.split(",") if x.strip()], "tools": [x.strip() for x in tools.split(",") if x.strip()], "min_years_experience": min_years_experience or None, "education": [x.strip() for x in education.split(",") if x.strip()], "certifications": [x.strip() for x in certifications.split(",") if x.strip()], "languages": [x.strip() for x in languages.split(",") if x.strip()]}
+    if jd.get("source_type") == "structured":
+        jd.update(fields=fields, normalized=normalized_jd_preview(title, fields, "", "structured"), validation_status="valid", validation_error=None)
+    elif jd_text.strip() and jd_text.strip() != jd.get("raw_text"):
+        jd["raw_text"] = jd_text.strip()
+        try:
+            normalized = (normalize_jd_json(json.loads(jd_text.strip())) if jd.get("source_type") == "json"
+                          else normalize_jd_text(jd_text.strip(), weights=DEFAULT_WEIGHTS))
+            jd.update(normalized=normalized, validation_status="valid", validation_error=None)
+        except (JDParserBlocked, JDValidationError, ValueError, KeyError, OSError) as exc:
+            jd.update(normalized=None, validation_status="blocked", validation_error=str(exc))
+    status = job["status"] if jd.get("validation_status") == "valid" else "draft"
+    if status == "open" and not start:
+        start = now_iso()
+    opened = job["last_opened_at"]
+    if status == "open" and start != job["open_at"]:
+        opened = opened_timestamp(start)
+    conn.execute("update jobs set title=?,description=?,jd_input=?,status=?,open_at=?,close_at=?,last_opened_at=?,max_submissions=?,qualified_threshold=?,qualified_target=?,close_when_qualified=? where id=? and recruiter_id=?", (title.strip(), description.strip(), json.dumps(jd, ensure_ascii=False), status, start, end, opened, limit, threshold, target, 1 if close_when_qualified else 0, job_id, rid))
+    conn.commit()
+    return RedirectResponse(f"/jobs/{job_id}", status_code=303)
 
 
 @app.post("/jobs/{job_id}/retry-jd")

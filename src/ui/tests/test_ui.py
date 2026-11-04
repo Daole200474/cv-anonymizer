@@ -159,3 +159,23 @@ def test_job_posted_time_tracks_latest_open_transition(tmp_path, monkeypatch):
     latest = ui.db().execute("select last_opened_at from jobs where id=?", (jid,)).fetchone()[0]
     assert latest != "2020-01-01T00:00:00+00:00"
     assert b"\xc4\x90\xc4\x83ng tuy\xe1\xbb\x83n l\xc3\xbac" in client.get("/jobs").content
+
+
+def test_public_posted_date_and_job_edit(tmp_path, monkeypatch):
+    monkeypatch.setattr(ui, "DB_PATH", tmp_path / "test.sqlite3")
+    client = TestClient(ui.app)
+    client.post("/login", data={"username": "demo", "password": "demo-local-only"})
+    created = client.post("/jobs", data={"title": "Synthetic QA", "description": "Old summary", "status": "open"}, follow_redirects=False)
+    jid = created.headers["location"].rsplit("/", 1)[-1]
+    initial = ui.db().execute("select open_at from jobs where id=?", (jid,)).fetchone()[0]
+    assert initial
+    assert "Đăng tuyển:" in client.get("/jobs/open").text
+    edit = client.get(f"/jobs/{jid}/edit")
+    assert edit.status_code == 200
+    updated = client.post(f"/jobs/{jid}/edit", data={"title": "Updated QA", "description": "New summary", "role": "Manual Tester", "skills": "SQL", "max_submissions": "15", "open_at": "2026-01-01T08:00"}, follow_redirects=False)
+    assert updated.status_code == 303
+    row = ui.db().execute("select * from jobs where id=?", (jid,)).fetchone()
+    assert row["title"] == "Updated QA" and row["max_submissions"] == 15
+    assert row["open_at"].startswith("2026-01-01T08:00")
+    jd = ui.parse_json(row["jd_input"], {})
+    assert jd["normalized"]["must_have"]["skills"] == ["SQL"]
