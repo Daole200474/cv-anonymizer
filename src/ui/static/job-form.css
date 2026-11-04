@@ -7,7 +7,6 @@
 .mode-panel[hidden]{display:none}
 .mode-panel{padding:8px 0 22px}
 .job-link{color:#4f46e5;font-weight:750}
-.job-posted{color:var(--muted);font-size:13px;margin:10px 0 18px}
 .create-job .field{align-content:start;grid-auto-rows:max-content}
 .create-job .field :is(input,select){height:53px}
 .create-job .field select{width:100%;border:1px solid #dbe2ef;border-radius:14px;padding:13px 14px;font:inherit;background:#fbfcff;color:var(--ink);outline:none}

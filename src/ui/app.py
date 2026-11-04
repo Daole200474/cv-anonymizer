@@ -295,7 +295,7 @@ def jobs(request: Request):
     conn = db()
     rows = conn.execute("select * from jobs where recruiter_id=? order by rowid desc", (rid,)).fetchall()
     counts = {"active": sum(job_is_open(row) for row in rows), "submissions": sum(conn.execute("select count(*) from submissions where job_id=?", (row["id"],)).fetchone()[0] for row in rows)}
-    return templates.TemplateResponse(request=request, name="jobs.html", context={"jobs": rows, "counts": counts, "display_datetime": display_datetime})
+    return templates.TemplateResponse(request=request, name="jobs.html", context={"jobs": rows, "counts": counts, "display_date": display_date})
 
 
 @app.post("/jobs")

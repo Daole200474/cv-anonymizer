@@ -158,7 +158,9 @@ def test_job_posted_time_tracks_latest_open_transition(tmp_path, monkeypatch):
     client.post(f"/jobs/{jid}/status", data={"status": "open"})
     latest = ui.db().execute("select last_opened_at from jobs where id=?", (jid,)).fetchone()[0]
     assert latest != "2020-01-01T00:00:00+00:00"
-    assert b"\xc4\x90\xc4\x83ng tuy\xe1\xbb\x83n l\xc3\xbac" in client.get("/jobs").content
+    page = client.get("/jobs").text
+    assert 'class="posted-date"' in page
+    assert ui.display_date(latest) in page
 
 
 def test_public_posted_date_and_job_edit(tmp_path, monkeypatch):
