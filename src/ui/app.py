@@ -242,12 +242,17 @@ def job_is_open(job: sqlite3.Row) -> bool:
 def job_context(job: sqlite3.Row, submissions: list[sqlite3.Row]) -> dict[str, object]:
     jd = parse_json(job["jd_input"], {})
     threshold = job["qualified_threshold"]
+    scored = sum(1 for row in submissions if row["score"] is not None)
     return {
         "job": job,
         "jd": jd if isinstance(jd, dict) else {},
         "submissions": submissions,
         "open_for_candidates": job_is_open(job),
         "qualified_count": sum(1 for row in submissions if threshold is not None and row["score"] is not None and row["score"] >= threshold),
+        "scored_count": scored,
+        "unscored_count": len(submissions) - scored,
+        "display_date": display_date,
+        "display_datetime": display_datetime,
     }
 
 

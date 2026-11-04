@@ -411,6 +411,17 @@
       submitBtn.innerText = 'Đang tải lên hồ sơ...';
       submitBtn.disabled = true;
     });
+
+    // Nếu ứng viên bấm "Ứng tuyển ngay" từ trang danh sách, cuộn và làm nổi bật vùng nộp CV
+    if (window.location.hash === '#apply-form') {
+      const formCard = document.querySelector('.form-card');
+      if (formCard) {
+        formCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        formCard.style.outline = '2px solid #4f46e5';
+        formCard.style.outlineOffset = '4px';
+        setTimeout(() => { formCard.style.outline = 'none'; }, 2000);
+      }
+    }
   </script>
 
   <aside class="floating-lang" title="Chuyển đổi ngôn ngữ / Switch Language">
