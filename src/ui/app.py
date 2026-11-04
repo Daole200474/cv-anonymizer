@@ -287,6 +287,14 @@ def login(username: str = Form(...), password: str = Form(...)):
     return response
 
 
+@app.get("/logout")
+@app.post("/logout")
+def logout():
+    response = RedirectResponse("/recruiter/login", status_code=303)
+    response.delete_cookie("recruiter_id")
+    return response
+
+
 @app.get("/jobs", response_class=HTMLResponse)
 def jobs(request: Request):
     rid = recruiter_id(request)

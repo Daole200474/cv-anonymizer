@@ -1,1 +1,237 @@
-<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Candidate review · CV Anonymizer</title><link rel="stylesheet" href="/static/styles.css"></head><body><nav class="nav"><a class="brand" href="/jobs"><span class="mark">CV</span> Recruiter workspace</a><a class="muted" href="/jobs/{{ candidate.job_id }}">← Back to job</a></nav><main class="container page"><div class="page-head"><div><div class="eyebrow">Candidate review · {{ candidate.title }}</div><h1>{{ candidate.filename }}</h1><p class="muted">Submission {{ candidate.id }} · status {{ candidate.status }}</p></div>{% if rank %}<span class="score-pill">Rank #{{ rank }} / {{ total }}</span>{% else %}<span class="tag">CHƯA CHẤM</span>{% endif %}</div><div class="review-grid"><section class="card panel"><div class="panel-head"><div><h2>Processing pipeline</h2><p class="muted">UI-first preview; chưa chạy worker thật.</p></div><span class="status">{{ candidate.status }}</span></div><div class="pipeline vertical"><span class="done">CV received</span><span class="{% if candidate.status in ['anonymized','extracted','scored','reviewed'] %}done{% endif %}">Anonymized</span><span class="{% if candidate.status in ['extracted','scored','reviewed'] %}done{% endif %}">Extracted</span><span class="{% if candidate.status in ['scored','reviewed'] %}done{% endif %}">Scored</span><span class="{% if candidate.status == 'reviewed' %}done{% endif %}">Reviewed</span></div></section><section class="card panel"><div class="panel-head"><div><h2>JD-derived score</h2><p class="muted">Không phải điểm năng lực tuyệt đối.</p></div>{% if score.score is defined %}<span class="score-pill">{{ score.score }}/100</span>{% endif %}</div>{% if score.criteria %}<div class="criteria">{% for name, criterion in score.criteria.items() %}<div class="criterion"><div><strong>{{ name }}</strong><small>{{ criterion.status }}</small></div><b>{{ criterion.score if criterion.score is not none else '—' }}</b><progress max="100" value="{{ criterion.score or 0 }}"></progress><div class="muted">Matched: {{ criterion.evidence|join(', ') or '—' }}</div><div class="muted">Missing: {{ criterion.missing|join(', ') or '—' }}</div></div>{% endfor %}</div>{% else %}<div class="empty-state">Chưa có kết quả scoring. Worker thật sẽ ghi `score_json` vào submission.</div>{% endif %}</section></div><div class="review-grid"><section class="card panel"><h2>Extraction evidence</h2><p class="muted">CV gốc không hiển thị tại recruiter view.</p>{% if candidate.extracted_json %}<pre class="json-box">{{ candidate.extracted_json }}</pre>{% else %}<div class="empty-state">Chưa có extracted JSON.</div>{% endif %}</section><section class="card panel"><div class="panel-head"><div><h2>Contact</h2><p class="muted">Không tham gia scoring.</p></div>{% if revealed %}<span class="status">REVEALED</span>{% endif %}</div>{% if contact %}<div class="contact-grid">{% for key, value in contact.items() %}<div><small>{{ key }}</small><strong>{{ value or '—' }}</strong></div>{% endfor %}</div>{% else %}<div class="notice">Contact đang bị ẩn. Chỉ reveal khi recruiter có lý do review rõ ràng.</div><form method="post" action="/candidates/{{ candidate.id }}/reveal"><div class="field"><label>Reason</label><input name="reason" placeholder="Contact candidate after shortlist" required></div><button class="btn primary">Reveal contact</button></form>{% endif %}</section></div><section class="card panel"><div class="panel-head"><div><h2>Trust / confidence review</h2><p class="muted">Recruiter override ở cấp field, không sửa trực tiếp total score.</p></div><span class="tag">AUDITABLE</span></div><form method="post" action="/candidates/{{ candidate.id }}/trust" class="trust-form"><input name="field" placeholder="skills.technical_skills[0]" required><input name="value" placeholder="API Testing"><input name="confidence" type="number" min="0" max="1" step="0.01" placeholder="0.90" required><select name="review_status"><option value="accepted">Accepted</option><option value="uncertain">Uncertain</option><option value="rejected">Rejected</option></select><button class="btn light">Save review</button></form>{% if reviews %}<div class="review-list">{% for review in reviews %}<div><strong>{{ review.field }}</strong><span>{{ review.confidence }} · {{ review.review_status }} · {{ review.reviewed_at }}</span></div>{% endfor %}</div>{% endif %}</section></main></body></html>
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Đánh giá ứng viên · CV Anonymizer</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <nav class="nav">
+    <a class="brand" href="/jobs">
+      <span class="mark">CV</span>
+      <span>Recruiter Workspace</span>
+    </a>
+    <div class="navlinks">
+      <a class="btn light" href="/jobs/{{ candidate.job_id }}" style="padding:8px 14px;font-size:13px">Trở lại danh sách ứng viên</a>
+    </div>
+  </nav>
+
+  <main class="container page">
+    <!-- PAGE HEAD -->
+    <div class="page-head">
+      <div>
+        <div class="eyebrow">Đánh giá hồ sơ ứng viên · {{ candidate.title }}</div>
+        <h1 style="font-size:36px;margin:8px 0 6px">
+          {% if revealed %}
+            {{ candidate.filename }} 
+            <span class="tag" style="background:#dbeafe;color:#1e40af;font-size:12px;vertical-align:middle">ĐÃ MỞ LIÊN HỆ</span>
+          {% else %}
+            Ứng viên #{{ candidate.id[:8] }}
+          {% endif %}
+        </h1>
+        <p class="muted" style="margin:0">
+          Mã định danh hồ sơ: <code>{{ candidate.id }}</code> · Trạng thái xử lý: <strong style="text-transform:uppercase;color:var(--ink)">{{ candidate.status }}</strong>
+        </p>
+      </div>
+
+      {% if rank %}
+        <span class="score-pill" style="font-size:15px;padding:10px 18px">
+          Thứ hạng: #{{ rank }} / {{ total }}
+        </span>
+      {% else %}
+        <span class="tag" style="font-size:13px;padding:8px 14px">CHỜ CHẤM ĐIỂM</span>
+      {% endif %}
+    </div>
+
+    <!-- HÀNG 1: TIẾN TRÌNH PIPELINE & ĐIỂM SO KHỚP JD -->
+    <div class="review-grid" style="margin-bottom:24px">
+      <!-- PANEL TIẾN TRÌNH PIPELINE -->
+      <section class="card panel">
+        <div class="panel-head">
+          <div>
+            <h2>Tiến trình xử lý hồ sơ</h2>
+            <p class="muted">Theo dõi quy trình che PII và chấm điểm tự động.</p>
+          </div>
+          <span class="status">{{ candidate.status }}</span>
+        </div>
+
+        <div class="pipeline vertical">
+          <span class="done">1. Tiếp nhận hồ sơ (CV received)</span>
+          <span class="{% if candidate.status in ['anonymized','extracted','scored','reviewed'] %}done{% endif %}">
+            2. Che dữ liệu PII offline (Anonymized)
+          </span>
+          <span class="{% if candidate.status in ['extracted','scored','reviewed'] %}done{% endif %}">
+            3. Trích xuất cấu trúc Schema v1.0 (Extracted)
+          </span>
+          <span class="{% if candidate.status in ['scored','reviewed'] %}done{% endif %}">
+            4. So khớp & chấm điểm theo JD (Scored)
+          </span>
+          <span class="{% if candidate.status == 'reviewed' %}done{% endif %}">
+            5. Recruiter thẩm định & hoàn tất (Reviewed)
+          </span>
+          {% if candidate.status == 'failed' %}
+          <span class="failed" style="background:#fee2e2;border-color:#fca5a5;color:#b91c1c;font-weight:750">
+            Thất bại (Lỗi định dạng / Scan không hợp lệ)
+          </span>
+          {% endif %}
+        </div>
+      </section>
+
+      <!-- PANEL ĐIỂM SO KHỚP JD -->
+      <section class="card panel">
+        <div class="panel-head">
+          <div>
+            <h2>Điểm so khớp năng lực (JD Score)</h2>
+            <p class="muted">Điểm đối chiếu với tiêu chí JD, không phải năng lực tuyệt đối.</p>
+          </div>
+          {% if score.score is defined %}
+            <span class="score-pill" style="font-size:18px">{{ score.score }}/100</span>
+          {% endif %}
+        </div>
+
+        {% if score.criteria %}
+          <div class="criteria">
+            {% for name, criterion in score.criteria.items() %}
+            <div class="criterion">
+              <div>
+                <strong>{{ name|capitalize }}</strong>
+                <small class="tag" style="padding:2px 8px;font-size:10px">{{ criterion.status }}</small>
+              </div>
+              <b>{{ criterion.score if criterion.score is not none else '—' }}</b>
+              <progress max="100" value="{{ criterion.score or 0 }}"></progress>
+              <div class="muted" style="font-size:12px;margin-top:4px">
+                Đã khớp: <strong>{{ criterion.evidence|join(', ') or '—' }}</strong>
+              </div>
+              <div class="muted" style="font-size:12px">
+                Chưa thấy: <span style="color:#b91c1c">{{ criterion.missing|join(', ') or '—' }}</span>
+              </div>
+            </div>
+            {% endfor %}
+          </div>
+        {% else %}
+          <div class="empty-state" style="text-align:center;padding:36px 20px">
+            <h3>Chưa có kết quả chấm điểm</h3>
+            <p class="muted">Hồ sơ đang chờ worker chấm điểm phân tích so khớp với JD.</p>
+          </div>
+        {% endif %}
+      </section>
+    </div>
+
+    <!-- HÀNG 2: BẰNG CHỨNG TRÍCH XUẤT & MỞ THÔNG TIN LIÊN HỆ -->
+    <div class="review-grid" style="margin-bottom:24px">
+      <!-- PANEL EVIDENCE ĐÃ ẨN DANH -->
+      <section class="card panel">
+        <div class="panel-head">
+          <div>
+            <h2>Bằng chứng hồ sơ (Evidence)</h2>
+            <p class="muted">Dữ liệu năng lực trích xuất từ CV đã che PII.</p>
+          </div>
+          <span class="badge-tag" style="background:#f1f5f9;color:#475569">ANONYMIZED</span>
+        </div>
+
+        {% if candidate.extracted_json %}
+          <pre class="json-box" style="max-height:320px">{{ candidate.extracted_json }}</pre>
+        {% else %}
+          <div class="empty-state" style="text-align:center;padding:36px 20px">
+            <h3>Chưa có dữ liệu trích xuất</h3>
+            <p class="muted">Worker extract sẽ tự động chuyển đổi CV sang định dạng có cấu trúc Schema v1.0.</p>
+          </div>
+        {% endif %}
+      </section>
+
+      <!-- PANEL MỞ THÔNG TIN LIÊN HỆ (REVEAL CONTACT CÓ AUDIT) -->
+      <section class="card panel">
+        <div class="panel-head">
+          <div>
+            <h2>Contact</h2>
+            <p class="muted">Bảo vệ quyền riêng tư: Che thông tin cho đến khi đạt sơ tuyển.</p>
+          </div>
+          {% if revealed %}
+            <span class="status" style="background:#dbeafe;color:#1e40af">REVEALED</span>
+          {% endif %}
+        </div>
+
+        {% if contact %}
+          <div class="contact-grid">
+            <div>
+              <small>Tên file CV gốc</small>
+              <strong>{{ candidate.filename }}</strong>
+            </div>
+            {% for key, value in contact.items() %}
+            <div>
+              <small>{{ key }}</small>
+              <strong>{{ value or '—' }}</strong>
+            </div>
+            {% endfor %}
+          </div>
+          <div class="notice" style="background:#ecfdf5;border-color:#a7f3d0;color:#047857;margin-top:16px;font-size:13px">
+            Đã xác thực mở liên hệ. Thao tác này đã được ghi vào nhật ký kiểm toán (Audit Trail).
+          </div>
+        {% else %}
+          <div class="notice" style="background:#fff8df;border-color:#f7e6a5;color:#854d0e;margin-bottom:18px;font-size:13px;line-height:1.5">
+            <strong>Dữ liệu định danh cá nhân đang được bảo vệ an toàn.</strong><br>
+            Chỉ thực hiện mở khi ứng viên đã vượt qua vòng đánh giá năng lực và bạn cần thông tin để mời phỏng vấn.
+          </div>
+
+          <form method="post" action="/candidates/{{ candidate.id }}/reveal" onsubmit="return confirm('CẢNH BÁO KIỂM TOÁN: Thao tác này sẽ hiển thị thông tin cá nhân và tên ứng viên, đồng thời lưu vết vĩnh viễn vào Audit Log. Bạn có chắc chắn muốn mở thông tin ứng viên này?');">
+            <div class="field">
+              <label>Lý do mở liên hệ (Bắt buộc phục vụ Audit Log)</label>
+              <input name="reason" placeholder="Ví dụ: Đạt yêu cầu sơ tuyển vòng 1, cần liên hệ phỏng vấn kỹ thuật" required>
+            </div>
+            <button class="btn primary full" style="padding:12px;margin-top:8px">Reveal contact</button>
+          </form>
+        {% endif %}
+      </section>
+    </div>
+
+    <!-- HÀNG 3: ĐÁNH GIÁ ĐỘ TIN CẬY (TRUST / CONFIDENCE REVIEW) -->
+    <section class="card panel">
+      <div class="panel-head">
+        <div>
+          <h2>Đánh giá độ tin cậy trích xuất (Trust Review)</h2>
+          <p class="muted">Nhà tuyển dụng có thể ghi nhận hoặc điều chỉnh độ tin cậy ở từng trường thông tin (Lưu vết audit người sửa).</p>
+        </div>
+        <span class="tag">AUDITABLE</span>
+      </div>
+
+      <form method="post" action="/candidates/{{ candidate.id }}/trust" class="trust-form">
+        <div>
+          <input name="field" list="common-fields" placeholder="Chọn hoặc nhập trường dữ liệu" required>
+          <datalist id="common-fields">
+            <option value="skills.technical_skills">Kỹ năng chuyên môn (Skills)</option>
+            <option value="skills.tools">Công cụ / Framework (Tools)</option>
+            <option value="experience.years">Số năm kinh nghiệm (Experience)</option>
+            <option value="education.degree">Trình độ học vấn (Education)</option>
+            <option value="certifications">Chứng chỉ nghề nghiệp (Certifications)</option>
+            <option value="languages">Ngoại ngữ (Languages)</option>
+            <option value="projects">Dự án thực tế (Projects)</option>
+          </datalist>
+        </div>
+
+        <input name="value" placeholder="Giá trị xem xét (ví dụ: Selenium, Postman...)">
+        <input name="confidence" type="number" min="0" max="1" step="0.01" placeholder="Confidence (0.00 - 1.00)" required>
+        
+        <select name="review_status">
+          <option value="accepted">Accepted (Xác nhận đúng)</option>
+          <option value="uncertain">Uncertain (Chưa chắc chắn)</option>
+          <option value="rejected">Rejected (Bác bỏ)</option>
+        </select>
+
+        <button class="btn light">Lưu thẩm định</button>
+      </form>
+
+      {% if reviews %}
+        <div class="review-list">
+          {% for review in reviews %}
+          <div>
+            <strong>{{ review.field }} {% if review.value %}({{ review.value }}){% endif %}</strong>
+            <span>Confidence: {{ review.confidence }} · Trạng thái: <strong>{{ review.review_status }}</strong> · {{ review.reviewed_at }}</span>
+          </div>
+          {% endfor %}
+        </div>
+      {% endif %}
+    </section>
+  </main>
+</body>
+</html>

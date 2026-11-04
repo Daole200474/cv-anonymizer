@@ -1,16 +1,223 @@
 <!doctype html>
 <html lang="vi">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{ job.title }} · CV Anonymizer</title><link rel="stylesheet" href="/static/styles.css"></head>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>{{ job.title }} · CV Anonymizer</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
 <body>
-<nav class="nav"><a class="brand" href="/jobs"><span class="mark">CV</span> Recruiter workspace</a><div class="navlinks"><a href="/jobs">← Jobs</a></div></nav>
-<main class="container page">
-  <div class="page-head"><div><div class="eyebrow">Job overview</div><h1>{{ job.title }}</h1><p class="muted">{{ job.description }}</p><a class="btn light" href="/jobs/{{ job.id }}/edit">Chỉnh sửa job và cấu hình →</a></div><span class="tag">{{ job.status|upper }}</span></div>
-  <div class="card job-config"><div><strong>Link nộp CV</strong><code>/apply/{{ job.id }}</code></div><div><strong>Hạn nộp</strong><span>{{ job.close_at or 'Không giới hạn' }}</span></div><div><strong>Số CV tối đa</strong><span>{{ job.max_submissions or 'Không giới hạn' }}</span></div><div><strong>Điểm đạt</strong><span>{{ job.qualified_threshold if job.qualified_threshold is not none else 'Chưa đặt' }}{% if job.qualified_threshold is not none %}/100{% endif %}</span></div>{% if job.close_when_qualified %}<div><strong>Tự đóng khi đủ</strong><span>{{ job.qualified_target }} CV đạt</span></div>{% endif %}</div>
-  <div class="split-panels">
-    <div class="card panel"><div class="panel-head"><div><h2>JD input / configuration</h2><p class="muted">Form fields chuẩn hóa trực tiếp; full text dùng JD parser.</p></div><span class="tag">{{ jd.validation_status or 'pending' }}</span></div>{% if jd.validation_error %}<div class="notice">{{ jd.validation_error }}</div>{% endif %}{% if jd.validation_status == 'blocked' %}<form method="post" action="/jobs/{{ job.id }}/retry-jd"><button class="btn light">Retry JD extraction</button></form>{% endif %}<pre class="json-box">{{ jd.normalized|tojson(indent=2) if jd.normalized else 'Chưa có JD JSON hợp lệ.' }}</pre></div>
-    <div class="card panel"><div class="panel-head"><div><h2>Pipeline</h2><p class="muted">UI demo, worker thật sẽ nối ở giai đoạn sau.</p></div><span class="status">{{ submissions|length }} CV</span></div><div class="pipeline"><span class="done">Received</span><span>Anonymized</span><span>Extracted</span><span>Scored</span><span>Reviewed</span></div><form method="post" action="/jobs/{{ job.id }}/status" class="inline-form"><label>Status</label><select name="status"><option value="draft" {% if job.status=='draft' %}selected{% endif %}>Draft</option><option value="open" {% if job.status=='open' %}selected{% endif %}>Open</option><option value="closed" {% if job.status=='closed' %}selected{% endif %}>Closed</option></select><button class="btn light">Update</button></form></div>
-  </div>
-  <div class="card" style="padding:28px;margin-top:22px"><div class="panel-head"><div><h2>Candidate submissions</h2><p class="muted">Contact bị ẩn mặc định; ranking chỉ trong job này.</p></div><span class="status">{{ qualified_count }} qualified</span></div>{% for candidate in submissions %}<div class="candidate-row"><div><strong>{{ candidate.filename }}</strong><div class="muted">{{ candidate.status }} · {{ candidate.created_at }}</div></div><div class="candidate-actions">{% if candidate.score is not none %}<span class="score-pill">{{ candidate.score }}/100</span>{% else %}<span class="tag">Chưa chấm</span>{% endif %}<a class="btn light" href="/candidates/{{ candidate.id }}">Review →</a></div></div>{% else %}<p class="muted">Chưa có CV. Gửi candidate link để bắt đầu.</p>{% endfor %}</div>
-</main>
+  <nav class="nav">
+    <a class="brand" href="/jobs">
+      <span class="mark">CV</span>
+      <span>Recruiter Workspace</span>
+    </a>
+    <div class="navlinks">
+      <a class="btn light" href="/jobs" style="padding:8px 14px;font-size:13px">Danh sách Jobs</a>
+    </div>
+  </nav>
+
+  <main class="container page">
+    <!-- PAGE HEAD & ACTION BAR -->
+    <div class="page-head" style="align-items:start">
+      <div>
+        <div class="eyebrow">Chi tiết tin tuyển dụng</div>
+        <h1 style="font-size:36px;margin:8px 0 10px">{{ job.title }}</h1>
+        <p class="muted" style="max-width:700px;line-height:1.6">{{ job.description }}</p>
+
+        <!-- ACTION BUTTONS & STATUS SWITCHER -->
+        <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:16px">
+          <a class="btn light" href="/jobs/{{ job.id }}/edit" style="font-size:13px;padding:8px 14px">
+            Chỉnh sửa cấu hình Job
+          </a>
+
+          <!-- NÚT COPY LINK ỨNG TUYỂN CÔNG KHAI -->
+          <button type="button" class="btn light" id="btn-copy-link" style="font-size:13px;padding:8px 14px" title="Sao chép đường dẫn nộp CV cho ứng viên">
+            Sao chép link nộp CV
+          </button>
+          <span id="copy-feedback" style="display:none;color:#059669;font-weight:700;font-size:13px">Đã sao chép link!</span>
+
+          <!-- ĐỔI TRẠNG THÁI NHANH -->
+          <form method="post" action="/jobs/{{ job.id }}/status" class="inline-form" style="margin-left:auto">
+            <label style="font-weight:700;font-size:13px">Trạng thái:</label>
+            <select name="status" style="padding:6px 12px;font-size:13px">
+              <option value="draft" {% if job.status=='draft' %}selected{% endif %}>Draft (Bản nháp)</option>
+              <option value="open" {% if job.status=='open' %}selected{% endif %}>Open (Đang mở)</option>
+              <option value="closed" {% if job.status=='closed' %}selected{% endif %}>Closed (Đã đóng)</option>
+            </select>
+            <button class="btn light" style="padding:6px 12px;font-size:13px">Cập nhật</button>
+          </form>
+        </div>
+      </div>
+      <span class="tag" style="{% if job.status == 'open' %}background:#ecfdf5;color:#047857{% elif job.status == 'draft' %}background:#f1f5f9;color:#64748b{% else %}background:#fef2f2;color:#b91c1c{% endif %};font-size:13px;padding:8px 14px">
+        {{ job.status|upper }}
+      </span>
+    </div>
+
+    <!-- CẤU HÌNH THỜI HẠN & QUOTA -->
+    <div class="card job-config" style="grid-template-columns:repeat(5,1fr);margin-bottom:24px">
+      <div>
+        <strong>Link nộp CV công khai</strong>
+        <code style="word-break:break-all"><a href="/apply/{{ job.id }}" target="_blank" style="color:#4f46e5">/apply/{{ job.id }}</a></code>
+      </div>
+      <div>
+        <strong>Hạn nộp hồ sơ</strong>
+        <span>{{ job.close_at or 'Tuyển liên tục' }}</span>
+      </div>
+      <div>
+        <strong>Số CV tối đa (Quota)</strong>
+        <span>{{ job.max_submissions ~ ' hồ sơ' if job.max_submissions else 'Không giới hạn' }}</span>
+      </div>
+      <div>
+        <strong>Điểm chuẩn đạt</strong>
+        <span>{{ job.qualified_threshold if job.qualified_threshold is not none else 'Chưa đặt' }}{% if job.qualified_threshold is not none %}/100{% endif %}</span>
+      </div>
+      <div>
+        <strong>Tự đóng khi đủ</strong>
+        <span>{% if job.close_when_qualified and job.qualified_target %}{{ job.qualified_target }} CV đạt{% else %}Không bật{% endif %}</span>
+      </div>
+    </div>
+
+    <!-- SPLIT PANELS: JD CHUẨN HÓA & TIẾN TRÌNH PIPELINE -->
+    <div class="split-panels" style="margin-bottom:24px">
+      <!-- PANEL TRÁI: JD ĐÃ CHUẨN HÓA -->
+      <div class="card panel">
+        <div class="panel-head">
+          <div>
+            <h2>JD input / configuration</h2>
+            <p class="muted">Form fields chuẩn hóa trực tiếp; full text dùng JD parser.</p>
+          </div>
+          <span class="tag" style="{% if jd.validation_status == 'valid' %}background:#ecfdf5;color:#047857{% else %}background:#fef2f2;color:#b91c1c{% endif %}">
+            {{ jd.validation_status or 'pending' }}
+          </span>
+        </div>
+
+        {% if jd.validation_error %}
+        <div class="notice" style="background:#fef2f2;border-color:#fecaca;color:#991b1b;margin-bottom:14px">
+          <strong>Lỗi chuẩn hóa JD:</strong> {{ jd.validation_error }}
+        </div>
+        {% endif %}
+
+        {% if jd.validation_status == 'blocked' %}
+        <form method="post" action="/jobs/{{ job.id }}/retry-jd" style="margin-bottom:14px">
+          <button class="btn light">Thử chuẩn hóa lại JD (Retry extraction)</button>
+        </form>
+        {% endif %}
+
+        <pre class="json-box" style="max-height:260px">{{ jd.normalized|tojson(indent=2) if jd.normalized else 'Chưa có dữ liệu JD JSON hợp lệ.' }}</pre>
+      </div>
+
+      <!-- PANEL PHẢI: TIẾN TRÌNH PIPELINE TỔNG THỂ -->
+      <div class="card panel">
+        <div class="panel-head">
+          <div>
+            <h2>Tiến trình xử lý hồ sơ (Pipeline)</h2>
+            <p class="muted">Quy trình 5 bước xử lý cục bộ, bảo vệ quyền riêng tư.</p>
+          </div>
+          <span class="status">{{ submissions|length }} Hồ sơ đã nhận</span>
+        </div>
+
+        <div class="pipeline" style="margin-bottom:18px">
+          <span class="done">1. Received</span>
+          <span>2. Anonymized</span>
+          <span>3. Extracted</span>
+          <span>4. Scored</span>
+          <span>5. Reviewed</span>
+        </div>
+
+        <div style="background:#f8fafc;border-radius:14px;padding:16px;font-size:13px;color:#475569;line-height:1.6">
+          <strong>Nguyên lý Blind Hiring:</strong>
+          <ul style="margin:8px 0 0;padding-left:18px">
+            <li>Mọi hồ sơ tải lên được mã hóa định danh (ví dụ <code>Ứng viên #a1b2c3d4</code>).</li>
+            <li>Thông tin liên hệ (Email, SĐT, Tên) bị che hoàn toàn cho đến khi recruiter chủ động mở có lưu vết kiểm toán.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- DANH SÁCH ỨNG VIÊN ĐÃ NỘP HỒ SƠ -->
+    <div class="card panel" style="padding:28px">
+      <div class="panel-head" style="align-items:center">
+        <div>
+          <h2>Danh sách ứng viên ứng tuyển (Blind Reviews)</h2>
+          <p class="muted">Danh sách hồ sơ xếp hạng theo mức độ phù hợp năng lực với JD.</p>
+        </div>
+        <span class="status" style="font-size:13px;padding:6px 12px">
+          {{ qualified_count }} CV đạt chuẩn
+        </span>
+      </div>
+
+      <!-- BỘ LỌC ỨNG VIÊN -->
+      <div class="filter-group">
+        <button type="button" class="filter-btn active" onclick="filterCandidates('all')">Tất cả ({{ submissions|length }})</button>
+        <button type="button" class="filter-btn" onclick="filterCandidates('scored')">Đã chấm điểm</button>
+        <button type="button" class="filter-btn" onclick="filterCandidates('unscored')">Chờ chấm</button>
+      </div>
+
+      <!-- DANH SÁCH ỨNG VIÊN -->
+      <div id="candidate-list-wrapper">
+        {% for candidate in submissions %}
+        <div class="candidate-row candidate-item" data-scored="{{ 'true' if candidate.score is not none else 'false' }}">
+          <div>
+            <strong style="font-size:16px;color:#1e293b">Ứng viên #{{ candidate.id[:8] }}</strong>
+            <div class="muted" style="margin-top:4px;font-size:13px">
+              <span class="tag" style="padding:3px 8px;font-size:11px">{{ candidate.status|upper }}</span>
+              · Nộp lúc: {{ candidate.created_at }}
+            </div>
+          </div>
+
+          <div class="candidate-actions">
+            {% if candidate.score is not none %}
+              <span class="score-pill" title="Điểm so khớp JD">{{ candidate.score }}/100</span>
+            {% else %}
+              <span class="tag" style="background:#f1f5f9;color:#64748b">Chờ chấm điểm</span>
+            {% endif %}
+            <a class="btn light" href="/candidates/{{ candidate.id }}" style="font-size:13px;padding:8px 16px">
+              Đánh giá hồ sơ
+            </a>
+          </div>
+        </div>
+        {% else %}
+        <div class="empty-state" style="text-align:center;padding:40px 20px">
+          <h3>Chưa có hồ sơ nào nộp cho vị trí này</h3>
+          <p class="muted">Gửi liên kết ứng tuyển <code>/apply/{{ job.id }}</code> cho ứng viên để bắt đầu nhận CV.</p>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+  </main>
+
+  <script>
+    // Xử lý sao chép link nộp CV
+    const copyBtn = document.getElementById('btn-copy-link');
+    const feedback = document.getElementById('copy-feedback');
+    if (copyBtn) {
+      copyBtn.addEventListener('click', function() {
+        const fullUrl = window.location.origin + '/apply/{{ job.id }}';
+        navigator.clipboard.writeText(fullUrl).then(() => {
+          feedback.style.display = 'inline';
+          setTimeout(() => { feedback.style.display = 'none'; }, 2500);
+        });
+      });
+    }
+
+    // Xử lý lọc danh sách ứng viên
+    function filterCandidates(type) {
+      document.querySelectorAll('.filter-btn').forEach(btn => btn.classList.remove('active'));
+      event.target.classList.add('active');
+
+      const items = document.querySelectorAll('.candidate-item');
+      items.forEach(item => {
+        const isScored = item.getAttribute('data-scored') === 'true';
+        if (type === 'all') {
+          item.style.display = 'flex';
+        } else if (type === 'scored') {
+          item.style.display = isScored ? 'flex' : 'none';
+        } else if (type === 'unscored') {
+          item.style.display = !isScored ? 'flex' : 'none';
+        }
+      });
+    }
+  </script>
 </body>
 </html>

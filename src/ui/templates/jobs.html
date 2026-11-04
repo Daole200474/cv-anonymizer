@@ -1,17 +1,254 @@
 <!doctype html>
 <html lang="vi">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Jobs · CV Anonymizer</title><link rel="stylesheet" href="/static/styles.css"><link rel="stylesheet" href="/static/job-form.css"><link rel="stylesheet" href="/static/open-jobs.css"></head>
-<body><nav class="nav"><a class="brand" href="/jobs"><span class="mark">CV</span> Recruiter workspace</a><div class="navlinks"><a href="/">Home</a></div></nav>
-<main class="container page"><section>
-<div class="page-head"><div><div class="eyebrow">Recruiter workspace</div><h1>Your jobs</h1><p class="muted">Tạo job, xem JD chuẩn hóa và theo dõi ứng viên.</p></div><span class="tag">UI-FIRST MVP</span></div>
-<div class="stats"><div class="card stat"><div class="number">{{ jobs|length }}</div><div class="caption">Total jobs</div></div><div class="card stat"><div class="number">{{ counts.active }}</div><div class="caption">Open jobs</div></div><div class="card stat"><div class="number">{{ counts.submissions }}</div><div class="caption">Submissions</div></div></div>
-<div class="grid">{% for job in jobs %}<a class="card job-card" href="/jobs/{{ job.id }}"><div class="job-card-top"><span class="tag">{{ job.status|upper }}</span><time class="posted-date" title="Ngày đăng tuyển">{{ display_date(job.last_opened_at or job.open_at) if job.status != 'draft' else 'Chưa đăng tuyển' }}</time></div><h3>{{ job.title }}</h3><p class="muted">{{ job.description[:120] }}{% if job.description|length > 120 %}…{% endif %}</p><span class="job-link">Open workspace →</span></a>{% else %}<div class="card job-card"><h3>No jobs yet</h3><p class="muted">Create your first role below.</p></div>{% endfor %}</div>
-<div class="card form-card create-job"><div class="eyebrow">New intake</div><h2>Create a job</h2><p class="muted">Chọn một cách nhập JD. Hệ thống lưu cùng cấu trúc JSON cho cả hai cách.</p>
-<form method="post" action="/jobs" enctype="multipart/form-data" id="job-form">
-<div class="mode-options" role="group" aria-label="Cách nhập JD"><label class="mode-card"><input type="radio" name="input_mode" value="structured" checked><strong>Nhập từng trường</strong><span>Điền trực tiếp yêu cầu; chuẩn hóa không cần gọi LLM.</span></label><label class="mode-card"><input type="radio" name="input_mode" value="text"><strong>Dán JD đầy đủ</strong><span>Nhập đoạn tuyển dụng hoặc tải TXT/Markdown/JSON; parser trích vào từng trường.</span></label></div>
-<div class="mode-panel" id="structured-fields"><div class="split"><div class="field"><label>Job title</label><input name="title" placeholder="QA Engineer"></div><div class="field"><label>Vị trí chuyên môn cần tìm</label><input name="role" placeholder="Manual Tester"></div></div><div class="field"><label>Job description / summary</label><textarea name="description" placeholder="Mô tả vị trí cho ứng viên"></textarea></div><div class="split"><div class="field"><label>Skills (cách nhau bằng dấu phẩy)</label><input name="skills" placeholder="API testing, SQL"></div><div class="field"><label>Tools</label><input name="tools" placeholder="Postman, Jira"></div></div><div class="split"><div class="field"><label>Kinh nghiệm tối thiểu (năm)</label><input name="min_years_experience" type="number" min="0" step="0.5" placeholder="2"></div><div class="field"><label>Education</label><input name="education" placeholder="Computer Science"></div></div><div class="split"><div class="field"><label>Certifications</label><input name="certifications" placeholder="ISTQB"></div><div class="field"><label>Languages</label><input name="languages" placeholder="English, Vietnamese"></div></div></div>
-<div class="mode-panel" id="text-fields" hidden><div class="field"><label>Toàn bộ nội dung tuyển dụng</label><textarea name="jd_text" placeholder="Dán nguyên văn JD vào đây. Parser sẽ tách must-have, nice-to-have, skills, tools và các yêu cầu khác."></textarea></div><div class="field"><label>Hoặc chọn file JD</label><input name="jd_file" type="file" accept=".txt,.md,.json"><small class="muted">Chọn một trong hai: dán nội dung hoặc tải file. TXT/MD cần LLM_API_KEY; JSON được validate trực tiếp.</small></div></div>
-<h3>Cài đặt tin tuyển dụng</h3><p class="muted">Quy định khi nào ứng viên có thể nộp CV và lúc nào job tự đóng.</p><div class="split"><div class="field"><label>Trạng thái job</label><select name="status"><option value="draft">Bản nháp — chưa nhận CV</option><option value="open">Đang tuyển — nhận CV</option></select></div><div class="field"><label>Số CV tối đa nhận</label><input name="max_submissions" type="number" min="1" placeholder="Ví dụ: 100"><small class="muted">Để trống nếu không giới hạn.</small></div></div><div class="split"><div class="field"><label>Bắt đầu nhận CV</label><input name="open_at" type="datetime-local"><small class="muted">Để trống để nhận ngay khi mở job.</small></div><div class="field"><label>Hạn nộp CV</label><input name="close_at" type="datetime-local"><small class="muted">Để trống nếu chưa có hạn.</small></div></div><div class="split"><div class="field"><label>Điểm tối thiểu để tính là CV đạt</label><input name="qualified_threshold" type="number" min="0" max="100" step="0.1" placeholder="Ví dụ: 75"><small class="muted">Ví dụ đặt 75: CV có điểm so khớp JD từ 75/100 được tính là đạt. Điểm chỉ có sau khi chấm CV.</small></div><div class="field"><label>Số CV đạt cần có để tự đóng job</label><input name="qualified_target" type="number" min="1" placeholder="Ví dụ: 10"><small class="muted">Chỉ dùng khi bật tùy chọn tự đóng bên dưới.</small></div></div><label class="check"><input type="checkbox" name="close_when_qualified"> Tự ngừng nhận CV khi đủ số CV đạt</label><button class="btn primary">Tạo job →</button>
-</form></div></section></main>
-<script>const modes=document.querySelectorAll('input[name="input_mode"]');function showMode(){const structured=document.querySelector('input[name="input_mode"]:checked').value==='structured';document.getElementById('structured-fields').hidden=!structured;document.getElementById('text-fields').hidden=structured;}modes.forEach(input=>input.addEventListener('change',showMode));showMode();</script>
-</body></html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Quản lý tin tuyển dụng · Recruiter Workspace</title>
+  <link rel="stylesheet" href="/static/styles.css">
+  <link rel="stylesheet" href="/static/job-form.css">
+  <link rel="stylesheet" href="/static/open-jobs.css">
+</head>
+<body>
+  <nav class="nav">
+    <a class="brand" href="/jobs">
+      <span class="mark">CV</span>
+      <span data-i18n="nav_brand_recruiter">Recruiter Workspace</span>
+    </a>
+    <div class="navlinks" style="display:flex;align-items:center;gap:12px">
+      <div style="display:inline-flex;align-items:center;gap:8px;background:#f8fafc;border:1px solid #e2e8f0;padding:4px 12px 4px 6px;border-radius:999px;font-size:13px">
+        <span style="width:26px;height:26px;border-radius:50%;background:#4f46e5;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:700;font-size:12px">R</span>
+        <span style="font-weight:600;color:#1e293b" data-i18n="nav_recruiter_profile">Nhà tuyển dụng</span>
+      </div>
+      <a href="/logout" class="btn light" style="padding:7px 14px;font-size:13px" data-i18n="nav_logout">Đăng xuất</a>
+    </div>
+  </nav>
+
+  <main class="container page">
+    <div class="page-head">
+      <div>
+        <div class="eyebrow" data-i18n="jobs_dash_eyebrow">Bảng điều khiển tuyển dụng</div>
+        <h1 data-i18n="jobs_dash_title">Danh sách vị trí tuyển dụng</h1>
+        <p class="muted" data-i18n="jobs_dash_desc">Tạo mới tin tuyển dụng, chuẩn hóa JD theo cấu trúc JSON và giám sát hồ sơ ứng tuyển ẩn danh.</p>
+      </div>
+      <a class="btn primary" href="#create-job-section" style="padding:10px 18px" data-i18n="jobs_dash_btn_create">
+        + Tạo tin tuyển dụng mới
+      </a>
+    </div>
+
+    <!-- STATS COUNTER -->
+    <div class="stats">
+      <div class="card stat">
+        <div class="number">{{ jobs|length }}</div>
+        <div class="caption" data-i18n="stat_total_jobs">Tổng số việc làm đã tạo</div>
+      </div>
+      <div class="card stat">
+        <div class="number" style="color:#059669">{{ counts.active }}</div>
+        <div class="caption" data-i18n="stat_active_jobs">Vị trí đang mở nhận CV</div>
+      </div>
+      <div class="card stat">
+        <div class="number" style="color:#4f46e5">{{ counts.submissions }}</div>
+        <div class="caption" data-i18n="stat_total_subs">Tổng số hồ sơ CV đã tiếp nhận</div>
+      </div>
+    </div>
+
+    <!-- DANH SÁCH JOB CARDS -->
+    <div class="grid" style="margin-bottom:50px">
+      {% for job in jobs %}
+      <a class="card job-card" href="/jobs/{{ job.id }}" style="display:flex;flex-direction:column;justify-content:space-between">
+        <div>
+          <div class="job-card-top">
+            <span class="tag" style="{% if job.status == 'open' %}background:#ecfdf5;color:#047857{% elif job.status == 'draft' %}background:#f1f5f9;color:#64748b{% else %}background:#fef2f2;color:#b91c1c{% endif %}">
+              {{ job.status|upper }}
+            </span>
+            <time class="posted-date" title="Ngày đăng tuyển">
+              {% if job.status != 'draft' %}{{ display_date(job.last_opened_at or job.open_at) }}{% else %}<span data-i18n="job_not_posted">Chưa đăng tuyển</span>{% endif %}
+            </time>
+          </div>
+          <h3 style="margin:14px 0 8px;font-size:20px">{{ job.title }}</h3>
+          <p class="muted" style="line-height:1.5;font-size:14px">
+            {{ job.description[:120] }}{% if job.description|length > 120 %}…{% endif %}
+          </p>
+        </div>
+
+        <div style="border-top:1px solid var(--line);padding-top:14px;margin-top:14px;display:flex;justify-content:space-between;align-items:center">
+          <span style="font-size:13px;color:var(--muted)" data-i18n="job_card_view">Xem chi tiết & CV</span>
+          <span class="badge-tag" style="background:#eef2ff;color:#4f46e5;font-weight:700" data-i18n="job_card_badge">Chi tiết</span>
+        </div>
+      </a>
+      {% else %}
+      <div class="card job-card" style="grid-column:1/-1;text-align:center;padding:40px">
+        <h3 data-i18n="jobs_none_title">Chưa có tin tuyển dụng nào</h3>
+        <p class="muted" data-i18n="jobs_none_desc">Hãy điền form bên dưới để tạo vị trí tuyển dụng đầu tiên của bạn.</p>
+      </div>
+      {% endfor %}
+    </div>
+
+    <!-- FORM TẠO TIN TUYỂN DỤNG MỚI -->
+    <div class="card form-card create-job" id="create-job-section" style="max-width:100%;padding:36px">
+      <div class="eyebrow" data-i18n="form_eyebrow">Khởi tạo đợt tuyển dụng</div>
+      <h2 style="font-size:26px;margin:8px 0" data-i18n="form_title">Tạo tin tuyển dụng mới</h2>
+      <p class="muted" style="margin-bottom:24px" data-i18n="form_desc">
+        Chọn 1 trong 2 cách nhập JD. Cả hai đều được chuẩn hóa thành cấu trúc JSON thống nhất phục vụ so khớp tự động.
+      </p>
+
+      <form method="post" action="/jobs" enctype="multipart/form-data" id="job-form">
+        <!-- CHỌN CHẾ ĐỘ NHẬP JD -->
+        <div class="mode-options" role="group" aria-label="Cách nhập JD" style="margin-bottom:24px">
+          <label class="mode-card">
+            <input type="radio" name="input_mode" value="structured" checked>
+            <strong data-i18n="mode_structured_title">Nhập từng trường (Khuyên dùng)</strong>
+            <span data-i18n="mode_structured_desc">Điền các trường yêu cầu; hệ thống chuẩn hóa trực tiếp, không phụ thuộc API LLM ngoài.</span>
+          </label>
+          <label class="mode-card">
+            <input type="radio" name="input_mode" value="text">
+            <strong data-i18n="mode_text_title">Dán JD đầy đủ hoặc Tải file</strong>
+            <span data-i18n="mode_text_desc">Dán nội dung tuyển dụng hoặc tải file TXT/Markdown/JSON; parser tự động phân loại trường.</span>
+          </label>
+        </div>
+
+        <!-- CHẾ ĐỘ 1: NHẬP TỪNG TRƯỜNG -->
+        <div class="mode-panel" id="structured-fields">
+          <div class="split">
+            <div class="field">
+              <label data-i18n="f_title_label">Tên tin tuyển dụng (Job title) <span style="color:#ef4444">*</span></label>
+              <input name="title" placeholder="Ví dụ: Senior QA Automation Engineer" data-i18n-placeholder="f_title_ph">
+            </div>
+            <div class="field">
+              <label data-i18n="f_role_label">Vị trí chuyên môn cần tìm (Role)</label>
+              <input name="role" placeholder="Ví dụ: QA Engineer, Backend Dev..." data-i18n-placeholder="f_role_ph">
+            </div>
+          </div>
+
+          <div class="field">
+            <label data-i18n="f_desc_label">Mô tả tóm tắt vị trí tuyển dụng</label>
+            <textarea name="description" placeholder="Mô tả tổng quan về công việc, dự án hoặc yêu cầu tuyển dụng cho ứng viên..." data-i18n-placeholder="f_desc_ph"></textarea>
+          </div>
+
+          <div class="split">
+            <div class="field">
+              <label data-i18n="f_skills_label">Kỹ năng bắt buộc (Skills - cách nhau bằng dấu phẩy)</label>
+              <input name="skills" placeholder="Python, Selenium, API Testing, SQL" data-i18n-placeholder="f_skills_ph">
+            </div>
+            <div class="field">
+              <label data-i18n="f_tools_label">Công cụ / Framework (Tools)</label>
+              <input name="tools" placeholder="Postman, Jira, Git, Docker" data-i18n-placeholder="f_tools_ph">
+            </div>
+          </div>
+
+          <div class="split">
+            <div class="field">
+              <label data-i18n="f_exp_label">Kinh nghiệm tối thiểu (Số năm)</label>
+              <input name="min_years_experience" type="number" min="0" step="0.5" placeholder="Ví dụ: 2" data-i18n-placeholder="f_exp_ph">
+            </div>
+            <div class="field">
+              <label data-i18n="f_edu_label">Yêu cầu học vấn (Education)</label>
+              <input name="education" placeholder="Đại học ngành CNTT, Kỹ thuật phần mềm" data-i18n-placeholder="f_edu_ph">
+            </div>
+          </div>
+
+          <div class="split">
+            <div class="field">
+              <label data-i18n="f_cert_label">Chứng chỉ ưu tiên (Certifications)</label>
+              <input name="certifications" placeholder="ISTQB, AWS Certified, Scrum Master" data-i18n-placeholder="f_cert_ph">
+            </div>
+            <div class="field">
+              <label data-i18n="f_lang_label">Ngoại ngữ (Languages)</label>
+              <input name="languages" placeholder="Tiếng Anh (Giao tiếp tốt), Tiếng Nhật N3" data-i18n-placeholder="f_lang_ph">
+            </div>
+          </div>
+        </div>
+
+        <!-- CHẾ ĐỘ 2: DÁN TEXT HOẶC TẢI FILE -->
+        <div class="mode-panel" id="text-fields" hidden>
+          <div class="field">
+            <label data-i18n="f_raw_label">Toàn bộ nội dung tin tuyển dụng</label>
+            <textarea name="jd_text" placeholder="Dán nguyên văn JD tại đây. Bộ phân tích sẽ tự động bóc tách Must-have, Nice-to-have, Kỹ năng, Công cụ..." data-i18n-placeholder="f_raw_ph"></textarea>
+          </div>
+          <div class="field">
+            <label data-i18n="f_file_label">Hoặc tải lên file JD (.txt, .md, .json)</label>
+            <input name="jd_file" type="file" accept=".txt,.md,.json">
+            <small class="muted" data-i18n="f_file_desc">Chọn 1 trong 2: dán nội dung hoặc tải file. File TXT/MD cần cấu hình LLM_API_KEY; file JSON chuẩn hóa trực tiếp.</small>
+          </div>
+        </div>
+
+        <!-- CẤU HÌNH THỜI HẠN & QUY TẮC NHẬN CV -->
+        <h3 style="margin-top:32px;font-size:18px" data-i18n="f_rules_title">Cài đặt quy tắc nhận hồ sơ</h3>
+        <p class="muted" style="margin-bottom:18px" data-i18n="f_rules_desc">Thiết lập thời gian, hạn ngạch tiếp nhận và điều kiện tự động đóng đợt tuyển.</p>
+
+        <div class="split">
+          <div class="field">
+            <label data-i18n="f_status_label">Trạng thái ban đầu</label>
+            <select name="status">
+              <option value="draft" data-i18n="f_status_draft">Bản nháp (Draft) — Chưa hiển thị công khai</option>
+              <option value="open" data-i18n="f_status_open">Đang tuyển (Open) — Mở nhận CV ngay</option>
+            </select>
+          </div>
+          <div class="field">
+            <label data-i18n="f_quota_label">Số lượng CV tối đa tiếp nhận (Quota)</label>
+            <input name="max_submissions" type="number" min="1" placeholder="Ví dụ: 50 (Để trống nếu không giới hạn)" data-i18n-placeholder="f_quota_ph">
+          </div>
+        </div>
+
+        <div class="split">
+          <div class="field">
+            <label data-i18n="f_open_label">Thời điểm bắt đầu nhận CV</label>
+            <input name="open_at" type="datetime-local">
+            <small class="muted" data-i18n="f_open_hint">Để trống để nhận ngay khi mở tin.</small>
+          </div>
+          <div class="field">
+            <label data-i18n="f_close_label">Hạn chót nhận CV (Deadline)</label>
+            <input name="close_at" type="datetime-local">
+            <small class="muted" data-i18n="f_close_hint">Để trống nếu tuyển liên tục.</small>
+          </div>
+        </div>
+
+        <div class="split">
+          <div class="field">
+            <label data-i18n="f_thresh_label">Điểm tối thiểu để tính là CV đạt (Threshold 0-100)</label>
+            <input name="qualified_threshold" type="number" min="0" max="100" step="0.1" placeholder="Ví dụ: 75">
+            <small class="muted" data-i18n="f_thresh_hint">CV có điểm so khớp JD từ mức này trở lên sẽ được tính là đạt yêu cầu sơ tuyển.</small>
+          </div>
+          <div class="field">
+            <label data-i18n="f_target_label">Số lượng CV đạt cần có để tự động đóng job</label>
+            <input name="qualified_target" type="number" min="1" placeholder="Ví dụ: 10">
+            <small class="muted" data-i18n="f_target_hint">Chỉ có hiệu lực khi tích chọn ô tự động đóng bên dưới.</small>
+          </div>
+        </div>
+
+        <label class="check" style="margin:16px 0 24px">
+          <input type="checkbox" name="close_when_qualified">
+          <span data-i18n="f_autoclose_label">Tự động ngừng nhận CV khi đã thu thập đủ số lượng CV đạt chuẩn (Auto-close).</span>
+        </label>
+
+        <button class="btn primary" style="padding:14px 28px;font-size:15px" data-i18n="f_submit_btn">
+          Tạo tin tuyển dụng
+        </button>
+      </form>
+    </div>
+  </main>
+
+  <aside class="floating-lang" title="Chuyển đổi ngôn ngữ / Switch Language">
+    <div class="lang-toggle-track">
+      <button type="button" class="lang-btn-pill active" data-lang="vi" title="Tiếng Việt" aria-label="Tiếng Việt">
+        <img src="/static/flags/vi.svg" alt="Tiếng Việt" class="flag-icon">
+      </button>
+      <button type="button" class="lang-btn-pill" data-lang="en" title="English" aria-label="English">
+        <img src="/static/flags/en.svg" alt="English" class="flag-icon">
+      </button>
+    </div>
+  </aside>
+
+  <script src="/static/i18n.js"></script>
+
+  <script>
+    const modes = document.querySelectorAll('input[name="input_mode"]');
+    function showMode() {
+      const isStructured = document.querySelector('input[name="input_mode"]:checked').value === 'structured';
+      document.getElementById('structured-fields').hidden = !isStructured;
+      document.getElementById('text-fields').hidden = isStructured;
+    }
+    modes.forEach(input => input.addEventListener('change', showMode));
+    showMode();
+  </script>
+</body>
+</html>

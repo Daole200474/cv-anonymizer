@@ -1,3 +1,184 @@
 <!doctype html>
-<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Việc đang tuyển · CV Anonymizer</title><link rel="stylesheet" href="/static/styles.css"><link rel="stylesheet" href="/static/open-jobs.css"></head>
-<body><nav class="nav"><a class="brand" href="/"><span class="mark">CV</span> CV Anonymizer</a><a class="btn light" href="/recruiter/login">Recruiter workspace</a></nav><main class="container page"><div class="page-head"><div><div class="eyebrow">Candidate portal</div><h1>Open positions</h1><p class="muted">Chọn một job đang nhận CV để xem yêu cầu và nộp hồ sơ.</p></div><span class="tag">PUBLIC LISTING</span></div><div class="grid">{% for job in jobs %}<a class="card job-card" href="/apply/{{ job.id }}"><div class="job-card-top"><span class="status">Đang nhận CV</span><time class="posted-date" title="Ngày đăng tuyển">{{ display_date(job.last_opened_at or job.open_at) }}</time></div><h3>{{ job.title }}</h3><p class="muted">{{ job.description[:180] }}{% if job.description|length > 180 %}…{% endif %}</p><span class="btn primary">Xem job & nộp CV →</span></a>{% else %}<div class="card job-card"><h3>Chưa có job đang mở</h3><p class="muted">Recruiter chưa publish vị trí nào.</p></div>{% endfor %}</div></main></body></html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Cổng Ứng viên · Cơ hội việc làm ẩn danh</title>
+  <link rel="stylesheet" href="/static/styles.css">
+  <link rel="stylesheet" href="/static/open-jobs.css">
+  <style>
+    #jobs-container {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 20px;
+      align-items: stretch;
+    }
+    .grid .job-card {
+      display: flex !important;
+      flex-direction: column !important;
+      justify-content: space-between !important;
+      height: 100% !important;
+      padding: 24px;
+    }
+    .job-card-body {
+      flex: 1 1 auto;
+      display: flex;
+      flex-direction: column;
+    }
+    .job-card-title {
+      font-size: 20px;
+      font-weight: 700;
+      margin: 12px 0 8px;
+      line-height: 1.35;
+      height: 2.7em;
+      overflow: hidden;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      text-overflow: ellipsis;
+    }
+    .job-card-desc {
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.5;
+      margin: 0 0 16px;
+      height: 4.5em;
+      overflow: hidden;
+      display: -webkit-box;
+      -webkit-line-clamp: 3;
+      -webkit-box-orient: vertical;
+      text-overflow: ellipsis;
+    }
+    .job-card-tags {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+      min-height: 32px;
+      margin: auto 0 18px 0;
+    }
+    .job-btn-action {
+      margin-top: auto !important;
+      width: 100% !important;
+      display: block;
+      text-align: center;
+    }
+    @media(max-width: 850px) {
+      #jobs-container {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <nav class="nav">
+    <a class="brand" href="/">
+      <span class="mark">CV</span>
+      <span data-i18n="nav_brand_sub">CV Anonymizer</span>
+    </a>
+    <div class="navlinks">
+      <a class="btn light" href="/recruiter/login" style="padding:8px 14px;font-size:13px" data-i18n="nav_recruiter_link">Dành cho Nhà tuyển dụng</a>
+    </div>
+  </nav>
+
+  <main class="container page">
+    <div class="page-head">
+      <div>
+        <div class="eyebrow" data-i18n="jobs_eyebrow">Cổng ứng tuyển việc làm</div>
+        <h1 data-i18n="jobs_title">Vị trí đang mở tuyển</h1>
+        <p class="muted" data-i18n="jobs_desc">Hệ thống tuyển dụng công bằng: Đánh giá dựa trên năng lực và kỹ năng thực tế, xóa bỏ định kiến cá nhân.</p>
+      </div>
+    </div>
+
+    <!-- Thanh tìm kiếm & lọc nhanh -->
+    <div style="margin-bottom:28px">
+      <input type="text" id="job-search" class="search-input" placeholder="Tìm kiếm theo chức danh, kỹ năng hoặc từ khóa..." data-i18n-placeholder="jobs_search_ph" autocomplete="off">
+    </div>
+
+    <!-- Danh sách công việc -->
+    <div class="grid" id="jobs-container">
+      {% for job in jobs %}
+      <div class="card job-card job-item" data-title="{{ job.title|lower }}" data-desc="{{ job.description|lower }}" style="display:flex;flex-direction:column;justify-content:space-between;height:100%">
+        <div class="job-card-top">
+          <span class="status" data-i18n="job_status_open">Đang nhận CV</span>
+          <time class="posted-date" title="Ngày đăng tuyển">{{ display_date(job.last_opened_at or job.open_at) }}</time>
+        </div>
+
+        <div class="job-card-body">
+          <h3 class="job-card-title">{{ job.title }}</h3>
+          <p class="job-card-desc">
+            {{ job.description[:140] }}{% if job.description|length > 140 %}…{% endif %}
+          </p>
+
+          <div class="job-card-tags">
+            {% if job.close_at %}
+            <span class="badge-tag"><span data-i18n="job_tag_deadline">Hạn nộp:</span> {{ display_date(job.close_at) }}</span>
+            {% else %}
+            <span class="badge-tag" data-i18n="job_tag_continuous">Tuyển liên tục</span>
+            {% endif %}
+            {% if job.max_submissions %}
+            <span class="badge-tag"><span data-i18n="job_tag_quota">Chỉ tiêu:</span> {{ job.max_submissions }} CV</span>
+            {% endif %}
+          </div>
+        </div>
+
+        <a class="btn primary job-btn-action" href="/apply/{{ job.id }}" style="margin-top:auto;width:100%" data-i18n="job_btn_apply">
+          Xem yêu cầu & Ứng tuyển
+        </a>
+      </div>
+      {% else %}
+      <div class="card job-card" style="grid-column:1/-1;text-align:center;padding:50px 20px">
+        <h3 data-i18n="jobs_empty_title">Hiện chưa có vị trí nào đang mở</h3>
+        <p class="muted" data-i18n="jobs_empty_desc">Nhà tuyển dụng chưa công bố tin tuyển dụng mới. Vui lòng quay lại sau.</p>
+        <a class="btn light" href="/" style="margin-top:14px" data-i18n="jobs_empty_btn">Về trang chủ</a>
+      </div>
+      {% endfor %}
+    </div>
+
+    <div id="no-search-results" class="card" style="display:none;text-align:center;padding:40px 20px;margin-top:20px">
+      <h3 data-i18n="jobs_no_result_title">Không tìm thấy công việc phù hợp</h3>
+      <p class="muted" data-i18n="jobs_no_result_desc">Thử tìm kiếm với từ khóa khác hoặc xóa bộ lọc.</p>
+    </div>
+  </main>
+
+  <script>
+    const searchInput = document.getElementById('job-search');
+    const jobItems = document.querySelectorAll('.job-item');
+    const noResults = document.getElementById('no-search-results');
+
+    if (searchInput) {
+      searchInput.addEventListener('input', function(e) {
+        const query = e.target.value.toLowerCase().trim();
+        let visibleCount = 0;
+
+        jobItems.forEach(item => {
+          const title = item.getAttribute('data-title') || '';
+          const desc = item.getAttribute('data-desc') || '';
+          if (!query || title.includes(query) || desc.includes(query)) {
+            item.style.display = '';
+            visibleCount++;
+          } else {
+            item.style.display = 'none';
+          }
+        });
+
+        if (noResults) {
+          noResults.style.display = (visibleCount === 0 && jobItems.length > 0) ? 'block' : 'none';
+        }
+      });
+    }
+  </script>
+  <aside class="floating-lang" title="Chuyển đổi ngôn ngữ / Switch Language">
+    <div class="lang-toggle-track">
+      <button type="button" class="lang-btn-pill active" data-lang="vi" title="Tiếng Việt" aria-label="Tiếng Việt">
+        <img src="/static/flags/vi.svg" alt="Tiếng Việt" class="flag-icon">
+      </button>
+      <button type="button" class="lang-btn-pill" data-lang="en" title="English" aria-label="English">
+        <img src="/static/flags/en.svg" alt="English" class="flag-icon">
+      </button>
+    </div>
+  </aside>
+
+  <script src="/static/i18n.js"></script>
+</body>
+</html>

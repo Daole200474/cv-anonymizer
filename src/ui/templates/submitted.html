@@ -1,1 +1,70 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Submitted · CV Anonymizer</title><link rel="stylesheet" href="/static/styles.css"></head><body><main class="container page"><div class="card form-card" style="margin:80px auto;text-align:center"><div class="icon">✓</div><h1>CV received</h1><p class="muted">Your files were accepted for local processing. No recruiter-facing identity data is shown in this confirmation.</p><a class="btn light" href="/">Return home</a></div></main></body></html>
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Nộp hồ sơ thành công · CV Anonymizer</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <nav class="nav">
+    <a class="brand" href="/">
+      <span class="mark">CV</span>
+      <span>CV Anonymizer</span>
+    </a>
+    <div class="navlinks">
+      <a href="/jobs/open">Cổng Ứng viên</a>
+      <a class="btn light" href="/recruiter/login">Cổng Nhà tuyển dụng</a>
+    </div>
+  </nav>
+
+  <main class="container page">
+    <div class="card form-card" style="margin:40px auto;max-width:620px;text-align:center;padding:48px 36px">
+      <div style="width:68px;height:68px;border-radius:50%;background:#ecfdf5;color:#059669;display:grid;place-items:center;font-size:36px;margin:0 auto 20px">
+        ✓
+      </div>
+
+      <h1 style="font-size:30px;margin-bottom:10px">Hồ sơ đã được tiếp nhận an toàn!</h1>
+      <p class="muted" style="font-size:16px;line-height:1.6;margin-bottom:28px">
+        Cảm ơn bạn đã nộp hồ sơ ứng tuyển vị trí <strong>{{ job.title }}</strong>.<br>
+        Hệ thống CV Anonymizer cam kết bảo vệ toàn diện dữ liệu cá nhân của bạn trong toàn bộ quy trình xét duyệt.
+      </p>
+
+      <!-- QUY TRÌNH TIẾP THEO -->
+      <div style="background:#f8fafc;border:1px solid var(--line);border-radius:18px;padding:24px;text-align:left;margin-bottom:30px">
+        <h3 style="font-size:15px;margin-bottom:14px;color:#1e293b">Quy trình xử lý hồ sơ ẩn danh tiếp theo:</h3>
+        
+        <div style="display:grid;gap:12px;font-size:13px;line-height:1.5">
+          <div style="display:flex;gap:12px;align-items:start">
+            <span style="background:#eef2ff;color:#4f46e5;font-weight:800;border-radius:50%;width:22px;height:22px;display:grid;place-items:center;flex-shrink:0">1</span>
+            <div>
+              <strong>Tiếp nhận & Lưu trữ mã hóa:</strong> File CV gốc được lưu trữ bảo mật trong vùng runtime local cách ly.
+            </div>
+          </div>
+          <div style="display:flex;gap:12px;align-items:start">
+            <span style="background:#eef2ff;color:#4f46e5;font-weight:800;border-radius:50%;width:22px;height:22px;display:grid;place-items:center;flex-shrink:0">2</span>
+            <div>
+              <strong>Che thông tin định danh (PII):</strong> Mô hình NER + Regex offline tự động che toàn bộ Họ tên, SĐT, Email, Địa chỉ và tạo bản sao ẩn danh.
+            </div>
+          </div>
+          <div style="display:flex;gap:12px;align-items:start">
+            <span style="background:#eef2ff;color:#4f46e5;font-weight:800;border-radius:50%;width:22px;height:22px;display:grid;place-items:center;flex-shrink:0">3</span>
+            <div>
+              <strong>Đánh giá năng lực công bằng:</strong> Nhà tuyển dụng chỉ đọc các tiêu chí kỹ năng, kinh nghiệm và bằng chứng phù hợp với JD.
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap">
+        <a class="btn primary" href="/jobs/open" style="padding:12px 24px">
+          Xem các vị trí khác
+        </a>
+        <a class="btn light" href="/" style="padding:12px 24px">
+          Về trang chủ KLTN
+        </a>
+      </div>
+    </div>
+  </main>
+</body>
+</html>
