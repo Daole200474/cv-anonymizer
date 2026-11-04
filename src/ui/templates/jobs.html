@@ -15,9 +15,9 @@
       <span data-i18n="nav_brand_recruiter">Recruiter Workspace</span>
     </a>
     <div class="navlinks" style="display:flex;align-items:center;gap:12px">
-      <div style="display:inline-flex;align-items:center;gap:8px;background:#f8fafc;border:1px solid #e2e8f0;padding:4px 12px 4px 6px;border-radius:999px;font-size:13px">
+      <div class="nav-user-badge" style="display:inline-flex;align-items:center;gap:8px;background:#f8fafc;border:1px solid #e2e8f0;padding:4px 12px 4px 6px;border-radius:999px;font-size:13px">
         <span style="width:26px;height:26px;border-radius:50%;background:#4f46e5;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:700;font-size:12px">R</span>
-        <span style="font-weight:600;color:#1e293b" data-i18n="nav_recruiter_profile">Nhà tuyển dụng</span>
+        <span class="nav-user-text" style="font-weight:600;color:#1e293b" data-i18n="nav_recruiter_profile">Nhà tuyển dụng</span>
       </div>
       <a href="/logout" class="btn light" style="padding:7px 14px;font-size:13px" data-i18n="nav_logout">Đăng xuất</a>
     </div>
@@ -31,7 +31,7 @@
         <p class="muted" data-i18n="jobs_dash_desc">Tạo mới tin tuyển dụng, chuẩn hóa JD theo cấu trúc JSON và giám sát hồ sơ ứng tuyển ẩn danh.</p>
       </div>
       <a class="btn primary" href="#create-job-section" style="padding:10px 18px" data-i18n="jobs_dash_btn_create">
-        + Tạo tin tuyển dụng mới
+        Tạo tin tuyển dụng mới
       </a>
     </div>
 
@@ -51,36 +51,102 @@
       </div>
     </div>
 
-    <!-- DANH SÁCH JOB CARDS -->
-    <div class="grid" style="margin-bottom:50px">
+    <!-- BỘ TABS TRẠNG THÁI & TÌM KIẾM CHO RECRUITER -->
+    <div class="toolbar-row" style="margin:28px 0 20px">
+      <div class="tab-group" role="tablist" id="recruiter-status-tabs">
+        <button type="button" class="tab-btn active" data-tab="open">
+          <span data-i18n="tab_open">Đang tuyển</span> <span class="tab-badge" id="badge-open">{{ counts.active }}</span>
+        </button>
+        <button type="button" class="tab-btn" data-tab="draft">
+          <span data-i18n="tab_draft">Bản nháp</span> <span class="tab-badge" id="badge-draft">{{ counts.draft }}</span>
+        </button>
+        <button type="button" class="tab-btn" data-tab="closed">
+          <span data-i18n="tab_closed">Đã đóng</span> <span class="tab-badge" id="badge-closed">{{ counts.closed }}</span>
+        </button>
+        <button type="button" class="tab-btn" data-tab="archived">
+          <span data-i18n="tab_archived">Lưu trữ</span> <span class="tab-badge" id="badge-archived">{{ counts.archived }}</span>
+        </button>
+      </div>
+
+      <div class="toolbar-search">
+        <input type="text" id="recruiter-search" class="search-input" placeholder="Tìm kiếm vị trí tuyển dụng..." data-i18n-placeholder="recruiter_search_ph" autocomplete="off">
+      </div>
+    </div>
+
+    <!-- DANH SÁCH JOB CARDS THEO TAB -->
+    <div class="grid" id="recruiter-jobs-grid" style="margin-bottom:24px">
       {% for job in jobs %}
-      <a class="card job-card" href="/jobs/{{ job.id }}" style="display:flex;flex-direction:column;justify-content:space-between">
+      <div class="card job-card recruiter-job-item"
+           data-status="{{ job.status }}"
+           data-title="{{ job.title|lower }}"
+           data-desc="{{ job.description|lower }}"
+           data-href="/jobs/{{ job.id }}"
+           style="display:flex;flex-direction:column;justify-content:space-between;cursor:pointer">
         <div>
           <div class="job-card-top">
-            <span class="tag" style="{% if job.status == 'open' %}background:#ecfdf5;color:#047857{% elif job.status == 'draft' %}background:#f1f5f9;color:#64748b{% else %}background:#fef2f2;color:#b91c1c{% endif %}">
-              {{ job.status|upper }}
+            <span class="tag" style="{% if job.status == 'open' %}background:#ecfdf5;color:#047857{% elif job.status == 'draft' %}background:#f1f5f9;color:#64748b{% elif job.status == 'archived' %}background:#f3e8ff;color:#6b21a8{% else %}background:#fef2f2;color:#b91c1c{% endif %}">
+              {% if job.status == 'archived' %}ARCHIVED{% else %}{{ job.status|upper }}{% endif %}
             </span>
             <time class="posted-date" title="Ngày đăng tuyển">
               {% if job.status != 'draft' %}{{ display_date(job.last_opened_at or job.open_at) }}{% else %}<span data-i18n="job_not_posted">Chưa đăng tuyển</span>{% endif %}
             </time>
           </div>
           <h3 style="margin:14px 0 8px;font-size:20px">{{ job.title }}</h3>
-          <p class="muted" style="line-height:1.5;font-size:14px">
-            {{ job.description[:120] }}{% if job.description|length > 120 %}…{% endif %}
+          <p class="muted" style="line-height:1.5;font-size:14px;min-height:42px">
+            {{ job.description[:110] }}{% if job.description|length > 110 %}…{% endif %}
           </p>
         </div>
 
-        <div style="border-top:1px solid var(--line);padding-top:14px;margin-top:14px;display:flex;justify-content:space-between;align-items:center">
-          <span style="font-size:13px;color:var(--muted)" data-i18n="job_card_view">Xem chi tiết & CV</span>
-          <span class="badge-tag" style="background:#eef2ff;color:#4f46e5;font-weight:700" data-i18n="job_card_badge">Chi tiết</span>
+        <div style="border-top:1px solid var(--line);padding-top:14px;margin-top:14px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+          <div style="font-size:13px;color:var(--muted)">
+            <strong style="color:var(--ink)">{{ sub_counts.get(job.id, 0) }}</strong> <span data-i18n="jobs_cv_received">CV đã nhận</span>
+          </div>
+
+          <div style="display:flex;align-items:center;gap:8px" onclick="event.stopPropagation();">
+            {% if job.status != 'archived' %}
+            <form method="post" action="/jobs/{{ job.id }}/status" style="margin:0" id="archive-form-{{ job.id }}">
+              <input type="hidden" name="status" value="archived">
+              <input type="hidden" name="return_to" value="/jobs">
+              <button type="button" class="btn light" style="padding:5px 10px;font-size:12px;box-shadow:none" title="Chuyển vào mục Lưu trữ" onclick="confirmArchiveJob('{{ job.id }}', '{{ job.title|replace('\'', '\\\'') }}')">
+                <span data-i18n="btn_archive">Lưu trữ</span>
+              </button>
+            </form>
+            {% else %}
+            <form method="post" action="/jobs/{{ job.id }}/status" style="margin:0" id="restore-form-{{ job.id }}">
+              <input type="hidden" name="status" value="closed">
+              <input type="hidden" name="return_to" value="/jobs">
+              <button type="button" class="btn light" style="padding:5px 10px;font-size:12px;box-shadow:none" title="Khôi phục tin tuyển dụng" onclick="confirmRestoreJob('{{ job.id }}', '{{ job.title|replace('\'', '\\\'') }}')">
+                <span data-i18n="btn_restore">Khôi phục</span>
+              </button>
+            </form>
+            {% endif %}
+
+            <a class="badge-tag" href="/jobs/{{ job.id }}" style="background:#eef2ff;color:#4f46e5;font-weight:700;padding:6px 12px;text-decoration:none" data-i18n="job_card_badge">
+              Chi tiết
+            </a>
+          </div>
         </div>
-      </a>
-      {% else %}
-      <div class="card job-card" style="grid-column:1/-1;text-align:center;padding:40px">
-        <h3 data-i18n="jobs_none_title">Chưa có tin tuyển dụng nào</h3>
-        <p class="muted" data-i18n="jobs_none_desc">Hãy điền form bên dưới để tạo vị trí tuyển dụng đầu tiên của bạn.</p>
       </div>
       {% endfor %}
+    </div>
+
+    <!-- THÔNG BÁO TAB RỖNG / KHÔNG TÌM THẤY -->
+    <div id="tab-empty-state" class="card" style="display:none;text-align:center;padding:40px 20px;margin-bottom:30px">
+      <h3 id="empty-state-title" data-i18n="tab_empty_title">Chưa có tin tuyển dụng nào</h3>
+      <p class="muted" id="empty-state-desc" data-i18n="tab_empty_desc">Không có dữ liệu trong mục này.</p>
+    </div>
+
+    <!-- THANH PHÂN TRANG RECRUITER (TỐI ĐA 6 JOBS MỖI TRANG) -->
+    <div class="pagination-bar" id="recruiter-pagination" style="display:none;margin-bottom:48px">
+      <button type="button" class="btn light btn-page-nav" id="btn-rec-prev" disabled>
+        &larr; <span data-i18n="page_prev">Trước</span>
+      </button>
+      <div class="page-indicator">
+        <span data-i18n="page_label">Trang</span> <strong id="rec-cur-page">1</strong> / <span id="rec-total-pages">1</span>
+      </div>
+      <button type="button" class="btn light btn-page-nav" id="btn-rec-next">
+        <span data-i18n="page_next">Sau</span> &rarr;
+      </button>
     </div>
 
     <!-- FORM TẠO TIN TUYỂN DỤNG MỚI -->
@@ -178,7 +244,7 @@
         <div class="split">
           <div class="field">
             <label data-i18n="f_status_label">Trạng thái ban đầu</label>
-            <select name="status">
+            <select name="status" class="select-dropdown">
               <option value="draft" data-i18n="f_status_draft">Bản nháp (Draft) — Chưa hiển thị công khai</option>
               <option value="open" data-i18n="f_status_open">Đang tuyển (Open) — Mở nhận CV ngay</option>
             </select>
@@ -227,6 +293,14 @@
     </div>
   </main>
 
+  <!-- FOOTER TỐI GIẢN CHO TRANG NGHIỆP VỤ -->
+  <footer class="app-footer">
+    <div class="container app-footer-inner">
+      <span>© 2026 – 2027 CV Anonymizer · KLTN Khoa học Máy tính – ĐH Công Nghiệp TP.HCM</span>
+      <span class="muted" data-i18n="footer_runtime_status">Mô hình nghiên cứu vận hành cục bộ (Local Offline Prototype)</span>
+    </div>
+  </footer>
+
   <aside class="floating-lang" title="Chuyển đổi ngôn ngữ / Switch Language">
     <div class="lang-toggle-track">
       <button type="button" class="lang-btn-pill active" data-lang="vi" title="Tiếng Việt" aria-label="Tiếng Việt">
@@ -249,6 +323,231 @@
     }
     modes.forEach(input => input.addEventListener('change', showMode));
     showMode();
+
+    // === RECRUITER TABS, SEARCH & PAGINATION ===
+    const REC_PAGE_SIZE = 6;
+    let recCurrentPage = 1;
+    let recCurrentTab = 'open';
+    let recSearchQuery = '';
+
+    const recSearchInput = document.getElementById('recruiter-search');
+    const recTabs = document.querySelectorAll('#recruiter-status-tabs .tab-btn');
+    const recJobItems = Array.from(document.querySelectorAll('.recruiter-job-item'));
+    const recEmptyState = document.getElementById('tab-empty-state');
+    const recPaginationBar = document.getElementById('recruiter-pagination');
+    const btnRecPrev = document.getElementById('btn-rec-prev');
+    const btnRecNext = document.getElementById('btn-rec-next');
+    const recCurPage = document.getElementById('rec-cur-page');
+    const recTotalPages = document.getElementById('rec-total-pages');
+
+    const emptyMessages = {
+      open: { title: "Chưa có vị trí đang tuyển", desc: "Hiện không có công việc nào ở trạng thái Open." },
+      draft: { title: "Không có bản nháp", desc: "Hiện không có tin tuyển dụng nháp nào." },
+      closed: { title: "Không có tin tuyển dụng đã đóng", desc: "Chưa có vị trí nào đã đóng nhận hồ sơ." },
+      archived: { title: "Thư mục lưu trữ trống", desc: "Chưa có tin tuyển dụng nào được đưa vào lưu trữ." }
+    };
+
+    function getRecFilteredJobs() {
+      return recJobItems.filter(item => {
+        // Lọc theo tab trạng thái
+        const status = item.getAttribute('data-status') || '';
+        if (status !== recCurrentTab) return false;
+
+        // Lọc theo tìm kiếm
+        if (recSearchQuery) {
+          const title = item.getAttribute('data-title') || '';
+          const desc = item.getAttribute('data-desc') || '';
+          if (!title.includes(recSearchQuery) && !desc.includes(recSearchQuery)) {
+            return false;
+          }
+        }
+        return true;
+      });
+    }
+
+    function renderRecruiterJobs() {
+      const filtered = getRecFilteredJobs();
+      const totalItems = filtered.length;
+      const totalPages = Math.max(1, Math.ceil(totalItems / REC_PAGE_SIZE));
+
+      if (recCurrentPage > totalPages) recCurrentPage = totalPages;
+      if (recCurrentPage < 1) recCurrentPage = 1;
+
+      // Ẩn tất cả items trước
+      recJobItems.forEach(item => {
+        item.classList.add('is-hidden');
+        item.style.setProperty('display', 'none', 'important');
+      });
+
+      // Hiển thị các items thuộc trang hiện tại của tab đang chọn
+      const startIdx = (recCurrentPage - 1) * REC_PAGE_SIZE;
+      const endIdx = startIdx + REC_PAGE_SIZE;
+      filtered.slice(startIdx, endIdx).forEach(item => {
+        item.classList.remove('is-hidden');
+        item.style.setProperty('display', 'flex', 'important');
+      });
+
+      // Hiển thị thông báo khi tab rỗng hoặc không có kết quả tìm kiếm
+      if (recEmptyState) {
+        if (totalItems === 0) {
+          recEmptyState.style.display = 'block';
+          const msg = emptyMessages[recCurrentTab] || { title: "Không có dữ liệu", desc: "Không tìm thấy tin tuyển dụng phù hợp." };
+          document.getElementById('empty-state-title').textContent = msg.title;
+          document.getElementById('empty-state-desc').textContent = recSearchQuery ? "Không có kết quả nào khớp với từ khóa tìm kiếm." : msg.desc;
+        } else {
+          recEmptyState.style.display = 'none';
+        }
+      }
+
+      // Cập nhật thanh phân trang
+      if (recPaginationBar) {
+        recPaginationBar.style.display = totalItems > REC_PAGE_SIZE ? 'flex' : 'none';
+        if (recCurPage) recCurPage.textContent = recCurrentPage;
+        if (recTotalPages) recTotalPages.textContent = totalPages;
+        if (btnRecPrev) btnRecPrev.disabled = (recCurrentPage <= 1);
+        if (btnRecNext) btnRecNext.disabled = (recCurrentPage >= totalPages);
+      }
+    }
+
+    // Sự kiện chuyển Tab
+    recTabs.forEach(tab => {
+      tab.addEventListener('click', function() {
+        recTabs.forEach(t => t.classList.remove('active'));
+        this.classList.add('active');
+        recCurrentTab = this.getAttribute('data-tab') || 'open';
+        recCurrentPage = 1;
+        renderRecruiterJobs();
+      });
+    });
+
+    // Sự kiện tìm kiếm
+    if (recSearchInput) {
+      recSearchInput.addEventListener('input', function(e) {
+        recSearchQuery = e.target.value.toLowerCase().trim();
+        recCurrentPage = 1;
+        renderRecruiterJobs();
+      });
+    }
+
+    // Sự kiện chuyển trang
+    if (btnRecPrev) {
+      btnRecPrev.addEventListener('click', () => {
+        if (recCurrentPage > 1) {
+          recCurrentPage--;
+          renderRecruiterJobs();
+        }
+      });
+    }
+    if (btnRecNext) {
+      btnRecNext.addEventListener('click', () => {
+        recCurrentPage++;
+        renderRecruiterJobs();
+      });
+    }
+
+    // Click thẻ mở chi tiết (trừ khi click vào nút hoặc form con)
+    recJobItems.forEach(card => {
+      card.addEventListener('click', (e) => {
+        if (e.target.closest('a') || e.target.closest('button') || e.target.closest('form')) return;
+        const url = card.getAttribute('data-href');
+        if (url) window.location.href = url;
+      });
+    });
+
+    // Khởi tạo tab Đang tuyển mặc định
+    renderRecruiterJobs();
+
+    // === HỘP THOẠI XÁC NHẬN IN-APP (MODAL POPUP) ===
+    function openConfirmModal({
+      icon = '📦',
+      type = 'warning',
+      title = 'Xác nhận thao tác',
+      message = 'Bạn có chắc chắn muốn thực hiện?',
+      confirmText = 'Xác nhận',
+      cancelText = 'Hủy bỏ',
+      onConfirm = null
+    }) {
+      const modal = document.getElementById('app-modal-backdrop');
+      if (!modal) return;
+      const iconEl = document.getElementById('app-modal-icon');
+      const titleEl = document.getElementById('app-modal-title');
+      const msgEl = document.getElementById('app-modal-message');
+      const btnConfirm = document.getElementById('app-modal-btn-confirm');
+      const btnCancel = document.getElementById('app-modal-btn-cancel');
+
+      iconEl.textContent = icon;
+      iconEl.className = 'app-modal-icon-badge ' + type;
+      titleEl.textContent = title;
+      msgEl.textContent = message;
+      btnConfirm.textContent = confirmText;
+      btnCancel.textContent = cancelText;
+
+      if (type === 'danger') {
+        btnConfirm.className = 'btn btn-modal-danger';
+      } else {
+        btnConfirm.className = 'btn primary';
+      }
+
+      modal.style.display = 'flex';
+
+      const close = () => {
+        modal.style.display = 'none';
+        btnConfirm.onclick = null;
+        btnCancel.onclick = null;
+      };
+
+      btnCancel.onclick = close;
+      modal.onclick = (e) => {
+        if (e.target === modal) close();
+      };
+      btnConfirm.onclick = () => {
+        close();
+        if (typeof onConfirm === 'function') {
+          onConfirm();
+        }
+      };
+    }
+
+    function confirmArchiveJob(jobId, jobTitle) {
+      openConfirmModal({
+        icon: '📦',
+        type: 'warning',
+        title: 'Lưu trữ tin tuyển dụng?',
+        message: `Bạn có chắc muốn chuyển "${jobTitle || 'tin này'}" vào mục Lưu trữ? Toàn bộ dữ liệu hồ sơ và kết quả thẩm định vẫn được giữ nguyên vẹn.`,
+        confirmText: 'Lưu trữ ngay',
+        cancelText: 'Hủy bỏ',
+        onConfirm: () => {
+          document.getElementById('archive-form-' + jobId).submit();
+        }
+      });
+    }
+
+    function confirmRestoreJob(jobId, jobTitle) {
+      openConfirmModal({
+        icon: '🔄',
+        type: 'primary',
+        title: 'Khôi phục tin tuyển dụng?',
+        message: `Đưa "${jobTitle || 'tin này'}" trở lại danh sách việc làm (trạng thái Đã đóng)?`,
+        confirmText: 'Khôi phục',
+        cancelText: 'Hủy bỏ',
+        onConfirm: () => {
+          document.getElementById('restore-form-' + jobId).submit();
+        }
+      });
+    }
   </script>
+
+  <!-- REUSABLE IN-APP CONFIRMATION MODAL -->
+  <div id="app-modal-backdrop" class="app-modal-backdrop" style="display:none">
+    <div class="app-modal-dialog" role="dialog" aria-modal="true">
+      <div class="app-modal-icon-badge warning" id="app-modal-icon">📦</div>
+      <h3 class="app-modal-title" id="app-modal-title">Xác nhận thao tác</h3>
+      <p class="app-modal-message" id="app-modal-message">Nội dung xác nhận...</p>
+      <div class="app-modal-actions">
+        <button type="button" class="btn light" id="app-modal-btn-cancel">Hủy bỏ</button>
+        <button type="button" class="btn primary" id="app-modal-btn-confirm">Xác nhận</button>
+      </div>
+    </div>
+  </div>
 </body>
 </html>

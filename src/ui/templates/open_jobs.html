@@ -105,17 +105,47 @@
       </div>
     </div>
 
-    <!-- Thanh tìm kiếm & lọc nhanh -->
-    <div style="margin-bottom:28px">
-      <input type="text" id="job-search" class="search-input" placeholder="Tìm kiếm theo chức danh, kỹ năng hoặc từ khóa..." data-i18n-placeholder="jobs_search_ph" autocomplete="off">
+    <!-- BỘ LỌC NHÓM & THANH TÌM KIẾM THEO TÊN, ROLE, KỸ NĂNG -->
+    <div class="toolbar-row" style="margin-bottom:28px">
+      <div class="tab-group" role="tablist" id="job-filter-tabs">
+        <button type="button" class="tab-btn active" data-filter="all">
+          <span data-i18n="filter_all">Tất cả</span> (<span id="count-all">0</span>)
+        </button>
+        <button type="button" class="tab-btn" data-filter="new">
+          <span data-i18n="filter_new">Mới đăng</span> (<span id="count-new">0</span>)
+        </button>
+        <button type="button" class="tab-btn" data-filter="expiring">
+          <span data-i18n="filter_expiring">Sắp hết hạn</span> (<span id="count-expiring">0</span>)
+        </button>
+      </div>
+
+      <div class="toolbar-search">
+        <input type="text" id="job-search" class="search-input" placeholder="Tìm theo tên job, role, kỹ năng..." data-i18n-placeholder="jobs_search_ph" autocomplete="off">
+      </div>
     </div>
 
     <!-- Danh sách công việc -->
     <div class="grid" id="jobs-container">
       {% for job in jobs %}
-      <div class="card job-card job-item" data-title="{{ job.title|lower }}" data-desc="{{ job.description|lower }}" data-href="/apply/{{ job.id }}" title="Bấm thẻ để xem chi tiết JD">
+      <div class="card job-card job-item"
+           data-title="{{ job.title|lower }}"
+           data-desc="{{ job.description|lower }}"
+           data-role="{{ (job.role or '')|lower }}"
+           data-skills="{{ (job.skills or '')|lower }}"
+           data-new="{{ 'true' if job.is_new else 'false' }}"
+           data-expiring="{{ 'true' if job.is_expiring else 'false' }}"
+           data-href="/apply/{{ job.id }}"
+           title="Bấm thẻ để xem chi tiết JD">
         <div class="job-card-top">
-          <span class="status" data-i18n="job_status_open">Đang nhận CV</span>
+          <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+            <span class="status" data-i18n="job_status_open">Đang nhận CV</span>
+            {% if job.is_new %}
+            <span class="badge-tag badge-emerald" data-i18n="badge_new">Mới đăng</span>
+            {% endif %}
+            {% if job.is_expiring %}
+            <span class="badge-tag badge-amber" data-i18n="badge_expiring">Sắp hết hạn</span>
+            {% endif %}
+          </div>
           <time class="posted-date" title="Ngày đăng tuyển">{{ display_date(job.last_opened_at or job.open_at) }}</time>
         </div>
 
@@ -152,38 +182,160 @@
       {% endfor %}
     </div>
 
+    <!-- THANH PHÂN TRANG (TỐI ĐA 9 JOB MỖI TRANG) -->
+    <div class="pagination-bar" id="open-pagination" style="display:none">
+      <button type="button" class="btn light btn-page-nav" id="btn-prev-page" disabled>
+        &larr; <span data-i18n="page_prev">Trước</span>
+      </button>
+      <div class="page-indicator">
+        <span data-i18n="page_label">Trang</span> <strong id="cur-page-num">1</strong> / <span id="total-page-num">1</span>
+      </div>
+      <button type="button" class="btn light btn-page-nav" id="btn-next-page">
+        <span data-i18n="page_next">Sau</span> &rarr;
+      </button>
+    </div>
+
     <div id="no-search-results" class="card" style="display:none;text-align:center;padding:40px 20px;margin-top:20px">
       <h3 data-i18n="jobs_no_result_title">Không tìm thấy công việc phù hợp</h3>
       <p class="muted" data-i18n="jobs_no_result_desc">Thử tìm kiếm với từ khóa khác hoặc xóa bộ lọc.</p>
     </div>
   </main>
 
+  <!-- FOOTER TỐI GIẢN CHO TRANG NGHIỆP VỤ -->
+  <footer class="app-footer">
+    <div class="container app-footer-inner">
+      <span>© 2026 – 2027 CV Anonymizer · KLTN Khoa học Máy tính – ĐH Công Nghiệp TP.HCM</span>
+      <span class="muted" data-i18n="footer_runtime_status">Mô hình nghiên cứu vận hành cục bộ (Local Offline Prototype)</span>
+    </div>
+  </footer>
+
   <script>
+    const PAGE_SIZE = 9;
+    let currentPage = 1;
+    let currentFilter = 'all';
+    let searchQuery = '';
+
     const searchInput = document.getElementById('job-search');
-    const jobItems = document.querySelectorAll('.job-item');
+    const filterTabs = document.querySelectorAll('#job-filter-tabs .tab-btn');
+    const jobItems = Array.from(document.querySelectorAll('.job-item'));
     const noResults = document.getElementById('no-search-results');
+    const paginationBar = document.getElementById('open-pagination');
+    const btnPrev = document.getElementById('btn-prev-page');
+    const btnNext = document.getElementById('btn-next-page');
+    const curPageNum = document.getElementById('cur-page-num');
+    const totalPageNum = document.getElementById('total-page-num');
 
-    if (searchInput) {
-      searchInput.addEventListener('input', function(e) {
-        const query = e.target.value.toLowerCase().trim();
-        let visibleCount = 0;
+    // Cập nhật số lượng đếm trên các nút bộ lọc nhóm
+    function updateGroupCounts() {
+      const countAll = jobItems.length;
+      const countNew = jobItems.filter(el => el.getAttribute('data-new') === 'true').length;
+      const countExpiring = jobItems.filter(el => el.getAttribute('data-expiring') === 'true').length;
+      const cAllEl = document.getElementById('count-all');
+      const cNewEl = document.getElementById('count-new');
+      const cExpEl = document.getElementById('count-expiring');
+      if (cAllEl) cAllEl.textContent = countAll;
+      if (cNewEl) cNewEl.textContent = countNew;
+      if (cExpEl) cExpEl.textContent = countExpiring;
+    }
 
-        jobItems.forEach(item => {
+    function getFilteredJobs() {
+      return jobItems.filter(item => {
+        // Lọc theo nhóm
+        if (currentFilter === 'new' && item.getAttribute('data-new') !== 'true') return false;
+        if (currentFilter === 'expiring' && item.getAttribute('data-expiring') !== 'true') return false;
+
+        // Lọc theo từ khóa tìm kiếm (tên job, mô tả, role, skills)
+        if (searchQuery) {
           const title = item.getAttribute('data-title') || '';
           const desc = item.getAttribute('data-desc') || '';
-          if (!query || title.includes(query) || desc.includes(query)) {
-            item.style.display = '';
-            visibleCount++;
-          } else {
-            item.style.display = 'none';
+          const role = item.getAttribute('data-role') || '';
+          const skills = item.getAttribute('data-skills') || '';
+          if (!title.includes(searchQuery) && !desc.includes(searchQuery) && !role.includes(searchQuery) && !skills.includes(searchQuery)) {
+            return false;
           }
-        });
+        }
+        return true;
+      });
+    }
 
-        if (noResults) {
-          noResults.style.display = (visibleCount === 0 && jobItems.length > 0) ? 'block' : 'none';
+    function renderJobs() {
+      const filtered = getFilteredJobs();
+      const totalItems = filtered.length;
+      const totalPages = Math.max(1, Math.ceil(totalItems / PAGE_SIZE));
+
+      if (currentPage > totalPages) currentPage = totalPages;
+      if (currentPage < 1) currentPage = 1;
+
+      // Ẩn toàn bộ items trước
+      jobItems.forEach(item => {
+        item.classList.add('is-hidden');
+        item.style.setProperty('display', 'none', 'important');
+      });
+
+      // Hiển thị các items thuộc trang hiện tại
+      const startIdx = (currentPage - 1) * PAGE_SIZE;
+      const endIdx = startIdx + PAGE_SIZE;
+      filtered.slice(startIdx, endIdx).forEach(item => {
+        item.classList.remove('is-hidden');
+        item.style.setProperty('display', 'flex', 'important');
+      });
+
+      // Hiển thị/ẩn thông báo không tìm thấy
+      if (noResults) {
+        noResults.style.display = (totalItems === 0 && jobItems.length > 0) ? 'block' : 'none';
+      }
+
+      // Cập nhật thanh phân trang
+      if (paginationBar) {
+        paginationBar.style.display = totalItems > PAGE_SIZE ? 'flex' : 'none';
+        if (curPageNum) curPageNum.textContent = currentPage;
+        if (totalPageNum) totalPageNum.textContent = totalPages;
+        if (btnPrev) btnPrev.disabled = (currentPage <= 1);
+        if (btnNext) btnNext.disabled = (currentPage >= totalPages);
+      }
+    }
+
+    // Sự kiện tìm kiếm
+    if (searchInput) {
+      searchInput.addEventListener('input', function(e) {
+        searchQuery = e.target.value.toLowerCase().trim();
+        currentPage = 1;
+        renderJobs();
+      });
+    }
+
+    // Sự kiện chuyển tab bộ lọc nhóm
+    filterTabs.forEach(tab => {
+      tab.addEventListener('click', function() {
+        filterTabs.forEach(t => t.classList.remove('active'));
+        this.classList.add('active');
+        currentFilter = this.getAttribute('data-filter') || 'all';
+        currentPage = 1;
+        renderJobs();
+      });
+    });
+
+    // Sự kiện bấm nút phân trang
+    if (btnPrev) {
+      btnPrev.addEventListener('click', () => {
+        if (currentPage > 1) {
+          currentPage--;
+          renderJobs();
+          window.scrollTo({ top: 0, behavior: 'smooth' });
         }
       });
     }
+    if (btnNext) {
+      btnNext.addEventListener('click', () => {
+        currentPage++;
+        renderJobs();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      });
+    }
+
+    // Khởi tạo
+    updateGroupCounts();
+    renderJobs();
 
     // Cho phép bấm vào bất kỳ vùng nào trên thẻ để xem chi tiết JD (trừ khi click trực tiếp vào nút hoặc link con)
     document.querySelectorAll('.job-card[data-href]').forEach(card => {

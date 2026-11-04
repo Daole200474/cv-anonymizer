@@ -33,7 +33,7 @@
         <p class="muted" style="max-width:700px;line-height:1.6">{{ job.description }}</p>
 
         <!-- ACTION BUTTONS & STATUS SWITCHER -->
-        <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:16px">
+        <div class="job-actions-bar">
           <a class="btn light" href="/jobs/{{ job.id }}/edit" style="font-size:13px;padding:8px 14px" data-i18n="job_btn_edit">
             Chỉnh sửa cấu hình Job
           </a>
@@ -45,24 +45,25 @@
           <span id="copy-feedback" style="display:none;color:#059669;font-weight:700;font-size:13px" data-i18n="job_copy_success">Đã sao chép link!</span>
 
           <!-- ĐỔI TRẠNG THÁI NHANH -->
-          <form method="post" action="/jobs/{{ job.id }}/status" class="inline-form" style="margin-left:auto">
-            <label style="font-weight:700;font-size:13px" data-i18n="job_status_label">Trạng thái:</label>
-            <select name="status" style="padding:6px 12px;font-size:13px">
-              <option value="draft" {% if job.status=='draft' %}selected{% endif %}>Draft (Bản nháp)</option>
-              <option value="open" {% if job.status=='open' %}selected{% endif %}>Open (Đang mở)</option>
-              <option value="closed" {% if job.status=='closed' %}selected{% endif %}>Closed (Đã đóng)</option>
+          <form method="post" action="/jobs/{{ job.id }}/status" class="job-status-form">
+            <span class="status-control-label" data-i18n="job_status_label">Trạng thái:</span>
+            <select name="status" class="select-dropdown">
+              <option value="draft" {% if job.status=='draft' %}selected{% endif %}>Bản nháp (Draft)</option>
+              <option value="open" {% if job.status=='open' %}selected{% endif %}>Đang mở (Open)</option>
+              <option value="closed" {% if job.status=='closed' %}selected{% endif %}>Đã đóng (Closed)</option>
+              <option value="archived" {% if job.status=='archived' %}selected{% endif %}>Lưu trữ (Archived)</option>
             </select>
-            <button class="btn light" style="padding:6px 12px;font-size:13px" data-i18n="job_btn_update">Cập nhật</button>
+            <button type="submit" class="btn primary status-btn-update" data-i18n="job_btn_update">Cập nhật</button>
           </form>
         </div>
       </div>
-      <span class="tag" style="{% if job.status == 'open' %}background:#ecfdf5;color:#047857{% elif job.status == 'draft' %}background:#f1f5f9;color:#64748b{% else %}background:#fef2f2;color:#b91c1c{% endif %};font-size:13px;padding:8px 14px">
-        {{ job.status|upper }}
+      <span class="tag" style="{% if job.status == 'open' %}background:#ecfdf5;color:#047857{% elif job.status == 'draft' %}background:#f1f5f9;color:#64748b{% elif job.status == 'archived' %}background:#f3e8ff;color:#6b21a8{% else %}background:#fef2f2;color:#b91c1c{% endif %};font-size:13px;padding:8px 14px">
+        {% if job.status == 'archived' %}ARCHIVED{% else %}{{ job.status|upper }}{% endif %}
       </span>
     </div>
 
     <!-- CẤU HÌNH THỜI HẠN & QUOTA -->
-    <div class="card job-config" style="grid-template-columns:repeat(5,1fr);margin-bottom:24px">
+    <div class="card job-config job-config-5" style="margin-bottom:24px">
       <div>
         <strong data-i18n="job_cfg_link">Link nộp CV công khai</strong>
         <div style="display:flex;align-items:center;gap:6px;margin-top:4px">
@@ -271,8 +272,35 @@
         </div>
         {% endfor %}
       </div>
+
+      <!-- THÔNG BÁO KHÔNG CÓ ỨNG VIÊN PHÙ HỢP BỘ LỌC -->
+      <div id="candidate-empty-filter" class="empty-state" style="display:none;text-align:center;padding:32px 20px;margin-top:14px">
+        <h3 data-i18n="cand_empty_filter_title">Không có hồ sơ nào</h3>
+        <p class="muted" data-i18n="cand_empty_filter_desc">Không tìm thấy ứng viên phù hợp với bộ lọc đã chọn.</p>
+      </div>
+
+      <!-- PHÂN TRANG ỨNG VIÊN (TỐI ĐA 8 ỨNG VIÊN MỖI TRANG) -->
+      <div class="pagination-bar" id="candidate-pagination" style="display:none;margin-top:20px">
+        <button type="button" class="btn light btn-page-nav" id="btn-cand-prev" disabled>
+          &larr; <span data-i18n="page_prev">Trước</span>
+        </button>
+        <div class="page-indicator">
+          <span data-i18n="page_label">Trang</span> <strong id="cand-cur-page">1</strong> / <span id="cand-total-pages">1</span>
+        </div>
+        <button type="button" class="btn light btn-page-nav" id="btn-cand-next">
+          <span data-i18n="page_next">Sau</span> &rarr;
+        </button>
+      </div>
     </div>
   </main>
+
+  <!-- FOOTER TỐI GIẢN CHO TRANG NGHIỆP VỤ -->
+  <footer class="app-footer">
+    <div class="container app-footer-inner">
+      <span>© 2026 – 2027 CV Anonymizer · KLTN Khoa học Máy tính – ĐH Công Nghiệp TP.HCM</span>
+      <span class="muted" data-i18n="footer_runtime_status">Mô hình nghiên cứu vận hành cục bộ (Local Offline Prototype)</span>
+    </div>
+  </footer>
 
   <script>
     // Chuyển đổi tab xem JD Trực quan / JSON Schema
@@ -307,23 +335,86 @@
       });
     }
 
-    // Xử lý lọc danh sách ứng viên
-    function filterCandidates(type) {
-      document.querySelectorAll('.filter-btn').forEach(btn => btn.classList.remove('active'));
-      event.target.classList.add('active');
+    // Xử lý lọc và phân trang danh sách ứng viên (8 ứng viên / trang)
+    const CANDIDATES_PER_PAGE = 8;
+    let currentCandFilter = 'all';
+    let currentCandPage = 1;
 
-      const items = document.querySelectorAll('.candidate-item');
-      items.forEach(item => {
+    function renderCandidatePagination() {
+      const allItems = Array.from(document.querySelectorAll('.candidate-item'));
+      if (allItems.length === 0) return;
+
+      const filtered = allItems.filter(item => {
         const isScored = item.getAttribute('data-scored') === 'true';
-        if (type === 'all') {
-          item.style.display = 'flex';
-        } else if (type === 'scored') {
-          item.style.display = isScored ? 'flex' : 'none';
-        } else if (type === 'unscored') {
-          item.style.display = !isScored ? 'flex' : 'none';
-        }
+        if (currentCandFilter === 'scored') return isScored;
+        if (currentCandFilter === 'unscored') return !isScored;
+        return true;
       });
+
+      const totalItems = filtered.length;
+      const totalPages = Math.max(1, Math.ceil(totalItems / CANDIDATES_PER_PAGE));
+      if (currentCandPage > totalPages) currentCandPage = totalPages;
+      if (currentCandPage < 1) currentCandPage = 1;
+
+      allItems.forEach(item => item.style.display = 'none');
+
+      const emptyFilterMsg = document.getElementById('candidate-empty-filter');
+      const paginationBar = document.getElementById('candidate-pagination');
+
+      if (totalItems === 0) {
+        if (emptyFilterMsg) emptyFilterMsg.style.display = 'block';
+        if (paginationBar) paginationBar.style.display = 'none';
+        return;
+      }
+
+      if (emptyFilterMsg) emptyFilterMsg.style.display = 'none';
+
+      const start = (currentCandPage - 1) * CANDIDATES_PER_PAGE;
+      const pageSlice = filtered.slice(start, start + CANDIDATES_PER_PAGE);
+      pageSlice.forEach(item => item.style.display = 'flex');
+
+      if (paginationBar) {
+        if (totalItems > CANDIDATES_PER_PAGE) {
+          paginationBar.style.display = 'flex';
+          const curEl = document.getElementById('cand-cur-page');
+          const totEl = document.getElementById('cand-total-pages');
+          const prevEl = document.getElementById('btn-cand-prev');
+          const nextEl = document.getElementById('btn-cand-next');
+          if (curEl) curEl.textContent = currentCandPage;
+          if (totEl) totEl.textContent = totalPages;
+          if (prevEl) prevEl.disabled = (currentCandPage <= 1);
+          if (nextEl) nextEl.disabled = (currentCandPage >= totalPages);
+        } else {
+          paginationBar.style.display = 'none';
+        }
+      }
     }
+
+    function filterCandidates(type) {
+      currentCandFilter = type;
+      currentCandPage = 1;
+      document.querySelectorAll('.filter-btn').forEach(btn => btn.classList.remove('active'));
+      if (window.event && window.event.currentTarget) {
+        window.event.currentTarget.classList.add('active');
+      }
+      renderCandidatePagination();
+    }
+
+    document.getElementById('btn-cand-prev')?.addEventListener('click', () => {
+      if (currentCandPage > 1) {
+        currentCandPage--;
+        renderCandidatePagination();
+      }
+    });
+
+    document.getElementById('btn-cand-next')?.addEventListener('click', () => {
+      currentCandPage++;
+      renderCandidatePagination();
+    });
+
+    document.addEventListener('DOMContentLoaded', () => {
+      renderCandidatePagination();
+    });
   </script>
 
   <aside class="floating-lang" title="Chuyển đổi ngôn ngữ / Switch Language">

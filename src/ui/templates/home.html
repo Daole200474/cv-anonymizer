@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>CV Anonymizer · Hệ thống Tuyển dụng Ẩn danh Bảo vệ Quyền riêng tư</title>
+  <title>CV Anonymizer · Hệ thống hỗ trợ tuyển dụng công bằng bằng phương pháp ẩn danh và so khớp CV–JD</title>
   <link rel="stylesheet" href="/static/styles.css">
   <style>
     html{scroll-behavior:smooth}
@@ -41,11 +41,11 @@
   <main class="container">
     <!-- HERO PRESENTATION SECTION -->
     <section class="pres-hero">
-      <div class="pres-eyebrow" data-i18n="hero_badge">Đề tài Khóa Luận Tốt Nghiệp · Privacy-First AI Hiring</div>
+      <div class="pres-eyebrow" data-i18n="hero_badge">Đề tài Khóa Luận Tốt Nghiệp · An toàn riêng tư, an tâm ứng tuyển</div>
       <h1 class="pres-title">
-        <span data-i18n="hero_title_1">Hệ Thống Tuyển Dụng & Đánh Giá CV–JD</span><br>
+        <span data-i18n="hero_title_1">Hệ Thống Tuyển Dụng Công Bằng</span><br>
         <span style="background:linear-gradient(135deg,#4f46e5,#06b6d4);-webkit-background-clip:text;-webkit-text-fill-color:transparent" data-i18n="hero_title_2">
-          Bảo Vệ Quyền Riêng Tư (Offline-First)
+          Ẩn Danh & So Khớp CV–JD
         </span>
       </h1>
       <p class="pres-desc" data-i18n="hero_desc">
@@ -63,7 +63,7 @@
       </div>
 
       <!-- HIGHLIGHT STATS CARDS -->
-      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:20px;text-align:left;max-width:980px;margin:0 auto">
+      <div class="home-stat-grid" style="text-align:left;max-width:980px;margin:0 auto">
         <div class="card" style="padding:24px;border-left:4px solid #4f46e5">
           <div class="step-num" style="margin-bottom:10px">01</div>
           <strong style="display:block;font-size:16px;margin-bottom:4px" data-i18n="metric1_title">Zero PII Leakage</strong>
@@ -271,7 +271,7 @@
         <p data-i18n="tech_subtitle">Tối ưu hóa hiệu năng, độ an toàn và khả năng mở rộng</p>
       </div>
 
-      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:16px">
+      <div class="tech-stack-grid">
         <div class="card" style="padding:22px">
           <strong style="color:var(--blue);font-size:16px">FastAPI & Jinja2</strong>
           <p class="muted" style="font-size:13px;margin:8px 0 0;line-height:1.5" data-i18n="tech1_desc">
@@ -303,11 +303,55 @@
     </section>
   </main>
 
-  <!-- FOOTER -->
-  <footer style="background:#fff;border-top:1px solid var(--line);padding:32px 0;text-align:center;font-size:13px;color:var(--muted)">
-    <div class="container">
-      <p style="margin:0 0 6px" data-i18n="footer_text1"><strong>CV Anonymizer</strong> · Đề tài Khóa Luận Tốt Nghiệp Công Nghệ Thông Tin</p>
-      <p style="margin:0" data-i18n="footer_text2">Mô hình tuyển dụng công bằng, khách quan và bảo vệ toàn diện quyền riêng tư cá nhân.</p>
+  <!-- FOOTER: BỐ CỤC CHUYÊN NGHIỆP CHO ĐỀ TÀI KHÓA LUẬN TỐT NGHIỆP KHOA HỌC MÁY TÍNH IUH -->
+  <footer class="landing-footer">
+    <div class="container landing-footer-grid">
+      <!-- CỘT 1: THƯƠNG HIỆU & ĐỀ TÀI -->
+      <div>
+        <div class="landing-footer-brand"><span class="mark">CV</span><strong>CV Anonymizer</strong></div>
+        <p class="landing-footer-slogan" data-i18n="footer_slogan">An toàn riêng tư, an tâm ứng tuyển</p>
+        <p class="landing-footer-copy" data-i18n="footer_thesis_title">Hệ thống hỗ trợ tuyển dụng công bằng bằng phương pháp ẩn danh và so khớp CV–JD</p>
+        <div>
+          <span class="landing-footer-cohort" data-i18n="footer_cohort">Khóa học: 2022 – 2027</span>
+        </div>
+      </div>
+
+      <!-- CỘT 2: THÀNH VIÊN & HƯỚNG DẪN -->
+      <div class="landing-footer-block">
+        <span class="landing-footer-label" data-i18n="footer_academic_label">Nhóm nghiên cứu & Hướng dẫn</span>
+        <p><strong class="landing-footer-person" data-i18n="footer_leader">Lê Thành Đạo (Leader) · MSSV: 22722571</strong></p>
+        <p><strong class="landing-footer-person" data-i18n="footer_member">Ngô Văn Ninh · MSSV: 22699421</strong></p>
+        <p class="landing-footer-advisor" data-i18n="footer_advisor">GVHD: ThS. Nguyễn Ngọc Lễ</p>
+        <p class="landing-footer-school" data-i18n="footer_school">Khoa CNTT (Khoa học Máy tính) · Đại học Công Nghiệp TP.HCM (IUH)</p>
+      </div>
+
+      <!-- CỘT 3: ĐIỀU HƯỚNG NHANH -->
+      <div class="landing-footer-block">
+        <span class="landing-footer-label" data-i18n="footer_nav_label">Hệ thống tuyển dụng</span>
+        <ul class="landing-footer-links">
+          <li><a href="/jobs/open" data-i18n="footer_nav_candidate">Cổng Ứng viên nộp CV</a></li>
+          <li><a href="/recruiter/login" data-i18n="footer_nav_recruiter">Không gian Nhà tuyển dụng</a></li>
+          <li><a href="#pipeline" data-i18n="footer_nav_pipeline">Quy trình Pipeline 5 bước</a></li>
+          <li><a href="#demo-guide" data-i18n="footer_nav_demo">Kịch bản Demo KLTN</a></li>
+        </ul>
+      </div>
+
+      <!-- CỘT 4: BẢO MẬT & LIÊN HỆ -->
+      <div class="landing-footer-block">
+        <span class="landing-footer-label" data-i18n="footer_security_label">Tiêu chuẩn bảo mật</span>
+        <p data-i18n="footer_sec_1">Offline-first: 100% che PII cục bộ</p>
+        <p data-i18n="footer_sec_2">Audit log lưu vết mở liên hệ</p>
+        <p data-i18n="footer_sec_3">So khớp kỹ năng theo bằng chứng</p>
+        <p style="margin-top:10px;font-size:12px">
+          <span data-i18n="footer_contact_label">Email liên hệ:</span> <a href="mailto:emailcuadao@gmail.com" class="landing-footer-email">emailcuadao@gmail.com</a>
+        </p>
+      </div>
+    </div>
+
+    <!-- DÒNG BẢN QUYỀN CUỐI CÙNG -->
+    <div class="container landing-footer-bottom">
+      <span data-i18n="footer_copyright">© 2026 – 2027 CV Anonymizer · Đề tài Khóa luận tốt nghiệp Khoa học Máy tính – ĐH Công Nghiệp TP.HCM (IUH)</span>
+      <span data-i18n="footer_runtime_status">Mô hình nghiên cứu vận hành cục bộ (Local Offline Prototype)</span>
     </div>
   </footer>
 

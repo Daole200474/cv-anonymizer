@@ -29,7 +29,7 @@ templates = Jinja2Templates(directory=str(Path(__file__).with_name("templates"))
 app = FastAPI(title="CV Anonymizer Local MVP")
 app.mount("/static", StaticFiles(directory=str(Path(__file__).with_name("static"))), name="static")
 
-JOB_STATUSES = {"draft", "open", "closed"}
+JOB_STATUSES = {"draft", "open", "closed", "archived"}
 SUBMISSION_STATUSES = {"received", "anonymized", "extracted", "scored", "reviewed", "failed"}
 
 
@@ -263,9 +263,52 @@ def home(request: Request):
 
 @app.get("/jobs/open", response_class=HTMLResponse)
 def open_jobs(request: Request):
-    rows = db().execute("select * from jobs where visibility='public' and status='open' order by rowid desc").fetchall()
-    jobs = [row for row in rows if job_is_open(row)]
-    return templates.TemplateResponse(request=request, name="open_jobs.html", context={"jobs": jobs, "display_date": display_date})
+    rows = db().execute("select * from jobs where visibility='public' and status='open' order by coalesce(last_opened_at, open_at) desc, rowid desc").fetchall()
+    now = datetime.now(timezone.utc)
+    jobs_list = []
+    for row in rows:
+        if not job_is_open(row):
+            continue
+        jd = parse_json(row["jd_input"], {})
+        fields = jd.get("fields", {}) if isinstance(jd, dict) else {}
+        role = fields.get("role") or ""
+        skills = fields.get("skills") or []
+        skills_str = ", ".join(str(s) for s in skills) if isinstance(skills, list) else str(skills)
+        tools = fields.get("tools") or []
+        tools_str = ", ".join(str(t) for t in tools) if isinstance(tools, list) else str(tools)
+
+        is_new = False
+        open_time_str = row["last_opened_at"] or row["open_at"]
+        if open_time_str:
+            try:
+                op = datetime.fromisoformat(open_time_str)
+                if op.tzinfo is None:
+                    op = op.replace(tzinfo=timezone.utc)
+                is_new = (now - op) <= timedelta(days=7)
+            except ValueError:
+                is_new = True
+        else:
+            is_new = True
+
+        is_expiring = False
+        if row["close_at"]:
+            try:
+                cl = datetime.fromisoformat(row["close_at"])
+                if cl.tzinfo is None:
+                    cl = cl.replace(tzinfo=timezone.utc)
+                diff = cl - now
+                is_expiring = timedelta(days=0) <= diff <= timedelta(days=7)
+            except ValueError:
+                is_expiring = False
+
+        item = dict(row)
+        item["role"] = role
+        item["skills"] = f"{skills_str} {tools_str}".strip()
+        item["is_new"] = is_new
+        item["is_expiring"] = is_expiring
+        jobs_list.append(item)
+
+    return templates.TemplateResponse(request=request, name="open_jobs.html", context={"jobs": jobs_list, "display_date": display_date})
 
 
 @app.get("/recruiter/login", response_class=HTMLResponse)
@@ -306,9 +349,25 @@ def jobs(request: Request):
     if not rid:
         return RedirectResponse("/recruiter/login", status_code=303)
     conn = db()
-    rows = conn.execute("select * from jobs where recruiter_id=? order by rowid desc", (rid,)).fetchall()
-    counts = {"active": sum(job_is_open(row) for row in rows), "submissions": sum(conn.execute("select count(*) from submissions where job_id=?", (row["id"],)).fetchone()[0] for row in rows)}
-    return templates.TemplateResponse(request=request, name="jobs.html", context={"jobs": rows, "counts": counts, "display_date": display_date})
+    rows = conn.execute("select * from jobs where recruiter_id=? order by coalesce(last_opened_at, open_at) desc, rowid desc", (rid,)).fetchall()
+
+    sub_count_rows = conn.execute("select job_id, count(*) from submissions group by job_id").fetchall()
+    sub_counts = {r[0]: r[1] for r in sub_count_rows}
+
+    open_jobs_list = [r for r in rows if r["status"] == "open"]
+    draft_jobs = [r for r in rows if r["status"] == "draft"]
+    closed_jobs = [r for r in rows if r["status"] == "closed"]
+    archived_jobs = [r for r in rows if r["status"] == "archived"]
+
+    counts = {
+        "active": len(open_jobs_list),
+        "draft": len(draft_jobs),
+        "closed": len(closed_jobs),
+        "archived": len(archived_jobs),
+        "total": len(rows),
+        "submissions": sum(sub_counts.get(r["id"], 0) for r in rows)
+    }
+    return templates.TemplateResponse(request=request, name="jobs.html", context={"jobs": rows, "counts": counts, "sub_counts": sub_counts, "display_date": display_date})
 
 
 @app.post("/jobs")
@@ -407,7 +466,7 @@ async def create_job(
 
 
 @app.post("/jobs/{job_id}/status")
-def update_job_status(request: Request, job_id: str, status: str = Form(...)):
+def update_job_status(request: Request, job_id: str, status: str = Form(...), return_to: str = Form(None)):
     rid = recruiter_id(request)
     if not rid or status not in JOB_STATUSES:
         return HTMLResponse("Invalid request", status_code=400)
@@ -424,6 +483,8 @@ def update_job_status(request: Request, job_id: str, status: str = Form(...)):
     else:
         conn.execute("update jobs set status=? where id=? and recruiter_id=?", (status, job_id, rid))
     conn.commit()
+    if return_to and return_to.startswith("/"):
+        return RedirectResponse(return_to, status_code=303)
     return RedirectResponse(f"/jobs/{job_id}", status_code=303)
 
 

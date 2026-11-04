@@ -184,3 +184,29 @@ def test_public_posted_date_and_job_edit(tmp_path, monkeypatch):
     assert row["open_at"].startswith("2026-01-01T08:00")
     jd = ui.parse_json(row["jd_input"], {})
     assert jd["normalized"]["must_have"]["skills"] == ["SQL"]
+
+
+def test_job_tabs_archive_and_open_metadata(tmp_path, monkeypatch):
+    monkeypatch.setattr(ui, "DB_PATH", tmp_path / "test.sqlite3")
+    client = TestClient(ui.app)
+    client.post("/login", data={"username": "demo", "password": "demo-local-only"})
+    created = client.post("/jobs", data={"title": "Archive QA", "description": "To be archived", "skills": "Python, pytest", "role": "QA Lead", "status": "open"}, follow_redirects=False)
+    jid = created.headers["location"].rsplit("/", 1)[-1]
+
+    # Check open listing has metadata
+    listing = client.get("/jobs/open").text
+    assert 'data-role="qa lead"' in listing
+    assert 'data-skills="python, pytest"' in listing
+
+    # Archive the job
+    res = client.post(f"/jobs/{jid}/status", data={"status": "archived", "return_to": "/jobs"}, follow_redirects=False)
+    assert res.status_code == 303
+    assert res.headers["location"] == "/jobs"
+
+    # Archived job must disappear from open listing
+    listing_after = client.get("/jobs/open").text
+    assert "Archive QA" not in listing_after
+
+    # Recruiter page shows the job with data-status="archived"
+    recruiter_page = client.get("/jobs").text
+    assert 'data-status="archived"' in recruiter_page
