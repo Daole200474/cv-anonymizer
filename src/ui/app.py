@@ -1,18 +1,24 @@
-"""Small localhost-only FastAPI/Jinja MVP for recruiter and candidate flows."""
+"""Local recruiter/candidate MVP for the CV anonymization workflow.
+
+This module owns the UI workflow and persistence only. The real anonymize,
+extract and scoring workers are intentionally not started here yet; submission
+records expose an explicit status so the worker can be connected later.
+"""
 
 from __future__ import annotations
 
-import os
 import json
+import os
 import sqlite3
 import uuid
+from datetime import datetime, timezone
 from pathlib import Path
 
+import bcrypt
 from fastapi import FastAPI, File, Form, Request, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse
-from fastapi.templating import Jinja2Templates
 from fastapi.staticfiles import StaticFiles
-import bcrypt
+from fastapi.templating import Jinja2Templates
 
 ROOT = Path(__file__).resolve().parents[2]
 RUNTIME = Path(os.getenv("CV_ANONYMIZER_RUNTIME_DIR", ROOT / "data" / "private"))
@@ -22,17 +28,72 @@ templates = Jinja2Templates(directory=str(Path(__file__).with_name("templates"))
 app = FastAPI(title="CV Anonymizer Local MVP")
 app.mount("/static", StaticFiles(directory=str(Path(__file__).with_name("static"))), name="static")
 
+JOB_STATUSES = {"draft", "open", "closed"}
+SUBMISSION_STATUSES = {"received", "anonymized", "extracted", "scored", "reviewed", "failed"}
+
+
+def now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
 
 def db() -> sqlite3.Connection:
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     conn.execute("create table if not exists recruiters (id text primary key, username text unique, password_hash text not null)")
-    conn.execute("create table if not exists jobs (id text primary key, recruiter_id text not null, title text not null, description text not null, jd_input text not null default '{}')")
+    conn.execute(
+        """create table if not exists jobs (
+            id text primary key, recruiter_id text not null, title text not null,
+            description text not null, jd_input text not null default '{}',
+            status text not null default 'draft', open_at text, close_at text,
+            max_submissions integer, close_when_qualified integer not null default 0,
+            qualified_threshold real, scoring_weights text not null default '{}',
+            visibility text not null default 'public'
+        )"""
+    )
     columns = {row[1] for row in conn.execute("pragma table_info(jobs)").fetchall()}
-    if "jd_input" not in columns:
-        conn.execute("alter table jobs add column jd_input text not null default '{}'")
-    conn.execute("create table if not exists submissions (id text primary key, job_id text not null, filename text not null, path text not null, status text not null)")
+    migrations = {
+        "jd_input": "text not null default '{}'",
+        "status": "text not null default 'draft'",
+        "open_at": "text",
+        "close_at": "text",
+        "max_submissions": "integer",
+        "close_when_qualified": "integer not null default 0",
+        "qualified_threshold": "real",
+        "scoring_weights": "text not null default '{}'",
+        "visibility": "text not null default 'public'",
+    }
+    for name, definition in migrations.items():
+        if name not in columns:
+            conn.execute(f"alter table jobs add column {name} {definition}")
+    conn.execute(
+        """create table if not exists submissions (
+            id text primary key, job_id text not null, filename text not null,
+            path text not null, status text not null, score real,
+            extracted_json text, score_json text, contact_json text,
+            created_at text not null default '', updated_at text not null default ''
+        )"""
+    )
+    submission_columns = {row[1] for row in conn.execute("pragma table_info(submissions)").fetchall()}
+    for name, definition in {
+        "score": "real", "extracted_json": "text", "score_json": "text",
+        "contact_json": "text", "created_at": "text not null default ''", "updated_at": "text not null default ''",
+    }.items():
+        if name not in submission_columns:
+            conn.execute(f"alter table submissions add column {name} {definition}")
+    conn.execute(
+        """create table if not exists field_reviews (
+            id text primary key, submission_id text not null, field text not null,
+            value text, confidence real not null, source text not null,
+            review_status text not null, reviewed_at text not null
+        )"""
+    )
+    conn.execute(
+        """create table if not exists contact_reveal_audits (
+            id text primary key, submission_id text not null, recruiter_id text not null,
+            reason text not null, revealed_at text not null
+        )"""
+    )
     conn.commit()
     return conn
 
@@ -42,12 +103,125 @@ def hash_password(password: str) -> str:
 
 
 def check_password(password: str, stored: str) -> bool:
-    return bcrypt.checkpw(password.encode(), stored.encode())
+    try:
+        return bcrypt.checkpw(password.encode(), stored.encode())
+    except ValueError:
+        return False
+
+
+def recruiter_id(request: Request) -> str | None:
+    return request.cookies.get("recruiter_id")
+
+
+def parse_json(value: str | None, default: object) -> object:
+    try:
+        return json.loads(value) if value else default
+    except json.JSONDecodeError:
+        return default
+
+
+DEFAULT_WEIGHTS = {
+    "skills": 0.30,
+    "tools": 0.25,
+    "experience": 0.20,
+    "projects": 0.10,
+    "education_certifications": 0.10,
+    "languages": 0.05,
+}
+
+
+def normalized_jd_preview(title: str, fields: dict[str, object], raw_text: str, source_type: str) -> dict[str, object]:
+    """Build a transparent, non-LLM JD preview for the UI-first phase.
+
+    This is deliberately labelled ``ui-preview``. It gives recruiters a stable
+    structure to review before the real JD parser/worker is connected.
+    """
+    if source_type == "file" and raw_text.lstrip().startswith("{"):
+        parsed = parse_json(raw_text, None)
+        if isinstance(parsed, dict) and parsed.get("must_have") is not None:
+            return parsed
+    years = fields.get("min_years_experience")
+    try:
+        years = float(years) if years not in (None, "") else None
+    except (TypeError, ValueError):
+        years = None
+    return {
+        "jd_id": f"ui-preview-{uuid.uuid4()}",
+        "title": title.strip(),
+        "role": fields.get("role") or None,
+        "must_have": {
+            "skills": fields.get("skills", []),
+            "tools": fields.get("tools", []),
+            "min_years_experience": years,
+            "projects": [],
+            "education": fields.get("education", []),
+            "certifications": fields.get("certifications", []),
+            "languages": fields.get("languages", []),
+        },
+        "nice_to_have": {"skills": [], "tools": [], "projects": [], "certifications": [], "languages": []},
+        "weights": DEFAULT_WEIGHTS,
+        "uncertain_fields": [],
+        "source": {"type": source_type, "parser": "ui-preview", "confidence": 0.5},
+    }
+
+
+def job_is_open(job: sqlite3.Row) -> bool:
+    if job["status"] != "open":
+        return False
+    if job["open_at"]:
+        try:
+            opening = datetime.fromisoformat(job["open_at"])
+            if opening.tzinfo is None:
+                opening = opening.replace(tzinfo=timezone.utc)
+            if opening > datetime.now(timezone.utc):
+                return False
+        except ValueError:
+            return False
+    if job["close_at"]:
+        try:
+            closing = datetime.fromisoformat(job["close_at"])
+            if closing.tzinfo is None:
+                closing = closing.replace(tzinfo=timezone.utc)
+            if closing <= datetime.now(timezone.utc):
+                return False
+        except ValueError:
+            return False
+    if job["max_submissions"] is not None:
+        count = db().execute("select count(*) from submissions where job_id=?", (job["id"],)).fetchone()[0]
+        if count >= job["max_submissions"]:
+            return False
+    if job["close_when_qualified"] and job["qualified_threshold"] is not None:
+        qualified = db().execute(
+            "select count(*) from submissions where job_id=? and score is not null and score>=?",
+            (job["id"], job["qualified_threshold"]),
+        ).fetchone()[0]
+        if qualified:
+            return False
+    return True
+
+
+def job_context(job: sqlite3.Row, submissions: list[sqlite3.Row]) -> dict[str, object]:
+    jd = parse_json(job["jd_input"], {})
+    threshold = job["qualified_threshold"]
+    return {
+        "job": job,
+        "jd": jd if isinstance(jd, dict) else {},
+        "submissions": submissions,
+        "open_for_candidates": job_is_open(job),
+        "qualified_count": sum(1 for row in submissions if threshold is not None and row["score"] is not None and row["score"] >= threshold),
+    }
 
 
 @app.get("/", response_class=HTMLResponse)
 def home(request: Request):
     return templates.TemplateResponse(request=request, name="home.html", context={})
+
+
+@app.get("/jobs/open", response_class=HTMLResponse)
+def open_jobs(request: Request):
+    rows = db().execute("select * from jobs where visibility='public' and status='open' order by rowid desc").fetchall()
+    jobs = [row for row in rows if job_is_open(row)]
+    return templates.TemplateResponse(request=request, name="open_jobs.html", context={"jobs": jobs})
 
 
 @app.get("/recruiter/login", response_class=HTMLResponse)
@@ -68,7 +242,7 @@ def login(username: str = Form(...), password: str = Form(...)):
             conn.commit()
             row = conn.execute("select * from recruiters where username=?", (username,)).fetchone()
     if row is None or not check_password(password, row["password_hash"]):
-        return RedirectResponse("/?error=invalid", status_code=303)
+        return RedirectResponse("/recruiter/login?error=invalid", status_code=303)
     response = RedirectResponse("/jobs", status_code=303)
     response.set_cookie("recruiter_id", row["id"], httponly=True, samesite="lax")
     return response
@@ -76,35 +250,33 @@ def login(username: str = Form(...), password: str = Form(...)):
 
 @app.get("/jobs", response_class=HTMLResponse)
 def jobs(request: Request):
-    recruiter = request.cookies.get("recruiter_id")
-    if not recruiter:
-        return RedirectResponse("/", status_code=303)
+    rid = recruiter_id(request)
+    if not rid:
+        return RedirectResponse("/recruiter/login", status_code=303)
     conn = db()
-    rows = conn.execute("select * from jobs where recruiter_id=? order by rowid desc", (recruiter,)).fetchall()
-    return templates.TemplateResponse(request=request, name="jobs.html", context={"jobs": rows})
+    rows = conn.execute("select * from jobs where recruiter_id=? order by rowid desc", (rid,)).fetchall()
+    counts = {"active": sum(job_is_open(row) for row in rows), "submissions": sum(conn.execute("select count(*) from submissions where job_id=?", (row["id"],)).fetchone()[0] for row in rows)}
+    return templates.TemplateResponse(request=request, name="jobs.html", context={"jobs": rows, "counts": counts})
 
 
 @app.post("/jobs")
 async def create_job(
     request: Request,
-    title: str = Form(...),
-    description: str = Form(...),
-    role: str = Form(""),
-    skills: str = Form(""),
-    tools: str = Form(""),
-    min_years_experience: str = Form(""),
-    education: str = Form(""),
-    certifications: str = Form(""),
-    languages: str = Form(""),
-    jd_file: UploadFile | None = File(None),
+    title: str = Form(...), description: str = Form(...), role: str = Form(""),
+    skills: str = Form(""), tools: str = Form(""), min_years_experience: str = Form(""),
+    education: str = Form(""), certifications: str = Form(""), languages: str = Form(""),
+    status: str = Form("open"), open_at: str = Form(""), close_at: str = Form(""),
+    max_submissions: str = Form(""), close_when_qualified: str = Form(""),
+    qualified_threshold: str = Form(""), jd_file: UploadFile | None = File(None),
 ):
-    recruiter = request.cookies.get("recruiter_id")
-    if not recruiter:
-        return RedirectResponse("/", status_code=303)
-    jid = str(uuid.uuid4())
+    rid = recruiter_id(request)
+    if not rid:
+        return RedirectResponse("/recruiter/login", status_code=303)
+    if status not in JOB_STATUSES:
+        return HTMLResponse("Invalid job status", status_code=400)
     conn = db()
-    file_name = None
-    file_text = ""
+    jid = str(uuid.uuid4())
+    file_name, file_text = None, ""
     if jd_file and jd_file.filename:
         suffix = Path(jd_file.filename).suffix.lower()
         if suffix not in {".txt", ".md", ".json"}:
@@ -118,58 +290,72 @@ async def create_job(
             except json.JSONDecodeError as exc:
                 return HTMLResponse(f"JD JSON không hợp lệ: {exc.msg}", status_code=400)
         file_name = jd_file.filename
-    jd_input = {
-        "source_type": "file" if file_text else "fields",
-        "file_name": file_name,
-        "raw_text": file_text,
-        "fields": {
-            "role": role.strip(),
-            "skills": [x.strip() for x in skills.split(",") if x.strip()],
-            "tools": [x.strip() for x in tools.split(",") if x.strip()],
-            "min_years_experience": min_years_experience.strip() or None,
-            "education": [x.strip() for x in education.split(",") if x.strip()],
-            "certifications": [x.strip() for x in certifications.split(",") if x.strip()],
-            "languages": [x.strip() for x in languages.split(",") if x.strip()],
-        },
+    fields = {
+        "role": role.strip(), "skills": [x.strip() for x in skills.split(",") if x.strip()],
+        "tools": [x.strip() for x in tools.split(",") if x.strip()],
+        "min_years_experience": min_years_experience.strip() or None,
+        "education": [x.strip() for x in education.split(",") if x.strip()],
+        "certifications": [x.strip() for x in certifications.split(",") if x.strip()],
+        "languages": [x.strip() for x in languages.split(",") if x.strip()],
     }
-    conn.execute("insert into jobs (id,recruiter_id,title,description,jd_input) values (?,?,?,?,?)", (jid, recruiter, title, description, json.dumps(jd_input, ensure_ascii=False)))
+    source_type = "file" if file_text else "fields"
+    weights = DEFAULT_WEIGHTS
+    jd_input = {"source_type": source_type, "file_name": file_name, "raw_text": file_text, "fields": fields, "normalized": normalized_jd_preview(title, fields, file_text, source_type), "validation_status": "preview"}
+    conn.execute("insert into jobs (id,recruiter_id,title,description,jd_input,status,open_at,close_at,max_submissions,close_when_qualified,qualified_threshold,scoring_weights,visibility) values (?,?,?,?,?,?,?,?,?,?,?,?,?)", (jid, rid, title.strip(), description.strip(), json.dumps(jd_input, ensure_ascii=False), status, open_at or None, close_at or None, int(max_submissions) if max_submissions else None, 1 if close_when_qualified else 0, float(qualified_threshold) if qualified_threshold else None, json.dumps(weights), "public"))
     conn.commit()
     return RedirectResponse(f"/jobs/{jid}", status_code=303)
 
 
+@app.post("/jobs/{job_id}/status")
+def update_job_status(request: Request, job_id: str, status: str = Form(...)):
+    rid = recruiter_id(request)
+    if not rid or status not in JOB_STATUSES:
+        return HTMLResponse("Invalid request", status_code=400)
+    conn = db()
+    conn.execute("update jobs set status=? where id=? and recruiter_id=?", (status, job_id, rid))
+    conn.commit()
+    return RedirectResponse(f"/jobs/{job_id}", status_code=303)
+
+
 @app.get("/jobs/{job_id}", response_class=HTMLResponse)
 def job_detail(request: Request, job_id: str):
-    recruiter = request.cookies.get("recruiter_id")
-    if not recruiter:
-        return RedirectResponse("/", status_code=303)
-    row = db().execute("select * from jobs where id=? and recruiter_id=?", (job_id, recruiter)).fetchone()
-    if row is None:
+    rid = recruiter_id(request)
+    if not rid:
+        return RedirectResponse("/recruiter/login", status_code=303)
+    conn = db()
+    job = conn.execute("select * from jobs where id=? and recruiter_id=?", (job_id, rid)).fetchone()
+    if job is None:
         return HTMLResponse("Not found", status_code=404)
-    submissions = db().execute("select * from submissions where job_id=? order by rowid desc", (job_id,)).fetchall()
-    return templates.TemplateResponse(request=request, name="job.html", context={"job": row, "submissions": submissions, "apply_url": f"/apply/{job_id}"})
+    submissions = conn.execute("select * from submissions where job_id=? order by coalesce(score,-1) desc, rowid desc", (job_id,)).fetchall()
+    return templates.TemplateResponse(request=request, name="job.html", context=job_context(job, submissions))
 
 
 @app.get("/apply/{job_id}", response_class=HTMLResponse)
 def apply_page(request: Request, job_id: str):
     job = db().execute("select * from jobs where id=?", (job_id,)).fetchone()
-    if job is None and job_id == "demo":
-        job = {"id": "demo", "title": "Synthetic QA Engineer", "description": "A demo candidate intake link using synthetic local data."}
     if job is None:
         return HTMLResponse("Not found", status_code=404)
-    return templates.TemplateResponse(request=request, name="apply.html", context={"job": job})
+    if not job_is_open(job):
+        return templates.TemplateResponse(request=request, name="closed_job.html", context={"job": job})
+    return templates.TemplateResponse(request=request, name="apply.html", context={"job": job, "jd": parse_json(job["jd_input"], {})})
 
 
 @app.post("/submit/{job_id}")
 async def submit_cv(job_id: str, request: Request, consent: str = Form(...), files: list[UploadFile] = File(...)):
     if consent != "on":
         return HTMLResponse("Consent is required", status_code=400)
-    job = db().execute("select id from jobs where id=?", (job_id,)).fetchone()
-    if job is None and job_id == "demo":
-        return templates.TemplateResponse(request=request, name="submitted.html", context={"job": job_id})
+    conn = db()
+    job = conn.execute("select * from jobs where id=?", (job_id,)).fetchone()
     if job is None:
         return HTMLResponse("Not found", status_code=404)
+    if not job_is_open(job):
+        return HTMLResponse("Job is closed or full", status_code=409)
+    existing = conn.execute("select count(*) from submissions where job_id=?", (job_id,)).fetchone()[0]
+    if job["max_submissions"] is not None and existing + len(files) > job["max_submissions"]:
+        return HTMLResponse("Submission quota exceeded", status_code=409)
     target = UPLOAD_ROOT / job_id
     target.mkdir(parents=True, exist_ok=True)
+    created = now_iso()
     for upload in files:
         suffix = Path(upload.filename or "").suffix.lower()
         if suffix not in {".pdf", ".docx"}:
@@ -179,17 +365,53 @@ async def submit_cv(job_id: str, request: Request, consent: str = Form(...), fil
             return HTMLResponse("File exceeds 20MB", status_code=400)
         stored = target / f"{uuid.uuid4()}{suffix}"
         stored.write_bytes(data)
-        db().execute("insert into submissions values (?,?,?,?,?)", (str(uuid.uuid4()), job_id, upload.filename or stored.name, str(stored), "received"))
-    db().commit()
-    return templates.TemplateResponse(request=request, name="submitted.html", context={"job": job_id})
+        sid = str(uuid.uuid4())
+        conn.execute("insert into submissions (id,job_id,filename,path,status,created_at,updated_at) values (?,?,?,?,?,?,?)", (sid, job_id, upload.filename or stored.name, str(stored), "received", created, created))
+    conn.commit()
+    return templates.TemplateResponse(request=request, name="submitted.html", context={"job": job})
 
 
 @app.get("/candidates/{submission_id}", response_class=HTMLResponse)
 def candidate_detail(request: Request, submission_id: str):
-    recruiter = request.cookies.get("recruiter_id")
-    if not recruiter:
+    rid = recruiter_id(request)
+    if not rid:
         return RedirectResponse("/recruiter/login", status_code=303)
-    row = db().execute("select submissions.*, jobs.title from submissions join jobs on jobs.id=submissions.job_id where submissions.id=? and jobs.recruiter_id=?", (submission_id, recruiter)).fetchone()
+    conn = db()
+    row = conn.execute("select submissions.*, jobs.title, jobs.id as job_id from submissions join jobs on jobs.id=submissions.job_id where submissions.id=? and jobs.recruiter_id=?", (submission_id, rid)).fetchone()
     if row is None:
         return HTMLResponse("Not found", status_code=404)
-    return templates.TemplateResponse(request=request, name="candidate.html", context={"candidate": row})
+    total = conn.execute("select count(*) from submissions where job_id=?", (row["job_id"],)).fetchone()[0]
+    rank = None if row["score"] is None else conn.execute("select count(*) from submissions where job_id=? and score>?", (row["job_id"], row["score"])).fetchone()[0] + 1
+    reviews = conn.execute("select * from field_reviews where submission_id=? order by reviewed_at desc", (submission_id,)).fetchall()
+    score = parse_json(row["score_json"], {})
+    contact = parse_json(row["contact_json"], {})
+    revealed = any(a[0] for a in conn.execute("select 1 from contact_reveal_audits where submission_id=?", (submission_id,)).fetchall())
+    return templates.TemplateResponse(request=request, name="candidate.html", context={"candidate": row, "rank": rank, "total": total, "score": score if isinstance(score, dict) else {}, "reviews": reviews, "contact": contact if revealed and isinstance(contact, dict) else None, "revealed": revealed})
+
+
+@app.post("/candidates/{submission_id}/trust")
+def update_trust(request: Request, submission_id: str, field: str = Form(...), value: str = Form(""), confidence: float = Form(...), review_status: str = Form("accepted")):
+    rid = recruiter_id(request)
+    if not rid or not 0 <= confidence <= 1:
+        return HTMLResponse("Invalid confidence", status_code=400)
+    conn = db()
+    owned = conn.execute("select submissions.id from submissions join jobs on jobs.id=submissions.job_id where submissions.id=? and jobs.recruiter_id=?", (submission_id, rid)).fetchone()
+    if owned is None:
+        return HTMLResponse("Not found", status_code=404)
+    conn.execute("insert into field_reviews values (?,?,?,?,?,?,?,?)", (str(uuid.uuid4()), submission_id, field, value, confidence, "recruiter", review_status, now_iso()))
+    conn.commit()
+    return RedirectResponse(f"/candidates/{submission_id}", status_code=303)
+
+
+@app.post("/candidates/{submission_id}/reveal")
+def reveal_contact(request: Request, submission_id: str, reason: str = Form(...)):
+    rid = recruiter_id(request)
+    if not rid or not reason.strip():
+        return HTMLResponse("A reveal reason is required", status_code=400)
+    conn = db()
+    contact = conn.execute("select contact_json from submissions join jobs on jobs.id=submissions.job_id where submissions.id=? and jobs.recruiter_id=?", (submission_id, rid)).fetchone()
+    if contact is None:
+        return HTMLResponse("Not found", status_code=404)
+    conn.execute("insert into contact_reveal_audits values (?,?,?,?,?)", (str(uuid.uuid4()), submission_id, rid, reason.strip(), now_iso()))
+    conn.commit()
+    return RedirectResponse(f"/candidates/{submission_id}", status_code=303)
