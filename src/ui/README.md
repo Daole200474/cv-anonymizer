@@ -87,3 +87,35 @@ python -m pytest src/ui/tests -q
 ```
 
 The tests use synthetic data only and do not read `data/private/`.
+
+## Manual AWS deployment / Deploy thủ công lên AWS
+
+The repository workflow [`deploy-ui-aws.yml`](../../.github/workflows/deploy-ui-aws.yml)
+deploys this UI to the prepared EC2 host. It is manual-only and deploys only
+the `web` service; the anonymizer API and `viewer.daole.me` remain separate.
+
+Run it from GitHub:
+
+1. Open **Actions → Deploy UI to AWS**.
+2. Click **Run workflow**.
+3. Enter `main` as the ref unless a reviewed branch is intentionally being tested.
+4. Confirm the UI tests pass, then open `https://app.daole.me`.
+
+The workflow expects these GitHub Actions secrets: `DEPLOY_HOST`, `DEPLOY_USER`,
+`DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS`, and `DEPLOY_PATH`. The EC2 checkout must
+already contain this repository and Docker Compose. The workflow runs:
+
+```bash
+git fetch origin <ref>
+git checkout <ref>
+git pull --ff-only origin <ref>
+docker compose up -d --build web
+```
+
+For Nginx, use the example config at
+[`deploy/nginx/app.daole.me.conf.example`](../../deploy/nginx/app.daole.me.conf.example),
+point `app.daole.me` to the EC2 Elastic IP, and proxy the domain to
+`http://127.0.0.1:8001`. Do not expose port 8001 publicly. Enable HTTPS with
+Certbot after the HTTP proxy works. If a deployment is bad, check the previous
+commit with `git log --oneline -5`, check it out on EC2, and rebuild the `web`
+service.
