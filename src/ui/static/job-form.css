@@ -7,4 +7,7 @@
 .mode-panel[hidden]{display:none}
 .mode-panel{padding:8px 0 22px}
 .job-link{color:#4f46e5;font-weight:750}
+.create-job .field select{width:100%;min-height:53px;border:1px solid #dbe2ef;border-radius:14px;padding:13px 14px;font:inherit;background:#fbfcff;color:var(--ink);outline:none}
+.create-job .field select:focus{border-color:#818cf8;box-shadow:0 0 0 4px #818cf822}
+.create-job .field small{font-size:12px;line-height:1.45}
 @media(max-width:850px){.mode-options{grid-template-columns:1fr}}

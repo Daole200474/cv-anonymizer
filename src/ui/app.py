@@ -11,7 +11,7 @@ import json
 import os
 import sqlite3
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import bcrypt
@@ -37,6 +37,15 @@ def now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+def local_datetime_iso(value: str) -> str | None:
+    if not value:
+        return None
+    parsed = datetime.fromisoformat(value)
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone(timedelta(hours=7)))
+    return parsed.isoformat()
+
+
 def db() -> sqlite3.Connection:
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(DB_PATH)
@@ -48,7 +57,7 @@ def db() -> sqlite3.Connection:
             description text not null, jd_input text not null default '{}',
             status text not null default 'draft', open_at text, close_at text,
             max_submissions integer, close_when_qualified integer not null default 0,
-            qualified_threshold real, scoring_weights text not null default '{}',
+            qualified_threshold real, qualified_target integer, scoring_weights text not null default '{}',
             visibility text not null default 'public'
         )"""
     )
@@ -61,6 +70,7 @@ def db() -> sqlite3.Connection:
         "max_submissions": "integer",
         "close_when_qualified": "integer not null default 0",
         "qualified_threshold": "real",
+        "qualified_target": "integer",
         "scoring_weights": "text not null default '{}'",
         "visibility": "text not null default 'public'",
     }
@@ -183,12 +193,12 @@ def job_is_open(job: sqlite3.Row) -> bool:
         count = db().execute("select count(*) from submissions where job_id=?", (job["id"],)).fetchone()[0]
         if count >= job["max_submissions"]:
             return False
-    if job["close_when_qualified"] and job["qualified_threshold"] is not None:
+    if job["close_when_qualified"] and job["qualified_threshold"] is not None and job["qualified_target"]:
         qualified = db().execute(
             "select count(*) from submissions where job_id=? and score is not null and score>=?",
             (job["id"], job["qualified_threshold"]),
         ).fetchone()[0]
-        if qualified:
+        if qualified >= job["qualified_target"]:
             return False
     return True
 
@@ -261,13 +271,26 @@ async def create_job(
     input_mode: str = Form("structured"), jd_text: str = Form(""),
     status: str = Form("open"), open_at: str = Form(""), close_at: str = Form(""),
     max_submissions: str = Form(""), close_when_qualified: str = Form(""),
-    qualified_threshold: str = Form(""), jd_file: UploadFile | None = File(None),
+    qualified_threshold: str = Form(""), qualified_target: str = Form(""), jd_file: UploadFile | None = File(None),
 ):
     rid = recruiter_id(request)
     if not rid:
         return RedirectResponse("/recruiter/login", status_code=303)
     if status not in JOB_STATUSES or input_mode not in {"structured", "text"}:
         return HTMLResponse("Invalid job status", status_code=400)
+    if close_when_qualified and (not qualified_threshold or not qualified_target):
+        return HTMLResponse("Set the minimum score and number of qualified CVs for automatic closing", status_code=400)
+    try:
+        open_at = local_datetime_iso(open_at)
+        close_at = local_datetime_iso(close_at)
+        if max_submissions and int(max_submissions) < 1:
+            raise ValueError("max_submissions")
+        if qualified_target and int(qualified_target) < 1:
+            raise ValueError("qualified_target")
+        if qualified_threshold and not 0 <= float(qualified_threshold) <= 100:
+            raise ValueError("qualified_threshold")
+    except ValueError:
+        return HTMLResponse("Invalid job settings", status_code=400)
     conn = db()
     jid = str(uuid.uuid4())
     file_name, file_text = None, ""
@@ -327,7 +350,7 @@ async def create_job(
     if validation_status != "valid":
         status = "draft"
     jd_input = {"source_type": source_type, "file_name": file_name, "raw_text": raw_text if input_mode == "text" else "", "fields": fields if input_mode == "structured" else {}, "normalized": normalized, "validation_status": validation_status, "validation_error": validation_error}
-    conn.execute("insert into jobs (id,recruiter_id,title,description,jd_input,status,open_at,close_at,max_submissions,close_when_qualified,qualified_threshold,scoring_weights,visibility) values (?,?,?,?,?,?,?,?,?,?,?,?,?)", (jid, rid, title.strip(), description.strip(), json.dumps(jd_input, ensure_ascii=False), status, open_at or None, close_at or None, int(max_submissions) if max_submissions else None, 1 if close_when_qualified else 0, float(qualified_threshold) if qualified_threshold else None, json.dumps(weights), "public"))
+    conn.execute("insert into jobs (id,recruiter_id,title,description,jd_input,status,open_at,close_at,max_submissions,close_when_qualified,qualified_threshold,qualified_target,scoring_weights,visibility) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (jid, rid, title.strip(), description.strip(), json.dumps(jd_input, ensure_ascii=False), status, open_at or None, close_at or None, int(max_submissions) if max_submissions else None, 1 if close_when_qualified else 0, float(qualified_threshold) if qualified_threshold else None, int(qualified_target) if qualified_target else None, json.dumps(weights), "public"))
     conn.commit()
     return RedirectResponse(f"/jobs/{jid}", status_code=303)
 

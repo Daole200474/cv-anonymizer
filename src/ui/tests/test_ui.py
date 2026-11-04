@@ -124,3 +124,20 @@ def test_two_jd_input_modes_normalize_or_block_publish(tmp_path, monkeypatch):
     assert retry.status_code == 303
     assert client.post(f"/jobs/{text_id}/status", data={"status": "open"}, follow_redirects=False).status_code == 303
     assert b"QA Engineer" in client.get("/jobs/open").content
+
+
+def test_qualified_target_closes_only_after_enough_scored_cvs(tmp_path, monkeypatch):
+    monkeypatch.setattr(ui, "DB_PATH", tmp_path / "test.sqlite3")
+    monkeypatch.setattr(ui, "UPLOAD_ROOT", tmp_path / "uploads")
+    client = TestClient(ui.app)
+    client.post("/login", data={"username": "demo", "password": "demo-local-only"})
+    created = client.post("/jobs", data={"title": "QA", "status": "open", "qualified_threshold": "75", "qualified_target": "2", "close_when_qualified": "on"}, follow_redirects=False)
+    jid = created.headers["location"].rsplit("/", 1)[-1]
+    conn = ui.db()
+    for score in (80, 70):
+        conn.execute("insert into submissions (id,job_id,filename,path,status,score) values (?,?,?,?,?,?)", (str(score), jid, "synthetic.pdf", "synthetic", "scored", score))
+    conn.commit()
+    assert b"QA" in client.get("/jobs/open").content
+    conn.execute("update submissions set score=90 where id='70'")
+    conn.commit()
+    assert b"QA" not in client.get("/jobs/open").content

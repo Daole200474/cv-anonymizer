@@ -59,6 +59,8 @@ The Create job form has two input modes:
 
 Both modes store the normalized JD in `jd_input.normalized`. The UI still does not run background CV processing.
 
+Publication settings use a score threshold from 0 to 100 to define which scored CV counts as qualified. For example, a threshold of 75 and a target of 10 means automatic intake closing after 10 CVs score at least 75. This option becomes meaningful when the scoring worker is connected. Date/time fields are entered in Vietnam local time (UTC+07:00).
+
 Candidates apply at `/apply/{job_id}` and can upload PDF/DOCX only. The UI-first pipeline stores `received` submissions and exposes later states (`anonymized`, `extracted`, `scored`, `reviewed`, `failed`) for the worker integration. Recruiters review one candidate at `/candidates/{submission_id}`: contact is hidden by default, confidence overrides are stored as auditable field reviews, and reveal requires a reason plus an audit record. Contact is never used for scoring.
 
 The UI stores its SQLite database and uploaded files under `data/private/` (or `CV_ANONYMIZER_RUNTIME_DIR` if configured). Use synthetic/anonymized files only and never commit the database, uploads, or credentials.
