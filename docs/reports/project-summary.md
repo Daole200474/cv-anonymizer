@@ -108,15 +108,17 @@ không xác minh được trường IUH.
   trước xem loại máy đó có được dùng trong Free Plan không. Không chạy
   MinIO nặng trên cùng máy EC2 này, vì trên AWS thì dùng luôn S3.
 
-## 5. Bước trích xuất (extract) — phương pháp đã chọn, chưa implement xong
+## 5. Bước trích xuất (extract) — phương pháp đã chọn và đã có bản chạy được
 
-Vấn đề Đạo gặp: trích xuất chưa ổn, còn nhiều thông tin chưa trích ra
-được, và mỗi phần làm ra đều phải kiểm tra bằng mắt rất mệt.
+Vấn đề ban đầu là trích xuất chưa ổn, còn nhiều thông tin chưa trích ra
+được, và mỗi phần làm ra đều phải kiểm tra bằng mắt rất mệt. Hiện tại
+module đã có pipeline chạy được trên CV đã anonymize, JSON schema v1.0,
+LLM enrichment tùy chọn, normalization và validation tự động.
 
 Phương pháp đã chọn, viết trong tài liệu
 `docs/research/giai-phap-trich-xuat-da-layout.md`,
-đã đẩy lên GitHub ở branch `docs/extract-method`, commit `1d88dc14`,
-PR #41 về main, vẫn đang mở, Đạo là người merge:
+được ghi lại trong `docs/research/` và đã được tích hợp một phần vào
+`src/extract/`:
 
 Layout-first XY-Cut theo từng trang và từng vùng, cộng chia section
 song ngữ, cộng trích theo từng section bằng LLM theo schema v1.0, cộng
@@ -147,13 +149,15 @@ Các phương pháp không chọn làm chính:
 - Bê nguyên SmartResume, Docling hoặc MinerU: dùng làm baseline so sánh,
   không bê nguyên schema của chúng về thay schema v1.0 của luận văn.
 
-Dữ liệu trích xuất hiện có:
+Dữ liệu và giới hạn hiện có:
 
 - 15 CV mẫu tổng hợp, 10 PDF và 5 DOCX, từ `cv-01` tới `cv-15`.
 - Ground truth hiện tại mới chỉ có tên, chức danh, email, phone và
   section, chưa đủ cho toàn bộ schema v1.0.
-- Bước 0 bắt buộc trước khi trích: chạy bước che lên 15 CV này để tạo
-  ra 15 CV đã che thật sự, rồi mới trích trên bản đã che.
+- Bước 0 bắt buộc trước khi trích: chỉ chạy trên CV đã anonymize; dữ liệu
+  runtime nằm trong `data/private/` và không commit lên Git.
+- Kết quả QA hiện phân biệt `PASS`, `REVIEW`, `FAIL`; `REVIEW` là trường
+  thiếu bằng chứng hoặc suy luận, không phải lỗi schema.
 
 ## 6. Boss test — mục đích thật sự, đã làm rõ ngày 2026-10-29
 
@@ -284,12 +288,12 @@ hết RAM. Vì vậy model local chỉ nên làm thí nghiệm so sánh trong b�
 cáo, không làm pipeline chính, và càng không làm model chính cho sản
 phẩm chạy trên server.
 
-## 10. Kiểm tra mà không phải soi bằng mắt hết — đề xuất, chưa làm
+## 10. Kiểm tra mà không phải soi bằng mắt hết — đã implement một phần
 
 Vấn đề Đạo gặp: mỗi phần làm ra đều phải kiểm tra bằng mắt rất mệt.
 
-Nguyên tắc đã đề xuất, chưa implement: máy kiểm tra 100%, mắt người
-chỉ kiểm tra những chỗ máy không chắc.
+Nguyên tắc đã chọn: máy kiểm tra cứng trước, mắt người chỉ kiểm tra
+những chỗ máy không chắc.
 
 - Lớp 1, kiểm tra cứng bằng luật, không cần mắt và không cần LLM:
   JSON parse được không, đúng schema không, ngày tháng đúng định dạng
@@ -315,14 +319,12 @@ vàng, không đọc lại cả CV.
 
 ## 11. Những việc còn mở và bước tiếp theo
 
-Chưa chốt hoặc chưa làm xong, Đạo cần quyết hoặc làm tiếp theo thứ tự
-này:
+Các việc còn mở, không phải lỗi của pipeline hiện tại:
 
-1. Merge PR #41 về phương pháp trích xuất, hoặc để AI implement pull
-   trực tiếp branch `docs/extract-method` về đọc.
-2. Xác nhận đã bật MFA cho tài khoản root AWS hay chưa.
-3. Implement bước trích xuất theo tài liệu ở mục 5, trên 15 CV đã che,
-   và báo cáo so sánh với baseline text phẳng.
+1. Bổ sung ground truth cho nhiều field hơn để đánh giá chất lượng ngữ nghĩa,
+   thay vì chỉ kiểm tra schema.
+2. Chạy benchmark nhiều reader/model và lưu báo cáo theo ngày.
+3. Xác nhận MFA, IAM và retention policy trên AWS trước khi dùng dữ liệu thật.
 4. Implement bộ kiểm tra tự động và giao diện review ở mục 10, để Đạo
    không phải soi bằng mắt hết.
 5. Viết rubric chấm điểm và mẫu nhận xét ở mục 7, chạy thử trên 2-3 JD,

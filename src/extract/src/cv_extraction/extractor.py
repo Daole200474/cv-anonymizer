@@ -57,6 +57,13 @@ NON_SECTION_LABELS = {
 DATE_RANGE = re.compile(r"(?:19|20)\d{2}\s*[-–—]\s*(?:(?:19|20)\d{2}|present|now|hiện nay|nay)", re.IGNORECASE)
 YEAR_RANGE = re.compile(r"\b((?:19|20)\d{2})\s*[-–—]\s*((?:19|20)\d{2}|present|now|hiện nay|nay)\b", re.IGNORECASE)
 MONTH_RANGE = re.compile(r"\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{4}\s*[-–—]\s*(?:present|now|[a-z]+\.?\s+\d{4})\b", re.IGNORECASE)
+NUMERIC_MONTH_RANGE = re.compile(
+    r"\b((?:19|20)\d{2})[-/](0?[1-9]|1[0-2])\s*[-–—]\s*"
+    r"((?:19|20)\d{2})[-/](0?[1-9]|1[0-2])\b|"
+    r"\b((?:19|20)\d{2})[-/](0?[1-9]|1[0-2])\s*[-–—]\s*"
+    r"(present|now|hiện nay|nay)\b",
+    re.IGNORECASE,
+)
 GPA_RE = re.compile(
     r"(?:gpa|grade point average)\s*[:：]?\s*"
     r"([0-9]+(?:[.,][0-9]+)?)\s*(?:/\s*([0-9]+(?:[.,][0-9]+)?))?",
@@ -415,13 +422,25 @@ def _fallback_summary(lines: list[str], classifier: SectionClassifier) -> str:
 def _years_experience(lines: list[str]) -> float:
     months = 0
     for line in lines:
+        numeric_month = NUMERIC_MONTH_RANGE.search(line)
+        if numeric_month:
+            start_year = int(numeric_month.group(1) or numeric_month.group(5))
+            start_month = int(numeric_month.group(2) or numeric_month.group(6))
+            if numeric_month.group(3):
+                end_year = int(numeric_month.group(3))
+                end_month = int(numeric_month.group(4))
+            else:
+                now = datetime.now(UTC)
+                end_year, end_month = now.year, now.month
+            months += max(0, (end_year - start_year) * 12 + end_month - start_month)
+            continue
         match = YEAR_RANGE.search(line)
         if not match:
             continue
         start = int(match.group(1))
         end = datetime.now().year if match.group(2).casefold() in {"present", "now", "hiện nay", "nay"} else int(match.group(2))
         months += max(0, end - start) * 12
-    return round(months / 12, 1)
+    return round(months / 12, 2)
 
 
 def _education(lines: list[str], all_lines: list[str] | None = None) -> list[dict[str, object]]:
@@ -558,15 +577,23 @@ def extract_directory(
     reader: str = "pymupdf",
     use_llm: bool = False,
 ) -> list[Path]:
+    from .schema import normalize_payload, preserve_placeholders, validate_payload
+
     output_dir.mkdir(parents=True, exist_ok=True)
     classifier = SectionClassifier(model_dir)
     outputs: list[Path] = []
     for source in sorted(input_dir.glob("*.pdf")):
         payload = extract_document(source, classifier, reader=reader)
+        source_text = "\n".join(extract_blocks(source, reader=reader))
         if use_llm:
             from .llm_enricher import enrich_payload
 
-            payload = enrich_payload(payload, "\n".join(extract_blocks(source, reader=reader)))
+            payload = enrich_payload(payload, source_text)
+        payload = normalize_payload(payload, document_id=payload.get("document_id", source.stem))
+        payload = preserve_placeholders(payload, source_text)
+        errors = validate_payload(payload, source_text)
+        if errors:
+            raise ValueError(f"INVALID_EXTRACTION {source.name}: {'; '.join(errors)}")
         destination = output_dir / f"{source.stem}.json"
         destination.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
         outputs.append(destination)

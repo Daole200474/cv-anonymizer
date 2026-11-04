@@ -1,1 +1,373 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CV Anonymizer · Privacy-first hiring</title><link rel="stylesheet" href="/static/styles.css"></head><body><nav class="nav"><a class="brand" href="/"><span class="mark">CV</span> CV Anonymizer</a><div class="navlinks"><a href="/apply/demo">Candidate portal</a><a href="/recruiter/login">Recruiter sign in</a></div></nav><main class="container"><section class="hero"><div><div class="eyebrow">Privacy-first hiring workspace</div><h1>Let skills speak<br><span style="color:#4f46e5">before identity.</span></h1><p>A polished local workspace for anonymizing CVs, extracting evidence, and helping recruiters review candidates with clarity.</p><div class="hero-actions"><a class="btn primary" href="/apply/demo">I’m a candidate <span>→</span></a><a class="btn light" href="/recruiter/login">I’m a recruiter <span>→</span></a></div></div><div class="hero-art"><div class="mini-label">LOCAL MVP · READY</div><h2 style="font-size:30px;position:relative;z-index:1;margin:14px 0 18px">One calm review flow.</h2><div class="metric"><span>Privacy redaction</span><strong>Protected</strong></div><div class="metric"><span>Structured extraction</span><strong>Schema v1.0</strong></div><div class="metric"><span>Evidence-based scoring</span><strong>Explainable</strong></div></div></section><section class="section"><div class="section-title"><div><div class="eyebrow">Choose your workspace</div><h2 style="font-size:30px">Built for both sides of the process.</h2></div><p>Simple, focused and privacy-aware.</p></div><div class="roles"><a class="role-card" href="/apply/demo"><div class="icon">✦</div><h2>Candidate portal</h2><p>Send one or more PDF/DOCX CVs through a private job link with a clear consent step and processing confirmation.</p><span class="btn primary">Submit your CV <span>→</span></span></a><a class="role-card" href="/recruiter/login"><div class="icon">◈</div><h2>Recruiter workspace</h2><p>Create roles, share intake links, inspect submissions, and keep direct identity data out of the review flow.</p><span class="btn">Open workspace <span>→</span></span></a></div></section></main></body></html>
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>CV Anonymizer · Hệ thống hỗ trợ tuyển dụng công bằng bằng phương pháp ẩn danh và so khớp CV–JD</title>
+  <link rel="stylesheet" href="/static/styles.css">
+  <style>
+    html{scroll-behavior:smooth}
+    .anchor-nav{display:flex;gap:20px;font-size:14px;font-weight:650}
+    .anchor-nav a{color:var(--muted);transition:.2s}
+    .anchor-nav a:hover{color:var(--blue)}
+  </style>
+</head>
+<body>
+  <!-- HEADER & NAVIGATION -->
+  <nav class="nav">
+    <a class="brand" href="/">
+      <span class="mark">CV</span>
+      <span data-i18n="nav_brand_sub">CV Anonymizer</span>
+    </a>
+
+    <div class="navlinks anchor-nav">
+      <a href="#problem" data-i18n="nav_problem">Đặt vấn đề</a>
+      <a href="#pipeline" data-i18n="nav_pipeline">Quy trình Pipeline</a>
+      <a href="#comparison" data-i18n="nav_comparison">So sánh giải pháp</a>
+      <a href="#demo-guide" data-i18n="nav_demo">Kịch bản Demo</a>
+      <a href="#tech-stack" data-i18n="nav_tech">Công nghệ</a>
+    </div>
+
+    <div class="nav-actions">
+      <a class="btn light" href="/jobs/open" style="font-size:13px;padding:8px 14px" data-i18n="nav_candidate_btn">
+        Cổng Ứng viên
+      </a>
+      <a class="btn primary" href="/recruiter/login" style="font-size:13px;padding:8px 14px" data-i18n="nav_recruiter_btn">
+        Cổng Recruiter
+      </a>
+    </div>
+  </nav>
+
+  <main class="container">
+    <!-- HERO PRESENTATION SECTION -->
+    <section class="pres-hero">
+      <div class="pres-eyebrow" data-i18n="hero_badge">Đề tài Khóa Luận Tốt Nghiệp · An toàn riêng tư, an tâm ứng tuyển</div>
+      <h1 class="pres-title">
+        <span data-i18n="hero_title_1">Hệ Thống Tuyển Dụng Công Bằng</span><br>
+        <span style="background:linear-gradient(135deg,#4f46e5,#06b6d4);-webkit-background-clip:text;-webkit-text-fill-color:transparent" data-i18n="hero_title_2">
+          Ẩn Danh & So Khớp CV–JD
+        </span>
+      </h1>
+      <p class="pres-desc" data-i18n="hero_desc">
+        Đánh giá năng lực và kỹ năng thực tế trước, thông tin cá nhân sau.<br>
+        Xóa bỏ định kiến vô thức (Unconscious Bias), bảo vệ 100% dữ liệu cá nhân (PII) và nâng cao tính minh bạch trong tuyển dụng.
+      </p>
+
+      <div class="pres-cta-group">
+        <a class="btn primary" href="/jobs/open" style="padding:14px 28px;font-size:16px" data-i18n="hero_btn_candidate">
+          Trải nghiệm Cổng Ứng viên nộp CV
+        </a>
+        <a class="btn light" href="/recruiter/login" style="padding:14px 28px;font-size:16px" data-i18n="hero_btn_recruiter">
+          Trải nghiệm Cổng Nhà tuyển dụng
+        </a>
+      </div>
+
+      <!-- HIGHLIGHT STATS CARDS -->
+      <div class="home-stat-grid" style="text-align:left;max-width:980px;margin:0 auto">
+        <div class="card" style="padding:24px;border-left:4px solid #4f46e5">
+          <div class="step-num" style="margin-bottom:10px">01</div>
+          <strong style="display:block;font-size:16px;margin-bottom:4px" data-i18n="metric1_title">Zero PII Leakage</strong>
+          <span class="muted" style="font-size:13px;line-height:1.5" data-i18n="metric1_desc">
+            Xử lý che dữ liệu cá nhân 100% offline, không đưa CV thật hay thông tin định danh lên cloud.
+          </span>
+        </div>
+
+        <div class="card" style="padding:24px;border-left:4px solid #06b6d4">
+          <div class="step-num" style="margin-bottom:10px">02</div>
+          <strong style="display:block;font-size:16px;margin-bottom:4px" data-i18n="metric2_title">Evidence-Based Matching</strong>
+          <span class="muted" style="font-size:13px;line-height:1.5" data-i18n="metric2_desc">
+            Chấm điểm có bằng chứng đối chiếu cụ thể theo tiêu chí Must-have và Nice-to-have của JD.
+          </span>
+        </div>
+
+        <div class="card" style="padding:24px;border-left:4px solid #10b981">
+          <div class="step-num" style="margin-bottom:10px">03</div>
+          <strong style="display:block;font-size:16px;margin-bottom:4px" data-i18n="metric3_title">Audited Contact Reveal</strong>
+          <span class="muted" style="font-size:13px;line-height:1.5" data-i18n="metric3_desc">
+            Chỉ mở thông tin liên hệ khi đạt yêu cầu năng lực; lưu vết kiểm toán (Audit Trail) vĩnh viễn.
+          </span>
+        </div>
+      </div>
+    </section>
+
+    <!-- PHẦN 1: ĐẶT VẤN ĐỀ (THE PROBLEM) -->
+    <section id="problem" class="section">
+      <div class="section-title">
+        <div>
+          <div class="eyebrow" data-i18n="prob_eyebrow">Bối cảnh nghiên cứu</div>
+          <h2 style="font-size:32px" data-i18n="prob_title">3 Thách thức lớn trong Tuyển dụng truyền thống</h2>
+        </div>
+        <p data-i18n="prob_subtitle">Lý do đề tài ra đời và mục tiêu giải quyết</p>
+      </div>
+
+      <div class="feature-grid">
+        <div class="feature-card">
+          <span class="badge-tag" style="margin-bottom:12px">Vấn đề 01</span>
+          <h3 data-i18n="prob1_title">1. Định kiến vô thức (Unconscious Bias)</h3>
+          <p data-i18n="prob1_desc">
+            Nhà tuyển dụng thường vô thức bị ảnh hưởng bởi Họ tên, Giới tính, Tuổi tác, Quê quán, Trường đại học hoặc Ảnh thẻ trên CV, dẫn đến việc bỏ sót các ứng viên tài năng.
+          </p>
+        </div>
+
+        <div class="feature-card">
+          <span class="badge-tag" style="margin-bottom:12px">Vấn đề 02</span>
+          <h3 data-i18n="prob2_title">2. Nguy cơ lộ lọt dữ liệu nhạy cảm (PII)</h3>
+          <p data-i18n="prob2_desc">
+            Hàng nghìn CV chứa Số điện thoại, Email, Địa chỉ nhà, CCCD được chia sẻ tràn lan qua email hoặc tải lên các nền tảng đám mây bên thứ ba mà không có cơ chế mã hóa bảo vệ.
+          </p>
+        </div>
+
+        <div class="feature-card">
+          <span class="badge-tag" style="margin-bottom:12px">Vấn đề 03</span>
+          <h3 data-i18n="prob3_title">3. AI chấm điểm dạng "Hộp đen" (Black-box)</h3>
+          <p data-i18n="prob3_desc">
+            Nhiều giải pháp AI hiện nay chỉ trả về một con số điểm chung chung mà không giải thích được lý do, thiếu bằng chứng xác thực (evidence) đối chiếu với bản mô tả công việc (JD).
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- PHẦN 2: KIẾN TRÚC & PIPELINE XỬ LÝ (THE PIPELINE) -->
+    <section id="pipeline" class="section">
+      <div class="section-title">
+        <div>
+          <div class="eyebrow" data-i18n="pipe_eyebrow">Giải pháp kỹ thuật</div>
+          <h2 style="font-size:32px" data-i18n="pipe_title">Quy trình xử lý khép kín 5 Chặng (End-to-End Pipeline)</h2>
+        </div>
+        <p data-i18n="pipe_subtitle">Mô hình xử lý cục bộ bảo vệ quyền riêng tư toàn diện</p>
+      </div>
+
+      <div class="pipeline-stepper">
+        <div class="pipeline-step">
+          <span class="step-num">1</span>
+          <div class="step-title" data-i18n="pipe_step1_title">Tiếp nhận CV</div>
+          <div class="step-desc" data-i18n="pipe_step1_desc">Nhận file PDF/DOCX từ ứng viên, lưu trữ mã hóa UUID trong vùng runtime local cách ly.</div>
+        </div>
+
+        <div class="pipeline-step">
+          <span class="step-num">2</span>
+          <div class="step-title" data-i18n="pipe_step2_title">Che dữ liệu PII</div>
+          <div class="step-desc" data-i18n="pipe_step2_desc">Mô hình NER + Regex chạy 100% offline, thay thế PII bằng thẻ ngữ nghĩa <code>[FULL_NAME]</code>, <code>[EMAIL]</code>.</div>
+        </div>
+
+        <div class="pipeline-step">
+          <span class="step-num">3</span>
+          <div class="step-title" data-i18n="pipe_step3_title">Trích xuất cấu trúc</div>
+          <div class="step-desc" data-i18n="pipe_step3_desc">Bóc tách Kỹ năng, Kinh nghiệm, Dự án, Học vấn theo chuẩn Schema v1.0.</div>
+        </div>
+
+        <div class="pipeline-step">
+          <span class="step-num">4</span>
+          <div class="step-title" data-i18n="pipe_step4_title">So khớp theo JD</div>
+          <div class="step-desc" data-i18n="pipe_step4_desc">Chấm điểm đối chiếu với JD, chỉ rõ bằng chứng đã khớp (Matched) và kỹ năng còn thiếu (Missing).</div>
+        </div>
+
+        <div class="pipeline-step">
+          <span class="step-num">5</span>
+          <div class="step-title" data-i18n="pipe_step5_title">Review & Mở liên hệ</div>
+          <div class="step-desc" data-i18n="pipe_step5_desc">Recruiter đánh giá hồ sơ ẩn danh; mở liên hệ phỏng vấn có ghi nhận Audit Log.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PHẦN 3: SO SÁNH GIẢI PHÁP (COMPARISON) -->
+    <section id="comparison" class="section">
+      <div class="section-title">
+        <div>
+          <div class="eyebrow" data-i18n="comp_eyebrow">Hiệu quả thực tế</div>
+          <h2 style="font-size:32px" data-i18n="comp_title">So sánh: Tuyển dụng truyền thống vs CV Anonymizer</h2>
+        </div>
+        <p data-i18n="comp_subtitle">Minh chứng tính ưu việt của giải pháp</p>
+      </div>
+
+      <div class="compare-box">
+        <table class="compare-table">
+          <thead>
+            <tr>
+              <th style="width:25%" data-i18n="comp_col_criteria">Tiêu chí đánh giá</th>
+              <th style="width:37%;color:#b91c1c" data-i18n="comp_col_trad">Tuyển dụng truyền thống</th>
+              <th style="width:38%;color:#047857" data-i18n="comp_col_anon">Giải pháp CV Anonymizer (Đề tài KLTN)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong data-i18n="comp_r1_c1">Danh tính ứng viên</strong></td>
+              <td data-i18n="comp_r1_c2">Lộ diện ngay từ đầu (Tên, Ảnh, Giới tính, Quê quán) dẫn đến thiên vị vô thức.</td>
+              <td data-i18n="comp_r1_c3"><strong>Ẩn danh tuyệt đối</strong> (hiển thị <code>Ứng viên #id</code>); chỉ đánh giá năng lực thực tế.</td>
+            </tr>
+            <tr>
+              <td><strong data-i18n="comp_r2_c1">Bảo vệ dữ liệu cá nhân (PII)</strong></td>
+              <td data-i18n="comp_r2_c2">Dữ liệu nhạy cảm lưu trữ phân tán, dễ bị khai thác trái phép hoặc rò rỉ.</td>
+              <td data-i18n="comp_r2_c3"><strong>Che PII offline 100%</strong>; dữ liệu nhạy cảm được bảo vệ an toàn trong runtime cô lập.</td>
+            </tr>
+            <tr>
+              <td><strong data-i18n="comp_r3_c1">Phương pháp chấm điểm</strong></td>
+              <td data-i18n="comp_r3_c2">Chấm điểm cảm tính hoặc dùng AI hộp đen không có giải thích cụ thể.</td>
+              <td data-i18n="comp_r3_c3"><strong>Chấm điểm dựa trên bằng chứng (Evidence-based)</strong> bóc tách rõ ràng theo yêu cầu JD.</td>
+            </tr>
+            <tr>
+              <td><strong data-i18n="comp_r4_c1">Tính kiểm toán & Minh bạch</strong></td>
+              <td data-i18n="comp_r4_c2">Không có nhật ký ghi nhận ai đã xem thông tin gì và vào thời điểm nào.</td>
+              <td data-i18n="comp_r4_c3"><strong>Nhật ký kiểm toán (Audit Trail)</strong> lưu vết vĩnh viễn mọi thao tác mở liên hệ và thẩm định.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- PHẦN 4: KỊCH BẢN THUYẾT TRÌNH DEMO (DEMO SCRIPT FOR KLTN) -->
+    <section id="demo-guide" class="section">
+      <div class="demo-guide-card">
+        <div class="eyebrow" style="color:#38bdf8" data-i18n="demo_eyebrow">Dành cho Thuyết trình KLTN</div>
+        <h2 data-i18n="demo_title">Kịch bản Demo trực tiếp 3 Bước (Live Demo Script)</h2>
+        <p style="color:#cbd5e1;font-size:15px;margin-bottom:24px" data-i18n="demo_desc">
+          Sử dụng kịch bản này để trình chiếu thực tế trước Hội đồng Giám khảo:
+        </p>
+
+        <div class="demo-steps">
+          <div class="demo-step-item">
+            <strong data-i18n="demo_s1_title">Bước 1: Ứng viên nộp hồ sơ</strong>
+            <p data-i18n="demo_s1_desc">
+              1. Truy cập <code>/jobs/open</code><br>
+              2. Chọn 1 vị trí đang mở, xem yêu cầu JD.<br>
+              3. Kéo thả file CV mẫu (.pdf / .docx) và bấm nộp hồ sơ.
+            </p>
+            <a class="btn primary" href="/jobs/open" target="_blank" style="margin-top:14px;font-size:12px;padding:8px 12px" data-i18n="demo_s1_btn">
+              Mở Cổng Ứng viên
+            </a>
+          </div>
+
+          <div class="demo-step-item">
+            <strong data-i18n="demo_s2_title">Bước 2: Recruiter thẩm định ẩn danh</strong>
+            <p data-i18n="demo_s2_desc">
+              1. Vào <code>/recruiter/login</code> (bấm Autofill Demo).<br>
+              2. Mở chi tiết Job, chứng minh tên ứng viên được ẩn danh (<code>Ứng viên #...</code>).<br>
+              3. Xem bảng điểm so khớp JD và bằng chứng trích xuất.
+            </p>
+            <a class="btn light" href="/recruiter/login" target="_blank" style="margin-top:14px;font-size:12px;padding:8px 12px" data-i18n="demo_s2_btn">
+              Mở Cổng Recruiter
+            </a>
+          </div>
+
+          <div class="demo-step-item">
+            <strong data-i18n="demo_s3_title">Bước 3: Mở liên hệ có Audit Log</strong>
+            <p data-i18n="demo_s3_desc">
+              1. Tại trang chi tiết ứng viên, bấm "Mở liên hệ".<br>
+              2. Nhập lý do (ví dụ: "Đạt yêu cầu vòng 1").<br>
+              3. Xác nhận cảnh báo; chứng minh tên file gốc xuất hiện và hệ thống đã ghi nhận nhật ký kiểm toán.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PHẦN 5: CÔNG NGHỆ NỀN TẢNG (TECH STACK) -->
+    <section id="tech-stack" class="section" style="padding-bottom:60px">
+      <div class="section-title">
+        <div>
+          <div class="eyebrow" data-i18n="tech_eyebrow">Nền tảng kỹ thuật</div>
+          <h2 style="font-size:32px" data-i18n="tech_title">Công nghệ & Kiến trúc triển khai</h2>
+        </div>
+        <p data-i18n="tech_subtitle">Tối ưu hóa hiệu năng, độ an toàn và khả năng mở rộng</p>
+      </div>
+
+      <div class="tech-stack-grid">
+        <div class="card" style="padding:22px">
+          <strong style="color:var(--blue);font-size:16px">FastAPI & Jinja2</strong>
+          <p class="muted" style="font-size:13px;margin:8px 0 0;line-height:1.5" data-i18n="tech1_desc">
+            Xây dựng backend bất đồng bộ, render SSR tốc độ cao, giao diện thuần không phụ thuộc framework nặng.
+          </p>
+        </div>
+
+        <div class="card" style="padding:22px">
+          <strong style="color:var(--blue);font-size:16px">SQLite Local DB</strong>
+          <p class="muted" style="font-size:13px;margin:8px 0 0;line-height:1.5" data-i18n="tech2_desc">
+            Lưu trữ cục bộ an toàn, quản lý schema tự động di chuyển (migration), bảo mật toàn diện cho môi trường dev.
+          </p>
+        </div>
+
+        <div class="card" style="padding:22px">
+          <strong style="color:var(--blue);font-size:16px">Gemini LLM JD Parser</strong>
+          <p class="muted" style="font-size:13px;margin:8px 0 0;line-height:1.5" data-i18n="tech3_desc">
+            Tự động bóc tách và chuẩn hóa nội dung tuyển dụng phi cấu trúc thành cấu trúc JSON chuẩn xác.
+          </p>
+        </div>
+
+        <div class="card" style="padding:22px">
+          <strong style="color:var(--blue);font-size:16px">Offline PII Masking</strong>
+          <p class="muted" style="font-size:13px;margin:8px 0 0;line-height:1.5" data-i18n="tech4_desc">
+            Che thông tin định danh bằng các mô hình NLP cục bộ và regex chuẩn xác, không gửi CV thật lên mạng.
+          </p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- FOOTER: BỐ CỤC CHUYÊN NGHIỆP CHO ĐỀ TÀI KHÓA LUẬN TỐT NGHIỆP KHOA HỌC MÁY TÍNH IUH -->
+  <footer class="landing-footer">
+    <div class="container landing-footer-grid">
+      <!-- CỘT 1: THƯƠNG HIỆU & ĐỀ TÀI -->
+      <div>
+        <div class="landing-footer-brand"><span class="mark">CV</span><strong>CV Anonymizer</strong></div>
+        <p class="landing-footer-slogan" data-i18n="footer_slogan">An toàn riêng tư, an tâm ứng tuyển</p>
+        <p class="landing-footer-copy" data-i18n="footer_thesis_title">Hệ thống hỗ trợ tuyển dụng công bằng bằng phương pháp ẩn danh và so khớp CV–JD</p>
+        <div>
+          <span class="landing-footer-cohort" data-i18n="footer_cohort">Khóa học: 2022 – 2027</span>
+        </div>
+      </div>
+
+      <!-- CỘT 2: THÀNH VIÊN & HƯỚNG DẪN -->
+      <div class="landing-footer-block">
+        <span class="landing-footer-label" data-i18n="footer_academic_label">Nhóm nghiên cứu & Hướng dẫn</span>
+        <p><strong class="landing-footer-person" data-i18n="footer_leader">Lê Thành Đạo (Leader) · MSSV: 22722571</strong></p>
+        <p><strong class="landing-footer-person" data-i18n="footer_member">Ngô Văn Ninh · MSSV: 22699421</strong></p>
+        <p class="landing-footer-advisor" data-i18n="footer_advisor">GVHD: ThS. Nguyễn Ngọc Lễ</p>
+        <p class="landing-footer-school" data-i18n="footer_school">Khoa CNTT (Khoa học Máy tính) · Đại học Công Nghiệp TP.HCM (IUH)</p>
+      </div>
+
+      <!-- CỘT 3: ĐIỀU HƯỚNG NHANH -->
+      <div class="landing-footer-block">
+        <span class="landing-footer-label" data-i18n="footer_nav_label">Hệ thống tuyển dụng</span>
+        <ul class="landing-footer-links">
+          <li><a href="/jobs/open" data-i18n="footer_nav_candidate">Cổng Ứng viên nộp CV</a></li>
+          <li><a href="/recruiter/login" data-i18n="footer_nav_recruiter">Không gian Nhà tuyển dụng</a></li>
+          <li><a href="#pipeline" data-i18n="footer_nav_pipeline">Quy trình Pipeline 5 bước</a></li>
+          <li><a href="#demo-guide" data-i18n="footer_nav_demo">Kịch bản Demo KLTN</a></li>
+        </ul>
+      </div>
+
+      <!-- CỘT 4: BẢO MẬT & LIÊN HỆ -->
+      <div class="landing-footer-block">
+        <span class="landing-footer-label" data-i18n="footer_security_label">Tiêu chuẩn bảo mật</span>
+        <p data-i18n="footer_sec_1">Offline-first: 100% che PII cục bộ</p>
+        <p data-i18n="footer_sec_2">Audit log lưu vết mở liên hệ</p>
+        <p data-i18n="footer_sec_3">So khớp kỹ năng theo bằng chứng</p>
+        <p style="margin-top:10px;font-size:12px">
+          <span data-i18n="footer_contact_label">Email liên hệ:</span> <a href="mailto:emailcuadao@gmail.com" class="landing-footer-email">emailcuadao@gmail.com</a>
+        </p>
+      </div>
+    </div>
+
+    <!-- DÒNG BẢN QUYỀN CUỐI CÙNG -->
+    <div class="container landing-footer-bottom">
+      <span data-i18n="footer_copyright">© 2026 – 2027 CV Anonymizer · Đề tài Khóa luận tốt nghiệp Khoa học Máy tính – ĐH Công Nghiệp TP.HCM (IUH)</span>
+      <span data-i18n="footer_runtime_status">Mô hình nghiên cứu vận hành cục bộ (Local Offline Prototype)</span>
+    </div>
+  </footer>
+
+  <!-- NÚT CHUYỂN NGÔN NGỮ CỐ ĐỊNH GÓC DƯỚI (ICON TRÒN CỜ VIỆT NAM & NƯỚC ANH) -->
+  <aside class="floating-lang" title="Chuyển đổi ngôn ngữ / Switch Language">
+    <div class="lang-toggle-track">
+      <button type="button" class="lang-btn-pill active" data-lang="vi" title="Tiếng Việt" aria-label="Tiếng Việt">
+        <img src="/static/flags/vi.svg" alt="Tiếng Việt" class="flag-icon">
+      </button>
+      <button type="button" class="lang-btn-pill" data-lang="en" title="English" aria-label="English">
+        <img src="/static/flags/en.svg" alt="English" class="flag-icon">
+      </button>
+    </div>
+  </aside>
+
+  <!-- SCRIPT CHUYỂN ĐỔI NGÔN NGỮ ĐA NĂNG -->
+  <script src="/static/i18n.js"></script>
+</body>
+</html>

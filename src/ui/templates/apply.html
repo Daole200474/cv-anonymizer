@@ -1,1 +1,448 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Apply · CV Anonymizer</title><link rel="stylesheet" href="/static/styles.css"></head><body><nav class="nav"><a class="brand" href="/"><span class="mark">CV</span> CV Anonymizer</a><span class="muted">Private candidate intake</span></nav><main class="container page"><div class="hero" style="padding-top:25px"><div><div class="eyebrow">Candidate portal</div><h1>Apply for<br><span style="color:#3867ff">{{ job.title }}</span></h1><p>{{ job.description }}</p><div class="notice">Your CV is processed locally for anonymization. Only the anonymized version is intended for recruiter review.</div></div><div class="card form-card"><h2>Upload your CV</h2><p class="muted">PDF or DOCX · up to 20MB per file · multiple files allowed</p><form method="post" enctype="multipart/form-data" action="/submit/{{ job.id }}"><div class="field"><label>CV files</label><input type="file" name="files" multiple accept=".pdf,.docx" required></div><label style="display:flex;gap:9px;align-items:flex-start;margin:18px 0"><input type="checkbox" name="consent" required> I agree to local processing of my CV for this application.</label><button class="btn primary full">Submit securely →</button></form></div></div></main></body></html>
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Ứng tuyển: {{ job.title }} · CV Anonymizer</title>
+  <link rel="stylesheet" href="/static/styles.css">
+  <style>
+    .req-section {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      margin-top: 14px;
+    }
+    .req-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .req-group-title {
+      font-size: 13px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: #475569;
+    }
+    .req-list {
+      margin: 0;
+      padding-left: 18px;
+      line-height: 1.65;
+      color: #334155;
+      font-size: 14px;
+    }
+    .req-list li {
+      margin-bottom: 4px;
+    }
+    .req-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 2px;
+    }
+    .req-tag {
+      display: inline-block;
+      padding: 3px 10px;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: #2563eb;
+      background: #eff6ff;
+      border: 1px solid #dbeafe;
+      border-radius: 6px;
+    }
+    .req-tag-nice {
+      color: #059669;
+      background: #ecfdf5;
+      border: 1px solid #d1fae5;
+    }
+    .req-item-text {
+      font-size: 14px;
+      color: #334155;
+      background: #f8fafc;
+      border-left: 3px solid #3b82f6;
+      padding: 6px 12px;
+      border-radius: 0 6px 6px 0;
+    }
+    .req-item-text-nice {
+      border-left-color: #10b981;
+    }
+  </style>
+</head>
+<body>
+  <nav class="nav">
+    <a class="brand" href="/">
+      <span class="mark">CV</span>
+      <span data-i18n="nav_brand_sub">CV Anonymizer</span>
+    </a>
+    <div class="navlinks">
+      <a class="btn light" href="/jobs/open" style="padding:8px 14px;font-size:13px" data-i18n="nav_open_jobs_list">Danh sách công việc</a>
+    </div>
+  </nav>
+
+  <main class="container page">
+    <div class="hero apply-hero">
+      <!-- CỘT TRÁI: THÔNG TIN CHI TIẾT CÔNG VIỆC -->
+      <div>
+        <div class="eyebrow" data-i18n="apply_eyebrow">Chi tiết tin tuyển dụng</div>
+        <h1 style="font-size:36px;margin:8px 0 16px">{{ job.title }}</h1>
+        <p style="font-size:15px;line-height:1.7;color:#334155;margin-bottom:24px;white-space:pre-line;word-break:break-word">{{ job.description }}</p>
+
+        <div class="card job-config apply-config" style="margin:16px 0 24px">
+          <div>
+            <strong data-i18n="apply_meta_role">Vị trí chuyên môn</strong>
+            <span>{{ jd.normalized.role or jd.fields.role or '<span data-i18n="apply_role_default">Chuyên viên kỹ thuật</span>' }}</span>
+          </div>
+          <div>
+            <strong data-i18n="apply_meta_deadline">Hạn nộp hồ sơ</strong>
+            <span>{% if job.close_at %}{{ display_date(job.close_at) }}{% else %}<span data-i18n="job_tag_continuous">Tuyển liên tục</span>{% endif %}</span>
+          </div>
+          <div>
+            <strong data-i18n="apply_meta_quota">Chỉ tiêu tiếp nhận</strong>
+            <span>{% if job.max_submissions %}{{ job.max_submissions }} <span data-i18n="apply_quota_unit">hồ sơ</span>{% else %}<span data-i18n="apply_quota_unlimited">Không giới hạn</span>{% endif %}</span>
+          </div>
+        </div>
+
+        <div class="card panel" style="padding:28px;margin-bottom:24px">
+          <h2 style="font-size:22px;margin-bottom:18px" data-i18n="apply_req_title">Yêu cầu năng lực</h2>
+          
+          <div class="split-panels" style="gap:24px">
+            <div>
+              <h3 style="font-size:16px;color:#1e293b;border-bottom:2px solid #e2e8f0;padding-bottom:8px" data-i18n="apply_must_have">
+                Tiêu chí bắt buộc
+              </h3>
+              
+              <div class="req-section">
+                {% if jd.normalized and jd.normalized.must_have.min_years_experience %}
+                <div class="req-group">
+                  <div class="req-group-title" data-i18n="apply_group_exp">Kinh nghiệm yêu cầu</div>
+                  <div class="req-item-text">
+                    <span data-i18n="apply_exp_min">Tối thiểu</span> <strong>{{ jd.normalized.must_have.min_years_experience }}</strong> <span data-i18n="apply_exp_years">năm</span>
+                  </div>
+                </div>
+                {% endif %}
+
+                {% if jd.normalized and jd.normalized.must_have.skills %}
+                <div class="req-group">
+                  <div class="req-group-title" data-i18n="apply_group_skills">Kỹ năng chuyên môn</div>
+                  <ul class="req-list">
+                    {% for item in jd.normalized.must_have.skills %}
+                    <li>{{ item }}</li>
+                    {% endfor %}
+                  </ul>
+                </div>
+                {% endif %}
+
+                {% if jd.normalized and jd.normalized.must_have.tools %}
+                <div class="req-group">
+                  <div class="req-group-title" data-i18n="apply_group_tools">Công cụ & Công nghệ</div>
+                  <div class="req-tags">
+                    {% for item in jd.normalized.must_have.tools %}
+                    <span class="req-tag">{{ item }}</span>
+                    {% endfor %}
+                  </div>
+                </div>
+                {% endif %}
+
+                {% if jd.normalized and jd.normalized.must_have.education %}
+                <div class="req-group">
+                  <div class="req-group-title" data-i18n="apply_group_edu">Trình độ học vấn</div>
+                  <ul class="req-list">
+                    {% for item in jd.normalized.must_have.education %}
+                    <li>{{ item }}</li>
+                    {% endfor %}
+                  </ul>
+                </div>
+                {% endif %}
+
+                {% if jd.normalized and jd.normalized.must_have.certifications %}
+                <div class="req-group">
+                  <div class="req-group-title" data-i18n="apply_group_cert">Chứng chỉ nghề nghiệp</div>
+                  <ul class="req-list">
+                    {% for item in jd.normalized.must_have.certifications %}
+                    <li>{{ item }}</li>
+                    {% endfor %}
+                  </ul>
+                </div>
+                {% endif %}
+
+                {% if jd.normalized and jd.normalized.must_have.languages %}
+                <div class="req-group">
+                  <div class="req-group-title" data-i18n="apply_group_lang">Ngoại ngữ</div>
+                  <ul class="req-list">
+                    {% for item in jd.normalized.must_have.languages %}
+                    <li>{{ item }}</li>
+                    {% endfor %}
+                  </ul>
+                </div>
+                {% endif %}
+
+                {% if jd.normalized and jd.normalized.must_have.projects %}
+                <div class="req-group">
+                  <div class="req-group-title" data-i18n="apply_group_proj">Lĩnh vực & Dự án</div>
+                  <ul class="req-list">
+                    {% for item in jd.normalized.must_have.projects %}
+                    <li>{{ item }}</li>
+                    {% endfor %}
+                  </ul>
+                </div>
+                {% endif %}
+
+                {% if not (jd.normalized and (jd.normalized.must_have.min_years_experience or jd.normalized.must_have.skills or jd.normalized.must_have.tools or jd.normalized.must_have.education or jd.normalized.must_have.certifications or jd.normalized.must_have.languages or jd.normalized.must_have.projects)) %}
+                <p class="muted" style="font-size:14px;margin-top:8px" data-i18n="apply_no_must">Không có yêu cầu bắt buộc cụ thể.</p>
+                {% endif %}
+              </div>
+            </div>
+
+            <div>
+              <h3 style="font-size:16px;color:#1e293b;border-bottom:2px solid #e2e8f0;padding-bottom:8px" data-i18n="apply_nice_to_have">
+                Tiêu chí ưu tiên
+              </h3>
+
+              <div class="req-section">
+                {% if jd.normalized and jd.normalized.nice_to_have.min_years_experience %}
+                <div class="req-group">
+                  <div class="req-group-title" data-i18n="apply_group_exp">Kinh nghiệm yêu cầu</div>
+                  <div class="req-item-text req-item-text-nice">
+                    <span data-i18n="apply_exp_min">Tối thiểu</span> <strong>{{ jd.normalized.nice_to_have.min_years_experience }}</strong> <span data-i18n="apply_exp_years">năm</span>
+                  </div>
+                </div>
+                {% endif %}
+
+                {% if jd.normalized and jd.normalized.nice_to_have.skills %}
+                <div class="req-group">
+                  <div class="req-group-title" data-i18n="apply_group_skills">Kỹ năng chuyên môn</div>
+                  <ul class="req-list">
+                    {% for item in jd.normalized.nice_to_have.skills %}
+                    <li>{{ item }}</li>
+                    {% endfor %}
+                  </ul>
+                </div>
+                {% endif %}
+
+                {% if jd.normalized and jd.normalized.nice_to_have.tools %}
+                <div class="req-group">
+                  <div class="req-group-title" data-i18n="apply_group_tools">Công cụ & Công nghệ</div>
+                  <div class="req-tags">
+                    {% for item in jd.normalized.nice_to_have.tools %}
+                    <span class="req-tag req-tag-nice">{{ item }}</span>
+                    {% endfor %}
+                  </div>
+                </div>
+                {% endif %}
+
+                {% if jd.normalized and jd.normalized.nice_to_have.education %}
+                <div class="req-group">
+                  <div class="req-group-title" data-i18n="apply_group_edu">Trình độ học vấn</div>
+                  <ul class="req-list">
+                    {% for item in jd.normalized.nice_to_have.education %}
+                    <li>{{ item }}</li>
+                    {% endfor %}
+                  </ul>
+                </div>
+                {% endif %}
+
+                {% if jd.normalized and jd.normalized.nice_to_have.certifications %}
+                <div class="req-group">
+                  <div class="req-group-title" data-i18n="apply_group_cert">Chứng chỉ nghề nghiệp</div>
+                  <ul class="req-list">
+                    {% for item in jd.normalized.nice_to_have.certifications %}
+                    <li>{{ item }}</li>
+                    {% endfor %}
+                  </ul>
+                </div>
+                {% endif %}
+
+                {% if jd.normalized and jd.normalized.nice_to_have.languages %}
+                <div class="req-group">
+                  <div class="req-group-title" data-i18n="apply_group_lang">Ngoại ngữ</div>
+                  <ul class="req-list">
+                    {% for item in jd.normalized.nice_to_have.languages %}
+                    <li>{{ item }}</li>
+                    {% endfor %}
+                  </ul>
+                </div>
+                {% endif %}
+
+                {% if jd.normalized and jd.normalized.nice_to_have.projects %}
+                <div class="req-group">
+                  <div class="req-group-title" data-i18n="apply_group_proj">Lĩnh vực & Dự án</div>
+                  <ul class="req-list">
+                    {% for item in jd.normalized.nice_to_have.projects %}
+                    <li>{{ item }}</li>
+                    {% endfor %}
+                  </ul>
+                </div>
+                {% endif %}
+
+                {% if not (jd.normalized and (jd.normalized.nice_to_have.min_years_experience or jd.normalized.nice_to_have.skills or jd.normalized.nice_to_have.tools or jd.normalized.nice_to_have.education or jd.normalized.nice_to_have.certifications or jd.normalized.nice_to_have.languages or jd.normalized.nice_to_have.projects)) %}
+                <p class="muted" style="font-size:14px;margin-top:8px" data-i18n="apply_no_nice">Không có yêu cầu phụ thêm.</p>
+                {% endif %}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- CỘT PHẢI: FORM NỘP HỒ SƠ CHUYÊN NGHIỆP & CAM KẾT BẢO MẬT -->
+      <div class="apply-sidebar">
+        <div class="card form-card" style="padding:30px">
+          <h2 style="font-size:22px;margin-bottom:6px" data-i18n="apply_form_title">Nộp hồ sơ ứng tuyển</h2>
+          <p class="muted" style="margin-bottom:20px" data-i18n="apply_form_desc">Định dạng hỗ trợ: <strong>PDF</strong> hoặc <strong>DOCX</strong> (Tối đa 20MB/file).</p>
+
+          <form method="post" enctype="multipart/form-data" action="/submit/{{ job.id }}" id="apply-form">
+            <!-- VÙNG KÉO THẢ FILE (DRAG & DROP) -->
+            <div class="dropzone" id="drop-zone">
+              <div class="dropzone-title" data-i18n="apply_drop_title">Kéo & thả CV vào đây</div>
+              <div class="dropzone-hint" data-i18n="apply_drop_hint">hoặc <span style="color:#4f46e5;font-weight:700">bấm để chọn file từ máy</span></div>
+              <input type="file" name="files" id="file-input" multiple accept=".pdf,.docx" style="display:none" required>
+            </div>
+
+            <!-- DANH SÁCH FILE ĐÃ CHỌN -->
+            <div id="file-list" class="file-list" style="display:none"></div>
+
+            <!-- CẢNH BÁO LỖI CLIENT-SIDE -->
+            <div id="upload-error" class="notice" style="display:none;background:#fef2f2;border-color:#fecaca;color:#991b1b;margin:10px 0"></div>
+
+            <label class="check" style="margin:20px 0 24px">
+              <input type="checkbox" name="consent" id="consent-check" required>
+              <span style="font-size:13px;line-height:1.5" data-i18n="apply_consent_text">
+                Tôi xác nhận nộp CV này và đồng ý cho hệ thống xử lý ẩn danh dữ liệu phục vụ tuyển dụng công bằng.
+              </span>
+            </label>
+
+            <button class="btn primary full" id="submit-btn" style="padding:14px;font-size:15px" data-i18n="apply_btn_submit">
+              Gửi hồ sơ an toàn
+            </button>
+          </form>
+        </div>
+
+        <!-- CAM KẾT BẢO VỆ QUYỀN RIÊNG TƯ ĐẶT NGAY DƯỚI FORM -->
+        <div class="notice" style="background:#eff6ff;border-color:#bfdbfe;color:#1e40af;margin-top:16px;font-size:13px;line-height:1.6">
+          <strong data-i18n="apply_privacy_title">Cam kết bảo vệ quyền riêng tư:</strong>
+          <span data-i18n="apply_privacy_desc">CV của bạn sẽ được xử lý qua mô hình che thông tin định danh (PII) chạy 100% offline. Nhà tuyển dụng chỉ đánh giá dựa trên kỹ năng, kinh nghiệm và năng lực thực tế.</span>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- FOOTER TỐI GIẢN CHO TRANG NGHIỆP VỤ -->
+  <footer class="app-footer">
+    <div class="container app-footer-inner">
+      <span>© 2026 – 2027 CV Anonymizer · KLTN Khoa học Máy tính – ĐH Công Nghiệp TP.HCM</span>
+      <span class="muted" data-i18n="footer_runtime_status">Mô hình nghiên cứu vận hành cục bộ (Local Offline Prototype)</span>
+    </div>
+  </footer>
+
+  <script>
+    const dropZone = document.getElementById('drop-zone');
+    const fileInput = document.getElementById('file-input');
+    const fileList = document.getElementById('file-list');
+    const errorBox = document.getElementById('upload-error');
+    const form = document.getElementById('apply-form');
+    const submitBtn = document.getElementById('submit-btn');
+
+    // Click vào dropzone để mở chọn file
+    dropZone.addEventListener('click', () => fileInput.click());
+
+    // Drag & drop events
+    ['dragenter', 'dragover'].forEach(name => {
+      dropZone.addEventListener(name, (e) => {
+        e.preventDefault();
+        dropZone.classList.add('dragover');
+      });
+    });
+
+    ['dragleave', 'drop'].forEach(name => {
+      dropZone.addEventListener(name, (e) => {
+        e.preventDefault();
+        dropZone.classList.remove('dragover');
+      });
+    });
+
+    dropZone.addEventListener('drop', (e) => {
+      if (e.dataTransfer.files.length > 0) {
+        fileInput.files = e.dataTransfer.files;
+        renderFiles();
+      }
+    });
+
+    fileInput.addEventListener('change', renderFiles);
+
+    function renderFiles() {
+      const files = Array.from(fileInput.files);
+      errorBox.style.display = 'none';
+      errorBox.innerText = '';
+
+      if (files.length === 0) {
+        fileList.style.display = 'none';
+        fileList.innerHTML = '';
+        return;
+      }
+
+      fileList.style.display = 'grid';
+      fileList.innerHTML = '';
+
+      let hasError = false;
+
+      files.forEach((file, idx) => {
+        const ext = file.name.split('.').pop().toLowerCase();
+        if (ext !== 'pdf' && ext !== 'docx') {
+          showError(`File "${file.name}" không hợp lệ. Chỉ chấp nhận .pdf hoặc .docx.`);
+          hasError = true;
+        }
+        if (file.size > 20 * 1024 * 1024) {
+          showError(`File "${file.name}" vượt quá kích thước cho phép (tối đa 20MB).`);
+          hasError = true;
+        }
+
+        const sizeKb = (file.size / 1024).toFixed(1);
+        const item = document.createElement('div');
+        item.className = 'file-item';
+        item.innerHTML = `
+          <div class="file-item-name">
+            <span>${file.name}</span>
+          </div>
+          <span class="file-item-size">${sizeKb} KB</span>
+        `;
+        fileList.appendChild(item);
+      });
+
+      submitBtn.disabled = hasError;
+    }
+
+    function showError(msg) {
+      errorBox.style.display = 'block';
+      errorBox.innerText = msg;
+    }
+
+    form.addEventListener('submit', () => {
+      submitBtn.innerText = 'Đang tải lên hồ sơ...';
+      submitBtn.disabled = true;
+    });
+
+    // Nếu ứng viên bấm "Ứng tuyển ngay" từ trang danh sách, cuộn và làm nổi bật vùng nộp CV
+    if (window.location.hash === '#apply-form') {
+      const formCard = document.querySelector('.form-card');
+      if (formCard) {
+        formCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        formCard.style.outline = '2px solid #4f46e5';
+        formCard.style.outlineOffset = '4px';
+        setTimeout(() => { formCard.style.outline = 'none'; }, 2000);
+      }
+    }
+  </script>
+
+  <aside class="floating-lang" title="Chuyển đổi ngôn ngữ / Switch Language">
+    <div class="lang-toggle-track">
+      <button type="button" class="lang-btn-pill active" data-lang="vi" title="Tiếng Việt" aria-label="Tiếng Việt">
+        <img src="/static/flags/vi.svg" alt="Tiếng Việt" class="flag-icon">
+      </button>
+      <button type="button" class="lang-btn-pill" data-lang="en" title="English" aria-label="English">
+        <img src="/static/flags/en.svg" alt="English" class="flag-icon">
+      </button>
+    </div>
+  </aside>
+
+  <script src="/static/i18n.js"></script>
+</body>
+</html>

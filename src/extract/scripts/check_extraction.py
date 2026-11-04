@@ -13,7 +13,9 @@ from cv_extraction.schema import validate_payload
 def check_directory(input_dir: Path) -> dict[str, object]:
     rows = []
     for path in sorted(input_dir.glob("*.json")):
-        if path.name == "manifest.json":
+        # Reports are runtime artifacts and must not be validated as CV files
+        # when the output report is written into the same directory.
+        if path.name == "manifest.json" or path.name.startswith("qa-report"):
             continue
         try:
             payload = json.loads(path.read_text(encoding="utf-8"))

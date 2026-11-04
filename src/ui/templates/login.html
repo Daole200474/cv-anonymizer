@@ -1,1 +1,95 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Recruiter sign in</title><link rel="stylesheet" href="/static/styles.css"></head><body><nav class="nav"><a class="brand" href="/"><span class="mark">CV</span> CV Anonymizer</a><a class="muted" href="/">← Back home</a></nav><main class="container page"><div class="form-card"><div class="eyebrow">Recruiter workspace</div><h1>Welcome back</h1><p class="muted">Manage jobs and review anonymized candidate evidence.</p><form method="post" action="/login"><div class="field"><label>Username</label><input name="username" autocomplete="username" required></div><div class="field"><label>Password</label><input name="password" type="password" autocomplete="current-password" required></div><button class="btn primary full">Sign in</button></form><div class="notice">Local demo: <strong>demo</strong> / <strong>demo-local-only</strong></div></div></main></body></html>
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Đăng nhập Nhà tuyển dụng · CV Anonymizer</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <nav class="nav">
+    <a class="brand" href="/">
+      <span class="mark">CV</span>
+      <span data-i18n="nav_brand_sub">CV Anonymizer</span>
+    </a>
+    <div class="navlinks">
+      <a class="btn light" href="/jobs/open" style="padding:8px 14px;font-size:13px" data-i18n="nav_candidate_portal">Cổng Ứng viên</a>
+    </div>
+  </nav>
+
+  <main class="container page">
+    <div class="card form-card" style="margin:50px auto;max-width:480px;padding:36px">
+      <div class="eyebrow" style="margin-bottom:8px" data-i18n="login_eyebrow">Không gian Nhà tuyển dụng</div>
+      <h1 style="font-size:30px;margin-bottom:8px" data-i18n="login_title">Đăng nhập Quản trị</h1>
+      <p class="muted" style="margin-bottom:24px" data-i18n="login_desc">Quản lý tin tuyển dụng và đánh giá hồ sơ ứng viên theo quy trình ẩn danh.</p>
+
+      <div id="error-box" class="notice" style="display:none;background:#fef2f2;border-color:#fecaca;color:#991b1b;margin-bottom:20px" data-i18n="login_error">
+        Tên đăng nhập hoặc mật khẩu không chính xác. Vui lòng kiểm tra lại.
+      </div>
+
+      <form method="post" action="/login" id="login-form">
+        <div class="field">
+          <label data-i18n="login_label_username">Tên đăng nhập</label>
+          <input name="username" id="username-input" autocomplete="username" placeholder="Nhập tên đăng nhập" data-i18n-placeholder="login_ph_username" required>
+        </div>
+
+        <div class="field">
+          <label data-i18n="login_label_password">Mật khẩu</label>
+          <input name="password" id="password-input" type="password" autocomplete="current-password" placeholder="Nhập mật khẩu" data-i18n-placeholder="login_ph_password" required>
+        </div>
+
+        <button class="btn primary full" style="padding:13px;font-size:15px;margin-top:10px" data-i18n="login_btn_submit">
+          Đăng nhập hệ thống
+        </button>
+      </form>
+
+      <!-- NÚT ĐIỀN NHANH DEMO CHO BUỔI THUYẾT TRÌNH KLTN -->
+      <div style="margin-top:24px;padding-top:20px;border-top:1px solid var(--line);text-align:center">
+        <div class="muted" style="font-size:13px;margin-bottom:10px" data-i18n="login_demo_hint">
+          Tài khoản kiểm thử cục bộ:
+        </div>
+        <button type="button" class="btn light" id="btn-autofill" style="width:100%;font-size:13px;padding:10px" data-i18n="login_btn_demo">
+          Điền nhanh tài khoản Demo (demo / demo-local-only)
+        </button>
+      </div>
+    </div>
+  </main>
+
+  <!-- FOOTER TỐI GIẢN CHO TRANG NGHIỆP VỤ -->
+  <footer class="app-footer">
+    <div class="container app-footer-inner">
+      <span>© 2026 – 2027 CV Anonymizer · KLTN Khoa học Máy tính – ĐH Công Nghiệp TP.HCM</span>
+      <span class="muted" data-i18n="footer_runtime_status">Mô hình nghiên cứu vận hành cục bộ (Local Offline Prototype)</span>
+    </div>
+  </footer>
+
+  <script>
+    // Kiểm tra thông báo lỗi trên URL ?error=invalid
+    const urlParams = new URLSearchParams(window.location.search);
+    if (urlParams.get('error') === 'invalid') {
+      document.getElementById('error-box').style.display = 'block';
+    }
+
+    // Xử lý nút điền nhanh tài khoản Demo
+    document.getElementById('btn-autofill').addEventListener('click', function() {
+      document.getElementById('username-input').value = 'demo';
+      document.getElementById('password-input').value = 'demo-local-only';
+      document.getElementById('username-input').focus();
+    });
+  </script>
+
+  <!-- NÚT CHUYỂN NGÔN NGỮ CỐ ĐỊNH GÓC DƯỚI (ICON TRÒN CỜ VIỆT NAM & NƯỚC ANH) -->
+  <aside class="floating-lang" title="Chuyển đổi ngôn ngữ / Switch Language">
+    <div class="lang-toggle-track">
+      <button type="button" class="lang-btn-pill active" data-lang="vi" title="Tiếng Việt" aria-label="Tiếng Việt">
+        <img src="/static/flags/vi.svg" alt="Tiếng Việt" class="flag-icon">
+      </button>
+      <button type="button" class="lang-btn-pill" data-lang="en" title="English" aria-label="English">
+        <img src="/static/flags/en.svg" alt="English" class="flag-icon">
+      </button>
+    </div>
+  </aside>
+
+  <script src="/static/i18n.js"></script>
+</body>
+</html>

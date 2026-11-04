@@ -40,3 +40,27 @@ jobs:
 
       - name: Run automated tests
         run: python -m pytest
+
+  project-tests:
+    name: Extract, scoring and UI tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            src/anonymize/pyproject.toml
+            src/extract/pyproject.toml
+
+      - name: Install project test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e "src/anonymize[dev]" -e src/extract
+
+      - name: Run extract, scoring and UI tests
+        run: python -m pytest src/extract/tests src/scoring/tests src/ui/tests

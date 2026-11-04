@@ -17,4 +17,4 @@ CV input
 | Score | JSON + JD | Criteria scores, evidence, and gaps | [`docs/modules/scoring.md`](modules/scoring.md) |
 | UI | Jobs, submissions, JSON, scores | Local candidate/recruiter screens | [`docs/modules/ui.md`](modules/ui.md) |
 
-Raw CVs stay under `data/private/raw/`. Extract, scoring, and UI must consume anonymized or structured outputs and must not read raw CVs directly.
+Raw CVs stay under `data/private/cv/raw/`. Extract, scoring, and UI must consume anonymized or structured outputs and must not read raw CVs directly. Source JDs stay under `data/private/jd/raw/`, normalized JDs under `data/private/jd/normalized/`, and scoring runs under `data/private/scored/`.

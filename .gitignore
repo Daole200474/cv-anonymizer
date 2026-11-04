@@ -6,6 +6,14 @@ data/private/**
 !data/private/*/
 !data/private/*/README.md
 !data/private/*/.gitkeep
+!data/private/cv/
+!data/private/cv/*/
+!data/private/cv/*/README.md
+!data/private/cv/*/.gitkeep
+!data/private/jd/
+!data/private/jd/*/
+!data/private/jd/*/README.md
+!data/private/jd/*/.gitkeep
 private_inputs/
 private_outputs/
 private_extractions/

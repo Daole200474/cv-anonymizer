@@ -37,10 +37,10 @@ def _runtime_root() -> Path:
 def _runtime_paths() -> tuple[Path, Path, Path, Path]:
     runtime_root = _runtime_root()
     return (
-        runtime_root / "raw",
-        runtime_root / "anonymized",
-        runtime_root / "reviews",
-        runtime_root / "audit" / "anonymize-mapping.csv",
+        runtime_root / "cv" / "raw",
+        runtime_root / "cv" / "anonymized",
+        runtime_root / "cv" / "reviews",
+        runtime_root / "cv" / "audit" / "anonymize-mapping.csv",
     )
 
 
@@ -272,20 +272,20 @@ def main(argv: list[str] | None = None) -> int:
         if name == "anonymize-pdf":
             command.add_argument("--manual-review-completed", action="store_true")
         command.set_defaults(func=func)
-    review_parser = sub.add_parser("review", help="Generate a reviewer checklist artifact in data/private/reviews")
+    review_parser = sub.add_parser("review", help="Generate a reviewer checklist artifact in data/private/cv/reviews")
     review_parser.add_argument("--input", required=True)
-    review_parser.add_argument("--output", help="Directory for review artifacts (default: data/private/reviews)")
+    review_parser.add_argument("--output", help="Directory for review artifacts (default: data/private/cv/reviews)")
     review_parser.add_argument("--policy")
     review_parser.set_defaults(func=review_command)
     validate = sub.add_parser("validate")
     validate.add_argument("--input", required=True)
     validate.set_defaults(func=validate_command)
-    quick = sub.add_parser("anonymize", help="Redact one file from data/private/raw by filename")
+    quick = sub.add_parser("anonymize", help="Redact one file from data/private/cv/raw by filename")
     quick.add_argument("filename")
     quick.add_argument("--policy")
     quick.add_argument("--manual-review-completed", action="store_true")
     quick.set_defaults(func=quick_anonymize_command)
-    batch = sub.add_parser("anonymize-all", help="Redact all supported files in data/private/raw")
+    batch = sub.add_parser("anonymize-all", help="Redact all supported files in data/private/cv/raw")
     batch.add_argument("--policy")
     batch.add_argument("--manual-review-completed", action="store_true")
     batch.set_defaults(func=anonymize_all_command)

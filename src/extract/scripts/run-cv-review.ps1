@@ -9,9 +9,9 @@ $extractRoot = Split-Path -Parent $PSScriptRoot
 $repositoryRoot = Split-Path -Parent (Split-Path -Parent $extractRoot)
 $python = Join-Path $extractRoot ".venv\Scripts\python.exe"
 $builder = Join-Path $extractRoot "src\cv_extraction\review_builder.py"
-$pdf = Join-Path $repositoryRoot "data\private\anonymized\$DocumentId.pdf"
-$json = Join-Path $repositoryRoot "data\private\extracted\$DocumentId.json"
-$output = Join-Path $repositoryRoot "data\private\reviews\$DocumentId.review.html"
+$pdf = Join-Path $repositoryRoot "data\private\cv\anonymized\$DocumentId.pdf"
+$json = Join-Path $repositoryRoot "data\private\cv\extracted\$DocumentId.json"
+$output = Join-Path $repositoryRoot "data\private\cv\reviews\$DocumentId.review.html"
 
 foreach ($path in @($python, $builder, $pdf, $json)) {
     if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {

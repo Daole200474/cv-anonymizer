@@ -86,8 +86,8 @@ Trước khi viết code, mở và đọc các file thật sau trong repo local 
   phục vụ các file HTML trên, runtime ở `data/private/`.
   **Trang nội bộ này chỉ ở mạng nội bộ, vì nó có thể mở và xóa CV gốc. Không public port này ra Internet.**
 - `src/anonymize/README_SERVER.md` — vị trí thật trên server công ty:
-  CV gốc ở `data/private/raw/`, CV đã che ở `data/private/anonymized/`,
-  file mapping ở `data/private/audit/anonymize-mapping.csv`.
+  CV gốc ở `data/private/cv/raw/`, CV đã che ở `data/private/cv/anonymized/`,
+  file mapping ở `data/private/cv/audit/anonymize-mapping.csv`.
 
 Nếu tên route, tên hàm, tên biến trong code thật khác với ví dụ trong prompt này,
 thì **theo code thật, không theo ví dụ**. Ví dụ chỉ để hiểu ý, không phải để copy mù.
@@ -345,12 +345,12 @@ Body: { "job_id": "<job-id-thật>" }
 Backend làm theo đúng thứ tự sau, thiếu bước là không đạt:
 
 1. Tìm job theo `job_id`. Job không tồn tại thì trả lỗi, không đẩy gì.
-2. Chỉ lấy file trong thư mục CV đã che của job đó, tức là dưới `data/private/anonymized/`
+2. Chỉ lấy file trong thư mục CV đã che của job đó, tức là dưới `data/private/cv/anonymized/`
    (đường dẫn thật trên server công ty, theo `README_SERVER.md`).
    Dùng đường dẫn resolve + `is_relative_to` để chặn file ngoài thư mục.
 3. Chỉ đẩy file khi job đã DONE. Job chưa DONE thì từ chối, không đẩy file dở dang.
-4. Từ chối tuyệt đối, không có ngoại lệ: file CV gốc (`data/private/raw/`), file mapping
-   (`data/private/audit/anonymize-mapping.csv` và mọi file `*mapping*.csv`), mọi file ngoài
+4. Từ chối tuyệt đối, không có ngoại lệ: file CV gốc (`data/private/cv/raw/`), file mapping
+   (`data/private/cv/audit/anonymize-mapping.csv` và mọi file `*mapping*.csv`), mọi file ngoài
    thư mục đã che, mọi file không phải là output đã che của module anonymize.
 5. Với mỗi file đã che, gửi sang AWS bằng SCP, do backend chạy (xem mục 3.3).
 6. Sau khi gửi, kiểm tra checksum: tính `sha256` ở server công ty, chạy `sha256sum` ở AWS qua SSH,
@@ -396,7 +396,7 @@ PUSH_KEY_PATH=/home/devops/.ssh/company-push-key
 
 ```bash
 scp -i /home/devops/.ssh/company-push-key \
-  data/private/anonymized/<uuid>.pdf \
+  data/private/cv/anonymized/<uuid>.pdf \
   ec2-user@<Elastic-IP-EC2>:/home/ec2-user/data/anonymized/
 ```
 
@@ -429,7 +429,7 @@ Làm đúng thứ tự này, trên đúng máy được ghi:
    **giữ nguyên** rule SSH từ IP nhà Đạo. Không mở SSH `0.0.0.0/0`.
 4. Test SCP bằng tay với 1 file đã che **tổng hợp** trước, chưa dùng file thật:
    ```bash
-   scp -i ~/.ssh/company-push-key data/private/anonymized/<file-tong-hop>.pdf ec2-user@<Elastic-IP-EC2>:~/data/anonymized/
+   scp -i ~/.ssh/company-push-key data/private/cv/anonymized/<file-tong-hop>.pdf ec2-user@<Elastic-IP-EC2>:~/data/anonymized/
    ```
    Mở viewer trên AWS, thấy file đó thì mới bật nút cho file thật.
    Test tay thành công thì mới test nút trên giao diện.
@@ -518,7 +518,7 @@ Tương tự, mở PR Gói 2, chờ merge, rồi mới test nút trên server c�
 
 - [ ] Nút "Đẩy lên AWS" chỉ bật khi job DONE, nằm trên `anonymizer/storage.html`, không động vào nút Drive.
 - [ ] Frontend không chứa key/token, không gọi trực tiếp sang AWS.
-- [ ] Backend chỉ đẩy file đã che dưới `data/private/anonymized/`, từ chối file gốc và mapping.
+- [ ] Backend chỉ đẩy file đã che dưới `data/private/cv/anonymized/`, từ chối file gốc và mapping.
 - [ ] Checksum khớp mới đánh dấu pushed, file trùng thì skip, file lỗi thì báo riêng, không chặn file khác.
 - [ ] Audit log đủ `job_id`, tên file UUID, `sha256`, thời gian, kết quả, không có PII/key.
 - [ ] Không xóa file ở server công ty sau khi đẩy.

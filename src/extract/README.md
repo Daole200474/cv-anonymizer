@@ -12,6 +12,7 @@ Module này đọc PDF đã che và ghi JSON có cấu trúc theo schema v1.0, k
 - [src/cv_extraction/](src/cv_extraction/) — extraction package, readers, schema, and review builder / package extraction.
 - [tests/](tests/) — extraction tests / test extraction.
 - [extracted_cv_sample.json](extracted_cv_sample.json) — schema v1.0 sample / mẫu schema v1.0.
+- Placeholder chuẩn là `[FULL_NAME]`, `[EMAIL]`, `[+84_PHONE]`, `[SCHOOL]` và `[ORGANIZATION]`. Suffix số như `[ORGANIZATION_1]` chỉ dùng khi cần phân biệt nhiều occurrence và phải được ghi trong `uncertain_fields`.
 - [models/](models/) — local ignored model cache; never commit it.
 - `.venv/`, `__pycache__/`, `.pytest_cache/`, `.ruff_cache/` — local generated environment/cache; never commit them.
 - Runtime JSON, manifests, and HTML reviews are written to `data/private/`, not this directory.
@@ -44,7 +45,7 @@ cd C:\Users\DaoLe\Documents\KLTN\cv-anonymizer\src\extract
 .\.venv\Scripts\Activate.ps1
 ```
 
-Choose one reader. The script reads all anonymized PDFs from `data/private/anonymized/` and writes JSON plus `manifest.json` to `data/private/extracted/`:
+Choose one reader. The script reads all anonymized PDFs from `data/private/cv/anonymized/` and writes JSON plus `manifest.json` to `data/private/cv/extracted/`:
 
 ```powershell
 # Recommended fallback chain: Docling -> MinerU -> PyMuPDF
@@ -64,6 +65,14 @@ Optional Gemini enrichment reads `LLM_API_KEY` and `LLM_MODEL` from the environm
 .\scripts\run-cv-extract.ps1 -Reader pymupdf -Llm
 ```
 
+The enrichment prompt is provider/model-independent: it requires JSON-only output
+matching [`extracted_cv_sample.json`](extracted_cv_sample.json). The post-processor
+normalizes common model variations (string-or-array fields, `tools_and_frameworks`,
+GPA text, `YYYY/M` dates, nested projects and language objects), then validates the
+contract before writing a file. Values that are inferred, ambiguous or estimated
+must be listed in `uncertain_fields`; they are never silently converted into facts.
+This makes changing `LLM_MODEL` safe without changing the downstream scoring code.
+
 To create and open an offline visual review for one document, where `<document-id>` matches both the anonymized PDF and extracted JSON:
 
 ```powershell
@@ -71,7 +80,7 @@ cd C:\Users\DaoLe\Documents\KLTN\cv-anonymizer\src\extract
 .\scripts\run-cv-review.ps1 -DocumentId <document-id>
 ```
 
-The review HTML is created in `data/private/reviews/`. Do not commit files from `data/private/` or API keys.
+The review HTML is created in `data/private/cv/reviews/`. Do not commit files from `data/private/` or API keys.
 
 ### Candidate dashboard / Dashboard trực quan ứng viên
 
@@ -82,8 +91,17 @@ cd C:\Users\DaoLe\Documents\KLTN\cv-anonymizer\src\extract
 .\scripts\run-cv-dashboard.ps1
 ```
 
-Choose one JSON from `data/private/extracted/`. Optionally paste a JD or choose a `.txt`/`.md` JD file. To customize role matching, choose `ui/role_profiles.json`; the default profiles are QA/Tester, Automation QA, Backend, Frontend and Data Analyst.
+Choose one JSON from `data/private/cv/extracted/`. Optionally paste a JD or choose a `.txt`/`.md` JD file. To customize role matching, choose `ui/role_profiles.json`; the default profiles are QA/Tester, Automation QA, Backend, Frontend and Data Analyst.
 
 For a safe demo without CV data, use one of the synthetic files in `ui/demo-data/`: `candidate-qa.json`, `candidate-frontend.json` or `candidate-data.json`. Matching JD examples are available as `jd-manual-tester.txt`, `jd-frontend.txt`, `jd-automation-qa.txt`, `jd-backend-developer.txt` and `jd-data-analyst.txt`.
 
 The six cards show extracted facts only: technical skills, tools, experience, education/GPA, certifications and languages. JD matching and role fit are derived review signals, not hiring decisions. Do not open or commit real CVs or files from `data/private/`.
+
+To compare several synthetic/extracted candidates against a normalized JD JSON, open the offline ranking dashboard:
+
+```powershell
+cd C:\Users\DaoLe\Documents\KLTN\cv-anonymizer\src\extract
+.\scripts\run-cv-ranking.ps1
+```
+
+Select multiple candidate JSON files and `data/private/scored/<run-id>/normalized-jd.json`. The page sorts candidates by derived score and does not make network requests.
