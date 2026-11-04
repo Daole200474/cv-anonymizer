@@ -169,7 +169,10 @@ def test_public_posted_date_and_job_edit(tmp_path, monkeypatch):
     jid = created.headers["location"].rsplit("/", 1)[-1]
     initial = ui.db().execute("select open_at from jobs where id=?", (jid,)).fetchone()[0]
     assert initial
-    assert "Đăng tuyển:" in client.get("/jobs/open").text
+    listing = client.get("/jobs/open").text
+    assert 'class="posted-date"' in listing
+    assert ui.display_date(initial) in listing
+    assert ui.display_datetime(initial) not in listing
     edit = client.get(f"/jobs/{jid}/edit")
     assert edit.status_code == 200
     updated = client.post(f"/jobs/{jid}/edit", data={"title": "Updated QA", "description": "New summary", "role": "Manual Tester", "skills": "SQL", "max_submissions": "15", "open_at": "2026-01-01T08:00"}, follow_redirects=False)

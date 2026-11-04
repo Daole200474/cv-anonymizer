@@ -63,6 +63,15 @@ def display_datetime(value: str | None) -> str:
         return "Chưa ghi nhận"
 
 
+def display_date(value: str | None) -> str:
+    if not value:
+        return "Chưa ghi nhận"
+    try:
+        return datetime.fromisoformat(value).astimezone(timezone(timedelta(hours=7))).strftime("%d/%m/%Y")
+    except ValueError:
+        return "Chưa ghi nhận"
+
+
 def datetime_local_value(value: str | None) -> str:
     if not value:
         return ""
@@ -251,7 +260,7 @@ def home(request: Request):
 def open_jobs(request: Request):
     rows = db().execute("select * from jobs where visibility='public' and status='open' order by rowid desc").fetchall()
     jobs = [row for row in rows if job_is_open(row)]
-    return templates.TemplateResponse(request=request, name="open_jobs.html", context={"jobs": jobs, "display_datetime": display_datetime})
+    return templates.TemplateResponse(request=request, name="open_jobs.html", context={"jobs": jobs, "display_date": display_date})
 
 
 @app.get("/recruiter/login", response_class=HTMLResponse)
