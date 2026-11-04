@@ -36,8 +36,10 @@ Required JSON shape:
 
 Extraction rules:
 - The input is already anonymized. Never recover, guess, or replace PII. Preserve tags
-  exactly, including [NAME], [FULL_NAME], [EMAIL], [+84_PHONE], [SCHOOL], and
-  [ORGANIZATION] or [ORGANIZATION_1]. A redaction tag is valid evidence.
+  exactly. Canonical tags are [FULL_NAME], [EMAIL], [+84_PHONE], [SCHOOL], and
+  [ORGANIZATION]. If several occurrences of one entity type must be distinguished,
+  numbered variants such as [ORGANIZATION_1] are allowed and must be documented in
+  uncertain_fields; never invent a real identity.
 - Extract only evidence present in the CV text. Missing values are null, [] or
   "Not specified"; never invent a company, school, date, language, score, project,
   GPA, certification, or job title.
