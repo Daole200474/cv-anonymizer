@@ -46,6 +46,23 @@ def local_datetime_iso(value: str) -> str | None:
     return parsed.isoformat()
 
 
+def opened_timestamp(scheduled: str | None) -> str:
+    if scheduled:
+        opening = datetime.fromisoformat(scheduled)
+        if opening > datetime.now(timezone.utc):
+            return scheduled
+    return now_iso()
+
+
+def display_datetime(value: str | None) -> str:
+    if not value:
+        return "Chưa ghi nhận"
+    try:
+        return datetime.fromisoformat(value).astimezone(timezone(timedelta(hours=7))).strftime("%H:%M %d/%m/%Y")
+    except ValueError:
+        return "Chưa ghi nhận"
+
+
 def db() -> sqlite3.Connection:
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(DB_PATH)
@@ -55,7 +72,7 @@ def db() -> sqlite3.Connection:
         """create table if not exists jobs (
             id text primary key, recruiter_id text not null, title text not null,
             description text not null, jd_input text not null default '{}',
-            status text not null default 'draft', open_at text, close_at text,
+            status text not null default 'draft', open_at text, close_at text, last_opened_at text,
             max_submissions integer, close_when_qualified integer not null default 0,
             qualified_threshold real, qualified_target integer, scoring_weights text not null default '{}',
             visibility text not null default 'public'
@@ -67,6 +84,7 @@ def db() -> sqlite3.Connection:
         "status": "text not null default 'draft'",
         "open_at": "text",
         "close_at": "text",
+        "last_opened_at": "text",
         "max_submissions": "integer",
         "close_when_qualified": "integer not null default 0",
         "qualified_threshold": "real",
@@ -259,7 +277,7 @@ def jobs(request: Request):
     conn = db()
     rows = conn.execute("select * from jobs where recruiter_id=? order by rowid desc", (rid,)).fetchall()
     counts = {"active": sum(job_is_open(row) for row in rows), "submissions": sum(conn.execute("select count(*) from submissions where job_id=?", (row["id"],)).fetchone()[0] for row in rows)}
-    return templates.TemplateResponse(request=request, name="jobs.html", context={"jobs": rows, "counts": counts})
+    return templates.TemplateResponse(request=request, name="jobs.html", context={"jobs": rows, "counts": counts, "display_datetime": display_datetime})
 
 
 @app.post("/jobs")
@@ -350,7 +368,7 @@ async def create_job(
     if validation_status != "valid":
         status = "draft"
     jd_input = {"source_type": source_type, "file_name": file_name, "raw_text": raw_text if input_mode == "text" else "", "fields": fields if input_mode == "structured" else {}, "normalized": normalized, "validation_status": validation_status, "validation_error": validation_error}
-    conn.execute("insert into jobs (id,recruiter_id,title,description,jd_input,status,open_at,close_at,max_submissions,close_when_qualified,qualified_threshold,qualified_target,scoring_weights,visibility) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (jid, rid, title.strip(), description.strip(), json.dumps(jd_input, ensure_ascii=False), status, open_at or None, close_at or None, int(max_submissions) if max_submissions else None, 1 if close_when_qualified else 0, float(qualified_threshold) if qualified_threshold else None, int(qualified_target) if qualified_target else None, json.dumps(weights), "public"))
+    conn.execute("insert into jobs (id,recruiter_id,title,description,jd_input,status,open_at,close_at,last_opened_at,max_submissions,close_when_qualified,qualified_threshold,qualified_target,scoring_weights,visibility) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (jid, rid, title.strip(), description.strip(), json.dumps(jd_input, ensure_ascii=False), status, open_at or None, close_at or None, opened_timestamp(open_at) if status == "open" else None, int(max_submissions) if max_submissions else None, 1 if close_when_qualified else 0, float(qualified_threshold) if qualified_threshold else None, int(qualified_target) if qualified_target else None, json.dumps(weights), "public"))
     conn.commit()
     return RedirectResponse(f"/jobs/{jid}", status_code=303)
 
@@ -361,13 +379,16 @@ def update_job_status(request: Request, job_id: str, status: str = Form(...)):
     if not rid or status not in JOB_STATUSES:
         return HTMLResponse("Invalid request", status_code=400)
     conn = db()
-    job = conn.execute("select jd_input from jobs where id=? and recruiter_id=?", (job_id, rid)).fetchone()
+    job = conn.execute("select jd_input,status,open_at from jobs where id=? and recruiter_id=?", (job_id, rid)).fetchone()
     if job is None:
         return HTMLResponse("Not found", status_code=404)
     jd = parse_json(job["jd_input"], {})
     if status == "open" and jd.get("validation_status") != "valid":
         return HTMLResponse("JD must be normalized and validated before publishing", status_code=409)
-    conn.execute("update jobs set status=? where id=? and recruiter_id=?", (status, job_id, rid))
+    if status == "open" and job["status"] != "open":
+        conn.execute("update jobs set status=?,last_opened_at=? where id=? and recruiter_id=?", (status, opened_timestamp(job["open_at"]), job_id, rid))
+    else:
+        conn.execute("update jobs set status=? where id=? and recruiter_id=?", (status, job_id, rid))
     conn.commit()
     return RedirectResponse(f"/jobs/{job_id}", status_code=303)
 

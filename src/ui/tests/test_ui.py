@@ -141,3 +141,21 @@ def test_qualified_target_closes_only_after_enough_scored_cvs(tmp_path, monkeypa
     conn.execute("update submissions set score=90 where id='70'")
     conn.commit()
     assert b"QA" not in client.get("/jobs/open").content
+
+
+def test_job_posted_time_tracks_latest_open_transition(tmp_path, monkeypatch):
+    monkeypatch.setattr(ui, "DB_PATH", tmp_path / "test.sqlite3")
+    client = TestClient(ui.app)
+    client.post("/login", data={"username": "demo", "password": "demo-local-only"})
+    created = client.post("/jobs", data={"title": "QA", "status": "open"}, follow_redirects=False)
+    jid = created.headers["location"].rsplit("/", 1)[-1]
+    first = ui.db().execute("select last_opened_at from jobs where id=?", (jid,)).fetchone()[0]
+    assert first
+    client.post(f"/jobs/{jid}/status", data={"status": "closed"})
+    conn = ui.db()
+    conn.execute("update jobs set last_opened_at='2020-01-01T00:00:00+00:00' where id=?", (jid,))
+    conn.commit()
+    client.post(f"/jobs/{jid}/status", data={"status": "open"})
+    latest = ui.db().execute("select last_opened_at from jobs where id=?", (jid,)).fetchone()[0]
+    assert latest != "2020-01-01T00:00:00+00:00"
+    assert b"\xc4\x90\xc4\x83ng tuy\xe1\xbb\x83n l\xc3\xbac" in client.get("/jobs").content
