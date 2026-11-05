@@ -17,7 +17,8 @@ TOP_LEVEL = {
 
 
 def sample_schema() -> dict[str, Any]:
-    return json.loads((Path(__file__).with_name("extracted_cv_sample.json")).read_text(encoding="utf-8"))
+    sample_path = Path(__file__).resolve().parents[2] / "schemas" / "extracted_cv_sample.json"
+    return json.loads(sample_path.read_text(encoding="utf-8"))
 
 
 def _list_value(value: Any) -> list[Any]:

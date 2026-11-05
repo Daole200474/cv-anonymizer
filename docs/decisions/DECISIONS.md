@@ -27,7 +27,7 @@ Keep raw CVs local-only and prevent extract, scoring, and UI modules from readin
 
 **Status:** proposed
 
-Treat `src/extract/extracted_cv_sample.json` as the extraction contract until a newer decision is accepted.
+Treat `src/extract/schemas/extracted_cv_sample.json` as the extraction contract until a newer decision is accepted.
 
 ## ADR-004: Reader and validation policy
 

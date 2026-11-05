@@ -9,7 +9,7 @@ From the repository root:
 ```powershell
 .\src\scoring\scripts\run-scoring.ps1 `
   -CvDir .\src\scoring\examples\cv `
-  -Jd .\src\scoring\examples\jd-qa.json
+  -Jd .\src\scoring\examples\jd\jd-qa.json
 ```
 
 Runtime output is written to `data/private/scored/<run-id>/` unless `-OutputDir` is provided. It contains `normalized-jd.json`, `results.json`, `manifest.json`, and `ranking.html`.

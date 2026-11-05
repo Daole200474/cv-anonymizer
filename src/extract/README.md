@@ -11,7 +11,8 @@ Module này đọc PDF đã che và ghi JSON có cấu trúc theo schema v1.0, k
 - [scripts/](scripts/) — PowerShell and Python entrypoints for extraction and review / entrypoint PowerShell và Python.
 - [src/cv_extraction/](src/cv_extraction/) — extraction package, readers, schema, and review builder / package extraction.
 - [tests/](tests/) — extraction tests / test extraction.
-- [extracted_cv_sample.json](extracted_cv_sample.json) — schema v1.0 sample / mẫu schema v1.0.
+- [schemas/](schemas/) — canonical schema samples and contracts / mẫu và contract schema chuẩn.
+- [schemas/extracted_cv_sample.json](schemas/extracted_cv_sample.json) — schema v1.0 sample / mẫu schema v1.0.
 - Placeholder chuẩn là `[FULL_NAME]`, `[EMAIL]`, `[+84_PHONE]`, `[SCHOOL]` và `[ORGANIZATION]`. Suffix số như `[ORGANIZATION_1]` chỉ dùng khi cần phân biệt nhiều occurrence và phải được ghi trong `uncertain_fields`.
 - [models/](models/) — local ignored model cache; never commit it.
 - `.venv/`, `__pycache__/`, `.pytest_cache/`, `.ruff_cache/` — local generated environment/cache; never commit them.

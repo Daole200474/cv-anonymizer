@@ -26,7 +26,7 @@ và đánh giá độ phù hợp với mô tả công việc.
    (branch docs/extract-method, PR #41) — phương pháp trích xuất chuẩn.
 3. `docs/decisions/` — chỉ ADR nào ghi `accepted` mới là quyết định có
    hiệu lực. ADR nào ghi `proposed` thì KHÔNG được coi là đã chốt.
-4. `src/extract/extracted_cv_sample.json` trên main — mẫu JSON schema v1.0
+4. `src/extract/schemas/extracted_cv_sample.json` trên main — mẫu JSON schema v1.0
    chuẩn. Đây là chuẩn để đối chiếu, không phải file cũ có `end_date:
    "Present"` hay GPA dạng chuỗi.
 5. Code hiện có trong `src/anonymize/`, `src/extract/`, `src/scoring/`,
