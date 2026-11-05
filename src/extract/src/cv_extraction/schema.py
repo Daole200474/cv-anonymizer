@@ -1,4 +1,9 @@
-"""Schema v1.0 helpers and rule validation for extracted CV JSON."""
+"""Schema v1.0 helpers and rule validation for extracted CV JSON.
+
+The contract has two layers: fields required by deterministic scoring and
+optional display/training fields. Optional collections may be omitted by a
+reader; normalization fills them with empty arrays for a stable runtime shape.
+"""
 
 from __future__ import annotations
 
@@ -13,6 +18,11 @@ TOP_LEVEL = {
     "activities", "awards", "candidate_profile", "certifications", "contact",
     "document_id", "education", "extraction_metadata", "personal_projects",
     "schema_version", "skills", "uncertain_fields", "work_experience",
+}
+REQUIRED_TOP_LEVEL = {
+    "candidate_profile", "contact", "document_id", "education",
+    "extraction_metadata", "personal_projects", "schema_version", "skills",
+    "uncertain_fields", "work_experience",
 }
 
 
@@ -113,7 +123,7 @@ def normalize_payload(payload: dict[str, Any], *, document_id: str, anonymized_i
     result["candidate_profile"].setdefault("total_years_experience", {"value": 0, "derived": True})
     if not isinstance(result.get("contact"), dict):
         result["contact"] = {}
-    result["contact"].setdefault("name", "[NAME]")
+    result["contact"].setdefault("name", "[FULL_NAME]")
     result["contact"].setdefault("email", None)
     result["contact"].setdefault("phone", None)
     result["contact"].setdefault("location", None)
@@ -195,7 +205,7 @@ def normalize_payload(payload: dict[str, Any], *, document_id: str, anonymized_i
 
 def validate_payload(payload: dict[str, Any], source_text: str = "") -> list[str]:
     errors: list[str] = []
-    missing = TOP_LEVEL - set(payload)
+    missing = REQUIRED_TOP_LEVEL - set(payload)
     extra = set(payload) - TOP_LEVEL
     if missing:
         errors.append(f"missing_top_level={','.join(sorted(missing))}")

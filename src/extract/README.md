@@ -14,7 +14,8 @@ Module này đọc PDF đã che và ghi JSON có cấu trúc theo schema v1.0, k
 - [tests/](tests/) — extraction tests / test extraction.
 - [schemas/](schemas/) — canonical CV and JD schema samples and contracts / mẫu và contract schema CV, JD chuẩn.
 - [schemas/extracted_cv_sample.json](schemas/extracted_cv_sample.json) — schema v1.0 sample / mẫu schema v1.0.
-- [schemas/jd_sample.json](schemas/jd_sample.json) — normalized JD JSON sample / mẫu JD JSON chuẩn hóa.
+- [schemas/jd_sample.json](schemas/jd_sample.json) — normalized JD JSON v1.1 sample / mẫu JD JSON chuẩn hóa.
+- The CV extractor runs once. Scoring reads only the six required matching groups; optional display fields are never required for scoring.
 - Placeholder chuẩn là `[FULL_NAME]`, `[EMAIL]`, `[+84_PHONE]`, `[SCHOOL]` và `[ORGANIZATION]`. Suffix số như `[ORGANIZATION_1]` chỉ dùng khi cần phân biệt nhiều occurrence và phải được ghi trong `uncertain_fields`.
 - [models/](models/) — local ignored model cache; never commit it.
 - `.venv/`, `__pycache__/`, `.pytest_cache/`, `.ruff_cache/` — local generated environment/cache; never commit them.

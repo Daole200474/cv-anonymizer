@@ -47,6 +47,7 @@ TECHNICAL_TERMS = {
     "redis", "postman", "swagger", "jira", "trello", "selenium", "figma", "pytorch", "tensorflow", "kubernetes",
     "manual testing", "api testing", "ui/ux testing", "black-box testing", "white-box testing", "regression testing",
     "functional testing", "integration testing", "system testing", "uat", "restful api", "graphql", "aws", "azure",
+    "test case design", "test cases", "test scenario", "test scenarios",
 }
 LANGUAGE_NAMES = {"english", "vietnamese", "tiếng anh", "tiếng việt", "japanese", "korean", "chinese", "ielts", "toeic"}
 ROLE_WORDS = re.compile(r"\b(developer|engineer|tester|testing|qa|qc|analyst|intern|manager|designer|architect|devops|manual|software|full[- ]?stack|backend|frontend|lập trình|kiểm thử|thực tập|quản lý)\b", re.IGNORECASE)
@@ -359,6 +360,19 @@ def _fallback_skills(lines: list[str]) -> tuple[list[str], list[str]]:
     return _dedupe(technical), _dedupe(tools)
 
 
+def _skills_from_evidence(sections: dict[str, list[str]]) -> list[str]:
+    """Promote explicit testing actions in responsibilities/projects to skills."""
+    text = " ".join(line for values in sections.values() for line in values).casefold()
+    promoted: list[str] = []
+    if re.search(r"regression testing|regression test|test hồi quy|kiểm thử hồi quy", text):
+        promoted.append("Regression Testing")
+    if re.search(r"test case design|design(?:ed|ing)?\s+\d*\s*test cases|thiết kế\s+\d*\s*test cases|viết\s+(?:test case|test cases)", text):
+        promoted.append("Test case design")
+    if re.search(r"test scenario|test scenarios|kịch bản kiểm thử", text):
+        promoted.append("Test scenario design")
+    return _dedupe(promoted)
+
+
 def _target_role(header: list[str], sections: dict[str, list[str]]) -> str:
     candidates = header[:20] + sections.get("summary", [])[:8]
     all_text = " ".join(line for values in sections.values() for line in values[:80])
@@ -548,6 +562,7 @@ def extract_document(path: Path, classifier: SectionClassifier, reader: str = "p
     lines = extract_blocks(path, reader=reader)
     sections = split_sections(lines, classifier)
     technical, tools, domain, soft, languages = _technical_skills(sections.get("skills", []))
+    technical = _dedupe([*technical, *_skills_from_evidence(sections)])
     if not technical and not tools:
         technical, tools = _fallback_skills(lines)
     role = _target_role(sections.get("header", []), sections)

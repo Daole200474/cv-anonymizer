@@ -1,25 +1,36 @@
 {
-  "jd_id": "synthetic-qa-001",
-  "title": "Synthetic QA Engineer",
+  "schema_version": "1.1",
+  "jd_id": "qa-001",
+  "title": "QA Engineer",
   "role": "Manual Tester",
   "must_have": {
-    "skills": ["API testing", "regression testing"],
-    "tools": ["Postman"],
+    "skills": [
+      "API testing",
+      "Regression Testing",
+      "Test case design"
+    ],
+    "tools": [
+      "Postman",
+      "Jira"
+    ],
     "min_years_experience": 2,
-    "projects": [],
-    "education": [],
-    "certifications": [],
-    "languages": []
+    "education": ["Information Technology"],
+    "certifications": ["ISTQB Foundation"],
+    "languages": ["English"],
+    "project_domains": ["E-commerce", "CRM"]
   },
   "nice_to_have": {
-    "skills": ["test case design"],
-    "tools": ["Jira"],
-    "min_years_experience": null,
-    "projects": [],
+    "skills": ["SQL"],
+    "tools": ["Selenium"],
     "education": [],
     "certifications": [],
-    "languages": []
+    "languages": [],
+    "project_domains": ["ERP"]
   },
+  "responsibilities": [
+    "Design and execute manual test cases.",
+    "Report and track defects with the team."
+  ],
   "weights": {
     "skills": 0.30,
     "tools": 0.25,
@@ -28,6 +39,21 @@
     "education_certifications": 0.10,
     "languages": 0.05
   },
-  "uncertain_fields": [],
-  "source": {"type": "synthetic", "parser": "manual", "confidence": 1.0}
+  "scoring_rules": {
+    "must_have_mode": "soft_match",
+    "experience_mode": "ratio_to_minimum",
+    "exclude_unspecified_criteria": true,
+    "case_insensitive_matching": true,
+    "search_responsibilities": true
+  },
+  "uncertain_fields": [
+    {
+      "field": "nice_to_have.education",
+      "note": "JD không yêu cầu rõ tiêu chí này."
+    }
+  ],
+  "source": {
+    "type": "synthetic",
+    "parser": "manual"
+  }
 }

@@ -87,7 +87,16 @@
     }
   ],
   "skills": {
-    "technical_skills": ["Manual Testing", "Black-box Testing", "White-box Testing", "API Testing", "UI/UX Testing", "Root-cause Analysis"],
+    "technical_skills": [
+      "Manual Testing",
+      "Black-box Testing",
+      "White-box Testing",
+      "API Testing",
+      "UI/UX Testing",
+      "Regression Testing",
+      "Test case design",
+      "Root-cause Analysis"
+    ],
     "tools": ["Jira Software", "Postman", "SQL", "Node.js", "Git"],
     "domain_knowledge": ["CRM", "E-commerce", "ERP"],
     "soft_skills": ["Problem Solving", "Teamwork", "Communication"],

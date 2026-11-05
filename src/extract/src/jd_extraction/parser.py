@@ -20,7 +20,7 @@ DEFAULT_WEIGHTS = {
     "education_certifications": 0.10,
     "languages": 0.05,
 }
-LIST_FIELDS = ("skills", "tools", "projects", "education", "certifications", "languages")
+LIST_FIELDS = ("skills", "tools", "education", "certifications", "languages", "project_domains")
 
 
 class JDValidationError(ValueError):
@@ -58,21 +58,21 @@ class GeminiJDParser:
         prompt = (
             "You are a deterministic job-description extraction engine. Return ONLY one valid JSON object; "
             "never return Markdown or commentary.\n\n"
-            "SCHEMA: jd_id, title, role, must_have, nice_to_have, weights, uncertain_fields, source.\n"
+            "SCHEMA: schema_version, jd_id, title, role, must_have, nice_to_have, responsibilities, weights, scoring_rules, uncertain_fields, source.\n"
             "Each must_have/nice_to_have object contains exactly: skills, tools, min_years_experience, "
-            "projects, education, certifications, languages. Lists are arrays; unknown scalar values are null.\n\n"
+            "education, certifications, languages, project_domains. Omit categories not mentioned.\n\n"
             "RULES:\n"
             "- Extract only requirements explicitly supported by the JD. Do not invent a tool, degree, year, "
             "language, certificate, project, or role.\n"
             "- Required/Must have/Bắt buộc goes to must_have. Preferred/Nice to have/Lợi thế goes to nice_to_have.\n"
             "- tools contains named software, frameworks, databases, platforms, or standards such as Postman, "
             "Jira, Selenium, SQL, Git, or OWASP Top 10. Do not put laptop, salary, location, benefits, or personality in tools.\n"
-            "- skills contains capabilities and methods. projects contains named project domains or systems only "
-            "when the JD requests that experience. education/certifications/languages are separate.\n"
+            "- skills contains capabilities and methods. project_domains contains domains such as E-commerce, CRM, or ERP; "
+            "do not invent named projects. education/certifications/languages are separate.\n"
             "- Extract an explicit number of years into min_years_experience. If the JD does not state years, use null; "
             "do not infer 0 from a junior title.\n"
             "- If title or role is inferred from context, keep the value but add an uncertain_fields entry with a reason.\n"
-            "- Use empty arrays for categories not mentioned. Preserve the source language.\n"
+            "- Omit categories not mentioned instead of creating meaningless empty arrays. Preserve the source language.\n"
             "- weights must be exactly skills 0.30, tools 0.25, experience 0.20, projects 0.10, "
             "education_certifications 0.10, languages 0.05 unless a user-supplied override is provided.\n\n"
             f"JOB DESCRIPTION:\n{text}"
@@ -162,10 +162,29 @@ def _as_list(value: Any) -> list[str]:
     return list(dict.fromkeys(result))
 
 
+def _canonical_tool(value: str) -> str:
+    aliases = {
+        "jira software": "Jira",
+        "jira tool": "Jira",
+        "postman api": "Postman",
+        "microsoft sql server": "SQL Server",
+    }
+    return aliases.get(value.casefold(), value)
+
+
 def _bucket(value: Any) -> dict[str, Any]:
     value = value if isinstance(value, dict) else {}
-    output = {field: _as_list(value.get(field)) for field in LIST_FIELDS}
-    output["education_certifications"] = list(dict.fromkeys(output["education"] + output["certifications"]))
+    output = {
+        field: _as_list(value.get(field))
+        for field in LIST_FIELDS
+        if value.get(field) not in (None, "", [])
+    }
+    if "tools" in output:
+        output["tools"] = list(dict.fromkeys(_canonical_tool(item) for item in output["tools"]))
+    if "projects" in value and "project_domains" not in output:
+        domains = _as_list(value.get("projects"))
+        if domains:
+            output["project_domains"] = domains
     years = value.get("min_years_experience")
     if years in (None, "", "unknown"):
         output["min_years_experience"] = None
@@ -202,7 +221,15 @@ def validate_jd(payload: dict[str, Any]) -> dict[str, Any]:
         "nice_to_have": _bucket(payload.get("nice_to_have")),
         "weights": normalized_weights,
         "uncertain_fields": payload.get("uncertain_fields") if isinstance(payload.get("uncertain_fields"), list) else [],
-        "source": payload.get("source") if isinstance(payload.get("source"), dict) else {"type": "json", "parser": "manual", "confidence": 1.0},
+        "responsibilities": _as_list(payload.get("responsibilities")),
+        "scoring_rules": payload.get("scoring_rules") if isinstance(payload.get("scoring_rules"), dict) else {
+            "must_have_mode": "soft_match",
+            "experience_mode": "ratio_to_minimum",
+            "exclude_unspecified_criteria": True,
+            "case_insensitive_matching": True,
+            "search_responsibilities": True,
+        },
+        "source": payload.get("source") if isinstance(payload.get("source"), dict) else {"type": "json", "parser": "manual"},
     }
     return output
 
