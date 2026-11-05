@@ -8,13 +8,13 @@ From the repository root:
 
 ```powershell
 .\src\scoring\scripts\run-scoring.ps1 `
-  -CvDir .\src\extract\ui\demo-data `
+  -CvDir .\src\scoring\examples\cv `
   -Jd .\src\scoring\examples\jd-qa.json
 ```
 
 Runtime output is written to `data/private/scored/<run-id>/` unless `-OutputDir` is provided. It contains `normalized-jd.json`, `results.json`, `manifest.json`, and `ranking.html`.
 
-Open `ranking.html` directly, or use `src/extract/scripts/run-cv-ranking.ps1` for the interactive offline dashboard.
+Open the generated `ranking.html` directly when you need the deterministic scoring report. The former standalone JSON dashboard has been removed; this report is generated from validated CV/JD JSON by the scoring command.
 
 ## Normalize a TXT/Markdown JD with Gemini
 
@@ -22,8 +22,8 @@ Set `LLM_API_KEY`, `LLM_MODEL`, and optionally `LLM_GEMINI_BASE_URL` in the curr
 
 ```powershell
 .\src\scoring\scripts\run-scoring.ps1 `
-  -CvDir .\src\extract\ui\demo-data `
-  -Jd .\src\extract\ui\demo-data\jd-manual-tester.txt `
+  -CvDir .\src\scoring\examples\cv `
+  -Jd .\src\scoring\examples\jd\jd-manual-tester.txt `
   -WeightsJson "{`"skills`":0.30,`"tools`":0.25,`"experience`":0.20,`"projects`":0.10,`"education_certifications`":0.10,`"languages`":0.05}"
 ```
 
