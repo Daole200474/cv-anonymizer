@@ -9,6 +9,9 @@ from typing import Any
 from .jd import validate_jd
 
 CRITERIA = ("skills", "tools", "experience", "projects", "education_certifications", "languages")
+# The public scoring weight remains named ``projects`` for schema compatibility;
+# JD v1.0 stores the corresponding requirements under ``project_domains``.
+JD_CRITERION_KEYS = {"projects": "project_domains"}
 
 
 def _norm(value: Any) -> str:
@@ -99,7 +102,7 @@ def score_cv(cv: dict[str, Any], jd: dict[str, Any]) -> dict[str, Any]:
     candidates = _candidate_groups(cv)
     criteria: dict[str, Any] = {}
     for criterion in CRITERIA:
-        jd_key = "project_domains" if criterion == "projects" else criterion
+        jd_key = JD_CRITERION_KEYS.get(criterion, criterion)
         must = [*_values(jd["must_have"].get(jd_key))]
         nice = [*_values(jd["nice_to_have"].get(jd_key))]
         criteria[criterion] = _criterion_score(must, nice, candidates[criterion])

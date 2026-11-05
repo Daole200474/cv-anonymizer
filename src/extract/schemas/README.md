@@ -15,6 +15,7 @@ The samples keep one extraction output per document, but the fields are separate
 The required/optional split is a contract for module ownership, not a second extraction pass. `src/scoring/` reads only the six matching criteria it needs.
 
 For JD files, empty categories may be omitted. `project_domains` replaces `projects` because a JD normally asks for domain experience, not a named project.
+The scoring weight key remains `projects` for compatibility; the scoring module explicitly maps `projects` to JD `project_domains`.
 
 ## Field order
 

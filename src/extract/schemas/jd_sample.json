@@ -35,10 +35,7 @@
     ],
     "project_domains": []
   },
-  "responsibilities": [
-    "Design and execute manual test cases.",
-    "Report and track defects with the team."
-  ],
+  "responsibilities": [],
   "weights": {
     "skills": 0.30,
     "tools": 0.25,
