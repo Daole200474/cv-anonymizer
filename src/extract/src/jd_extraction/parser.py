@@ -245,7 +245,16 @@ def normalize_jd_text(text: str, *, parser: JDParser | None = None, weights: dic
         raise JDValidationError("JD text is empty")
     parsed = (parser or provider_from_environment()).parse(text)
     parsed["weights"] = weights or dict(DEFAULT_WEIGHTS)
-    source = {"type": "txt", "parser": "llm", "confidence": 0.0, **dict(parsed.get("source") or {})}
+    raw_source = parsed.get("source")
+    if isinstance(raw_source, dict):
+        source_details = dict(raw_source)
+    elif raw_source in (None, ""):
+        source_details = {}
+    else:
+        # Some providers return ``source`` as a label/string. Keep it as a
+        # note instead of attempting ``dict(string)`` and crashing.
+        source_details = {"note": str(raw_source)}
+    source = {"type": "txt", "parser": "llm", "confidence": 0.0, **source_details}
     source.setdefault("weights_source", "override" if weights else "default")
     parsed["source"] = source
     return validate_jd(parsed)

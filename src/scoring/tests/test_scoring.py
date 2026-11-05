@@ -48,6 +48,17 @@ def test_txt_parser_uses_default_weights_when_not_overridden():
     assert parsed["source"]["weights_source"] == "default"
 
 
+def test_txt_parser_accepts_string_source_metadata():
+    class StringSourceParser:
+        def parse(self, text):
+            value = jd()
+            value["source"] = "synthetic fixture"
+            return value
+
+    parsed = normalize_jd_text("Need a tester", parser=StringSourceParser())
+    assert parsed["source"]["note"] == "synthetic fixture"
+
+
 def test_score_is_deterministic_and_contains_evidence():
     first = score_cv(cv(), jd())
     second = score_cv(cv(), jd())
