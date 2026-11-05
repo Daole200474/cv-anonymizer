@@ -70,7 +70,17 @@ jobs:
           git pull --ff-only origin "$DEPLOY_REF"
           docker compose up -d --build web
           docker compose ps web
-          curl --fail --silent --show-error --max-time 15 http://127.0.0.1:8001/ >/dev/null
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent --show-error --max-time 5 http://127.0.0.1:8001/ >/dev/null; then
+              echo "UI health check passed on attempt ${attempt}"
+              exit 0
+            fi
+            echo "UI is not ready yet (attempt ${attempt}/30); waiting 2 seconds"
+            sleep 2
+          done
+          docker compose logs --tail=100 web
+          echo "UI health check failed after 60 seconds" >&2
+          exit 1
 
       - name: Deployment summary
         env:
