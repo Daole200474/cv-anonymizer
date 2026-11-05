@@ -12,8 +12,9 @@ Module này đọc PDF đã che và ghi JSON có cấu trúc theo schema v1.0, k
 - [src/cv_extraction/](src/cv_extraction/) — CV readers, schema normalization, and review builder / xử lý CV.
 - [src/jd_extraction/](src/jd_extraction/) — JD TXT/Markdown/JSON normalization and validation / xử lý JD.
 - [tests/](tests/) — extraction tests / test extraction.
-- [schemas/](schemas/) — canonical schema samples and contracts / mẫu và contract schema chuẩn.
+- [schemas/](schemas/) — canonical CV and JD schema samples and contracts / mẫu và contract schema CV, JD chuẩn.
 - [schemas/extracted_cv_sample.json](schemas/extracted_cv_sample.json) — schema v1.0 sample / mẫu schema v1.0.
+- [schemas/jd_sample.json](schemas/jd_sample.json) — normalized JD JSON sample / mẫu JD JSON chuẩn hóa.
 - Placeholder chuẩn là `[FULL_NAME]`, `[EMAIL]`, `[+84_PHONE]`, `[SCHOOL]` và `[ORGANIZATION]`. Suffix số như `[ORGANIZATION_1]` chỉ dùng khi cần phân biệt nhiều occurrence và phải được ghi trong `uncertain_fields`.
 - [models/](models/) — local ignored model cache; never commit it.
 - `.venv/`, `__pycache__/`, `.pytest_cache/`, `.ruff_cache/` — local generated environment/cache; never commit them.
@@ -68,7 +69,7 @@ Optional Gemini enrichment reads `LLM_API_KEY` and `LLM_MODEL` from the environm
 ```
 
 The enrichment prompt is provider/model-independent: it requires JSON-only output
-matching [`extracted_cv_sample.json`](extracted_cv_sample.json). The post-processor
+matching [`schemas/extracted_cv_sample.json`](schemas/extracted_cv_sample.json). The post-processor
 normalizes common model variations (string-or-array fields, `tools_and_frameworks`,
 GPA text, `YYYY/M` dates, nested projects and language objects), then validates the
 contract before writing a file. Values that are inferred, ambiguous or estimated
