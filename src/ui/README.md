@@ -99,7 +99,7 @@ Run it from GitHub:
 1. Open **Actions → Deploy UI to AWS**.
 2. Click **Run workflow**.
 3. Enter `main` as the ref unless a reviewed branch is intentionally being tested.
-4. Confirm the UI tests pass, then open `https://app.daole.me`.
+4. Confirm the UI tests pass, then open `https://cvanonymizer.daole.me`.
 
 The workflow expects the `DEPLOY_PATH` GitHub Actions environment secret. The
 EC2 checkout must already contain this repository and Docker Compose. The
@@ -114,8 +114,8 @@ docker compose up -d --build web
 ```
 
 For Nginx, use the example config at
-[`deploy/nginx/app.daole.me.conf.example`](../../deploy/nginx/app.daole.me.conf.example),
-point `app.daole.me` to the EC2 Elastic IP, and proxy the domain to
+[`deploy/nginx/cvanonymizer.daole.me.conf.example`](../../deploy/nginx/cvanonymizer.daole.me.conf.example),
+point `cvanonymizer.daole.me` to the EC2 Elastic IP, and proxy the domain to
 `http://127.0.0.1:8001`. Do not expose port 8001 publicly. Enable HTTPS with
 Certbot after the HTTP proxy works. If a deployment is bad, check the previous
 commit with `git log --oneline -5`, check it out on EC2, and rebuild the `web`

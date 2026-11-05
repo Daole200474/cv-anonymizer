@@ -64,6 +64,7 @@ ocr_tmp/
 
 # Keep only source-control-safe placeholders in report folders
 report/*
+!report/README.md
 !report/.gitkeep
 !report/slides/
 !report/slides/.gitkeep
