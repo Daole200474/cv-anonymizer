@@ -101,9 +101,10 @@ Run it from GitHub:
 3. Enter `main` as the ref unless a reviewed branch is intentionally being tested.
 4. Confirm the UI tests pass, then open `https://app.daole.me`.
 
-The workflow expects these GitHub Actions secrets: `DEPLOY_HOST`, `DEPLOY_USER`,
-`DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS`, and `DEPLOY_PATH`. The EC2 checkout must
-already contain this repository and Docker Compose. The workflow runs:
+The workflow expects the `DEPLOY_PATH` GitHub Actions environment secret. The
+EC2 checkout must already contain this repository and Docker Compose. The
+self-hosted runner executes the deployment locally on EC2, so no SSH key is
+stored in GitHub Actions. The workflow runs:
 
 ```bash
 git fetch origin <ref>

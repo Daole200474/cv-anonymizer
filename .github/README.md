@@ -12,21 +12,19 @@ Workflow [`deploy-ui-aws.yml`](workflows/deploy-ui-aws.yml) deploys only the
 `src/ui` web service. It is manual-only: open **Actions → Deploy UI to AWS →
 Run workflow**, enter the Git ref (normally `main`), and start the workflow.
 
-The workflow runs UI tests before connecting to EC2. It then pulls the selected
+The workflow runs UI tests on GitHub-hosted infrastructure, then runs the
+deployment job directly on the self-hosted EC2 runner. It pulls the selected
 ref (normally `main`), rebuilds the `web` Docker service, and checks
 `http://127.0.0.1:8001/` on the server. It does not deploy the anonymizer API
 or the AWS viewer.
 
 Required repository/environment secrets are:
 
-- `DEPLOY_HOST` — EC2 Elastic IP or hostname.
-- `DEPLOY_USER` — SSH user, normally `ec2-user`.
-- `DEPLOY_SSH_KEY` — private deploy key.
-- `DEPLOY_KNOWN_HOSTS` — verified output from `ssh-keyscan` or a trusted host-key entry.
 - `DEPLOY_PATH` — server checkout, normally `/home/ec2-user/cv-anonymizer`.
 
-Store these under **Settings → Secrets and variables → Actions**. Never commit
-the key, `.env`, AWS credentials, or runtime data.
+Store `DEPLOY_PATH` under the `production` environment. The self-hosted runner
+removes the need to store an SSH private key in GitHub Actions. Never commit a
+key, `.env`, AWS credentials, or runtime data.
 
 The EC2 host should proxy `app.daole.me` through Nginx to the existing local
 web port `127.0.0.1:8001`. Keep port 8001 closed in the Security Group; expose
