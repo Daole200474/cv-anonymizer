@@ -4,10 +4,11 @@
   "extraction_metadata": {
     "anonymized_input": true,
     "extracted_at": "2026-10-23T23:30:00Z",
-    "source_languages": ["vi"]
+    "source_languages": [
+      "vi"
+    ]
   },
   "candidate_profile": {
-    "summary": "Sinh viên năm 4 ngành Công nghệ Thông tin tại [SCHOOL] (GPA: 3.3/4.0), tìm kiếm vị trí Thực tập sinh QC / Software Tester. Thành thạo thiết kế kịch bản kiểm thử (Black-box & White-box Testing), quản lý lỗi trên Jira, kiểm thử API bằng Postman và kiểm thử UI/UX.",
     "target_role": {
       "value": "Manual Tester - QC",
       "inferred": true,
@@ -23,21 +24,20 @@
     "name": "[FULL_NAME]",
     "email": null,
     "phone": null,
-    "location": null,
-    "links": {
-      "github": null,
-      "linkedin": null,
-      "portfolio": null
-    }
+    "location": null
   },
   "education": [
     {
+      "id": "edu-1",
       "institution": "[SCHOOL]",
       "degree": "Bachelor",
       "major": "Công nghệ Thông tin",
       "start_year": 2023,
       "end_year": 2027,
-      "gpa": {"value": 3.3, "scale": 4.0}
+      "gpa": {
+        "value": 3.3,
+        "scale": 4.0
+      }
     }
   ],
   "work_experience": [
@@ -49,9 +49,16 @@
       "end_date": null,
       "date_granularity": "month",
       "is_current": true,
+      "employment_type": null,
       "responsibilities": [
-        {"text": "Thực hiện kiểm thử chức năng và phi chức năng cho hệ thống quản lý.", "lang": "vi"},
-        {"text": "Viết tài liệu Test Case, Test Scenario theo đặc tả yêu cầu.", "lang": "vi"}
+        {
+          "text": "Thực hiện kiểm thử chức năng và phi chức năng cho hệ thống quản lý.",
+          "lang": "vi"
+        },
+        {
+          "text": "Viết tài liệu Test Case, Test Scenario theo đặc tả yêu cầu.",
+          "lang": "vi"
+        }
       ],
       "projects": [
         {
@@ -61,11 +68,25 @@
           "start_date": null,
           "end_date": null,
           "team_size": null,
-          "technologies": ["Odoo", "E-commerce Open API", "Postman", "Jira"],
+          "technologies": [
+            "Odoo",
+            "E-commerce Open API",
+            "Postman",
+            "Jira"
+          ],
           "responsibilities": [
-            {"text": "Thiết kế test cases kiểm thử luồng đồng bộ đơn hàng và tồn kho.", "lang": "vi"},
-            {"text": "Kiểm thử API tích hợp bằng Postman.", "lang": "vi"},
-            {"text": "Log và theo dõi lỗi (Bug Tracking) trên Jira.", "lang": "vi"}
+            {
+              "text": "Thiết kế test cases kiểm thử luồng đồng bộ đơn hàng và tồn kho.",
+              "lang": "vi"
+            },
+            {
+              "text": "Kiểm thử API tích hợp bằng Postman.",
+              "lang": "vi"
+            },
+            {
+              "text": "Log và theo dõi lỗi (Bug Tracking) trên Jira.",
+              "lang": "vi"
+            }
           ]
         }
       ]
@@ -79,10 +100,21 @@
       "start_date": null,
       "end_date": null,
       "team_size": null,
-      "technologies": ["Postman", "Jira", "Selenium", "Node.js"],
+      "technologies": [
+        "Postman",
+        "Jira",
+        "Selenium",
+        "Node.js"
+      ],
       "responsibilities": [
-        {"text": "Thiết kế 50+ test cases cho các luồng mượn/trả sách.", "lang": "vi"},
-        {"text": "Thực hiện test hồi quy (Regression Testing) trước khi release.", "lang": "vi"}
+        {
+          "text": "Thiết kế 50+ test cases cho các luồng mượn/trả sách.",
+          "lang": "vi"
+        },
+        {
+          "text": "Thực hiện test hồi quy (Regression Testing) trước khi release.",
+          "lang": "vi"
+        }
       ]
     }
   ],
@@ -97,37 +129,75 @@
       "Test case design",
       "Root-cause Analysis"
     ],
-    "tools": ["Jira Software", "Postman", "SQL", "Node.js", "Git"],
-    "domain_knowledge": ["CRM", "E-commerce", "ERP"],
-    "soft_skills": ["Problem Solving", "Teamwork", "Communication"],
+    "tools": [
+      "Jira",
+      "Postman",
+      "SQL",
+      "Node.js",
+      "Git"
+    ],
     "languages": [
-      {"language": "English", "proficiency": "Intermediate", "scale": "self-reported", "evidence": null}
+      {
+        "language": "English",
+        "proficiency": "Intermediate",
+        "scale": "self-reported",
+        "evidence": null
+      }
     ]
   },
   "certifications": [
-    {"name": "ISTQB Certified Tester Foundation Level (CTFL)", "issuer": "ISTQB", "year": 2025, "score": null}
-  ],
-  "awards": [
-    {"title": "Giải Ba Nghiên cứu Khoa học sinh viên cấp Khoa", "year": 2025}
-  ],
-  "activities": [
     {
-      "organization": "CLB Tin học Sinh viên",
-      "role": "Thành viên Ban Chuyên môn",
-      "description": "Hỗ trợ tổ chức workshop chia sẻ kiến thức kiểm thử phần mềm cho tân sinh viên.",
-      "start_date": "2023",
-      "end_date": "2024",
-      "date_granularity": "year"
+      "name": "ISTQB Certified Tester Foundation Level (CTFL)",
+      "issuer": "ISTQB",
+      "year": 2025,
+      "score": null
     }
   ],
   "uncertain_fields": [
-    {"field": "contact.name", "confidence": 0.5, "note": "Tên ứng viên bị che; placeholder chuẩn là [FULL_NAME]."},
-    {"field": "work_experience[0].company", "confidence": 0.5, "note": "Tên công ty bị che bằng placeholder [ORGANIZATION]."},
-    {"field": "education[0].institution", "confidence": 0.5, "note": "Tên trường bị che bằng placeholder [SCHOOL]."},
-    {"field": "contact.email", "confidence": 0.6, "note": "Không có email có thể xác minh trong input đã anonymize; null không được coi là email không tồn tại."},
-    {"field": "contact.phone", "confidence": 0.6, "note": "Không có số điện thoại có thể xác minh trong input đã anonymize; null không được coi là số điện thoại không tồn tại."},
-    {"field": "contact.location", "confidence": 0.6, "note": "Không có địa điểm có thể xác minh trong input đã anonymize."},
-    {"field": "skills.languages[0].proficiency", "confidence": 0.6, "note": "Không có bằng chứng điểm thi; giữ mức tự báo cáo Intermediate."},
-    {"field": "candidate_profile.total_years_experience", "confidence": 0.8, "note": "Derived từ 2025-03 đến thời điểm extraction 2026-10; 19 tháng = 1.58 năm, không phải dữ kiện CV ghi trực tiếp."}
+    {
+      "field": "contact.name",
+      "confidence": 0.5,
+      "note": "Tên ứng viên bị che; placeholder chuẩn là [FULL_NAME]."
+    },
+    {
+      "field": "work_experience[0].company",
+      "confidence": 0.5,
+      "note": "Tên công ty bị che bằng placeholder [ORGANIZATION]."
+    },
+    {
+      "field": "education[0].institution",
+      "confidence": 0.5,
+      "note": "Tên trường bị che bằng placeholder [SCHOOL]."
+    },
+    {
+      "field": "contact.email",
+      "confidence": 0.6,
+      "note": "Không thấy email xác minh trong CV gốc; null không có nghĩa là không có."
+    },
+    {
+      "field": "contact.phone",
+      "confidence": 0.6,
+      "note": "Không thấy số điện thoại xác minh trong CV gốc; null không có nghĩa là không có."
+    },
+    {
+      "field": "contact.location",
+      "confidence": 0.6,
+      "note": "Không thấy địa điểm xác minh trong CV gốc; null không có nghĩa là không có."
+    },
+    {
+      "field": "skills.languages[0].proficiency",
+      "confidence": 0.6,
+      "note": "Không có bằng chứng điểm thi; giữ mức tự báo cáo Intermediate."
+    },
+    {
+      "field": "candidate_profile.total_years_experience",
+      "confidence": 0.8,
+      "note": "Derived từ 2025-03 đến thời điểm extraction 2026-10; 19 tháng = 1.58 năm, không phải dữ kiện CV ghi trực tiếp."
+    },
+    {
+      "field": "work_experience[0].employment_type",
+      "confidence": 0.5,
+      "note": "Không thấy loại hình làm việc trong CV gốc; null không có nghĩa là không có."
+    }
   ]
 }

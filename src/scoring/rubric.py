@@ -52,7 +52,7 @@ def _candidate_groups(cv: dict[str, Any]) -> dict[str, list[str]]:
         # Scoring uses only explicit technical evidence; optional display fields
         # such as soft skills and domain knowledge are intentionally excluded.
         "skills": _values(skills.get("technical_skills")) + _responsibility_values(cv),
-        "tools": _values(skills.get("tools")) + _values(skills.get("tools_and_frameworks")),
+        "tools": _values(skills.get("tools")) + _values(skills.get("tools_and_frameworks")) + _responsibility_values(cv),
         "experience": _values(profile.get("total_years_experience")) + _values(cv.get("work_experience")),
         "projects": _values(cv.get("personal_projects")) + _values(cv.get("work_experience")),
         "education_certifications": _values(cv.get("education")) + _values(cv.get("certifications")),

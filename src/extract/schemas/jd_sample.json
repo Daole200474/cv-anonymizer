@@ -1,31 +1,39 @@
 {
-  "schema_version": "1.1",
-  "jd_id": "qa-001",
+  "schema_version": "1.0",
+  "jd_id": "synthetic-qa-001",
   "title": "QA Engineer",
   "role": "Manual Tester",
   "must_have": {
     "skills": [
       "API testing",
-      "Regression Testing",
+      "Regression testing",
       "Test case design"
     ],
     "tools": [
-      "Postman",
-      "Jira"
+      "Postman"
     ],
     "min_years_experience": 2,
-    "education": ["Information Technology"],
-    "certifications": ["ISTQB Foundation"],
-    "languages": ["English"],
-    "project_domains": ["E-commerce", "CRM"]
-  },
-  "nice_to_have": {
-    "skills": ["SQL"],
-    "tools": ["Selenium"],
     "education": [],
     "certifications": [],
     "languages": [],
-    "project_domains": ["ERP"]
+    "project_domains": [
+      "E-commerce",
+      "CRM"
+    ]
+  },
+  "nice_to_have": {
+    "skills": [],
+    "tools": [
+      "Jira"
+    ],
+    "education": [],
+    "certifications": [
+      "ISTQB CTFL"
+    ],
+    "languages": [
+      "English"
+    ],
+    "project_domains": []
   },
   "responsibilities": [
     "Design and execute manual test cases.",
@@ -40,20 +48,30 @@
     "languages": 0.05
   },
   "scoring_rules": {
-    "must_have_mode": "soft_match",
-    "experience_mode": "ratio_to_minimum",
-    "exclude_unspecified_criteria": true,
-    "case_insensitive_matching": true,
-    "search_responsibilities": true
+    "must_have_mode": "soft",
+    "experience_scoring": "proportional",
+    "empty_group_rule": "exclude_and_renormalize",
+    "matching": "case_insensitive_and_normalized",
+    "evidence_source": "skills_and_responsibilities"
   },
   "uncertain_fields": [
     {
-      "field": "nice_to_have.education",
-      "note": "JD không yêu cầu rõ tiêu chí này."
+      "field": "must_have.education",
+      "note": "JD không yêu cầu bằng cấp cụ thể, không phải trích sót."
+    },
+    {
+      "field": "must_have.certifications",
+      "note": "JD không yêu cầu chứng chỉ bắt buộc, ISTQB chỉ là nice_to_have."
+    },
+    {
+      "field": "must_have.languages",
+      "note": "JD không yêu cầu ngôn ngữ bắt buộc, English chỉ là nice_to_have."
     }
   ],
   "source": {
     "type": "synthetic",
-    "parser": "manual"
+    "parser": "manual",
+    "confidence": 1.0,
+    "note": "Synthetic test fixture, not a real JD."
   }
 }

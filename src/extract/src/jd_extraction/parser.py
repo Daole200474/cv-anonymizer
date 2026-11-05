@@ -185,14 +185,15 @@ def _bucket(value: Any) -> dict[str, Any]:
         domains = _as_list(value.get("projects"))
         if domains:
             output["project_domains"] = domains
-    years = value.get("min_years_experience")
-    if years in (None, "", "unknown"):
-        output["min_years_experience"] = None
-    else:
-        try:
-            output["min_years_experience"] = float(years)
-        except (TypeError, ValueError) as exc:
-            raise JDValidationError("min_years_experience must be numeric or null") from exc
+    if "min_years_experience" in value:
+        years = value.get("min_years_experience")
+        if years in (None, "", "unknown"):
+            output["min_years_experience"] = None
+        else:
+            try:
+                output["min_years_experience"] = float(years)
+            except (TypeError, ValueError) as exc:
+                raise JDValidationError("min_years_experience must be numeric or null") from exc
     return output
 
 
@@ -214,21 +215,22 @@ def validate_jd(payload: dict[str, Any]) -> dict[str, Any]:
     if abs(sum(normalized_weights.values()) - 1.0) > 1e-6:
         raise JDValidationError("weights must sum to 1.0")
     output = {
+        "schema_version": str(payload.get("schema_version") or "1.0"),
         "jd_id": str(payload.get("jd_id") or "jd-unnamed"),
         "title": str(payload.get("title") or "Untitled job"),
         "role": str(payload.get("role") or ""),
         "must_have": _bucket(payload.get("must_have")),
         "nice_to_have": _bucket(payload.get("nice_to_have")),
-        "weights": normalized_weights,
-        "uncertain_fields": payload.get("uncertain_fields") if isinstance(payload.get("uncertain_fields"), list) else [],
         "responsibilities": _as_list(payload.get("responsibilities")),
+        "weights": normalized_weights,
         "scoring_rules": payload.get("scoring_rules") if isinstance(payload.get("scoring_rules"), dict) else {
-            "must_have_mode": "soft_match",
-            "experience_mode": "ratio_to_minimum",
-            "exclude_unspecified_criteria": True,
-            "case_insensitive_matching": True,
-            "search_responsibilities": True,
+            "must_have_mode": "soft",
+            "experience_scoring": "proportional",
+            "empty_group_rule": "exclude_and_renormalize",
+            "matching": "case_insensitive_and_normalized",
+            "evidence_source": "skills_and_responsibilities",
         },
+        "uncertain_fields": payload.get("uncertain_fields") if isinstance(payload.get("uncertain_fields"), list) else [],
         "source": payload.get("source") if isinstance(payload.get("source"), dict) else {"type": "json", "parser": "manual"},
     }
     return output
