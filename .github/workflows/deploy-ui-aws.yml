@@ -49,7 +49,7 @@ jobs:
   deploy:
     name: Deploy web container to AWS
     needs: test
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     environment: production
     steps:
       - name: Check out deployed ref
@@ -57,61 +57,34 @@ jobs:
         with:
           ref: ${{ inputs.ref }}
 
-      - name: Validate deployment configuration
-        env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
-          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
-          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
-          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
-        run: |
-          set -eu
-          for variable in DEPLOY_HOST DEPLOY_USER DEPLOY_SSH_KEY DEPLOY_KNOWN_HOSTS DEPLOY_PATH; do
-            if [ -z "${!variable}" ]; then
-              echo "Missing required GitHub Actions secret: ${variable}" >&2
-              exit 1
-            fi
-          done
-
-      - name: Configure SSH
-        env:
-          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
-          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
-        run: |
-          set -eu
-          install -m 700 -d "$HOME/.ssh"
-          printf '%s\n' "$DEPLOY_SSH_KEY" > "$HOME/.ssh/deploy_key"
-          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
-          chmod 600 "$HOME/.ssh/deploy_key" "$HOME/.ssh/known_hosts"
-
       - name: Deploy web service
         env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
           DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
           DEPLOY_REF: ${{ inputs.ref }}
         run: |
           set -eu
-          ssh -i "$HOME/.ssh/deploy_key" \
-            -o BatchMode=yes \
-            -o StrictHostKeyChecking=yes \
-            -o ConnectTimeout=15 \
-            "$DEPLOY_USER@$DEPLOY_HOST" \
-            "DEPLOY_PATH='$DEPLOY_PATH' DEPLOY_REF='$DEPLOY_REF' bash -s" <<'REMOTE_SCRIPT'
-          set -eu
+          test -n "$DEPLOY_PATH"
           cd "$DEPLOY_PATH"
           git fetch origin "$DEPLOY_REF"
           git checkout "$DEPLOY_REF"
           git pull --ff-only origin "$DEPLOY_REF"
           docker compose up -d --build web
           docker compose ps web
-          curl --fail --silent --show-error --max-time 15 http://127.0.0.1:8001/ >/dev/null
-          REMOTE_SCRIPT
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent --show-error --max-time 5 http://127.0.0.1:8001/ >/dev/null; then
+              echo "UI health check passed on attempt ${attempt}"
+              exit 0
+            fi
+            echo "UI is not ready yet (attempt ${attempt}/30); waiting 2 seconds"
+            sleep 2
+          done
+          docker compose logs --tail=100 web
+          echo "UI health check failed after 60 seconds" >&2
+          exit 1
 
       - name: Deployment summary
         env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
           DEPLOY_REF: ${{ inputs.ref }}
         run: |
-          echo "UI deployed from ${DEPLOY_REF} to ${DEPLOY_HOST}:${DEPLOY_PATH}"
+          echo "UI deployed from ${DEPLOY_REF} on self-hosted runner at ${DEPLOY_PATH}"
