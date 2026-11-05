@@ -2,13 +2,14 @@
 
 ## Purpose
 
-Read anonymized CVs and produce schema v1.0 JSON without accessing raw CVs.
+Read anonymized CVs and normalize recruitment JDs into validated JSON without accessing raw CVs.
 
 ## Input and output
 
 - Input: `data/private/cv/anonymized/`
 - Output: `data/private/cv/extracted/` and optional `data/private/cv/reviews/`
-- Schema: [`src/extract/schemas/extracted_cv_sample.json`](../../src/extract/schemas/extracted_cv_sample.json)
+- CV schema: [`src/extract/schemas/extracted_cv_sample.json`](../../src/extract/schemas/extracted_cv_sample.json)
+- JD parser: [`src/extract/src/jd_extraction/`](../../src/extract/src/jd_extraction/)
 
 ## Method
 

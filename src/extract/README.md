@@ -9,7 +9,8 @@ Module này đọc PDF đã che và ghi JSON có cấu trúc theo schema v1.0, k
 ## 2. What does this directory contain? / Thư mục này chứa những gì?
 
 - [scripts/](scripts/) — PowerShell and Python entrypoints for extraction and review / entrypoint PowerShell và Python.
-- [src/cv_extraction/](src/cv_extraction/) — extraction package, readers, schema, and review builder / package extraction.
+- [src/cv_extraction/](src/cv_extraction/) — CV readers, schema normalization, and review builder / xử lý CV.
+- [src/jd_extraction/](src/jd_extraction/) — JD TXT/Markdown/JSON normalization and validation / xử lý JD.
 - [tests/](tests/) — extraction tests / test extraction.
 - [schemas/](schemas/) — canonical schema samples and contracts / mẫu và contract schema chuẩn.
 - [schemas/extracted_cv_sample.json](schemas/extracted_cv_sample.json) — schema v1.0 sample / mẫu schema v1.0.

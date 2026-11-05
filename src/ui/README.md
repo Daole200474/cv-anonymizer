@@ -55,7 +55,7 @@ The home page links to two flows:
 The Create job form has two input modes:
 
 - **Nhập từng trường:** enter the title, role, requirements and summary directly. The UI maps these fields into a validated JD JSON without an LLM call.
-- **Dán JD đầy đủ:** paste a complete recruitment post or select one `.txt`, `.md`, or normalized `.json` file. TXT/Markdown use the scoring module's Gemini JD parser and require `LLM_API_KEY` (optionally `LLM_MODEL` and `LLM_GEMINI_BASE_URL`) in the server process environment. JSON is validated directly. If parsing fails or the key is missing, the job stays in `draft`, shows the error on its detail page, and cannot be published. The `raw_text` is retained so it can be retried later.
+- **Dán JD đầy đủ:** paste a complete recruitment post or select one `.txt`, `.md`, or normalized `.json` file. TXT/Markdown use the extraction module's Gemini JD parser and require `LLM_API_KEY` (optionally `LLM_MODEL` and `LLM_GEMINI_BASE_URL`) in the server process environment. JSON is validated directly. If parsing fails or the key is missing, the job stays in `draft`, shows the error on its detail page, and cannot be published. The `raw_text` is retained so it can be retried later.
 
 Both modes store the normalized JD in `jd_input.normalized`. The UI still does not run background CV processing.
 

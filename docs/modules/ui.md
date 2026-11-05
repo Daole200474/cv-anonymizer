@@ -34,7 +34,7 @@ Giao diện tuân thủ nguyên tắc tuyển dụng không thiên vị:
 | [`src/ui/static/open-jobs.css`](../../src/ui/static/open-jobs.css) | Định dạng nhãn trạng thái và ngày đăng tuyển trên thẻ việc làm |
 | [`src/ui/static/i18n.js`](../../src/ui/static/i18n.js) | Chuyển đổi ngôn ngữ song ngữ Tiếng Việt (VI) và Tiếng Anh (EN) phía client qua localStorage |
 | [`src/ui/tests/test_ui.py`](../../src/ui/tests/test_ui.py) | Kiểm thử hồi quy tự động cho các route và hành vi UI bằng dữ liệu tổng hợp (synthetic) |
-| [`src/scoring/jd.py`](../../src/scoring/jd.py) | Trình phân tích cú pháp (JD parser) và validator dùng chung từ module scoring; không viết lại parser riêng |
+| [`src/extract/src/jd_extraction/`](../../src/extract/src/jd_extraction/) | JD parser và validator dùng chung; UI gọi lại module này, không viết parser riêng |
 
 ### Danh mục URL, Template và Phân quyền
 

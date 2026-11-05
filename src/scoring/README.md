@@ -1,6 +1,6 @@
 # Scoring module
 
-This module normalizes a JD into a validated JSON object, then compares it with extracted anonymized CV JSON files using a deterministic rubric. The LLM is used only for JD normalization; it never decides the candidate score.
+This module receives validated JD JSON and extracted anonymized CV JSON files, then compares them using a deterministic rubric. JD TXT/Markdown normalization belongs to `src/extract/src/jd_extraction/`; scoring never lets an LLM decide the candidate score.
 
 ## Run with canonical JD JSON
 
