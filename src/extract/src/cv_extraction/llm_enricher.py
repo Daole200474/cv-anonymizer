@@ -15,21 +15,18 @@ from .schema import TOP_LEVEL, normalize_payload, preserve_placeholders, validat
 SCHEMA_RULES = """
 Return exactly these top-level keys and no others:
 document_id, schema_version, candidate_profile, contact, skills, work_experience,
-personal_projects, education, certifications, awards, activities, extraction_metadata,
-uncertain_fields.
+personal_projects, education, certifications, extraction_metadata, uncertain_fields.
 
 Required JSON shape:
 {
   "document_id": "string", "schema_version": "1.0",
-  "candidate_profile": {"summary": "string", "target_role": {"value": "string", "confidence": 0.0, "inferred": true, "note": "string"}, "total_years_experience": {"value": 0.0, "derived": true}},
-  "contact": {"name": null, "email": null, "phone": null, "location": null, "links": {"github": null, "linkedin": null, "portfolio": null}},
-  "skills": {"technical_skills": [], "tools": [], "domain_knowledge": [], "soft_skills": [], "languages": [{"language": "", "proficiency": null, "scale": null, "evidence": null}]},
-  "work_experience": [{"id": "exp-1", "company": null, "role": null, "start_date": null, "end_date": null, "date_granularity": null, "is_current": false, "responsibilities": [{"lang": "", "text": ""}], "projects": [{"id": "", "name": "", "role": null, "start_date": null, "end_date": null, "team_size": null, "technologies": [], "responsibilities": [{"lang": "", "text": ""}]}]}],
+  "candidate_profile": {"target_role": {"value": "string", "confidence": 0.0, "inferred": true, "note": "string"}, "total_years_experience": {"value": 0.0, "derived": true}},
+  "contact": {"name": null, "email": null, "phone": null, "location": null},
+  "skills": {"technical_skills": [], "tools": [], "languages": [{"language": "", "proficiency": null, "scale": null, "evidence": null}]},
+  "work_experience": [{"id": "exp-1", "company": null, "role": null, "start_date": null, "end_date": null, "date_granularity": null, "is_current": false, "employment_type": null, "responsibilities": [{"lang": "", "text": ""}], "projects": [{"id": "", "name": "", "role": null, "start_date": null, "end_date": null, "team_size": null, "technologies": [], "responsibilities": [{"lang": "", "text": ""}]}]}],
   "personal_projects": [{"id": "", "name": "", "role": null, "start_date": null, "end_date": null, "team_size": null, "technologies": [], "responsibilities": [{"lang": "", "text": ""}]}],
   "education": [{"institution": null, "degree": null, "major": null, "start_year": null, "end_year": null, "gpa": {"value": 0.0, "scale": null}}],
   "certifications": [{"name": "", "issuer": null, "year": null, "score": null}],
-  "awards": [{"title": "", "issuer": null, "year": null}],
-  "activities": [{"organization": null, "role": null, "start_date": null, "end_date": null, "period": null, "description": ""}],
   "extraction_metadata": {"anonymized_input": true, "source_languages": [], "extracted_at": "", "llm_enriched": true},
   "uncertain_fields": [{"field": "", "confidence": 0.0, "note": ""}]
 }
@@ -51,14 +48,14 @@ Extraction rules:
 - technical_skills are capabilities and methods; tools are named software, frameworks,
   databases, platforms, or standards. Never put equipment (laptop), salary, location,
   benefits, personality, or generic duties in tools.
-- domain_knowledge contains business domains such as e-commerce, ERP, OTA, healthcare.
-  soft_skills contains behaviors such as teamwork or communication. languages must be
-  objects and proficiency must be null unless explicitly supported.
+- Do not return summary, domain_knowledge, soft_skills, awards, activities, or contact.links;
+  they are outside the scoring contract. languages must be objects and proficiency must be
+  null unless explicitly supported.
 - Each work experience and project must preserve dates as YYYY or YYYY-MM. For
   Present/current/ongoing set is_current=true and end_date=null. Never use a year as GPA.
 - Each education item has institution, degree, major, start_year, end_year, and GPA
   object or null. GPA values must come from an explicit GPA/score statement.
-- Keep certifications, awards, activities, and projects as arrays of objects. Do not
+- Keep certifications and projects as arrays of objects. Do not
   move a work project into personal_projects unless the CV labels it as personal.
 - uncertain_fields is required for inferred role, estimated experience, ambiguous dates,
   low-confidence OCR, or any value that cannot be directly supported. Use confidence

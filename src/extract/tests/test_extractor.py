@@ -107,6 +107,45 @@ def test_normalize_payload_repairs_nested_cv_shapes():
     assert normalized["education"][0]["gpa"] == {"value": 3.3, "scale": 4.0}
 
 
+def test_normalize_payload_matches_scoring_sample_shapes():
+    payload = {
+        "candidate_profile": {"summary": "generated text", "target_role": "Manual Tester", "total_years_experience": 1.5},
+        "contact": {"links": {"linkedin": "[PROFILE_URL]"}},
+        "skills": {
+            "technical_skills": ["Regression test"],
+            "tools_and_frameworks": ["Jira Software", "Postman API", "JSON"],
+            "languages": ["English"],
+            "domain_knowledge": ["CRM"],
+            "soft_skills": ["Communication"],
+        },
+        "work_experience": [{
+            "responsibilities": ["Design test cases"],
+            "start_date": "2025-03",
+            "end_date": "Present",
+            "is_current": True,
+        }],
+        "education": [{"institution": "[SCHOOL]"}],
+        "certifications": [{"name": "ISTQB", "year": "2025"}],
+        "awards": [{"title": "Award"}],
+        "activities": [{"organization": "Club"}],
+    }
+    normalized = preserve_placeholders(
+        normalize_payload(payload, document_id="candidate-3"),
+        "[SCHOOL] [ADDRESS] [ORGANIZATION]",
+    )
+    assert "summary" not in normalized["candidate_profile"]
+    assert "links" not in normalized["contact"]
+    assert normalized["contact"]["location"] == "[ADDRESS]"
+    assert normalized["skills"]["tools"] == ["Jira", "Postman"]
+    assert "domain_knowledge" not in normalized["skills"]
+    assert "soft_skills" not in normalized["skills"]
+    assert "awards" not in normalized and "activities" not in normalized
+    assert normalized["work_experience"][0]["responsibilities"] == [{"text": "Design test cases", "lang": ""}]
+    assert normalized["work_experience"][0]["employment_type"] is None
+    assert normalized["certifications"][0]["year"] == 2025
+    assert validate_payload(normalized, "[SCHOOL] [ADDRESS] [ORGANIZATION]") == []
+
+
 def test_check_directory_ignores_runtime_reports(tmp_path: Path):
     payload = normalize_payload({}, document_id="candidate-1")
     (tmp_path / "candidate-1.json").write_text(json.dumps(payload), encoding="utf-8")
