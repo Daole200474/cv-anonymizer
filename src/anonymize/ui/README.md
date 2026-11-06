@@ -33,9 +33,9 @@ Mở `http://127.0.0.1:8000/` để upload hoặc `http://127.0.0.1:8000/storage
 
 ### AWS viewer / Viewer trên AWS
 
-Follow [`viewer/README.md`](viewer/README.md). The viewer reads only the external anonymized-data directory and has no upload, anonymize, scoring or raw-CV route. Its authenticated operator can permanently delete an individual transferred anonymized CV package; AWS never receives a raw CV or mapping file.
+Follow [`viewer/README.md`](viewer/README.md). The viewer reads only the external anonymized-data directory and has no upload, anonymize, scoring or raw-CV route. Its authenticated operator can permanently delete an individual transferred anonymized CV package or a complete transferred job package; AWS never receives a raw CV or mapping file.
 
-Đọc [`viewer/README.md`](viewer/README.md). Viewer chỉ đọc thư mục dữ liệu anonymized bên ngoài repo, không có route upload, anonymize, scoring hoặc xem CV gốc. Người vận hành đã đăng nhập có thể xóa một CV đã che được chuyển sang AWS; AWS không bao giờ nhận CV gốc hoặc mapping file.
+Đọc [`viewer/README.md`](viewer/README.md). Viewer chỉ đọc thư mục dữ liệu anonymized bên ngoài repo, không có route upload, anonymize, scoring hoặc xem CV gốc. Người vận hành đã đăng nhập có thể xóa một CV đã che hoặc toàn bộ Job đã chuyển sang AWS; AWS không bao giờ nhận CV gốc hoặc mapping file.
 
 Do not open the HTML files with `file://`; run the corresponding FastAPI application first.
 

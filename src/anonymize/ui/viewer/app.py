@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import time
 from urllib.parse import quote
 
@@ -176,6 +177,16 @@ def job_manifest_path(job_id: str) -> Path:
     return manifest
 
 
+def job_package_dir(job_id: str) -> Path:
+    if not re.fullmatch(r"[0-9a-f-]{36}", job_id):
+        raise FileNotFoundError
+    jobs_root = (data_dir() / "jobs").resolve()
+    package = (jobs_root / job_id).resolve()
+    if package.is_symlink() or not package.is_dir() or not package.is_relative_to(jobs_root):
+        raise FileNotFoundError
+    return package
+
+
 def append_deletion_audit(job_id: str, file_id: str, request: Request, result: str) -> None:
     """Record only opaque package identifiers; never retain CV content or PII."""
     raw_session = request.cookies.get(SESSION_COOKIE, "")
@@ -230,6 +241,14 @@ def delete_job_candidate(job_id: str, file_id: str, request: Request) -> bool:
             failed = True
     append_deletion_audit(job_id, file_id, request, "partial_cleanup" if failed else "deleted")
     return not failed
+
+
+def delete_job_package(job_id: str, request: Request) -> None:
+    """Permanently remove one complete transferred anonymized job package."""
+    load_job(job_id)
+    package = job_package_dir(job_id)
+    shutil.rmtree(package)
+    append_deletion_audit(job_id, "all_candidates", request, "job_deleted")
 
 
 def safe_job_asset(job_id: str, relative: str) -> Path:
@@ -310,7 +329,7 @@ def listing(request: Request):
     return templates.TemplateResponse(
         request=request,
         name="list.html",
-        context={"files": listed_pdfs(), "jobs": listed_jobs()},
+        context={"jobs": listed_jobs()},
     )
 
 
@@ -352,6 +371,19 @@ def delete_job_candidate_route(request: Request, job_id: str, file_id: str):
     if not removed:
         return HTMLResponse("Candidate package was hidden but one or more files could not be deleted", status_code=500)
     return RedirectResponse(f"/job/{quote(job_id)}", status_code=303)
+
+
+@app.post("/job/{job_id}/delete")
+def delete_job_package_route(request: Request, job_id: str):
+    """Delete all transferred anonymized assets for a selected job."""
+    redirect = require_login(request)
+    if redirect:
+        return redirect
+    try:
+        delete_job_package(job_id, request)
+    except (FileNotFoundError, OSError):
+        return HTMLResponse("Not found", status_code=404)
+    return RedirectResponse("/", status_code=303)
 
 
 @app.get("/cv/{filename}", response_class=HTMLResponse)
