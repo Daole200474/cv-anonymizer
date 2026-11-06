@@ -40,7 +40,7 @@ def test_health_is_public_and_root_requires_login(monkeypatch, tmp_path):
     assert response.headers["location"] == "/login"
 
 
-def test_login_and_list_anonymized_pdf(monkeypatch, tmp_path):
+def test_login_hides_legacy_anonymized_pdfs_from_job_listing(monkeypatch, tmp_path):
     client = _client(monkeypatch, tmp_path)
     bad = client.post("/login", data={"username": "dao", "password": "wrong"}, follow_redirects=False)
     assert bad.status_code == 303
@@ -50,9 +50,9 @@ def test_login_and_list_anonymized_pdf(monkeypatch, tmp_path):
     assert good.status_code == 303
     page = client.get("/")
     assert page.status_code == 200
-    assert "candidate-001.pdf" in page.text
+    assert "candidate-001.pdf" not in page.text
+    assert "PDF cũ" not in page.text
     assert "mapping.csv" not in page.text
-    assert "outside-link.pdf" not in page.text
 
 
 def test_pdf_view_and_download_are_protected_and_path_safe(monkeypatch, tmp_path):
@@ -148,3 +148,28 @@ def test_delete_job_candidate_removes_only_candidate_assets_and_updates_manifest
     assert [item["file_id"] for item in manifest["candidates"]] == ["candidate-b"]
     audit = (Path(tmp_path) / "anonymized" / "deletion_audit.jsonl").read_text(encoding="utf-8")
     assert "candidate-a" in audit and "candidate-b" not in audit
+
+
+def test_delete_job_package_removes_all_job_assets_but_preserves_other_jobs(monkeypatch, tmp_path):
+    client = _client(monkeypatch, tmp_path)
+    data_dir = Path(tmp_path, "anonymized")
+    first = data_dir / "jobs" / "11111111-1111-1111-1111-111111111111"
+    second = data_dir / "jobs" / "22222222-2222-2222-2222-222222222222"
+    for root in (first, second):
+        (root / "candidates").mkdir(parents=True)
+        (root / "candidates" / "candidate.pdf").write_bytes(_pdf_bytes())
+        (root / "manifest.json").write_text(json.dumps({
+            "schema_version": 1, "job_id": root.name, "job_title": "Synthetic job",
+            "candidates": [{"file_id": "candidate", "cv": "candidates/candidate.pdf", "score_files": []}],
+        }), encoding="utf-8")
+    client.post("/login", data={"username": "dao", "password": "secret"})
+
+    response = client.post(f"/job/{first.name}/delete", follow_redirects=False)
+    assert response.status_code == 303
+    assert response.headers["location"] == "/"
+    assert not first.exists()
+    assert second.exists()
+    listing = client.get("/")
+    assert first.name not in listing.text and second.name in listing.text
+    audit = (data_dir / "deletion_audit.jsonl").read_text(encoding="utf-8")
+    assert first.name in audit and "job_deleted" in audit
