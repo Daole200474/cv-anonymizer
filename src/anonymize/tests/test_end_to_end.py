@@ -162,36 +162,4 @@ def test_mapping_recreates_header_and_appends_rows_after_manual_clear(tmp_path: 
     assert all(len(row) == 4 for row in rows)
 
 
-def test_quick_anonymize_resolves_png_from_private_inputs(tmp_path: Path, monkeypatch, capsys):
-    from PIL import Image
-    from cv_privacy_processor.extractors.ocr import OcrResult, OcrWord
-
-    runtime_dir = tmp_path / "runtime"
-    input_dir = runtime_dir / "cv" / "raw"
-    input_dir.mkdir(parents=True)
-    source = input_dir / "candidate_img.png"
-    img = Image.new("RGB", (600, 800), color="white")
-    img.save(source)
-
-    words = (
-        OcrWord("Email:", 100, 100, 50, 20, 0.99, (1, 1, 1)),
-        OcrWord("candidate@example.test", 160, 100, 200, 20, 0.99, (1, 1, 1)),
-    )
-    monkeypatch.setattr(
-        "cv_privacy_processor.extractors.pdf.run_local_ocr",
-        lambda *_args: OcrResult(text="Email: candidate@example.test", quality=0.99, word_count=2, words=words),
-    )
-
-    monkeypatch.setenv("CV_ANONYMIZER_RUNTIME_DIR", str(runtime_dir))
-    assert main(["anonymize", "candidate_img", "--manual-review-completed"]) == 0
-    assert "anonymized_pdf_created=1" in capsys.readouterr().out
-    outputs = list((runtime_dir / "cv" / "anonymized").glob("*.pdf"))
-    assert len(outputs) == 1
-
-    mapping_csv = runtime_dir / "cv" / "audit" / "anonymize-mapping.csv"
-    assert mapping_csv.is_file()
-    content = mapping_csv.read_text(encoding="utf-8-sig")
-    assert "candidate_img.png" in content
-
-
 

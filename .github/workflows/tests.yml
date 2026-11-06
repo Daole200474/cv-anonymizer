@@ -62,5 +62,8 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -e "src/anonymize[dev]" -e src/extract
 
+      - name: Run lint checks on ui, extract, and scoring
+        run: python -m ruff check src/ui src/extract/src src/scoring
+
       - name: Run extract, scoring and UI tests
         run: python -m pytest src/extract/tests src/scoring/tests src/ui/tests

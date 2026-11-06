@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Quản lý tin tuyển dụng · Recruiter Workspace</title>
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v=1">
   <link rel="stylesheet" href="/static/styles.css">
   <link rel="stylesheet" href="/static/job-form.css">
   <link rel="stylesheet" href="/static/open-jobs.css">
@@ -251,7 +252,7 @@
           </div>
           <div class="field">
             <label data-i18n="f_quota_label">Số lượng CV tối đa tiếp nhận (Quota)</label>
-            <input name="max_submissions" type="number" min="1" placeholder="Ví dụ: 50 (Để trống nếu không giới hạn)" data-i18n-placeholder="f_quota_ph">
+            <input name="max_submissions" type="number" min="1" max="100" placeholder="Ví dụ: 50 (tối đa 100 CV; để trống nếu không giới hạn)" data-i18n-placeholder="f_quota_ph">
           </div>
         </div>
 
@@ -281,9 +282,14 @@
           </div>
         </div>
 
-        <label class="check" style="margin:16px 0 24px">
+        <label class="check" style="margin:16px 0 8px">
           <input type="checkbox" name="close_when_qualified">
           <span data-i18n="f_autoclose_label">Tự động ngừng nhận CV khi đã thu thập đủ số lượng CV đạt chuẩn (Auto-close).</span>
+        </label>
+
+        <label class="check" style="margin:8px 0 24px">
+          <input type="checkbox" name="confirm_jd" value="on">
+          <span>Xác nhận đã xem và đồng ý với JD chuẩn hóa (Bắt buộc để chuyển trạng thái Đang tuyển).</span>
         </label>
 
         <button class="btn primary" style="padding:14px 28px;font-size:15px" data-i18n="f_submit_btn">
@@ -459,7 +465,7 @@
 
     // === HỘP THOẠI XÁC NHẬN IN-APP (MODAL POPUP) ===
     function openConfirmModal({
-      icon = '📦',
+      icon = 'Lưu trữ',
       type = 'warning',
       title = 'Xác nhận thao tác',
       message = 'Bạn có chắc chắn muốn thực hiện?',
@@ -510,7 +516,7 @@
 
     function confirmArchiveJob(jobId, jobTitle) {
       openConfirmModal({
-        icon: '📦',
+        icon: 'Lưu trữ',
         type: 'warning',
         title: 'Lưu trữ tin tuyển dụng?',
         message: `Bạn có chắc muốn chuyển "${jobTitle || 'tin này'}" vào mục Lưu trữ? Toàn bộ dữ liệu hồ sơ và kết quả thẩm định vẫn được giữ nguyên vẹn.`,
@@ -524,7 +530,7 @@
 
     function confirmRestoreJob(jobId, jobTitle) {
       openConfirmModal({
-        icon: '🔄',
+        icon: 'Khôi phục',
         type: 'primary',
         title: 'Khôi phục tin tuyển dụng?',
         message: `Đưa "${jobTitle || 'tin này'}" trở lại danh sách việc làm (trạng thái Đã đóng)?`,
@@ -540,7 +546,7 @@
   <!-- REUSABLE IN-APP CONFIRMATION MODAL -->
   <div id="app-modal-backdrop" class="app-modal-backdrop" style="display:none">
     <div class="app-modal-dialog" role="dialog" aria-modal="true">
-      <div class="app-modal-icon-badge warning" id="app-modal-icon">📦</div>
+      <div class="app-modal-icon-badge warning" id="app-modal-icon">Lưu trữ</div>
       <h3 class="app-modal-title" id="app-modal-title">Xác nhận thao tác</h3>
       <p class="app-modal-message" id="app-modal-message">Nội dung xác nhận...</p>
       <div class="app-modal-actions">

@@ -1,7 +1,12 @@
 FROM python:3.12-slim
 WORKDIR /app
-RUN pip install --no-cache-dir "fastapi>=0.115,<1" "uvicorn[standard]>=0.30,<1" "jinja2>=3.1,<4" "python-multipart>=0.0.9,<1" "bcrypt>=4,<5"
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libreoffice-nogui \
+    && rm -rf /var/lib/apt/lists/*
+RUN pip install --no-cache-dir "fastapi>=0.115,<1" "uvicorn[standard]>=0.30,<1" "jinja2>=3.1,<4" "python-multipart>=0.0.9,<1" "bcrypt>=4,<5" "cryptography>=43,<46" "pymupdf>=1.24,<2" "pydantic>=2.7,<3" "PyYAML>=6,<7" "python-docx>=1.1,<2" "Pillow>=10,<12" "docx2pdf>=0.1.8"
 COPY src/ui /app/src/ui
 COPY src/scoring /app/src/scoring
 COPY src/extract/src/jd_extraction /app/src/extract/src/jd_extraction
+COPY src/extract/src/cv_extraction /app/src/extract/src/cv_extraction
+COPY src/anonymize/src/cv_privacy_processor /app/src/anonymize/src/cv_privacy_processor
 CMD ["uvicorn", "src.ui.app:app", "--host", "0.0.0.0", "--port", "8001"]

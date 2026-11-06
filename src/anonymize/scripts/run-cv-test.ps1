@@ -23,10 +23,10 @@ if (-not (Test-Path -LiteralPath $inputDir -PathType Container)) {
 }
 
 $files = Get-ChildItem -LiteralPath $inputDir -File | Where-Object {
-    $_.Extension.ToLowerInvariant() -in ".pdf", ".docx", ".png", ".txt"
+    $_.Extension.ToLowerInvariant() -in ".pdf", ".docx"
 }
 if ($files.Count -eq 0) {
-    Write-Error "NO_SUPPORTED_INPUT: data\private\cv\raw has no PDF, DOCX, PNG, or TXT file."
+    Write-Error "NO_SUPPORTED_INPUT: data\private\cv\raw has no PDF or DOCX file."
     exit 1
 }
 

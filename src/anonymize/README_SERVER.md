@@ -38,7 +38,7 @@ cd ~/cv-anonymizer
 
 ### 2. Đưa các file CV cần test vào Server
 
-Copy các file CV của ứng viên (`.pdf`, `.docx`, `.png`) vào thư mục:
+Copy các file CV của ứng viên (`.pdf`, `.docx`) vào thư mục:
 👉 **`~/cv-anonymizer/data/private/cv/raw/`**
 
 *(Xem chi tiết 2 cách chuyển file bằng WinSCP hoặc lệnh SCP ở [Mục 1](#1-cach-dua-file-cv-len-server-va-tai-ket-qua-ve-may)).*
@@ -71,7 +71,7 @@ scp devops@192.168.1.185:~/cv-anonymizer/data/private/cv/audit/anonymize-mapping
 
 ### Bước 2: Bỏ file CV vào thư mục nào?
 
-Đặt toàn bộ file CV cần test (`.pdf`, `.docx`, `.png`) vào thư mục:
+Đặt toàn bộ file CV cần test (`.pdf`, `.docx`) vào thư mục:
 👉 **`data/private/cv/raw/`**
 
 Vì Server Linux không có giao diện đồ họa để click đúp mở file PDF, ta dùng một trong hai cách sau để truyền nhận file giữa máy tính và server:
@@ -114,7 +114,7 @@ Tại màn hình SSH của server, gõ đúng **1 lệnh**:
 bash scripts/run-cv-test.sh
 ```
 
-*(Hệ thống sẽ tự động quét và che sạch toàn bộ Họ tên, SĐT, Email, CMND, Địa chỉ, Ảnh chân dung... của tất cả CV trong `data/private/cv/raw/`)*.
+*(Hệ thống sẽ tự động quét và che sạch toàn bộ Họ tên, SĐT, Email, CMND, Địa chỉ và dữ liệu định danh nhúng trong CV PDF/DOCX trong `data/private/cv/raw/`)*.
 
 Module **CV Anonymizer** đóng vai trò là "bức tường lửa bảo mật dữ liệu" (Privacy Firewall) đầu vào của hệ thống tuyển dụng:
 

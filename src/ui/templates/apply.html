@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Ứng tuyển: {{ job.title }} · CV Anonymizer</title>
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v=1">
   <link rel="stylesheet" href="/static/styles.css">
   <style>
     .req-section {
@@ -90,7 +91,7 @@
         <div class="card job-config apply-config" style="margin:16px 0 24px">
           <div>
             <strong data-i18n="apply_meta_role">Vị trí chuyên môn</strong>
-            <span>{{ jd.normalized.role or jd.fields.role or '<span data-i18n="apply_role_default">Chuyên viên kỹ thuật</span>' }}</span>
+            <span>{% if jd.normalized.role or jd.fields.role %}{{ jd.normalized.role or jd.fields.role }}{% else %}<span data-i18n="apply_role_default">Chuyên viên kỹ thuật</span>{% endif %}</span>
           </div>
           <div>
             <strong data-i18n="apply_meta_deadline">Hạn nộp hồ sơ</strong>
@@ -176,18 +177,18 @@
                 </div>
                 {% endif %}
 
-                {% if jd.normalized and jd.normalized.must_have.projects %}
+                {% if jd.normalized and jd.normalized.must_have.project_domains %}
                 <div class="req-group">
                   <div class="req-group-title" data-i18n="apply_group_proj">Lĩnh vực & Dự án</div>
                   <ul class="req-list">
-                    {% for item in jd.normalized.must_have.projects %}
+                    {% for item in jd.normalized.must_have.project_domains %}
                     <li>{{ item }}</li>
                     {% endfor %}
                   </ul>
                 </div>
                 {% endif %}
 
-                {% if not (jd.normalized and (jd.normalized.must_have.min_years_experience or jd.normalized.must_have.skills or jd.normalized.must_have.tools or jd.normalized.must_have.education or jd.normalized.must_have.certifications or jd.normalized.must_have.languages or jd.normalized.must_have.projects)) %}
+                {% if not (jd.normalized and (jd.normalized.must_have.min_years_experience or jd.normalized.must_have.skills or jd.normalized.must_have.tools or jd.normalized.must_have.education or jd.normalized.must_have.certifications or jd.normalized.must_have.languages or jd.normalized.must_have.project_domains)) %}
                 <p class="muted" style="font-size:14px;margin-top:8px" data-i18n="apply_no_must">Không có yêu cầu bắt buộc cụ thể.</p>
                 {% endif %}
               </div>
@@ -263,18 +264,18 @@
                 </div>
                 {% endif %}
 
-                {% if jd.normalized and jd.normalized.nice_to_have.projects %}
+                {% if jd.normalized and jd.normalized.nice_to_have.project_domains %}
                 <div class="req-group">
                   <div class="req-group-title" data-i18n="apply_group_proj">Lĩnh vực & Dự án</div>
                   <ul class="req-list">
-                    {% for item in jd.normalized.nice_to_have.projects %}
+                    {% for item in jd.normalized.nice_to_have.project_domains %}
                     <li>{{ item }}</li>
                     {% endfor %}
                   </ul>
                 </div>
                 {% endif %}
 
-                {% if not (jd.normalized and (jd.normalized.nice_to_have.min_years_experience or jd.normalized.nice_to_have.skills or jd.normalized.nice_to_have.tools or jd.normalized.nice_to_have.education or jd.normalized.nice_to_have.certifications or jd.normalized.nice_to_have.languages or jd.normalized.nice_to_have.projects)) %}
+                {% if not (jd.normalized and (jd.normalized.nice_to_have.min_years_experience or jd.normalized.nice_to_have.skills or jd.normalized.nice_to_have.tools or jd.normalized.nice_to_have.education or jd.normalized.nice_to_have.certifications or jd.normalized.nice_to_have.languages or jd.normalized.nice_to_have.project_domains)) %}
                 <p class="muted" style="font-size:14px;margin-top:8px" data-i18n="apply_no_nice">Không có yêu cầu phụ thêm.</p>
                 {% endif %}
               </div>
@@ -287,9 +288,14 @@
       <div class="apply-sidebar">
         <div class="card form-card" style="padding:30px">
           <h2 style="font-size:22px;margin-bottom:6px" data-i18n="apply_form_title">Nộp hồ sơ ứng tuyển</h2>
-          <p class="muted" style="margin-bottom:20px" data-i18n="apply_form_desc">Định dạng hỗ trợ: <strong>PDF</strong> hoặc <strong>DOCX</strong> (Tối đa 20MB/file).</p>
+          <p class="muted" style="margin-bottom:20px" data-i18n="apply_form_desc">Định dạng hỗ trợ: <strong>PDF</strong> hoặc <strong>DOCX</strong> (Tối đa 10MB/file).</p>
 
           <form method="post" enctype="multipart/form-data" action="/submit/{{ job.id }}" id="apply-form">
+            <div class="split">
+              <div class="field"><label>Họ và tên</label><input name="contact_name" maxlength="200" required></div>
+              <div class="field"><label>Số điện thoại</label><input name="contact_phone" maxlength="40" required></div>
+            </div>
+            <div class="field"><label>Email</label><input name="contact_email" type="email" maxlength="320" required></div>
             <!-- VÙNG KÉO THẢ FILE (DRAG & DROP) -->
             <div class="dropzone" id="drop-zone">
               <div class="dropzone-title" data-i18n="apply_drop_title">Kéo & thả CV vào đây</div>
@@ -307,6 +313,13 @@
               <input type="checkbox" name="consent" id="consent-check" required>
               <span style="font-size:13px;line-height:1.5" data-i18n="apply_consent_text">
                 Tôi xác nhận nộp CV này và đồng ý cho hệ thống xử lý ẩn danh dữ liệu phục vụ tuyển dụng công bằng.
+              </span>
+            </label>
+
+            <label class="check" style="margin:0 0 24px">
+              <input type="checkbox" name="contact_consent" id="contact-consent-check">
+              <span style="font-size:13px;line-height:1.5">
+                Tôi đồng ý cho nhà tuyển dụng xem tên, email và số điện thoại nếu hồ sơ được chọn vào vòng liên hệ.
               </span>
             </label>
 
@@ -390,8 +403,8 @@
           showError(`File "${file.name}" không hợp lệ. Chỉ chấp nhận .pdf hoặc .docx.`);
           hasError = true;
         }
-        if (file.size > 20 * 1024 * 1024) {
-          showError(`File "${file.name}" vượt quá kích thước cho phép (tối đa 20MB).`);
+        if (file.size > 10 * 1024 * 1024) {
+          showError(`File "${file.name}" vượt quá kích thước cho phép (tối đa 10MB).`);
           hasError = true;
         }
 

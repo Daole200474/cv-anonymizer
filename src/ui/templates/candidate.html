@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Đánh giá ứng viên · CV Anonymizer</title>
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v=1">
   <link rel="stylesheet" href="/static/styles.css">
 </head>
 <body>
@@ -23,7 +24,7 @@
       <div>
         <div class="eyebrow" data-i18n="cand_page_eyebrow">Đánh giá hồ sơ ứng viên · {{ candidate.title }}</div>
         <h1 style="font-size:36px;margin:8px 0 6px">
-          {% if revealed %}
+          {% if revealed and contact %}
             {{ candidate.filename }} 
             <span class="tag" style="background:#dbeafe;color:#1e40af;font-size:12px;vertical-align:middle" data-i18n="cand_revealed_badge">ĐÃ MỞ LIÊN HỆ</span>
           {% else %}
@@ -40,8 +41,16 @@
           <span data-i18n="cand_rank_label">Thứ hạng</span>: #{{ rank }} / {{ total }}
         </span>
       {% else %}
-        <span class="tag" style="font-size:13px;padding:8px 14px" data-i18n="cand_waiting_badge">CHỜ CHẤM ĐIỂM</span>
+        <span class="tag" style="font-size:13px;padding:8px 14px" data-i18n="cand_waiting_badge">CHỜ XỬ LÝ</span>
       {% endif %}
+      <form method="post" action="/candidates/{{ candidate.id }}/shortlist" style="margin-top:12px">
+        {% if candidate.shortlisted %}
+          <input type="hidden" name="shortlisted" value="off">
+          <button class="btn light" type="submit">Bỏ shortlist</button>
+        {% else %}
+          <button class="btn primary" type="submit">Shortlist ứng viên</button>
+        {% endif %}
+      </form>
     </div>
 
     <!-- HÀNG 1: TIẾN TRÌNH PIPELINE & ĐIỂM SO KHỚP JD -->
@@ -58,24 +67,36 @@
 
         <div class="pipeline vertical">
           <span class="done">1. Tiếp nhận hồ sơ (CV received)</span>
-          <span class="{% if candidate.status in ['anonymized','extracted','scored','reviewed'] %}done{% endif %}">
+          <span class="{% if candidate.status in ['ANONYMIZED','EXTRACTING','EXTRACTED','SCORING','DONE'] %}done{% endif %}">
             2. Che dữ liệu PII offline (Anonymized)
           </span>
-          <span class="{% if candidate.status in ['extracted','scored','reviewed'] %}done{% endif %}">
+          <span class="{% if candidate.status in ['EXTRACTED','SCORING','DONE'] %}done{% endif %}">
             3. Trích xuất cấu trúc Schema v1.0 (Extracted)
           </span>
-          <span class="{% if candidate.status in ['scored','reviewed'] %}done{% endif %}">
+          <span class="{% if candidate.status in ['SCORING','DONE'] %}done{% endif %}">
             4. So khớp & chấm điểm theo JD (Scored)
           </span>
-          <span class="{% if candidate.status == 'reviewed' %}done{% endif %}">
+          <span class="{% if candidate.status in ['DONE'] %}done{% endif %}">
             5. Recruiter thẩm định & hoàn tất (Reviewed)
           </span>
-          {% if candidate.status == 'failed' %}
+          {% if candidate.status in ['EXTRACT_FAILED','SCORING_FAILED','REVIEW_REQUIRED'] %}
           <span class="failed" style="background:#fee2e2;border-color:#fca5a5;color:#b91c1c;font-weight:750">
             Thất bại (Lỗi định dạng / Scan không hợp lệ)
           </span>
+          {% if candidate.status in ['EXTRACT_FAILED','SCORING_FAILED'] %}
+          <form method="post" action="/candidates/{{ candidate.id }}/retry" style="margin-top:12px">
+            <button class="btn light" type="submit">Thử lại đúng bước lỗi</button>
+          </form>
+          {% endif %}
           {% endif %}
         </div>
+        {% if candidate.anonymized_path %}
+        <div style="margin-top:16px">
+          <a class="btn light" href="/candidates/{{ candidate.id }}/anonymized" target="_blank" rel="noopener">Xem CV đã che PII</a>
+        </div>
+        {% elif candidate.status in ['RECEIVED','ANONYMIZING'] %}
+        <p class="muted" style="margin:16px 0 0;font-size:13px">CV đã che sẽ xuất hiện tại đây sau khi hoàn tất bước Che PII.</p>
+        {% endif %}
       </section>
 
       <!-- PANEL ĐIỂM SO KHỚP JD -->
@@ -85,12 +106,19 @@
             <h2 data-i18n="cand_score_title">Điểm so khớp năng lực (JD Score)</h2>
             <p class="muted" data-i18n="cand_score_desc">Điểm đối chiếu với tiêu chí JD, không phải năng lực tuyệt đối.</p>
           </div>
-          {% if score.score is defined %}
+          {% if score.score is defined and score.score is not none %}
             <span class="score-pill" style="font-size:18px">{{ score.score }}/100</span>
+          {% elif score.criteria %}
+            <span class="tag" style="background:#fff8df;color:#854d0e">Chưa đủ tiêu chí JD</span>
           {% endif %}
         </div>
 
         {% if score.criteria %}
+          {% if score.score is not defined or score.score is none %}
+          <div class="notice" style="background:#fff8df;border-color:#f7e6a5;color:#854d0e;margin-bottom:14px;font-size:13px;line-height:1.5">
+            Chưa thể tính điểm tổng vì JD chưa có tiêu chí đủ điều kiện chấm. Hãy bổ sung Skills, Tools, Experience hoặc các tiêu chí tương ứng trong JD.
+          </div>
+          {% endif %}
           <div class="criteria">
             {% for name, criterion in score.criteria.items() %}
             <div class="criterion">
@@ -118,20 +146,42 @@
       </section>
     </div>
 
-    <!-- HÀNG 2: BẰNG CHỨNG TRÍCH XUẤT & MỞ THÔNG TIN LIÊN HỆ -->
+    <!-- HÀNG 2: HỒ SƠ NĂNG LỰC ĐÃ TRÍCH XUẤT & MỞ THÔNG TIN LIÊN HỆ -->
     <div class="review-grid" style="margin-bottom:24px">
-      <!-- PANEL EVIDENCE ĐÃ ẨN DANH -->
+      <!-- PANEL HỒ SƠ NĂNG LỰC ĐÃ ẨN DANH -->
       <section class="card panel">
         <div class="panel-head">
           <div>
-            <h2 data-i18n="cand_evidence_title">Bằng chứng hồ sơ (Evidence)</h2>
-            <p class="muted" data-i18n="cand_evidence_desc">Dữ liệu năng lực trích xuất từ CV đã che PII.</p>
+            <h2>Hồ sơ năng lực đã trích xuất</h2>
+            <p class="muted">Tóm tắt tự động từ CV đã che PII, phục vụ sàng lọc ban đầu.</p>
           </div>
-          <span class="badge-tag" style="background:#f1f5f9;color:#475569">ANONYMIZED</span>
+          {% if candidate.anonymized_path %}
+            <a class="btn light" href="/candidates/{{ candidate.id }}/anonymized" target="_blank" rel="noopener" style="font-size:12px;padding:7px 12px">Xem CV đã che</a>
+          {% else %}
+            <span class="badge-tag" style="background:#f1f5f9;color:#475569">ĐANG XỬ LÝ</span>
+          {% endif %}
         </div>
 
-        {% if candidate.extracted_json %}
-          <pre class="json-box" style="max-height:320px">{{ candidate.extracted_json }}</pre>
+        {% if candidate.extracted_json and extracted %}
+          <div class="extracted-profile-grid">
+            <div><small>Vị trí mục tiêu</small><strong>{{ extracted.target_role or 'Chưa xác định' }}</strong></div>
+            <div><small>Kinh nghiệm ước tính</small><strong>{% if extracted.years %}{{ extracted.years }} năm{% else %}Chưa xác định{% endif %}</strong></div>
+          </div>
+
+          {% if extracted.skills %}<div class="extracted-section"><strong>Kỹ năng chuyên môn</strong><div class="extracted-tags">{% for item in extracted.skills %}<span>{{ item }}</span>{% endfor %}</div></div>{% endif %}
+          {% if extracted.tools %}<div class="extracted-section"><strong>Công cụ và công nghệ</strong><div class="extracted-tags">{% for item in extracted.tools %}<span>{{ item }}</span>{% endfor %}</div></div>{% endif %}
+          {% if extracted.work %}
+          <div class="extracted-section"><strong>Kinh nghiệm làm việc</strong>{% for item in extracted.work %}<div class="extracted-entry"><b>{{ item.title }}</b>{% if item.subtitle %}<small>{{ item.subtitle }}</small>{% endif %}{% for evidence in item.evidence %}<p>{{ evidence }}</p>{% endfor %}</div>{% endfor %}</div>
+          {% endif %}
+          {% if extracted.projects %}<div class="extracted-section"><strong>Dự án</strong>{% for item in extracted.projects %}<div class="extracted-entry"><b>{{ item.title }}</b>{% if item.subtitle %}<small>{{ item.subtitle }}</small>{% endif %}</div>{% endfor %}</div>{% endif %}
+          {% if extracted.education or extracted.certifications or extracted.languages %}
+          <div class="extracted-section extracted-compact-list">
+            {% if extracted.education %}<p><strong>Học vấn:</strong> {% for item in extracted.education %}{{ item.title }}{% if not loop.last %}; {% endif %}{% endfor %}</p>{% endif %}
+            {% if extracted.certifications %}<p><strong>Chứng chỉ:</strong> {{ extracted.certifications|join('; ') }}</p>{% endif %}
+            {% if extracted.languages %}<p><strong>Ngoại ngữ:</strong> {{ extracted.languages|join('; ') }}</p>{% endif %}
+          </div>
+          {% endif %}
+          <details class="extracted-json-details"><summary>Xem JSON kỹ thuật</summary><pre class="json-box" style="max-height:260px">{{ candidate.extracted_json }}</pre></details>
         {% else %}
           <div class="empty-state" style="text-align:center;padding:36px 20px">
             <h3>Chưa có dữ liệu trích xuất</h3>
@@ -152,7 +202,7 @@
           {% endif %}
         </div>
 
-        {% if contact %}
+        {% if contact and revealed %}
           <div class="contact-grid">
             <div>
               <small data-i18n="cand_orig_filename">Tên file CV gốc</small>
@@ -171,9 +221,14 @@
         {% else %}
           <div class="notice" style="background:#fff8df;border-color:#f7e6a5;color:#854d0e;margin-bottom:18px;font-size:13px;line-height:1.5">
             <strong>Dữ liệu định danh cá nhân đang được bảo vệ an toàn.</strong><br>
-            Chỉ thực hiện mở khi ứng viên đã vượt qua vòng đánh giá năng lực và bạn cần thông tin để mời phỏng vấn.
+            {% if candidate.contact_consent %}
+              Ứng viên đã đồng ý cho phép xem contact khi được chọn vào vòng liên hệ. Chỉ thực hiện mở sau khi có lý do tuyển dụng cụ thể.
+            {% else %}
+              Ứng viên chưa đồng ý cho phép xem contact; hệ thống sẽ không mở thông tin này.
+            {% endif %}
           </div>
 
+            {% if candidate.contact_consent and candidate.shortlisted %}
           <form method="post" action="/candidates/{{ candidate.id }}/reveal" id="reveal-contact-form" onsubmit="return handleRevealSubmit(event);">
             <div class="field">
               <label data-i18n="cand_reveal_reason_label">Lý do mở liên hệ (Bắt buộc phục vụ Audit Log)</label>
@@ -181,6 +236,9 @@
             </div>
             <button type="submit" class="btn primary full" style="padding:12px;margin-top:8px" data-i18n="cand_reveal_btn">Mở thông tin liên hệ (Reveal contact)</button>
           </form>
+          {% elif candidate.contact_consent %}
+            <p class="muted">Hãy shortlist ứng viên trước khi yêu cầu xem thông tin liên hệ.</p>
+          {% endif %}
         {% endif %}
       </section>
     </div>
@@ -258,7 +316,7 @@
   <!-- REUSABLE IN-APP CONFIRMATION MODAL -->
   <div id="app-modal-backdrop" class="app-modal-backdrop" style="display:none">
     <div class="app-modal-dialog" role="dialog" aria-modal="true">
-      <div class="app-modal-icon-badge danger" id="app-modal-icon">🛡️</div>
+      <div class="app-modal-icon-badge danger" id="app-modal-icon">!</div>
       <h3 class="app-modal-title" id="app-modal-title">Cảnh báo Kiểm toán</h3>
       <p class="app-modal-message" id="app-modal-message">Nội dung xác nhận...</p>
       <div class="app-modal-actions">
@@ -270,7 +328,7 @@
 
   <script>
     function openConfirmModal({
-      icon = '🛡️',
+      icon = '!',
       type = 'danger',
       title = 'Cảnh báo Kiểm toán',
       message = 'Bạn có chắc chắn muốn thực hiện?',
@@ -327,7 +385,7 @@
         return false;
       }
       openConfirmModal({
-        icon: '🛡️',
+        icon: '!',
         type: 'danger',
         title: 'Cảnh báo Nhật ký Kiểm toán (Audit Warning)',
         message: 'Thao tác này sẽ hiển thị thông tin cá nhân và tên ứng viên, đồng thời lưu vết vĩnh viễn vào Audit Log hệ thống. Bạn có chắc chắn muốn mở thông tin ứng viên này?',

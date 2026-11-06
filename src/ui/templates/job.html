@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>{{ job.title }} · CV Anonymizer</title>
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v=1">
   <link rel="stylesheet" href="/static/styles.css">
   <style>
     .jd-view-tab.active {
@@ -47,13 +48,12 @@
           <!-- ĐỔI TRẠNG THÁI NHANH -->
           <form method="post" action="/jobs/{{ job.id }}/status" class="job-status-form">
             <span class="status-control-label" data-i18n="job_status_label">Trạng thái:</span>
-            <select name="status" class="select-dropdown">
+            <select name="status" class="select-dropdown" onchange="this.form.submit()" aria-label="Cập nhật trạng thái Job ngay khi chọn">
               <option value="draft" {% if job.status=='draft' %}selected{% endif %}>Bản nháp (Draft)</option>
               <option value="open" {% if job.status=='open' %}selected{% endif %}>Đang mở (Open)</option>
               <option value="closed" {% if job.status=='closed' %}selected{% endif %}>Đã đóng (Closed)</option>
               <option value="archived" {% if job.status=='archived' %}selected{% endif %}>Lưu trữ (Archived)</option>
             </select>
-            <button type="submit" class="btn primary status-btn-update" data-i18n="job_btn_update">Cập nhật</button>
           </form>
         </div>
       </div>
@@ -90,8 +90,8 @@
       </div>
     </div>
 
-    <!-- SPLIT PANELS: JD CHUẨN HÓA & TIẾN TRÌNH PIPELINE -->
-    <div class="split-panels" style="margin-bottom:24px">
+    <!-- JD ĐÃ CHUẨN HÓA -->
+    <div class="split-panels split-panels-single" style="margin-bottom:24px">
       <!-- PANEL TRÁI: JD ĐÃ CHUẨN HÓA (HỖ TRỢ VIEW TRỰC QUAN & JSON SCHEMA) -->
       <div class="card panel">
         <div class="panel-head">
@@ -113,6 +113,13 @@
         {% if jd.validation_status == 'blocked' %}
         <form method="post" action="/jobs/{{ job.id }}/retry-jd" style="margin-bottom:14px">
           <button class="btn light">Thử chuẩn hóa lại JD (Retry extraction)</button>
+        </form>
+        {% endif %}
+
+        {% if jd.validation_status == 'valid' and not job.jd_confirmed %}
+        <div class="notice" style="margin-bottom:14px">Hãy kiểm tra JSON chuẩn hóa trước khi đăng job.</div>
+        <form method="post" action="/jobs/{{ job.id }}/confirm-jd" style="margin-bottom:14px">
+          <button class="btn primary" type="submit">Xác nhận JD đã chuẩn hóa</button>
         </form>
         {% endif %}
 
@@ -183,32 +190,6 @@
         </div>
       </div>
 
-      <!-- PANEL PHẢI: TIẾN TRÌNH PIPELINE TỔNG THỂ -->
-      <div class="card panel">
-        <div class="panel-head">
-          <div>
-            <h2 data-i18n="job_pipeline_title">Tiến trình xử lý hồ sơ (Pipeline)</h2>
-            <p class="muted" data-i18n="job_pipeline_desc">Quy trình 5 bước xử lý cục bộ, bảo vệ quyền riêng tư.</p>
-          </div>
-          <span class="status">{{ submissions|length }} <span data-i18n="job_pipeline_received_stat">Hồ sơ đã nhận</span></span>
-        </div>
-
-        <div class="pipeline" style="margin-bottom:18px">
-          <span class="done" title="Tiếp nhận CV">1. Tiếp nhận (Received)</span>
-          <span title="Mô hình Regex & NLP che thông tin định danh">2. Che PII (Anonymized)</span>
-          <span title="Trích xuất thông tin theo Schema">3. Bóc tách (Extracted)</span>
-          <span title="Chấm điểm so khớp tiêu chí JD">4. Chấm điểm (Scored)</span>
-          <span title="Nhà tuyển dụng đánh giá & mở liên hệ">5. Đánh giá (Reviewed)</span>
-        </div>
-
-        <div style="background:#f8fafc;border-radius:14px;padding:16px;font-size:13px;color:#475569;line-height:1.6">
-          <strong data-i18n="job_blind_principle_title">Nguyên lý tuyển dụng ẩn danh (Blind Hiring):</strong>
-          <ul style="margin:8px 0 0;padding-left:18px">
-            <li data-i18n="job_blind_principle_1">Mọi hồ sơ tải lên được mã hóa định danh (ví dụ <code>Ứng viên #a1b2c3d4</code>).</li>
-            <li data-i18n="job_blind_principle_2">Thông tin liên hệ (Email, SĐT, Tên) bị che hoàn toàn cho đến khi recruiter chủ động mở có lưu vết kiểm toán.</li>
-          </ul>
-        </div>
-      </div>
     </div>
 
     <!-- DANH SÁCH ỨNG VIÊN ĐÃ NỘP HỒ SƠ -->
@@ -218,8 +199,8 @@
           <h2 data-i18n="job_candidates_title">Hồ sơ ứng viên ẩn danh (Blind Reviews)</h2>
           <p class="muted" data-i18n="job_candidates_desc">Danh sách hồ sơ xếp hạng theo mức độ phù hợp năng lực với JD.</p>
         </div>
-        <span class="status" style="font-size:13px;padding:6px 12px">
-          {{ qualified_count }} <span data-i18n="job_qualified_badge">CV đạt chuẩn</span>
+        <span class="status" id="processing-summary" style="font-size:13px;padding:6px 12px" aria-live="polite">
+          {{ qualified_count }} <span data-i18n="job_qualified_badge">CV đạt chuẩn</span> · tự động cập nhật
         </span>
       </div>
 
@@ -239,21 +220,34 @@
       <!-- DANH SÁCH ỨNG VIÊN -->
       <div id="candidate-list-wrapper">
         {% for candidate in submissions %}
-        <div class="candidate-row candidate-item" data-scored="{{ 'true' if candidate.score is not none else 'false' }}">
+        <div class="candidate-row candidate-item" data-application-id="{{ candidate.id }}" data-status="{{ candidate.status }}" data-scored="{{ 'true' if candidate.score is not none else 'false' }}">
           <div>
             <strong style="font-size:16px;color:#1e293b">Ứng viên #{{ candidate.id[:8] }}</strong>
             <div class="muted" style="margin-top:4px;font-size:13px">
-              <span class="tag" style="padding:3px 8px;font-size:11px">{{ candidate.status|upper }}</span>
+              <span class="tag candidate-status-tag" style="padding:3px 8px;font-size:11px">{{ candidate.status|upper }}</span>
+              {% if candidate.possible_duplicate %}<span class="tag" style="padding:3px 8px;font-size:11px;background:#fff7ed;color:#9a3412">Cần kiểm tra trùng CV</span>{% endif %}
               · <span data-i18n="job_submitted_at">Nộp lúc:</span> {{ display_datetime(candidate.created_at) if display_datetime else candidate.created_at }}
+            </div>
+            <div class="candidate-processing" aria-label="Tiến trình xử lý CV">
+              <span class="candidate-processing-label">Tiến trình:</span>
+              <div class="candidate-processing-steps">
+                <span data-stage="1">Tiếp nhận</span>
+                <span data-stage="2">Che PII</span>
+                <span data-stage="3">Trích xuất</span>
+                <span data-stage="4">Chấm điểm</span>
+              </div>
+              <span class="candidate-processing-current"></span>
             </div>
           </div>
 
           <div class="candidate-actions">
-            {% if candidate.score is not none %}
-              <span class="score-pill" title="Điểm so khớp JD">{{ candidate.score }}/100</span>
-            {% else %}
-              <span class="tag" style="background:#f1f5f9;color:#64748b" data-i18n="job_waiting_score">Chờ chấm điểm</span>
-            {% endif %}
+            <span class="candidate-score">
+              {% if candidate.score is not none %}
+                <span class="score-pill" title="Điểm so khớp JD">{{ candidate.score }}/100</span>
+              {% else %}
+                <span class="tag" style="background:#f1f5f9;color:#64748b" data-i18n="job_waiting_score">Chờ chấm điểm</span>
+              {% endif %}
+            </span>
             <a class="btn light" href="/candidates/{{ candidate.id }}" style="font-size:13px;padding:8px 16px" data-i18n="job_review_btn">
               Đánh giá hồ sơ
             </a>
@@ -261,7 +255,7 @@
         </div>
         {% else %}
         <div class="empty-state" style="text-align:center;padding:48px 20px;background:#f8fafc;border:1px dashed #cbd5e1;border-radius:12px;margin-top:14px">
-          <div style="font-size:40px;margin-bottom:12px">📋</div>
+          <div style="font-size:18px;margin-bottom:12px;color:#64748b">HỒ SƠ</div>
           <h3 style="font-size:18px;color:#1e293b;margin-bottom:6px" data-i18n="job_empty_title">Chưa có hồ sơ nào nộp cho vị trí này</h3>
           <p class="muted" style="max-width:480px;margin:0 auto 18px;font-size:14px;line-height:1.5" data-i18n="job_empty_desc">
             Sao chép liên kết ứng tuyển công khai và gửi cho ứng viên để bắt đầu thu thập hồ sơ ẩn danh.
@@ -412,8 +406,102 @@
       renderCandidatePagination();
     });
 
+    // Trạng thái được worker cập nhật trong khi CV đang xử lý.
+    const PROCESSING_STATES = {
+      RECEIVED: { step: 1, label: 'Đã tiếp nhận' },
+      ANONYMIZING: { step: 2, label: 'Đang che PII' },
+      ANONYMIZED: { step: 2, label: 'Đã che PII' },
+      EXTRACTING: { step: 3, label: 'Đang trích xuất' },
+      EXTRACTED: { step: 3, label: 'Đã trích xuất' },
+      SCORING: { step: 4, label: 'Đang chấm điểm' },
+      DONE: { step: 4, label: 'Đã hoàn tất' },
+      EXTRACT_FAILED: { step: 3, label: 'Lỗi trích xuất', failed: true },
+      SCORING_FAILED: { step: 4, label: 'Lỗi chấm điểm', failed: true },
+      REVIEW_REQUIRED: { step: 4, label: 'Cần kiểm tra thủ công', failed: true },
+    };
+
+    function createTextElement(tagName, className, text) {
+      const element = document.createElement(tagName);
+      element.className = className;
+      element.textContent = text;
+      return element;
+    }
+
+    function updateCandidateProcessing(row, status, score) {
+      const state = PROCESSING_STATES[status] || { step: 1, label: status || 'Đang xử lý' };
+      row.dataset.status = status || 'RECEIVED';
+      row.dataset.scored = score === null || score === undefined ? 'false' : 'true';
+
+      const statusTag = row.querySelector('.candidate-status-tag');
+      if (statusTag) statusTag.textContent = status || 'RECEIVED';
+
+      row.querySelectorAll('.candidate-processing-steps [data-stage]').forEach((stage) => {
+        const stageNumber = Number(stage.dataset.stage);
+        stage.classList.toggle('done', status === 'DONE' || (!state.failed && stageNumber < state.step));
+        stage.classList.toggle('current', !state.failed && status !== 'DONE' && stageNumber === state.step);
+        stage.classList.toggle('failed', Boolean(state.failed) && stageNumber === state.step);
+      });
+
+      const currentLabel = row.querySelector('.candidate-processing-current');
+      if (currentLabel) currentLabel.textContent = state.label;
+
+      const scoreSlot = row.querySelector('.candidate-score');
+      if (scoreSlot) {
+        scoreSlot.replaceChildren();
+        if (score === null || score === undefined) {
+          const waiting = createTextElement('span', 'tag', 'Chờ chấm điểm');
+          waiting.style.cssText = 'background:#f1f5f9;color:#64748b';
+          scoreSlot.appendChild(waiting);
+        } else {
+          scoreSlot.appendChild(createTextElement('span', 'score-pill', `${score}/100`));
+        }
+      }
+    }
+
+    function updateProcessingSummary(applications) {
+      const summary = document.getElementById('processing-summary');
+      if (!summary) return;
+      const completed = applications.filter(app => app.status === 'DONE').length;
+      const needAttention = applications.filter(app => PROCESSING_STATES[app.status]?.failed).length;
+      summary.textContent = needAttention
+        ? `${needAttention} hồ sơ cần kiểm tra · tự động cập nhật`
+        : `${completed} hồ sơ đã hoàn tất · tự động cập nhật`;
+    }
+
+    async function refreshCandidateProcessing() {
+      try {
+        const response = await fetch('/recruiter/jobs/{{ job.id }}/applications', {
+          headers: { Accept: 'application/json' },
+        });
+        if (!response.ok) return;
+        const payload = await response.json();
+        const applications = payload.applications || [];
+        const rows = new Map(Array.from(document.querySelectorAll('.candidate-item')).map(row => [row.dataset.applicationId, row]));
+
+        if (applications.some(app => !rows.has(app.application_id))) {
+          window.location.reload();
+          return;
+        }
+        applications.forEach(app => {
+          const row = rows.get(app.application_id);
+          if (row) updateCandidateProcessing(row, app.status, app.score);
+        });
+        updateProcessingSummary(applications);
+        renderCandidatePagination();
+      } catch (_) {
+        // Giữ giao diện hiện tại khi mạng tạm thời không phản hồi.
+      }
+    }
+
     document.addEventListener('DOMContentLoaded', () => {
+      document.querySelectorAll('.candidate-item').forEach((row) => {
+        const scoreText = row.querySelector('.score-pill')?.textContent || '';
+        const score = scoreText ? Number(scoreText.replace('/100', '')) : null;
+        updateCandidateProcessing(row, row.dataset.status, Number.isFinite(score) ? score : null);
+      });
       renderCandidatePagination();
+      refreshCandidateProcessing();
+      window.setInterval(refreshCandidateProcessing, 4000);
     });
   </script>
 

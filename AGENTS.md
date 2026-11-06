@@ -28,6 +28,12 @@
 - Chỉ dùng fixture/test data tổng hợp, không thể liên kết với người thật.
 - Nếu task cần dữ liệu thật để xác minh, dừng lại và yêu cầu Project Manager chạy local; không upload dữ liệu lên GitHub.
 
+## Quy tắc thiết kế giao diện (UI / Frontend)
+
+- **Tuyệt đối không sử dụng icon hoặc emoji** (ví dụ: ⚠️, 🎯, 📑, 💼, 🛡️, ❌, ✅, ⚖️, 🔒, 🎓, 🤝, 💻, 💡...).
+- **Tuyệt đối không sử dụng các ký tự mũi tên** (ví dụ: ➔, ↓, ↗, →, ←...).
+- Giữ phong cách giao diện chuẩn nghiên cứu khoa học, tối giản và trang nhã (Clean Academic UI): phân cấp thông tin rõ ràng bằng cấu trúc chữ (typography), đường viền, khoảng cách (spacing), số thứ tự và nhãn chuẩn mực; không trang trí rườm rà bằng biểu tượng cảm xúc hay mũi tên.
+
 ## Cách làm việc
 
 - Một task = một branch: `feature/<ten-ngan-gon>` hoặc `fix/<ten-ngan-gon>`.

@@ -1,23 +1,32 @@
 """Local recruiter/candidate MVP for the CV anonymization workflow.
 
-This module owns the UI workflow and persistence only. The real anonymize,
-extract and scoring workers are intentionally not started here yet; submission
-records expose an explicit status so the worker can be connected later.
+This module owns the UI workflow and persistence. Processing workers can attach
+to the explicit submission lifecycle without changing the recruiter contract.
 """
 
 from __future__ import annotations
 
+import asyncio
 import json
+import hashlib
 import os
+import secrets
+import base64
 import sqlite3
 import uuid
+import zipfile
+import pymupdf
+from io import BytesIO
+from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from typing import Optional
 
 import bcrypt
+from cryptography.fernet import Fernet, InvalidToken
 from src.scoring.jd import JDParserBlocked, JDValidationError, normalize_jd_json, normalize_jd_text, validate_jd
-from fastapi import FastAPI, File, Form, Request, UploadFile
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi import BackgroundTasks, FastAPI, File, Form, Request, UploadFile
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
@@ -26,11 +35,46 @@ RUNTIME = Path(os.getenv("CV_ANONYMIZER_RUNTIME_DIR", ROOT / "data" / "private")
 DB_PATH = Path(os.getenv("DATABASE_PATH", RUNTIME / "ui.sqlite3"))
 UPLOAD_ROOT = RUNTIME / "uploads"
 templates = Jinja2Templates(directory=str(Path(__file__).with_name("templates")))
-app = FastAPI(title="CV Anonymizer Local MVP")
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    cleanup_expired_uploads()
+    cleanup_task = asyncio.create_task(scheduled_cleanup_loop())
+    try:
+        yield
+    finally:
+        cleanup_task.cancel()
+        try:
+            await cleanup_task
+        except asyncio.CancelledError:
+            pass
+
+
+app = FastAPI(title="CV Anonymizer Local MVP", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=str(Path(__file__).with_name("static"))), name="static")
 
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["Referrer-Policy"] = "no-referrer"
+    return response
+
 JOB_STATUSES = {"draft", "open", "closed", "archived"}
-SUBMISSION_STATUSES = {"received", "anonymized", "extracted", "scored", "reviewed", "failed"}
+# Job lifecycle and CV-processing lifecycle are intentionally separate.
+SUBMISSION_STATUSES = {
+    "RECEIVED", "ANONYMIZING", "ANONYMIZED", "EXTRACTING", "EXTRACTED",
+    "SCORING", "DONE", "EXTRACT_FAILED", "SCORING_FAILED", "REVIEW_REQUIRED",
+}
+MAX_CV_BYTES = 10 * 1024 * 1024
+MAX_SUBMISSIONS_PER_JOB = 100
+_contact_key_material = os.getenv("CONTACT_ENCRYPTION_KEY")
+if _contact_key_material:
+    CONTACT_CIPHER = Fernet(_contact_key_material.encode("ascii"))
+else:
+    # Development fallback only; production must provide CONTACT_ENCRYPTION_KEY.
+    CONTACT_CIPHER = Fernet(base64.urlsafe_b64encode(hashlib.sha256(os.getenv("RECRUITER_PASSWORD", "demo-local-only").encode()).digest()))
 
 
 def now_iso() -> str:
@@ -83,9 +127,15 @@ def datetime_local_value(value: str | None) -> str:
 
 def db() -> sqlite3.Connection:
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, timeout=30.0)
     conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("PRAGMA busy_timeout=30000")
     conn.execute("create table if not exists recruiters (id text primary key, username text unique, password_hash text not null)")
+    conn.execute("""create table if not exists sessions (
+        id text primary key, recruiter_id text not null, created_at text not null,
+        last_seen_at text not null, expires_at text not null, ip text
+    )""")
     conn.execute(
         """create table if not exists jobs (
             id text primary key, recruiter_id text not null, title text not null,
@@ -93,7 +143,9 @@ def db() -> sqlite3.Connection:
             status text not null default 'draft', open_at text, close_at text, last_opened_at text,
             max_submissions integer, close_when_qualified integer not null default 0,
             qualified_threshold real, qualified_target integer, scoring_weights text not null default '{}',
-            visibility text not null default 'public'
+            visibility text not null default 'public', version integer not null default 1,
+            jd_version integer not null default 1, jd_confirmed integer not null default 0,
+            updated_at text, updated_by text
         )"""
     )
     columns = {row[1] for row in conn.execute("pragma table_info(jobs)").fetchall()}
@@ -109,6 +161,9 @@ def db() -> sqlite3.Connection:
         "qualified_target": "integer",
         "scoring_weights": "text not null default '{}'",
         "visibility": "text not null default 'public'",
+        "version": "integer not null default 1", "updated_at": "text", "updated_by": "text",
+        "jd_version": "integer not null default 1",
+        "jd_confirmed": "integer not null default 0",
     }
     for name, definition in migrations.items():
         if name not in columns:
@@ -118,31 +173,76 @@ def db() -> sqlite3.Connection:
             id text primary key, job_id text not null, filename text not null,
             path text not null, status text not null, score real,
             extracted_json text, score_json text, contact_json text,
+            contact_consent integer not null default 0,
+            file_sha256 text, email_hash text,
+            jd_version_id text, is_superseded integer not null default 0,
+            shortlisted integer not null default 0,
+            possible_duplicate integer not null default 0,
+            retry_count integer not null default 0, last_error text,
             created_at text not null default '', updated_at text not null default ''
         )"""
     )
     submission_columns = {row[1] for row in conn.execute("pragma table_info(submissions)").fetchall()}
     for name, definition in {
         "score": "real", "extracted_json": "text", "score_json": "text",
-        "contact_json": "text", "created_at": "text not null default ''", "updated_at": "text not null default ''",
+        "contact_json": "text", "contact_consent": "integer not null default 0", "created_at": "text not null default ''", "updated_at": "text not null default ''",
+        "file_sha256": "text", "email_hash": "text", "jd_version_id": "text", "is_superseded": "integer not null default 0", "shortlisted": "integer not null default 0", "possible_duplicate": "integer not null default 0", "retry_count": "integer not null default 0", "last_error": "text", "anonymized_path": "text", "extracted_path": "text",
     }.items():
         if name not in submission_columns:
             conn.execute(f"alter table submissions add column {name} {definition}")
     conn.execute(
+        """create table if not exists jd_versions (
+            id text primary key, job_id text not null, version integer not null,
+            normalized_json text not null, created_at text not null, created_by text not null,
+            unique(job_id, version)
+        )"""
+    )
+    conn.execute(
+        """create table if not exists candidate_access_tokens (
+            token_hash text primary key, submission_id text not null,
+            expires_at text not null, created_at text not null
+        )"""
+    )
+    conn.execute(
+        """create table if not exists audit_events (
+            id text primary key, actor text, session_id text, ip text,
+            action text not null, object_type text, object_id text,
+            result text, created_at text not null
+        )"""
+    )
+    conn.execute(
         """create table if not exists field_reviews (
             id text primary key, submission_id text not null, field text not null,
             value text, confidence real not null, source text not null,
-            review_status text not null, reviewed_at text not null
+            review_status text not null, reviewed_at text not null,
+            session_id text, ip text,
+            model_confidence real, recruiter_confidence real, effective_confidence real
         )"""
     )
     conn.execute(
         """create table if not exists contact_reveal_audits (
             id text primary key, submission_id text not null, recruiter_id text not null,
-            reason text not null, revealed_at text not null
+            reason text not null, revealed_at text not null, session_id text, ip text
         )"""
     )
+    for table, names in {
+        "field_reviews": ("session_id", "ip", "model_confidence", "recruiter_confidence", "effective_confidence"),
+        "contact_reveal_audits": ("session_id", "ip"),
+    }.items():
+        columns = {row[1] for row in conn.execute(f"pragma table_info({table})").fetchall()}
+        for name in names:
+            if name not in columns:
+                definition = "real" if name.endswith("confidence") else "text"
+                conn.execute(f"alter table {table} add column {name} {definition}")
     conn.commit()
     return conn
+
+
+def audit_event(conn: sqlite3.Connection, request: Request | None, action: str, object_type: str | None = None, object_id: str | None = None, actor: str | None = None, result: str = "ok") -> None:
+    conn.execute(
+        "insert into audit_events (id,actor,session_id,ip,action,object_type,object_id,result,created_at) values (?,?,?,?,?,?,?,?,?)",
+        (str(uuid.uuid4()), actor, request.cookies.get("session_id") if request else None, request.client.host if request and request.client else None, action, object_type, object_id, result, now_iso()),
+    )
 
 
 def hash_password(password: str) -> str:
@@ -157,7 +257,98 @@ def check_password(password: str, stored: str) -> bool:
 
 
 def recruiter_id(request: Request) -> str | None:
-    return request.cookies.get("recruiter_id")
+    token = request.cookies.get("session_id")
+    if not token:
+        return None
+    conn = db()
+    row = conn.execute("select recruiter_id, expires_at from sessions where id=?", (token,)).fetchone()
+    if row is None:
+        return None
+    try:
+        if datetime.fromisoformat(row["expires_at"]) <= datetime.now(timezone.utc):
+            conn.execute("delete from sessions where id=?", (token,))
+            conn.commit()
+            return None
+    except ValueError:
+        return None
+    conn.execute("update sessions set last_seen_at=?, expires_at=? where id=?", (now_iso(), (datetime.now(timezone.utc) + timedelta(hours=8)).isoformat(), token))
+    conn.commit()
+    return row["recruiter_id"]
+
+
+def valid_cv_signature(data: bytes, suffix: str) -> bool:
+    if suffix == ".pdf":
+        # Some valid PDF producers add a whitespace/preamble before the header.
+        # Keep the accepted window narrow: a PDF header must be near the start,
+        # then PyMuPDF still performs the authoritative parse below.
+        if data.find(b"%PDF-", 0, 1024) < 0:
+            return False
+        try:
+            with pymupdf.open(stream=data, filetype="pdf") as doc:
+                return doc.page_count > 0 and not doc.is_encrypted
+        except Exception:
+            return False
+    if suffix == ".docx":
+        if not data.startswith(b"PK"):
+            return False
+        try:
+            with zipfile.ZipFile(BytesIO(data)) as zf:
+                names = zf.namelist()
+                return "[Content_Types].xml" in names and any(n.startswith("word/") for n in names)
+        except Exception:
+            return False
+    return False
+
+
+def token_hash(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def encrypt_contact(value: dict[str, str]) -> str:
+    return CONTACT_CIPHER.encrypt(json.dumps(value, ensure_ascii=False).encode("utf-8")).decode("ascii")
+
+
+def decrypt_contact(value: str | None) -> dict[str, str]:
+    if not value:
+        return {}
+    try:
+        return json.loads(CONTACT_CIPHER.decrypt(value.encode("ascii")).decode("utf-8"))
+    except (InvalidToken, ValueError, UnicodeError, json.JSONDecodeError):
+        # Backward compatibility for pre-encryption local records.
+        parsed = parse_json(value, {})
+        return parsed if isinstance(parsed, dict) else {}
+
+
+def cleanup_expired_uploads() -> None:
+    """Apply the 14-day raw-upload retention rule on app startup and periodic schedule."""
+    if not UPLOAD_ROOT.exists():
+        return
+    cutoff = datetime.now(timezone.utc).timestamp() - timedelta(days=14).total_seconds()
+    for path in UPLOAD_ROOT.rglob("*"):
+        if path.is_file():
+            try:
+                if path.stat().st_mtime < cutoff:
+                    path.unlink()
+            except OSError:
+                continue
+    for path in sorted(UPLOAD_ROOT.glob("**/*"), reverse=True):
+        if path.is_dir():
+            try:
+                path.rmdir()
+            except OSError:
+                pass
+
+
+async def scheduled_cleanup_loop(interval_seconds: int = 3600) -> None:
+    """Periodically execute raw CV cleanup in the background."""
+    while True:
+        try:
+            await asyncio.sleep(interval_seconds)
+            cleanup_expired_uploads()
+        except asyncio.CancelledError:
+            break
+        except Exception:
+            pass
 
 
 def parse_json(value: str | None, default: object) -> object:
@@ -165,6 +356,64 @@ def parse_json(value: str | None, default: object) -> object:
         return json.loads(value) if value else default
     except json.JSONDecodeError:
         return default
+
+
+def extraction_summary(payload: object) -> dict[str, object]:
+    """Convert validated extraction JSON into recruiter-readable fields."""
+    if not isinstance(payload, dict):
+        return {}
+
+    def value_of(value: object) -> str:
+        if isinstance(value, dict):
+            value = value.get("value") or value.get("name") or value.get("label") or value.get("text")
+        return str(value).strip() if value not in (None, "") else ""
+
+    def text_list(value: object) -> list[str]:
+        values = value if isinstance(value, list) else []
+        return [item for item in (value_of(entry) for entry in values) if item]
+
+    profile = payload.get("candidate_profile") if isinstance(payload.get("candidate_profile"), dict) else {}
+    skills = payload.get("skills") if isinstance(payload.get("skills"), dict) else {}
+    languages = []
+    for item in skills.get("languages", []) if isinstance(skills.get("languages"), list) else []:
+        if isinstance(item, dict):
+            name = value_of(item.get("language"))
+            level = value_of(item.get("proficiency"))
+            languages.append(" · ".join(part for part in (name, level) if part))
+        else:
+            languages.append(value_of(item))
+
+    def build_entries(items: object, *, kind: str) -> list[dict[str, object]]:
+        result: list[dict[str, object]] = []
+        for item in items if isinstance(items, list) else []:
+            if not isinstance(item, dict):
+                continue
+            if kind == "work":
+                title = value_of(item.get("role")) or "Kinh nghiệm làm việc"
+                subtitle = " · ".join(part for part in (value_of(item.get("company")), value_of(item.get("start_date")), value_of(item.get("end_date")) or ("Hiện tại" if item.get("is_current") else "")) if part)
+            elif kind == "education":
+                title = " · ".join(part for part in (value_of(item.get("degree")), value_of(item.get("major"))) if part) or "Học vấn"
+                subtitle = " · ".join(part for part in (value_of(item.get("institution")), value_of(item.get("start_year")), value_of(item.get("end_year"))) if part)
+            else:
+                title = value_of(item.get("name")) or "Dự án"
+                subtitle = value_of(item.get("role"))
+            result.append({"title": title, "subtitle": subtitle, "evidence": text_list(item.get("responsibilities"))[:3]})
+        return result
+
+    certifications = []
+    for item in payload.get("certifications", []) if isinstance(payload.get("certifications"), list) else []:
+        if isinstance(item, dict):
+            certifications.append(" · ".join(part for part in (value_of(item.get("name")), value_of(item.get("issuer")), value_of(item.get("year"))) if part))
+        else:
+            certifications.append(value_of(item))
+
+    return {
+        "target_role": value_of(profile.get("target_role")), "years": value_of(profile.get("total_years_experience")),
+        "skills": text_list(skills.get("technical_skills")), "tools": text_list(skills.get("tools")) + text_list(skills.get("tools_and_frameworks")),
+        "languages": [item for item in languages if item], "work": build_entries(payload.get("work_experience"), kind="work"),
+        "projects": build_entries(payload.get("personal_projects"), kind="project"), "education": build_entries(payload.get("education"), kind="education"),
+        "certifications": [item for item in certifications if item],
+    }
 
 
 DEFAULT_WEIGHTS = {
@@ -192,19 +441,19 @@ def normalized_jd_preview(title: str, fields: dict[str, object], raw_text: str, 
             "skills": fields.get("skills", []),
             "tools": fields.get("tools", []),
             "min_years_experience": years,
-            "projects": [],
+            "project_domains": [],
             "education": fields.get("education", []),
             "certifications": fields.get("certifications", []),
             "languages": fields.get("languages", []),
         },
-        "nice_to_have": {"skills": [], "tools": [], "projects": [], "certifications": [], "languages": []},
+        "nice_to_have": {"skills": [], "tools": [], "project_domains": [], "certifications": [], "languages": []},
         "weights": DEFAULT_WEIGHTS,
         "uncertain_fields": [],
         "source": {"type": source_type, "parser": "structured-form", "confidence": 1.0},
     })
 
 
-def job_is_open(job: sqlite3.Row) -> bool:
+def job_is_open(job: sqlite3.Row, conn: sqlite3.Connection | None = None) -> bool:
     if job["status"] != "open":
         return False
     if job["open_at"]:
@@ -225,16 +474,23 @@ def job_is_open(job: sqlite3.Row) -> bool:
                 return False
         except ValueError:
             return False
+    active_conn = conn or db()
     if job["max_submissions"] is not None:
-        count = db().execute("select count(*) from submissions where job_id=?", (job["id"],)).fetchone()[0]
+        count = active_conn.execute("select count(*) from submissions where job_id=?", (job["id"],)).fetchone()[0]
         if count >= job["max_submissions"]:
+            active_conn.execute("update jobs set status='closed',updated_at=? where id=? and status='open'", (now_iso(), job["id"]))
+            if conn is None:
+                active_conn.commit()
             return False
     if job["close_when_qualified"] and job["qualified_threshold"] is not None and job["qualified_target"]:
-        qualified = db().execute(
+        qualified = active_conn.execute(
             "select count(*) from submissions where job_id=? and score is not null and score>=?",
             (job["id"], job["qualified_threshold"]),
         ).fetchone()[0]
         if qualified >= job["qualified_target"]:
+            active_conn.execute("update jobs set status='closed',updated_at=? where id=? and status='open'", (now_iso(), job["id"]))
+            if conn is None:
+                active_conn.commit()
             return False
     return True
 
@@ -317,7 +573,7 @@ def recruiter_login(request: Request):
 
 
 @app.post("/login")
-def login(username: str = Form(...), password: str = Form(...)):
+def login(request: Request, username: str = Form(...), password: str = Form(...)):
     conn = db()
     row = conn.execute("select * from recruiters where username=?", (username,)).fetchone()
     if row is None:
@@ -331,15 +587,29 @@ def login(username: str = Form(...), password: str = Form(...)):
     if row is None or not check_password(password, row["password_hash"]):
         return RedirectResponse("/recruiter/login?error=invalid", status_code=303)
     response = RedirectResponse("/jobs", status_code=303)
-    response.set_cookie("recruiter_id", row["id"], httponly=True, samesite="lax")
+    token = str(uuid.uuid4())
+    created = now_iso()
+    conn.execute("insert into sessions values (?,?,?,?,?,?)", (token, row["id"], created, created, (datetime.now(timezone.utc) + timedelta(hours=8)).isoformat(), None))
+    conn.execute("delete from sessions where recruiter_id=? and id not in (select id from sessions where recruiter_id=? order by created_at desc limit 5)", (row["id"], row["id"]))
+    audit_event(conn, request, "login", "session", token, actor=row["id"])
+    conn.commit()
+    response.set_cookie("session_id", token, httponly=True, secure=request.url.scheme == "https", samesite="lax", max_age=8 * 60 * 60)
     return response
 
 
 @app.get("/logout")
 @app.post("/logout")
-def logout():
+def logout(request: Request):
+    token = request.cookies.get("session_id")
+    conn = db()
+    if token:
+        row = conn.execute("select recruiter_id from sessions where id=?", (token,)).fetchone()
+        if row:
+            audit_event(conn, request, "logout", "session", token, actor=row["recruiter_id"])
+        conn.execute("delete from sessions where id=?", (token,))
+        conn.commit()
     response = RedirectResponse("/recruiter/login", status_code=303)
-    response.delete_cookie("recruiter_id")
+    response.delete_cookie("session_id")
     return response
 
 
@@ -379,7 +649,8 @@ async def create_job(
     input_mode: str = Form("structured"), jd_text: str = Form(""),
     status: str = Form("open"), open_at: str = Form(""), close_at: str = Form(""),
     max_submissions: str = Form(""), close_when_qualified: str = Form(""),
-    qualified_threshold: str = Form(""), qualified_target: str = Form(""), jd_file: UploadFile | None = File(None),
+    qualified_threshold: str = Form(""), qualified_target: str = Form(""),
+    confirm_jd: str = Form(""), jd_file: UploadFile | None = File(None),
 ):
     rid = recruiter_id(request)
     if not rid:
@@ -391,7 +662,7 @@ async def create_job(
     try:
         open_at = local_datetime_iso(open_at)
         close_at = local_datetime_iso(close_at)
-        if max_submissions and int(max_submissions) < 1:
+        if max_submissions and (int(max_submissions) < 1 or int(max_submissions) > MAX_SUBMISSIONS_PER_JOB):
             raise ValueError("max_submissions")
         if qualified_target and int(qualified_target) < 1:
             raise ValueError("qualified_target")
@@ -457,34 +728,64 @@ async def create_job(
         description = raw_text[:600]
     if validation_status != "valid":
         status = "draft"
-    jd_input = {"source_type": source_type, "file_name": file_name, "raw_text": raw_text if input_mode == "text" else "", "fields": fields if input_mode == "structured" else {}, "normalized": normalized, "validation_status": validation_status, "validation_error": validation_error}
+    jd_confirmed = 1 if (confirm_jd in {"on", "1", "true"} and normalized) else 0
+    jd_input = {"source_type": source_type, "file_name": file_name, "raw_text": raw_text if input_mode == "text" else "", "fields": fields if input_mode == "structured" else {}, "normalized": normalized, "validation_status": validation_status, "validation_error": validation_error, "confirmed": bool(jd_confirmed)}
     if status == "open" and not open_at:
         open_at = now_iso()
-    conn.execute("insert into jobs (id,recruiter_id,title,description,jd_input,status,open_at,close_at,last_opened_at,max_submissions,close_when_qualified,qualified_threshold,qualified_target,scoring_weights,visibility) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (jid, rid, title.strip(), description.strip(), json.dumps(jd_input, ensure_ascii=False), status, open_at, close_at, opened_timestamp(open_at) if status == "open" else None, int(max_submissions) if max_submissions else None, 1 if close_when_qualified else 0, float(qualified_threshold) if qualified_threshold else None, int(qualified_target) if qualified_target else None, json.dumps(weights), "public"))
+    if status == "open" and not jd_confirmed:
+        status = "draft"
+        open_at = None
+    conn.execute("insert into jobs (id,recruiter_id,title,description,jd_input,status,open_at,close_at,last_opened_at,max_submissions,close_when_qualified,qualified_threshold,qualified_target,scoring_weights,visibility,jd_confirmed) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (jid, rid, title.strip(), description.strip(), json.dumps(jd_input, ensure_ascii=False), status, open_at, close_at, opened_timestamp(open_at) if status == "open" else None, int(max_submissions) if max_submissions else None, 1 if close_when_qualified else 0, float(qualified_threshold) if qualified_threshold else None, int(qualified_target) if qualified_target else None, json.dumps(weights), "public", jd_confirmed))
+    if normalized:
+        conn.execute("insert into jd_versions (id,job_id,version,normalized_json,created_at,created_by) values (?,?,?,?,?,?)", (f"{jid}:v1", jid, 1, json.dumps(normalized, ensure_ascii=False), now_iso(), rid))
+    audit_event(conn, request, "job_create", "job", jid, actor=rid)
     conn.commit()
     return RedirectResponse(f"/jobs/{jid}", status_code=303)
 
 
 @app.post("/jobs/{job_id}/status")
-def update_job_status(request: Request, job_id: str, status: str = Form(...), return_to: str = Form(None)):
+def update_job_status(request: Request, job_id: str, status: str = Form(...), return_to: Optional[str] = Form(None)):
     rid = recruiter_id(request)
     if not rid or status not in JOB_STATUSES:
         return HTMLResponse("Invalid request", status_code=400)
     conn = db()
-    job = conn.execute("select jd_input,status,open_at from jobs where id=? and recruiter_id=?", (job_id, rid)).fetchone()
+    job = conn.execute("select jd_input,status,open_at,jd_confirmed from jobs where id=? and recruiter_id=?", (job_id, rid)).fetchone()
     if job is None:
         return HTMLResponse("Not found", status_code=404)
     jd = parse_json(job["jd_input"], {})
-    if status == "open" and jd.get("validation_status") != "valid":
-        return HTMLResponse("JD must be normalized and validated before publishing", status_code=409)
+    if status == "open" and (jd.get("validation_status") != "valid" or not job["jd_confirmed"]):
+        return HTMLResponse("JD must be reviewed and confirmed before publishing", status_code=409)
     if status == "open" and job["status"] != "open":
         opened = now_iso()
-        conn.execute("update jobs set status=?,open_at=?,last_opened_at=? where id=? and recruiter_id=?", (status, opened, opened, job_id, rid))
+        conn.execute("update jobs set status=?,open_at=?,last_opened_at=?,version=version+1,updated_at=?,updated_by=? where id=? and recruiter_id=?", (status, opened, opened, now_iso(), rid, job_id, rid))
     else:
-        conn.execute("update jobs set status=? where id=? and recruiter_id=?", (status, job_id, rid))
+        conn.execute("update jobs set status=?,version=version+1,updated_at=?,updated_by=? where id=? and recruiter_id=?", (status, now_iso(), rid, job_id, rid))
+    audit_event(conn, request, "job_publish" if status == "open" else f"job_{status}", "job", job_id, actor=rid)
     conn.commit()
-    if return_to and return_to.startswith("/"):
-        return RedirectResponse(return_to, status_code=303)
+    target_url = return_to if isinstance(return_to, str) else None
+    if target_url and target_url.startswith("/"):
+        return RedirectResponse(target_url, status_code=303)
+    return RedirectResponse(f"/jobs/{job_id}", status_code=303)
+
+
+@app.post("/jobs/{job_id}/confirm-jd")
+def confirm_jd(request: Request, job_id: str):
+    rid = recruiter_id(request)
+    if not rid:
+        return RedirectResponse("/recruiter/login", status_code=303)
+    conn = db()
+    row = conn.execute("select jd_input,version from jobs where id=? and recruiter_id=?", (job_id, rid)).fetchone()
+    if row is None:
+        return HTMLResponse("Not found", status_code=404)
+    jd = parse_json(row["jd_input"], {})
+    if not isinstance(jd, dict) or jd.get("validation_status") != "valid" or not jd.get("normalized"):
+        return HTMLResponse("JD must be valid before confirmation", status_code=409)
+    jd["confirmed"] = True
+    updated = conn.execute("update jobs set jd_input=?,jd_confirmed=1,version=version+1,updated_at=?,updated_by=? where id=? and recruiter_id=? and version=?", (json.dumps(jd, ensure_ascii=False), now_iso(), rid, job_id, rid, row["version"]))
+    if updated.rowcount != 1:
+        return HTMLResponse("JD này vừa được sửa bởi người khác, hãy tải lại để xem bản mới", status_code=409)
+    audit_event(conn, request, "confirm_jd", "job", job_id, actor=rid)
+    conn.commit()
     return RedirectResponse(f"/jobs/{job_id}", status_code=303)
 
 
@@ -497,7 +798,7 @@ def job_detail(request: Request, job_id: str):
     job = conn.execute("select * from jobs where id=? and recruiter_id=?", (job_id, rid)).fetchone()
     if job is None:
         return HTMLResponse("Not found", status_code=404)
-    submissions = conn.execute("select * from submissions where job_id=? order by coalesce(score,-1) desc, rowid desc", (job_id,)).fetchall()
+    submissions = conn.execute("select * from submissions where job_id=? and is_superseded=0 order by coalesce(score,-1) desc, rowid desc", (job_id,)).fetchall()
     return templates.TemplateResponse(request=request, name="job.html", context=job_context(job, submissions))
 
 
@@ -523,6 +824,8 @@ async def edit_job(
     open_at: str = Form(""), close_at: str = Form(""), max_submissions: str = Form(""),
     qualified_threshold: str = Form(""), qualified_target: str = Form(""),
     close_when_qualified: str = Form(""),
+    confirm_jd: str = Form(""),
+    version: int | None = Form(None),
 ):
     rid = recruiter_id(request)
     if not rid:
@@ -531,6 +834,7 @@ async def edit_job(
     job = conn.execute("select * from jobs where id=? and recruiter_id=?", (job_id, rid)).fetchone()
     if job is None:
         return HTMLResponse("Not found", status_code=404)
+    version = version or int(job["version"] or 1)
     jd = parse_json(job["jd_input"], {})
     try:
         start = local_datetime_iso(open_at)
@@ -538,30 +842,43 @@ async def edit_job(
         limit = int(max_submissions) if max_submissions else None
         threshold = float(qualified_threshold) if qualified_threshold else None
         target = int(qualified_target) if qualified_target else None
-        if (limit is not None and limit < 1) or (target is not None and target < 1) or (threshold is not None and not 0 <= threshold <= 100):
+        if (limit is not None and not 1 <= limit <= MAX_SUBMISSIONS_PER_JOB) or (target is not None and target < 1) or (threshold is not None and not 0 <= threshold <= 100):
             raise ValueError("Invalid limits")
         if close_when_qualified and (threshold is None or target is None):
             raise ValueError("Set score and target before automatic closing")
     except ValueError as exc:
         return HTMLResponse(f"Invalid job settings: {exc}", status_code=400)
     fields = {"role": role.strip(), "skills": [x.strip() for x in skills.split(",") if x.strip()], "tools": [x.strip() for x in tools.split(",") if x.strip()], "min_years_experience": min_years_experience or None, "education": [x.strip() for x in education.split(",") if x.strip()], "certifications": [x.strip() for x in certifications.split(",") if x.strip()], "languages": [x.strip() for x in languages.split(",") if x.strip()]}
+    jd_confirmed = int(job["jd_confirmed"] or 0)
     if jd.get("source_type") == "structured":
         jd.update(fields=fields, normalized=normalized_jd_preview(title, fields, "", "structured"), validation_status="valid", validation_error=None)
+        jd_confirmed = 1
     elif jd_text.strip() and jd_text.strip() != jd.get("raw_text"):
         jd["raw_text"] = jd_text.strip()
+        jd_confirmed = 0
         try:
             normalized = (normalize_jd_json(json.loads(jd_text.strip())) if jd.get("source_type") == "json"
                           else normalize_jd_text(jd_text.strip(), weights=DEFAULT_WEIGHTS))
             jd.update(normalized=normalized, validation_status="valid", validation_error=None)
         except (JDParserBlocked, JDValidationError, ValueError, KeyError, OSError) as exc:
             jd.update(normalized=None, validation_status="blocked", validation_error=str(exc))
-    status = job["status"] if jd.get("validation_status") == "valid" else "draft"
+    if confirm_jd and jd.get("validation_status") == "valid":
+        jd_confirmed = 1
+    jd["confirmed"] = bool(jd_confirmed)
+    status = job["status"] if jd.get("validation_status") == "valid" and jd_confirmed else "draft"
     if status == "open" and not start:
         start = now_iso()
     opened = job["last_opened_at"]
     if status == "open" and start != job["open_at"]:
         opened = opened_timestamp(start)
-    conn.execute("update jobs set title=?,description=?,jd_input=?,status=?,open_at=?,close_at=?,last_opened_at=?,max_submissions=?,qualified_threshold=?,qualified_target=?,close_when_qualified=? where id=? and recruiter_id=?", (title.strip(), description.strip(), json.dumps(jd, ensure_ascii=False), status, start, end, opened, limit, threshold, target, 1 if close_when_qualified else 0, job_id, rid))
+    has_submissions = conn.execute("select 1 from submissions where job_id=? limit 1", (job_id,)).fetchone() is not None
+    next_jd_version = int(job["jd_version"] or 1) + (1 if has_submissions and jd.get("normalized") else 0)
+    updated = conn.execute("update jobs set title=?,description=?,jd_input=?,status=?,open_at=?,close_at=?,last_opened_at=?,max_submissions=?,qualified_threshold=?,qualified_target=?,close_when_qualified=?,jd_version=?,jd_confirmed=?,version=version+1,updated_at=?,updated_by=? where id=? and recruiter_id=? and version=?", (title.strip(), description.strip(), json.dumps(jd, ensure_ascii=False), status, start, end, opened, limit, threshold, target, 1 if close_when_qualified else 0, next_jd_version, jd_confirmed, now_iso(), rid, job_id, rid, version))
+    if updated.rowcount != 1:
+        return HTMLResponse("JD này vừa được sửa bởi người khác, hãy tải lại để xem bản mới", status_code=409)
+    if has_submissions and jd.get("normalized"):
+        conn.execute("insert or replace into jd_versions (id,job_id,version,normalized_json,created_at,created_by) values (?,?,?,?,?,?)", (f"{job_id}:v{next_jd_version}", job_id, next_jd_version, json.dumps(jd["normalized"], ensure_ascii=False), now_iso(), rid))
+    audit_event(conn, request, "job_edit", "job", job_id, actor=rid)
     conn.commit()
     return RedirectResponse(f"/jobs/{job_id}", status_code=303)
 
@@ -581,12 +898,13 @@ def retry_jd(request: Request, job_id: str):
     try:
         normalized = (normalize_jd_json(json.loads(jd["raw_text"])) if jd["source_type"] == "json"
                       else normalize_jd_text(jd["raw_text"], weights=DEFAULT_WEIGHTS))
-        jd.update(normalized=normalized, validation_status="valid", validation_error=None)
+        jd.update(normalized=normalized, validation_status="valid", validation_error=None, confirmed=True)
         title = job["title"] if job["title"] != "JD đang chờ chuẩn hóa" else str(normalized["title"])
-        conn.execute("update jobs set title=?,jd_input=? where id=?", (title, json.dumps(jd, ensure_ascii=False), job_id))
+        conn.execute("update jobs set title=?,jd_input=?,jd_confirmed=1,version=version+1,updated_at=? where id=?", (title, json.dumps(jd, ensure_ascii=False), now_iso(), job_id))
+        conn.execute("insert or replace into jd_versions (id,job_id,version,normalized_json,created_at,created_by) values (?,?,?,?,?,?)", (f"{job_id}:v{int(job['jd_version'] or 1)}", job_id, int(job["jd_version"] or 1), json.dumps(normalized, ensure_ascii=False), now_iso(), rid))
     except (JDParserBlocked, JDValidationError, ValueError, KeyError, OSError) as exc:
         jd.update(validation_status="blocked", validation_error=str(exc))
-        conn.execute("update jobs set jd_input=? where id=?", (json.dumps(jd, ensure_ascii=False), job_id))
+        conn.execute("update jobs set jd_input=?,version=version+1,updated_at=? where id=?", (json.dumps(jd, ensure_ascii=False), now_iso(), job_id))
     conn.commit()
     return RedirectResponse(f"/jobs/{job_id}", status_code=303)
 
@@ -602,34 +920,116 @@ def apply_page(request: Request, job_id: str):
 
 
 @app.post("/submit/{job_id}")
-async def submit_cv(job_id: str, request: Request, consent: str = Form(...), files: list[UploadFile] = File(...)):
+async def submit_cv(
+    job_id: str,
+    request: Request,
+    background_tasks: BackgroundTasks,
+    consent: str = Form(...),
+    contact_consent: str = Form(""),
+    contact_name: str = Form(""),
+    contact_email: str = Form(""),
+    contact_phone: str = Form(""),
+    files: list[UploadFile] = File(...),
+):
     if consent != "on":
         return HTMLResponse("Consent is required", status_code=400)
-    conn = db()
-    job = conn.execute("select * from jobs where id=?", (job_id,)).fetchone()
-    if job is None:
-        return HTMLResponse("Not found", status_code=404)
-    if not job_is_open(job):
-        return HTMLResponse("Job is closed or full", status_code=409)
-    existing = conn.execute("select count(*) from submissions where job_id=?", (job_id,)).fetchone()[0]
-    if job["max_submissions"] is not None and existing + len(files) > job["max_submissions"]:
-        return HTMLResponse("Submission quota exceeded", status_code=409)
-    target = UPLOAD_ROOT / job_id
-    target.mkdir(parents=True, exist_ok=True)
-    created = now_iso()
+    contact_name = contact_name.strip()
+    contact_email = contact_email.strip().lower()
+    contact_phone = contact_phone.strip()
+    if not contact_name or not contact_email or not contact_phone or "@" not in contact_email:
+        return HTMLResponse("Name, valid email and phone are required", status_code=400)
+
+    # 1. Pre-validate files (format, size, signature) in memory before acquiring DB lock
+    validated_files = []
     for upload in files:
         suffix = Path(upload.filename or "").suffix.lower()
         if suffix not in {".pdf", ".docx"}:
             return HTMLResponse("Only PDF and DOCX are accepted", status_code=400)
         data = await upload.read()
-        if len(data) > 20 * 1024 * 1024:
-            return HTMLResponse("File exceeds 20MB", status_code=400)
-        stored = target / f"{uuid.uuid4()}{suffix}"
-        stored.write_bytes(data)
-        sid = str(uuid.uuid4())
-        conn.execute("insert into submissions (id,job_id,filename,path,status,created_at,updated_at) values (?,?,?,?,?,?,?)", (sid, job_id, upload.filename or stored.name, str(stored), "received", created, created))
-    conn.commit()
-    return templates.TemplateResponse(request=request, name="submitted.html", context={"job": job})
+        if len(data) > MAX_CV_BYTES:
+            return HTMLResponse("File exceeds 10MB", status_code=400)
+        if not valid_cv_signature(data, suffix):
+            return HTMLResponse("File content does not match its extension", status_code=400)
+        validated_files.append((upload.filename, suffix, data))
+
+    # 2. Enter atomic critical section with SQLite BEGIN IMMEDIATE
+    conn = db()
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        job = conn.execute("select * from jobs where id=?", (job_id,)).fetchone()
+        if job is None:
+            conn.execute("ROLLBACK")
+            return HTMLResponse("Not found", status_code=404)
+        if not job_is_open(job, conn=conn):
+            conn.execute("ROLLBACK")
+            return HTMLResponse("Job is closed or full", status_code=409)
+
+        # Atomic quota check
+        existing = conn.execute("select count(*) from submissions where job_id=?", (job_id,)).fetchone()[0]
+        if job["max_submissions"] is not None and existing + len(validated_files) > job["max_submissions"]:
+            conn.execute("ROLLBACK")
+            return HTMLResponse("Submission quota exceeded", status_code=409)
+
+        target = UPLOAD_ROOT / job_id
+        target.mkdir(parents=True, exist_ok=True)
+        created = now_iso()
+        candidate_links = []
+        created_applications = []
+        written_files: list[Path] = []
+
+        def cleanup_written():
+            for fpath in written_files:
+                try:
+                    fpath.unlink(missing_ok=True)
+                except OSError:
+                    pass
+
+        for orig_filename, suffix, data in validated_files:
+            file_hash = hashlib.sha256(data).hexdigest()
+            email_hash = hashlib.sha256(contact_email.encode("utf-8")).hexdigest()
+
+            # Atomic duplicate check within BEGIN IMMEDIATE transaction
+            duplicate = conn.execute(
+                "select id from submissions where job_id=? and file_sha256=? and email_hash=? and created_at>=? order by created_at desc limit 1",
+                (job_id, file_hash, email_hash, (datetime.now(timezone.utc) - timedelta(hours=24)).isoformat()),
+            ).fetchone()
+            if duplicate is not None:
+                conn.execute("ROLLBACK")
+                cleanup_written()
+                return HTMLResponse("Bạn đã nộp CV này rồi trong 24 giờ qua", status_code=409)
+
+            stored = target / f"{uuid.uuid4()}{suffix}"
+            sid = str(uuid.uuid4())
+            same_file = conn.execute("select 1 from submissions where file_sha256=? and email_hash<>? limit 1", (file_hash, email_hash)).fetchone()
+            possible_duplicate = 1 if same_file else 0
+            conn.execute("update submissions set is_superseded=1, updated_at=? where job_id=? and email_hash=? and file_sha256<>? and is_superseded=0", (now_iso(), job_id, email_hash, file_hash))
+            stored.write_bytes(data)
+            written_files.append(stored)
+            contact_json = encrypt_contact({"name": contact_name, "email": contact_email, "phone": contact_phone})
+            conn.execute(
+                "insert into submissions (id,job_id,filename,path,status,file_sha256,email_hash,contact_json,contact_consent,jd_version_id,possible_duplicate,created_at,updated_at) values (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (sid, job_id, orig_filename or stored.name, str(stored), "RECEIVED", file_hash, email_hash, contact_json, 1 if contact_consent == "on" else 0, f"{job_id}:v{int(job['jd_version'] or 1)}", possible_duplicate, created, created),
+            )
+            raw_token = secrets.token_urlsafe(32)
+            conn.execute("insert into candidate_access_tokens (token_hash,submission_id,expires_at,created_at) values (?,?,?,?)", (token_hash(raw_token), sid, (datetime.now(timezone.utc) + timedelta(days=30)).isoformat(), created))
+            candidate_links.append({"filename": orig_filename or stored.name, "token": raw_token, "submission_id": sid})
+            created_applications.append({"id": sid, "filename": orig_filename or stored.name, "status": "RECEIVED", "token": raw_token})
+        request.state.created_applications = created_applications
+        audit_event(conn, request, "candidate_submit", "job", job_id, result="received")
+        conn.commit()
+    except Exception:
+        try:
+            conn.execute("ROLLBACK")
+        except Exception:
+            pass
+        cleanup_written()
+        raise
+    finally:
+        conn.close()
+    from .pipeline_worker import process_submission
+    for link in candidate_links:
+        background_tasks.add_task(process_submission, link["submission_id"], db_path=DB_PATH, runtime=RUNTIME)
+    return templates.TemplateResponse(request=request, name="submitted.html", context={"job": job, "candidate_links": candidate_links})
 
 
 @app.get("/candidates/{submission_id}", response_class=HTMLResponse)
@@ -641,13 +1041,113 @@ def candidate_detail(request: Request, submission_id: str):
     row = conn.execute("select submissions.*, jobs.title, jobs.id as job_id from submissions join jobs on jobs.id=submissions.job_id where submissions.id=? and jobs.recruiter_id=?", (submission_id, rid)).fetchone()
     if row is None:
         return HTMLResponse("Not found", status_code=404)
-    total = conn.execute("select count(*) from submissions where job_id=?", (row["job_id"],)).fetchone()[0]
-    rank = None if row["score"] is None else conn.execute("select count(*) from submissions where job_id=? and score>?", (row["job_id"], row["score"])).fetchone()[0] + 1
+    total = conn.execute("select count(*) from submissions where job_id=? and jd_version_id=? and is_superseded=0", (row["job_id"], row["jd_version_id"])).fetchone()[0]
+    rank = None if row["score"] is None else conn.execute("select count(*) from submissions where job_id=? and jd_version_id=? and is_superseded=0 and score>?", (row["job_id"], row["jd_version_id"], row["score"])).fetchone()[0] + 1
     reviews = conn.execute("select * from field_reviews where submission_id=? order by reviewed_at desc", (submission_id,)).fetchall()
     score = parse_json(row["score_json"], {})
-    contact = parse_json(row["contact_json"], {})
+    extracted = parse_json(row["extracted_json"], {})
+    contact = decrypt_contact(row["contact_json"])
     revealed = any(a[0] for a in conn.execute("select 1 from contact_reveal_audits where submission_id=?", (submission_id,)).fetchall())
-    return templates.TemplateResponse(request=request, name="candidate.html", context={"candidate": row, "rank": rank, "total": total, "score": score if isinstance(score, dict) else {}, "reviews": reviews, "contact": contact if revealed and isinstance(contact, dict) else None, "revealed": revealed})
+    cand_dict = dict(row)
+    if not (revealed and contact):
+        cand_dict["filename"] = f"Ứng viên #{row['id'][:8]}"
+    return templates.TemplateResponse(request=request, name="candidate.html", context={"candidate": cand_dict, "rank": rank, "total": total, "score": score if isinstance(score, dict) else {}, "extracted": extraction_summary(extracted), "reviews": reviews, "contact": contact if revealed and isinstance(contact, dict) else None, "revealed": revealed})
+
+
+@app.get("/candidates/{submission_id}/anonymized")
+def view_anonymized_cv(request: Request, submission_id: str):
+    """Serve only the anonymized PDF after checking recruiter ownership."""
+    rid = recruiter_id(request)
+    if not rid:
+        return RedirectResponse("/recruiter/login", status_code=303)
+    conn = db()
+    row = conn.execute(
+        "select submissions.anonymized_path from submissions join jobs on jobs.id=submissions.job_id "
+        "where submissions.id=? and jobs.recruiter_id=?",
+        (submission_id, rid),
+    ).fetchone()
+    if row is None or not row["anonymized_path"]:
+        return HTMLResponse("Anonymized CV is not available yet", status_code=404)
+    artifact = Path(row["anonymized_path"]).resolve()
+    permitted_root = (RUNTIME / "cv" / "anonymized").resolve()
+    try:
+        artifact.relative_to(permitted_root)
+    except ValueError:
+        return HTMLResponse("Invalid anonymized CV path", status_code=404)
+    if not artifact.is_file():
+        return HTMLResponse("Anonymized CV file is not available", status_code=404)
+    safe_name = f"cv-anonymized-{submission_id[:8]}.pdf"
+    return FileResponse(
+        artifact,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'inline; filename="{safe_name}"'},
+    )
+
+
+@app.post("/candidates/{submission_id}/shortlist")
+def shortlist_candidate(request: Request, submission_id: str, shortlisted: str = Form("on")):
+    """Mark a candidate as shortlisted before allowing contact reveal."""
+    rid = recruiter_id(request)
+    if not rid:
+        return RedirectResponse("/recruiter/login", status_code=303)
+    conn = db()
+    owned = conn.execute(
+        "select submissions.id from submissions join jobs on jobs.id=submissions.job_id "
+        "where submissions.id=? and jobs.recruiter_id=?", (submission_id, rid)
+    ).fetchone()
+    if owned is None:
+        return HTMLResponse("Not found", status_code=404)
+    value = 1 if shortlisted == "on" else 0
+    conn.execute("update submissions set shortlisted=?,updated_at=? where id=?", (value, now_iso(), submission_id))
+    audit_event(conn, request, "candidate_shortlist" if value else "candidate_unshortlist", "submission", submission_id, actor=rid)
+    conn.commit()
+    return RedirectResponse(f"/candidates/{submission_id}", status_code=303)
+
+
+@app.get("/candidate/status/{token}", response_class=HTMLResponse)
+def candidate_status(request: Request, token: str):
+    conn = db()
+    row = conn.execute(
+        "select submissions.id as submission_id, submissions.status, submissions.score, submissions.score_json, submissions.updated_at, jobs.title, candidate_access_tokens.expires_at "
+        "from candidate_access_tokens join submissions on submissions.id=candidate_access_tokens.submission_id "
+        "join jobs on jobs.id=submissions.job_id where candidate_access_tokens.token_hash=?",
+        (token_hash(token),),
+    ).fetchone()
+    if row is None:
+        return HTMLResponse("Invalid or expired candidate token", status_code=404)
+    try:
+        if datetime.fromisoformat(row["expires_at"]) <= datetime.now(timezone.utc):
+            return HTMLResponse("Candidate token expired", status_code=410)
+    except ValueError:
+        return HTMLResponse("Candidate token invalid", status_code=410)
+    score = parse_json(row["score_json"], {}) if row["status"] == "DONE" else {}
+    return templates.TemplateResponse(request=request, name="candidate_status.html", context={"candidate": row, "score": score})
+
+
+@app.post("/candidates/{submission_id}/retry")
+def retry_submission(request: Request, submission_id: str, background_tasks: BackgroundTasks):
+    rid = recruiter_id(request)
+    if not rid:
+        return RedirectResponse("/recruiter/login", status_code=303)
+    conn = db()
+    row = conn.execute("select submissions.* from submissions join jobs on jobs.id=submissions.job_id where submissions.id=? and jobs.recruiter_id=?", (submission_id, rid)).fetchone()
+    if row is None:
+        return HTMLResponse("Not found", status_code=404)
+    if row["status"] not in {"EXTRACT_FAILED", "SCORING_FAILED"}:
+        return HTMLResponse("Submission is not retryable", status_code=409)
+    retries = int(row["retry_count"] or 0)
+    if retries >= 3:
+        new_status = "REVIEW_REQUIRED"
+    else:
+        new_status = "EXTRACTING" if row["status"] == "EXTRACT_FAILED" else "SCORING"
+        retries += 1
+    conn.execute("update submissions set status=?,retry_count=?,updated_at=? where id=?", (new_status, retries, now_iso(), submission_id))
+    audit_event(conn, request, "submission_retry", "submission", submission_id, actor=rid, result=new_status)
+    conn.commit()
+    if new_status in {"EXTRACTING", "SCORING"}:
+        from .pipeline_worker import process_submission
+        background_tasks.add_task(process_submission, submission_id, db_path=DB_PATH, runtime=RUNTIME, start_at=new_status)
+    return RedirectResponse(f"/candidates/{submission_id}", status_code=303)
 
 
 @app.post("/candidates/{submission_id}/trust")
@@ -659,7 +1159,45 @@ def update_trust(request: Request, submission_id: str, field: str = Form(...), v
     owned = conn.execute("select submissions.id from submissions join jobs on jobs.id=submissions.job_id where submissions.id=? and jobs.recruiter_id=?", (submission_id, rid)).fetchone()
     if owned is None:
         return HTMLResponse("Not found", status_code=404)
-    conn.execute("insert into field_reviews values (?,?,?,?,?,?,?,?)", (str(uuid.uuid4()), submission_id, field, value, confidence, "recruiter", review_status, now_iso()))
+    source_row = conn.execute("select extracted_json from submissions where id=?", (submission_id,)).fetchone()
+    model_confidence = None
+    if source_row and source_row["extracted_json"]:
+        extracted = parse_json(source_row["extracted_json"], {})
+        current = extracted
+        try:
+            for part in field.replace("]", "").replace("[", ".").split("."):
+                if part:
+                    current = current[int(part)] if isinstance(current, list) else current[part]
+            if isinstance(current, dict) and isinstance(current.get("confidence"), (int, float)):
+                model_confidence = float(current["confidence"])
+        except (KeyError, IndexError, TypeError, ValueError):
+            model_confidence = None
+    conn.execute("insert into field_reviews (id,submission_id,field,value,confidence,source,review_status,reviewed_at,session_id,ip,model_confidence,recruiter_confidence,effective_confidence) values (?,?,?,?,?,?,?,?,?,?,?,?,?)", (str(uuid.uuid4()), submission_id, field, value, confidence, "recruiter", review_status, now_iso(), request.cookies.get("session_id"), request.client.host if request.client else None, model_confidence, confidence, confidence))
+    audit_event(conn, request, "field_confidence_override", "submission", submission_id, actor=rid)
+    # Confidence overrides affect only the derived score, never the original evidence.
+    row = conn.execute("select score_json from submissions where id=?", (submission_id,)).fetchone()
+    score = parse_json(row["score_json"], {}) if row else {}
+    if isinstance(score, dict) and isinstance(score.get("criteria"), dict):
+        criterion = next((key for key in ("skills", "tools", "experience", "projects", "education_certifications", "languages") if field.casefold().startswith(key)), None)
+        if criterion:
+            overrides = dict(score.get("confidence_overrides") or {})
+            overrides[criterion] = float(confidence)
+            score["confidence_overrides"] = overrides
+            effective_weights = score.get("effective_weights") or score.get("weights") or {}
+            total = 0.0
+            active = []
+            for key, details in score["criteria"].items():
+                raw = details.get("score")
+                if raw is None:
+                    continue
+                adjusted = round(float(raw) * float(overrides.get(key, 1.0)), 2)
+                details["model_score"] = raw
+                details["effective_confidence"] = float(overrides.get(key, 1.0))
+                details["score"] = adjusted
+                active.append(key)
+                total += adjusted * float(effective_weights.get(key, 0.0))
+            score["score"] = round(total, 2) if active else None
+            conn.execute("update submissions set score=?,score_json=?,updated_at=? where id=?", (score["score"], json.dumps(score, ensure_ascii=False), now_iso(), submission_id))
     conn.commit()
     return RedirectResponse(f"/candidates/{submission_id}", status_code=303)
 
@@ -670,9 +1208,277 @@ def reveal_contact(request: Request, submission_id: str, reason: str = Form(...)
     if not rid or not reason.strip():
         return HTMLResponse("A reveal reason is required", status_code=400)
     conn = db()
-    contact = conn.execute("select contact_json from submissions join jobs on jobs.id=submissions.job_id where submissions.id=? and jobs.recruiter_id=?", (submission_id, rid)).fetchone()
+    contact = conn.execute("select contact_json,contact_consent from submissions join jobs on jobs.id=submissions.job_id where submissions.id=? and jobs.recruiter_id=?", (submission_id, rid)).fetchone()
     if contact is None:
         return HTMLResponse("Not found", status_code=404)
-    conn.execute("insert into contact_reveal_audits values (?,?,?,?,?)", (str(uuid.uuid4()), submission_id, rid, reason.strip(), now_iso()))
+    if not contact["contact_consent"]:
+        return HTMLResponse("Ứng viên chưa đồng ý cho phép xem thông tin liên hệ", status_code=409)
+    shortlisted = conn.execute("select shortlisted from submissions where id=?", (submission_id,)).fetchone()
+    if not shortlisted or not shortlisted["shortlisted"]:
+        return HTMLResponse("Chỉ được mở liên hệ sau khi ứng viên được shortlist", status_code=409)
+    conn.execute("insert into contact_reveal_audits (id,submission_id,recruiter_id,reason,revealed_at,session_id,ip) values (?,?,?,?,?,?,?)", (str(uuid.uuid4()), submission_id, rid, reason.strip(), now_iso(), request.cookies.get("session_id"), request.client.host if request.client else None))
+    audit_event(conn, request, "contact_reveal", "submission", submission_id, actor=rid)
     conn.commit()
     return RedirectResponse(f"/candidates/{submission_id}", status_code=303)
+
+
+# ==============================================================================
+# REST API CONTRACT (docs/architecture/02-api-spec.md)
+# ==============================================================================
+
+def _extract_candidate_token(request: Request) -> str | None:
+    token = request.query_params.get("token")
+    if not token:
+        auth_header = request.headers.get("Authorization", "")
+        if auth_header.startswith("Bearer "):
+            token = auth_header[7:].strip()
+    if not token:
+        token = request.headers.get("X-Candidate-Token")
+    return token
+
+
+def _verify_candidate_token(conn: sqlite3.Connection, request: Request, application_id: str) -> bool:
+    token = _extract_candidate_token(request)
+    if not token:
+        return False
+    row = conn.execute(
+        "select expires_at from candidate_access_tokens where token_hash=? and submission_id=?",
+        (token_hash(token), application_id),
+    ).fetchone()
+    if not row:
+        return False
+    try:
+        return datetime.fromisoformat(row["expires_at"]) > datetime.now(timezone.utc)
+    except ValueError:
+        return False
+
+
+@app.get("/applications/{application_id}/status")
+def api_application_status(request: Request, application_id: str):
+    conn = db()
+    if not _verify_candidate_token(conn, request, application_id):
+        return JSONResponse({"error": "UNAUTHORIZED_CANDIDATE_TOKEN"}, status_code=401)
+    row = conn.execute("select status, updated_at from submissions where id=?", (application_id,)).fetchone()
+    if not row:
+        return JSONResponse({"error": "NOT_FOUND"}, status_code=404)
+    return {"application_id": application_id, "status": row["status"], "updated_at": row["updated_at"]}
+
+
+@app.get("/applications/{application_id}/result")
+def api_application_result(request: Request, application_id: str):
+    conn = db()
+    if not _verify_candidate_token(conn, request, application_id):
+        return JSONResponse({"error": "UNAUTHORIZED_CANDIDATE_TOKEN"}, status_code=401)
+    row = conn.execute("select status, score, score_json from submissions where id=?", (application_id,)).fetchone()
+    if not row:
+        return JSONResponse({"error": "NOT_FOUND"}, status_code=404)
+    if row["status"] != "DONE":
+        return JSONResponse({"error": "PROCESSING_NOT_DONE", "status": row["status"]}, status_code=409)
+    score_data = parse_json(row["score_json"], {})
+    return {
+        "application_id": application_id,
+        "status": row["status"],
+        "score": row["score"],
+        "criteria": score_data.get("criteria", {}) if isinstance(score_data, dict) else {},
+        "missing_evidence": score_data.get("missing_evidence", []) if isinstance(score_data, dict) else [],
+    }
+
+
+@app.get("/jobs/{job_id}/apply")
+def api_get_apply(request: Request, job_id: str):
+    accept = request.headers.get("accept", "")
+    if "application/json" in accept:
+        job = db().execute("select * from jobs where id=?", (job_id,)).fetchone()
+        if not job:
+            return JSONResponse({"error": "NOT_FOUND"}, status_code=404)
+        if not job_is_open(job):
+            return JSONResponse({"error": "JOB_CLOSED_OR_FULL"}, status_code=409)
+        jd = parse_json(job["jd_input"], {})
+        return {
+            "job_id": job["id"],
+            "title": job["title"],
+            "description": job["description"],
+            "normalized_jd": jd.get("normalized") if isinstance(jd, dict) else None,
+            "open_at": job["open_at"],
+            "close_at": job["close_at"],
+        }
+    return apply_page(request, job_id)
+
+
+@app.post("/jobs/{job_id}/applications")
+async def api_submit_application(
+    job_id: str,
+    request: Request,
+    background_tasks: BackgroundTasks,
+    consent: str = Form(""),
+    contact_consent: str = Form(""),
+    contact_name: str = Form(""),
+    contact_email: str = Form(""),
+    contact_phone: str = Form(""),
+    files: list[UploadFile] = File(...),
+):
+    accept = request.headers.get("accept", "")
+    res = await submit_cv(job_id, request, background_tasks, consent, contact_consent, contact_name, contact_email, contact_phone, files)
+    if isinstance(res, HTMLResponse) and res.status_code >= 400:
+        return JSONResponse({"error": res.body.decode("utf-8")}, status_code=res.status_code)
+    if "application/json" in accept or request.url.path.startswith("/jobs/"):
+        created = getattr(request.state, "created_applications", [])
+        return JSONResponse({"status": "received", "applications": created}, status_code=201)
+    return res
+
+
+@app.post("/recruiter/jobs")
+async def api_recruiter_create_job(
+    request: Request,
+    title: str = Form(""), description: str = Form(""), role: str = Form(""),
+    skills: str = Form(""), tools: str = Form(""), min_years_experience: str = Form(""),
+    education: str = Form(""), certifications: str = Form(""), languages: str = Form(""),
+    input_mode: str = Form("structured"), jd_text: str = Form(""),
+    status: str = Form("draft"), open_at: str = Form(""), close_at: str = Form(""),
+    max_submissions: str = Form(""), close_when_qualified: str = Form(""),
+    qualified_threshold: str = Form(""), qualified_target: str = Form(""),
+    confirm_jd: str = Form(""), jd_file: UploadFile | None = File(None),
+):
+    rid = recruiter_id(request)
+    if not rid:
+        return JSONResponse({"error": "UNAUTHORIZED"}, status_code=401)
+    res = await create_job(request, title, description, role, skills, tools, min_years_experience, education, certifications, languages, input_mode, jd_text, status, open_at, close_at, max_submissions, close_when_qualified, qualified_threshold, qualified_target, confirm_jd, jd_file)
+    if isinstance(res, RedirectResponse):
+        jid = res.headers["location"].rsplit("/", 1)[-1]
+        job = db().execute("select * from jobs where id=?", (jid,)).fetchone()
+        return JSONResponse({"job_id": jid, "status": job["status"], "title": job["title"], "version": job["version"]}, status_code=201)
+    if isinstance(res, HTMLResponse) and res.status_code >= 400:
+        return JSONResponse({"error": res.body.decode("utf-8")}, status_code=res.status_code)
+    return res
+
+
+@app.put("/recruiter/jobs/{job_id}")
+async def api_recruiter_edit_job(
+    request: Request,
+    job_id: str,
+    title: str = Form(...), description: str = Form(""),
+    role: str = Form(""), skills: str = Form(""), tools: str = Form(""),
+    min_years_experience: str = Form(""), education: str = Form(""),
+    certifications: str = Form(""), languages: str = Form(""), jd_text: str = Form(""),
+    open_at: str = Form(""), close_at: str = Form(""), max_submissions: str = Form(""),
+    qualified_threshold: str = Form(""), qualified_target: str = Form(""),
+    close_when_qualified: str = Form(""),
+    confirm_jd: str = Form(""),
+    version: int = Form(...),
+):
+    rid = recruiter_id(request)
+    if not rid:
+        return JSONResponse({"error": "UNAUTHORIZED"}, status_code=401)
+    res = await edit_job(request, job_id, title, description, role, skills, tools, min_years_experience, education, certifications, languages, jd_text, open_at, close_at, max_submissions, qualified_threshold, qualified_target, close_when_qualified, confirm_jd, version)
+    if isinstance(res, HTMLResponse) and res.status_code == 409:
+        return JSONResponse({"error": "CONFLICT", "message": "JD version outdated"}, status_code=409)
+    if isinstance(res, RedirectResponse):
+        job = db().execute("select * from jobs where id=?", (job_id,)).fetchone()
+        return JSONResponse({"job_id": job_id, "status": job["status"], "version": job["version"]})
+    if isinstance(res, HTMLResponse) and res.status_code >= 400:
+        return JSONResponse({"error": res.body.decode("utf-8")}, status_code=res.status_code)
+    return res
+
+
+@app.post("/recruiter/jobs/{job_id}/publish")
+def api_recruiter_publish_job(request: Request, job_id: str):
+    rid = recruiter_id(request)
+    if not rid:
+        return JSONResponse({"error": "UNAUTHORIZED"}, status_code=401)
+    conn = db()
+    job = conn.execute("select jd_input,status,jd_confirmed from jobs where id=? and recruiter_id=?", (job_id, rid)).fetchone()
+    if not job:
+        return JSONResponse({"error": "NOT_FOUND"}, status_code=404)
+    jd = parse_json(job["jd_input"], {})
+    if jd.get("validation_status") != "valid" or not job["jd_confirmed"]:
+        return JSONResponse({"error": "JD_NOT_CONFIRMED_OR_INVALID"}, status_code=409)
+    res = update_job_status(request, job_id, status="open")
+    if isinstance(res, HTMLResponse) and res.status_code >= 400:
+        return JSONResponse({"error": res.body.decode("utf-8")}, status_code=res.status_code)
+    return JSONResponse({"job_id": job_id, "status": "open"})
+
+
+@app.post("/recruiter/jobs/{job_id}/close")
+def api_recruiter_close_job(request: Request, job_id: str):
+    rid = recruiter_id(request)
+    if not rid:
+        return JSONResponse({"error": "UNAUTHORIZED"}, status_code=401)
+    res = update_job_status(request, job_id, status="closed")
+    if isinstance(res, HTMLResponse) and res.status_code >= 400:
+        return JSONResponse({"error": res.body.decode("utf-8")}, status_code=res.status_code)
+    return JSONResponse({"job_id": job_id, "status": "closed"})
+
+
+@app.get("/recruiter/jobs/{job_id}/applications")
+def api_recruiter_list_applications(request: Request, job_id: str):
+    rid = recruiter_id(request)
+    if not rid:
+        return JSONResponse({"error": "UNAUTHORIZED"}, status_code=401)
+    conn = db()
+    job = conn.execute("select * from jobs where id=? and recruiter_id=?", (job_id, rid)).fetchone()
+    if not job:
+        return JSONResponse({"error": "NOT_FOUND"}, status_code=404)
+    submissions = conn.execute("select id, status, score, jd_version_id, shortlisted from submissions where job_id=? and is_superseded=0 order by coalesce(score,-1) desc", (job_id,)).fetchall()
+    return JSONResponse({
+        "job_id": job_id,
+        "applications": [
+            {
+                "anonymous_id": f"Ứng viên #{s['id'][:8]}",
+                "application_id": s["id"],
+                "status": s["status"],
+                "score": s["score"],
+                "shortlisted": bool(s["shortlisted"]),
+                "rank": idx + 1 if s["score"] is not None else None,
+            }
+            for idx, s in enumerate(submissions)
+        ]
+    })
+
+
+@app.get("/recruiter/applications/{application_id}")
+def api_recruiter_application_detail(request: Request, application_id: str):
+    rid = recruiter_id(request)
+    if not rid:
+        return JSONResponse({"error": "UNAUTHORIZED"}, status_code=401)
+    conn = db()
+    row = conn.execute("select submissions.* from submissions join jobs on jobs.id=submissions.job_id where submissions.id=? and jobs.recruiter_id=?", (application_id, rid)).fetchone()
+    if not row:
+        return JSONResponse({"error": "NOT_FOUND"}, status_code=404)
+    revealed = any(a[0] for a in conn.execute("select 1 from contact_reveal_audits where submission_id=?", (application_id,)).fetchall())
+    contact = decrypt_contact(row["contact_json"]) if revealed else None
+    return JSONResponse({
+        "application_id": application_id,
+        "anonymous_id": f"Ứng viên #{row['id'][:8]}",
+        "status": row["status"],
+        "score": row["score"],
+        "extracted_evidence": parse_json(row["extracted_json"], {}),
+        "score_breakdown": parse_json(row["score_json"], {}),
+        "contact": contact,
+        "revealed": revealed,
+    })
+
+
+@app.post("/recruiter/applications/{application_id}/trust")
+def api_recruiter_update_trust(
+    request: Request, application_id: str, field: str = Form(...), value: str = Form(""),
+    confidence: float = Form(...), review_status: str = Form("accepted"),
+):
+    rid = recruiter_id(request)
+    if not rid:
+        return JSONResponse({"error": "UNAUTHORIZED"}, status_code=401)
+    res = update_trust(request, application_id, field, value, confidence, review_status)
+    if isinstance(res, HTMLResponse) and res.status_code >= 400:
+        return JSONResponse({"error": res.body.decode("utf-8")}, status_code=res.status_code)
+    return JSONResponse({"application_id": application_id, "field": field, "effective_confidence": confidence})
+
+
+@app.post("/recruiter/applications/{application_id}/reveal-contact")
+def api_recruiter_reveal_contact(request: Request, application_id: str, reason: str = Form(...)):
+    rid = recruiter_id(request)
+    if not rid:
+        return JSONResponse({"error": "UNAUTHORIZED"}, status_code=401)
+    res = reveal_contact(request, application_id, reason)
+    if isinstance(res, HTMLResponse) and res.status_code >= 400:
+        return JSONResponse({"error": res.body.decode("utf-8")}, status_code=res.status_code)
+    contact = decrypt_contact(db().execute("select contact_json from submissions where id=?", (application_id,)).fetchone()["contact_json"])
+    return JSONResponse({"application_id": application_id, "contact": contact})

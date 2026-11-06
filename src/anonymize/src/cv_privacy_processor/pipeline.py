@@ -16,8 +16,8 @@ from .detectors import (
     VietnameseNameDetector,
     exclude_public_tool_false_positives,
 )
-from .extractors import extract_docx, extract_pdf, extract_png, extract_text
-from .extractors.image import ExtractionError
+from .extractors import extract_docx, extract_pdf
+from .extractors.pdf import ExtractionError
 from .intake import IntakeError, inspect_file
 from .models import CVData, CVOutput, Detection, ExtractedBlock, Processing, Status
 from .normalize import language_hints, normalize_text
@@ -34,9 +34,7 @@ def _extract(intake, policy: Policy):
         return extract_pdf(intake.resolved_path, policy.max_pdf_pages, policy.ocr_languages)
     if intake.source_format == "docx":
         return extract_docx(intake.resolved_path, policy.ocr_languages)
-    if intake.source_format == "txt":
-        return extract_text(intake.resolved_path)
-    return extract_png(intake.resolved_path, policy.ocr_languages)
+    raise IntakeError("UNSUPPORTED_FORMAT")
 
 
 def _normalized_text_with_ranges(

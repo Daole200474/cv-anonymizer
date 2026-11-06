@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="vi">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{ job.job_title or 'Job' }} · CV Viewer</title><link rel="stylesheet" href="/static/style.css"></head>
-<body><header><div><a class="back" href="/">← Danh sách job</a><div class="eyebrow">AWS anonymized viewer</div><h1>{{ job.job_title or 'Job chưa đặt tên' }}</h1><p>{{ job_id }} · chỉ có CV đã che và file được phép chuyển</p></div><form method="post" action="/logout"><button class="ghost" type="submit">Đăng xuất</button></form></header>
+<body><header><div><a class="back" href="/">Danh sách job</a><div class="eyebrow">AWS anonymized viewer</div><h1>{{ job.job_title or 'Job chưa đặt tên' }}</h1><p>{{ job_id }} · chỉ có CV đã che và file được phép chuyển</p></div><form method="post" action="/logout"><button class="ghost" type="submit">Đăng xuất</button></form></header>
 <main>
   <section class="card">
     <h2>JD và score tổng hợp</h2>

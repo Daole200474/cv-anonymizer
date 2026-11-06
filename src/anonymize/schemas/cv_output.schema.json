@@ -12,7 +12,7 @@
       "required": ["status", "source_format", "risk_flags", "pii_replacement_counts", "detected_languages", "language_detection_uncertain"],
       "properties": {
         "status": {"enum": ["approved", "review_required", "blocked"]},
-        "source_format": {"enum": ["pdf", "docx", "png", "txt", "jpg", "jpeg"]},
+        "source_format": {"enum": ["pdf", "docx"]},
         "extraction_methods": {"type": "array", "items": {"type": "string"}},
         "ocr_used": {"type": "boolean"},
         "manual_review_completed": {"type": "boolean"},

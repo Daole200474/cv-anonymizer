@@ -18,7 +18,7 @@ An omitted JD criterion is `not_specified` (`score: null`) rather than a perfect
 Implementation and test details: [`src/scoring/README.md`](../../src/scoring/README.md).
 
 Matching research and the recommended context-aware method are documented in
-[`docs/reports/semantic-matching-comparison.md`](../reports/semantic-matching-comparison.md).
+[`report/papers/scoring/README.md`](../../report/papers/scoring/README.md).
 The current exact matcher remains the baseline; semantic/taxonomy matching is
 not production-approved until the synthetic gold-set benchmark and an accepted
 ADR define thresholds and aliases.

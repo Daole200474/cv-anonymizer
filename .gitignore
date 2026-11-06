@@ -61,6 +61,8 @@ ocr_tmp/
 *.jpg
 *.jpeg
 *.webp
+!src/ui/static/*.png
+!src/ui/static/**/*.png
 
 # Keep only source-control-safe placeholders in report folders
 report/*

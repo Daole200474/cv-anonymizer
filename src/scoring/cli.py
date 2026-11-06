@@ -5,7 +5,7 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .jd import DEFAULT_WEIGHTS, JDParserBlocked, MockJDParser, load_and_normalize
+from .jd import JDParserBlocked, MockJDParser, load_and_normalize
 from .report import write_normalized_jd, write_report
 from .rubric import score_directory
 

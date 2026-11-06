@@ -6,9 +6,9 @@ This repository is an offline-first CV privacy and screening pipeline: it redact
 
 Repository này là pipeline bảo vệ và sàng lọc CV ưu tiên chạy offline: che thông tin định danh, trích xuất dữ liệu từ CV đã che, chấm điểm theo JD và cung cấp giao diện review local.
 
-The overall flow is `raw CV → anonymize → extract → score with JD → local UI`; details are in [docs/pipeline.md](docs/pipeline.md).
+The overall flow is `raw CV → anonymize → extract → score with JD → UI`; requirements are in [docs/requirements/](docs/requirements/) and the technical design is in [docs/architecture/](docs/architecture/).
 
-Luồng tổng thể là `CV gốc → anonymize → extract → chấm theo JD → UI local`; chi tiết xem [docs/pipeline.md](docs/pipeline.md).
+Luồng tổng thể là `CV gốc → anonymize → extract → chấm theo JD → UI`; yêu cầu nằm trong [docs/requirements/](docs/requirements/) và thiết kế kỹ thuật nằm trong [docs/architecture/](docs/architecture/).
 
 ## 2. What does this project contain? / Dự án này chứa những gì?
 

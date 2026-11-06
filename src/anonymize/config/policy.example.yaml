@@ -1,5 +1,5 @@
 processing:
-  allowed_extensions: [".pdf", ".docx", ".png", ".txt"]
+  allowed_extensions: [".pdf", ".docx"]
   max_file_mb: 15
   max_pdf_pages: 20
   offline_only: true

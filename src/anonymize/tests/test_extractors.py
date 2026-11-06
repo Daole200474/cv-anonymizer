@@ -1,9 +1,7 @@
 from pathlib import Path
 import pytest
-from cv_privacy_processor.extractors.image import ExtractionError
-from cv_privacy_processor.extractors.pdf import extract_pdf, order_text_blocks
+from cv_privacy_processor.extractors.pdf import ExtractionError, extract_pdf, order_text_blocks
 from cv_privacy_processor.extractors.layout import analyze_page_layout
-from cv_privacy_processor.extractors.text import extract_text
 
 
 def test_invalid_pdf_is_not_parsed(tmp_path: Path):
@@ -94,9 +92,3 @@ def test_layout_analyzer_handles_one_two_and_three_columns_by_band():
         ("three 2", 3, "column_3"),
     ]
     assert [item.reading_order for item in layout] == list(range(1, 12))
-
-
-def test_txt_extractor_reads_synthetic_utf8(tmp_path: Path):
-    path = tmp_path / "synthetic.txt"
-    path.write_text("Kỹ năng: Python", encoding="utf-8")
-    assert extract_text(path)[0].text == "Kỹ năng: Python"
