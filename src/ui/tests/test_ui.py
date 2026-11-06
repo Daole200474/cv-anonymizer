@@ -7,9 +7,16 @@ from io import BytesIO
 from datetime import datetime, timedelta, timezone
 from concurrent.futures import ThreadPoolExecutor
 import pymupdf
+import pytest
 from fastapi.testclient import TestClient
 
 from src.ui import app as ui
+
+
+def test_contact_cipher_requires_explicit_key_in_production(monkeypatch):
+    monkeypatch.delenv("CONTACT_ENCRYPTION_KEY", raising=False)
+    with pytest.raises(RuntimeError, match="CONTACT_ENCRYPTION_KEY is required"):
+        ui.contact_cipher_from_environment("production")
 
 
 def make_valid_pdf_bytes(text: str = "Nguyen Van A - Resume") -> bytes:

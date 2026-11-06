@@ -69,6 +69,7 @@ services:
     environment:
       DATABASE_PATH: /runtime/ui.sqlite3
       CV_ANONYMIZER_RUNTIME_DIR: /runtime
+      APP_ENV: ${APP_ENV:-production}
       CONTACT_ENCRYPTION_KEY: ${CONTACT_ENCRYPTION_KEY:-}
     ports:
       - "127.0.0.1:8001:8001"

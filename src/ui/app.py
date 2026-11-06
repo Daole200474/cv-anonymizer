@@ -69,12 +69,24 @@ SUBMISSION_STATUSES = {
 }
 MAX_CV_BYTES = 10 * 1024 * 1024
 MAX_SUBMISSIONS_PER_JOB = 100
-_contact_key_material = os.getenv("CONTACT_ENCRYPTION_KEY")
-if _contact_key_material:
-    CONTACT_CIPHER = Fernet(_contact_key_material.encode("ascii"))
-else:
-    # Development fallback only; production must provide CONTACT_ENCRYPTION_KEY.
-    CONTACT_CIPHER = Fernet(base64.urlsafe_b64encode(hashlib.sha256(os.getenv("RECRUITER_PASSWORD", "demo-local-only").encode()).digest()))
+def contact_cipher_from_environment(environment: str | None = None) -> Fernet:
+    """Load the contact cipher and reject missing keys in production."""
+    key_material = os.getenv("CONTACT_ENCRYPTION_KEY")
+    current_environment = (environment or os.getenv("APP_ENV", "development")).casefold()
+    if key_material:
+        try:
+            return Fernet(key_material.encode("ascii"))
+        except (UnicodeEncodeError, ValueError) as exc:
+            raise RuntimeError("CONTACT_ENCRYPTION_KEY is not a valid Fernet key") from exc
+    if current_environment in {"production", "prod"}:
+        raise RuntimeError("CONTACT_ENCRYPTION_KEY is required when APP_ENV=production")
+    # Local development keeps a deterministic fallback so tests and a fresh
+    # offline setup work without creating a secret before first use.
+    fallback = hashlib.sha256(os.getenv("RECRUITER_PASSWORD", "demo-local-only").encode()).digest()
+    return Fernet(base64.urlsafe_b64encode(fallback))
+
+
+CONTACT_CIPHER = contact_cipher_from_environment()
 
 
 def now_iso() -> str:

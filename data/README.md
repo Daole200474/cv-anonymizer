@@ -9,6 +9,7 @@ Thư mục này quy định nơi chứa input, output sinh ra và sample an toà
 ## 2. What does this directory contain? / Thư mục này chứa những gì?
 
 - `private/` — local-only CVs, JDs, outputs, reviews, scoring results, and mappings; its safety README is local-only because Git ignores this path / CV, JD, output, review, scoring và mapping local-only.
+- `samples/` — committed synthetic fixtures used for repeatable evaluation; never place real candidate data here / fixture synthetic dùng để đánh giá có thể lặp lại; tuyệt đối không đặt dữ liệu ứng viên thật tại đây.
 
 ## 3. How do I use it? / Sử dụng như thế nào?
 

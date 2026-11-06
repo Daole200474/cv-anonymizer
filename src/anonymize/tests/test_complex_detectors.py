@@ -43,6 +43,12 @@ def test_label_without_colon_natural_language_dob_gender_and_address_are_redacte
     assert "[ADDRESS]" in redacted
 
 
+def test_labelled_unspecified_gender_is_redacted():
+    redacted = _redact("Giới tính: Không xác định")
+    assert "Không xác định" not in redacted
+    assert "[GEN]" in redacted
+
+
 def test_name_next_line_and_name_with_role_are_redacted_without_role():
     text = "Họ và tên\nLê Thành Đạo\nFull name: John Smith - QA Engineer"
     redacted = _redact(text)

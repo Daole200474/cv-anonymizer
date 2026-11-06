@@ -71,7 +71,7 @@ Mỗi job có `version` để chống ghi đè khi hai phiên cùng sửa. Khi j
 
 Worker lưu đường dẫn artifact anonymized/extracted và tái sử dụng theo `file_sha256` khi cùng CV được nộp cho JD khác; chỉ bước scoring chạy lại cho cặp CV–JD mới.
 
-Contact được mã hóa bằng Fernet trước khi lưu vào `contact_json`. Khi triển khai, bắt buộc đặt biến môi trường `CONTACT_ENCRYPTION_KEY` (khóa Fernet 32-byte dạng URL-safe); không đưa khóa vào Git hoặc file `.env` đã commit. `email_hash` vẫn là hash một chiều dùng cho chống trùng.
+Contact được mã hóa bằng Fernet trước khi lưu vào `contact_json`. Docker Compose chạy với `APP_ENV=production` mặc định và sẽ dừng khi thiếu `CONTACT_ENCRYPTION_KEY` (khóa Fernet 32-byte dạng URL-safe). Không đưa khóa vào Git hoặc file `.env` đã commit. `email_hash` vẫn là hash một chiều dùng cho chống trùng.
 
 Tạo khóa một lần bằng lệnh: `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`, sau đó lưu vào secret/environment của máy chạy web.
 
@@ -81,7 +81,7 @@ Nếu cùng email nộp một CV khác cho cùng job, hồ sơ cũ được đá
 
 Khi một submission ở `EXTRACT_FAILED` hoặc `SCORING_FAILED`, recruiter có thể dùng nút “Thử lại đúng bước lỗi”. Hệ thống tăng `retry_count`, chỉ chuyển lại về đúng bước lỗi và sau ba lần chuyển sang `REVIEW_REQUIRED`; không tự biến lỗi thành điểm 0.
 
-The UI stores its SQLite database and uploaded files under `data/private/` (or `CV_ANONYMIZER_RUNTIME_DIR` if configured). Use synthetic/anonymized files only and never commit the database, uploads, or credentials.
+The UI stores its SQLite database and uploaded files under `data/private/` (or `CV_ANONYMIZER_RUNTIME_DIR` if configured). Temporary PDF conversions of DOCX uploads are removed immediately after anonymization, including when anonymization fails. Raw uploads are removed after 14 days. Use synthetic/anonymized files only and never commit the database, uploads, or credentials.
 
 ### Docker / Chạy bằng Docker
 
@@ -103,6 +103,11 @@ python -m pytest src/ui/tests -q
 ```
 
 The tests use synthetic data only and do not read `data/private/`.
+
+`src/ui/tests/test_pipeline_worker.py` verifies the complete synthetic PDF flow
+from upload through anonymization, extraction and scoring. It also verifies
+that a scoring retry still works after raw-upload retention removes the source
+file.
 
 ## Manual AWS deployment / Deploy thủ công lên AWS
 

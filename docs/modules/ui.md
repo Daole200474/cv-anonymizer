@@ -203,8 +203,12 @@ Dưới đây là bảng tổng hợp các điểm bất cập trong thiết k�
 | **Tiến trình Pipeline (`candidate.html`)** | Pipeline chỉ có trạng thái thành công, thiếu hiển thị trạng thái lỗi | Khi CV gặp sự cố ở bước che PII, OCR hoặc trích xuất (status `failed`), giao diện không phản ánh được | Bổ sung bước hiển thị `Failed (Gặp lỗi xử lý)` với màu cảnh báo rõ ràng khi trạng thái là `failed` |
 | **Mở thông tin liên hệ (`candidate.html`)** | Bấm Reveal contact submit ngay chỉ với 1 ô text reason | Dễ bấm nhầm làm lộ dữ liệu cá nhân của ứng viên khi chưa cân nhắc kỹ | Thêm hộp thoại xác nhận cảnh báo (`confirm dialog`) trước khi gửi form mở contact |
 
-### Lộ trình hoàn thiện tiếp theo (Next Steps)
-1. **Nối worker xử lý nền**: Kết nối luồng xử lý CV tự động: Nhận file → OCR & Che PII (`anonymized`) → Trích xuất thông tin JSON (`extracted`) → So khớp chấm điểm (`scored`).
-2. **Cấu hình trọng số linh hoạt**: Bổ sung giao diện chỉnh sửa thanh trượt (slider) cho `scoring_weights` trên form tạo và sửa job.
-3. **Bộ lọc ứng viên**: Bổ sung bộ lọc nhanh trong `job.html` (Lọc theo CV đạt chuẩn, CV chưa chấm, sắp xếp theo điểm hoặc ngày nộp).
-4. **Nâng cấp bảo mật cho môi trường mạng**: Thay thế cookie recruiter đơn giản bằng hệ thống xác thực dựa trên session token có chữ ký và bảo vệ CSRF trước khi triển khai thực tế.
+### Phạm vi MVP đã hoàn thành và các hạng mục ngoài phạm vi
+
+Worker nền đã được tích hợp: sau khi nhận CV hợp lệ, hệ thống lần lượt che PII, trích xuất JSON và chấm điểm deterministic. Lỗi dừng tại đúng bước và recruiter có thể thử lại tối đa ba lần theo quy tắc nghiệp vụ.
+
+Các hạng mục dưới đây không thuộc SRS MVP hiện tại, vì vậy không được xem là lỗi hoặc yêu cầu còn thiếu:
+
+1. Giao diện chỉnh trọng số bằng slider; MVP dùng trọng số deterministic trong JD đã chuẩn hóa.
+2. Bộ lọc và sắp xếp ứng viên nâng cao ngoài ranking theo điểm hiện có.
+3. Cơ chế bảo mật bổ sung cho triển khai public nhiều người dùng, như CSRF protection và hệ thống identity provider. Bản hiện tại là local MVP; khi deploy mạng công khai phải cấu hình HTTPS và `CONTACT_ENCRYPTION_KEY` theo hướng dẫn ở phần cấu hình.
