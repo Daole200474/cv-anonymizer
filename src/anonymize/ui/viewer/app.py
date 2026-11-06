@@ -166,6 +166,72 @@ def load_job(job_id: str) -> dict[str, object]:
     return data
 
 
+def job_manifest_path(job_id: str) -> Path:
+    if not re.fullmatch(r"[0-9a-f-]{36}", job_id):
+        raise FileNotFoundError
+    root = (data_dir() / "jobs" / job_id).resolve()
+    manifest = (root / "manifest.json").resolve()
+    if not manifest.is_file() or not manifest.is_relative_to(root):
+        raise FileNotFoundError
+    return manifest
+
+
+def append_deletion_audit(job_id: str, file_id: str, request: Request, result: str) -> None:
+    """Record only opaque package identifiers; never retain CV content or PII."""
+    raw_session = request.cookies.get(SESSION_COOKIE, "")
+    actor = raw_session.split("|", 1)[0] if raw_session else "unknown"
+    record = {
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "action": "anonymized_candidate_delete",
+        "job_id": job_id,
+        "file_id": file_id,
+        "actor": actor,
+        "result": result,
+    }
+    try:
+        audit_path = data_dir() / "deletion_audit.jsonl"
+        with audit_path.open("a", encoding="utf-8") as stream:
+            stream.write(json.dumps(record, ensure_ascii=False) + "\n")
+    except OSError:
+        # The deletion itself must not be blocked by an audit-storage outage.
+        pass
+
+
+def delete_job_candidate(job_id: str, file_id: str, request: Request) -> bool:
+    """Remove one transferred anonymized candidate and its candidate-only scores."""
+    manifest = load_job(job_id)
+    candidates = manifest.get("candidates", [])
+    if not isinstance(candidates, list):
+        raise FileNotFoundError
+    target = next(
+        (item for item in candidates if isinstance(item, dict) and str(item.get("file_id")) == file_id),
+        None,
+    )
+    if target is None:
+        raise FileNotFoundError
+
+    asset_names = [target.get("cv")]
+    asset_names.extend(
+        item.get("path") for item in target.get("score_files", []) if isinstance(item, dict)
+    )
+    assets = [safe_job_asset(job_id, str(name)) for name in asset_names if name]
+    updated = dict(manifest)
+    updated["candidates"] = [item for item in candidates if item is not target]
+    manifest_path = job_manifest_path(job_id)
+    temporary = manifest_path.with_suffix(".json.tmp")
+    temporary.write_text(json.dumps(updated, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    temporary.replace(manifest_path)
+
+    failed = False
+    for asset in assets:
+        try:
+            asset.unlink()
+        except OSError:
+            failed = True
+    append_deletion_audit(job_id, file_id, request, "partial_cleanup" if failed else "deleted")
+    return not failed
+
+
 def safe_job_asset(job_id: str, relative: str) -> Path:
     manifest = load_job(job_id)
     allowed: set[str] = set()
@@ -271,6 +337,21 @@ def job_asset(request: Request, job_id: str, relative: str):
         return HTMLResponse("Not found", status_code=404)
     disposition = "inline" if path.suffix.lower() == ".pdf" else "attachment"
     return FileResponse(path, filename=path.name, content_disposition_type=disposition)
+
+
+@app.post("/job/{job_id}/candidate/{file_id}/delete")
+def delete_job_candidate_route(request: Request, job_id: str, file_id: str):
+    """Delete a selected anonymized CV from an AWS job package."""
+    redirect = require_login(request)
+    if redirect:
+        return redirect
+    try:
+        removed = delete_job_candidate(job_id, file_id, request)
+    except FileNotFoundError:
+        return HTMLResponse("Not found", status_code=404)
+    if not removed:
+        return HTMLResponse("Candidate package was hidden but one or more files could not be deleted", status_code=500)
+    return RedirectResponse(f"/job/{quote(job_id)}", status_code=303)
 
 
 @app.get("/cv/{filename}", response_class=HTMLResponse)

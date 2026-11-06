@@ -62,6 +62,6 @@ services:
       - "8002:8002"
 ```
 
- The AWS viewer has no upload, anonymize, scoring or raw-CV route. It reads only completed job manifests plus allowed anonymized-CV, JD and score attachments. Keep port 8002 restricted to the operator's IP until HTTPS/Nginx is configured.
+The AWS viewer has no upload, anonymize, scoring or raw-CV route. It reads only completed job manifests plus allowed anonymized-CV, JD and score attachments. An authenticated operator may permanently delete one transferred candidate package: its anonymized CV and candidate-only score files are removed, the job manifest is updated, and a minimal audit record retains only opaque job/candidate IDs. Keep port 8002 restricted to the operator's IP until HTTPS/Nginx is configured.
 
 AWS viewer không có route upload, anonymize, scoring hoặc xem CV gốc; chỉ có thể xóa từng PDF đã che sau khi đăng nhập. Chỉ mở port 8002 cho IP của người vận hành cho đến khi cấu hình HTTPS/Nginx.

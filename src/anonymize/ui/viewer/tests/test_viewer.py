@@ -115,3 +115,36 @@ def test_job_manifest_groups_optional_jd_and_scores(monkeypatch, tmp_path):
     asset = client.get(f"/job/{root.name}/asset/candidates/candidate.pdf")
     assert asset.status_code == 200
     assert client.get(f"/job/{root.name}/asset/../manifest.json").status_code in {404, 307}
+
+
+def test_delete_job_candidate_removes_only_candidate_assets_and_updates_manifest(monkeypatch, tmp_path):
+    client = _client(monkeypatch, tmp_path)
+    root = Path(tmp_path, "anonymized", "jobs", "11111111-1111-1111-1111-111111111111")
+    (root / "candidates").mkdir(parents=True)
+    (root / "score-reports" / "candidate-a").mkdir(parents=True)
+    (root / "score-reports" / "candidate-b").mkdir(parents=True)
+    (root / "candidates" / "candidate-a.pdf").write_bytes(_pdf_bytes())
+    (root / "candidates" / "candidate-b.pdf").write_bytes(_pdf_bytes())
+    (root / "score-reports" / "candidate-a" / "score.json").write_text("{}", encoding="utf-8")
+    (root / "score-reports" / "candidate-b" / "score.json").write_text("{}", encoding="utf-8")
+    (root / "manifest.json").write_text(json.dumps({
+        "schema_version": 1,
+        "job_id": root.name,
+        "job_title": "Synthetic job",
+        "candidates": [
+            {"file_id": "candidate-a", "cv": "candidates/candidate-a.pdf", "score_files": [{"path": "score-reports/candidate-a/score.json"}]},
+            {"file_id": "candidate-b", "cv": "candidates/candidate-b.pdf", "score_files": [{"path": "score-reports/candidate-b/score.json"}]},
+        ],
+    }), encoding="utf-8")
+    client.post("/login", data={"username": "dao", "password": "secret"})
+
+    response = client.post(f"/job/{root.name}/candidate/candidate-a/delete", follow_redirects=False)
+    assert response.status_code == 303
+    assert not (root / "candidates" / "candidate-a.pdf").exists()
+    assert not (root / "score-reports" / "candidate-a" / "score.json").exists()
+    assert (root / "candidates" / "candidate-b.pdf").exists()
+    assert (root / "score-reports" / "candidate-b" / "score.json").exists()
+    manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
+    assert [item["file_id"] for item in manifest["candidates"]] == ["candidate-b"]
+    audit = (Path(tmp_path) / "anonymized" / "deletion_audit.jsonl").read_text(encoding="utf-8")
+    assert "candidate-a" in audit and "candidate-b" not in audit
