@@ -494,6 +494,40 @@ def test_candidate_status_and_result_api(tmp_path, monkeypatch):
     assert "Thứ hạng" not in cand_html
 
 
+def test_recruiter_can_permanently_delete_candidate_data(tmp_path, monkeypatch):
+    runtime = tmp_path / "runtime"
+    monkeypatch.setattr(ui, "RUNTIME", runtime)
+    monkeypatch.setattr(ui, "DB_PATH", runtime / "test.sqlite3")
+    monkeypatch.setattr(ui, "UPLOAD_ROOT", runtime / "uploads")
+    client = TestClient(ui.app)
+    client.post("/login", data={"username": "demo", "password": "demo-local-only"})
+    jid = client.post("/jobs", data={"title": "Deletion QA", "confirm_jd": "on"}, follow_redirects=False).headers["location"].rsplit("/", 1)[-1]
+    sid = "synthetic-delete-1"
+    raw = runtime / "uploads" / "synthetic.pdf"
+    anonymized = runtime / "cv" / "anonymized" / f"{sid}.pdf"
+    extracted = runtime / "cv" / "extracted" / f"{sid}.json"
+    for artifact in (raw, anonymized, extracted):
+        artifact.parent.mkdir(parents=True, exist_ok=True)
+        artifact.write_bytes(b"synthetic")
+    conn = ui.db()
+    conn.execute(
+        "insert into submissions (id,job_id,filename,path,status,anonymized_path,extracted_path,created_at,updated_at) values (?,?,?,?,?,?,?,?,?)",
+        (sid, jid, "synthetic.pdf", str(raw), "DONE", str(anonymized), str(extracted), ui.now_iso(), ui.now_iso()),
+    )
+    conn.execute("insert into candidate_access_tokens (token_hash,submission_id,expires_at,created_at) values (?,?,?,?)", ("token", sid, ui.now_iso(), ui.now_iso()))
+    conn.execute("insert into field_reviews (id,submission_id,field,value,confidence,source,review_status,reviewed_at) values (?,?,?,?,?,?,?,?)", ("review", sid, "skills", "Python", 1.0, "recruiter", "accepted", ui.now_iso()))
+    conn.commit()
+
+    response = client.post(f"/candidates/{sid}/delete", follow_redirects=False)
+    assert response.status_code == 303
+    assert response.headers["location"] == f"/jobs/{jid}"
+    assert ui.db().execute("select 1 from submissions where id=?", (sid,)).fetchone() is None
+    assert ui.db().execute("select 1 from candidate_access_tokens where submission_id=?", (sid,)).fetchone() is None
+    assert ui.db().execute("select 1 from field_reviews where submission_id=?", (sid,)).fetchone() is None
+    assert ui.db().execute("select 1 from audit_events where action='candidate_data_delete' and object_id=?", (sid,)).fetchone() is not None
+    assert not raw.exists() and not anonymized.exists() and not extracted.exists()
+
+
 def test_recruiter_rest_api_contract_and_audits(tmp_path, monkeypatch):
     monkeypatch.setattr(ui, "DB_PATH", tmp_path / "test.sqlite3")
     monkeypatch.setattr(ui, "UPLOAD_ROOT", tmp_path / "uploads")
