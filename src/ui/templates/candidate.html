@@ -51,6 +51,9 @@
           <button class="btn primary" type="submit">Shortlist ứng viên</button>
         {% endif %}
       </form>
+      <form method="post" action="/candidates/{{ candidate.id }}/delete" id="delete-candidate-form" style="margin-top:8px" onsubmit="return handleCandidateDelete(event);">
+        <button class="btn light" type="submit" style="color:#b91c1c;border-color:#fecaca">Xóa dữ liệu hồ sơ</button>
+      </form>
     </div>
 
     <!-- HÀNG 1: TIẾN TRÌNH PIPELINE & ĐIỂM SO KHỚP JD -->
@@ -394,6 +397,20 @@
         onConfirm: () => {
           document.getElementById('reveal-contact-form').submit();
         }
+      });
+      return false;
+    }
+
+    function handleCandidateDelete(e) {
+      e.preventDefault();
+      openConfirmModal({
+        icon: '!',
+        type: 'danger',
+        title: 'Xóa dữ liệu hồ sơ',
+        message: 'Thao tác này xóa CV gốc cục bộ, CV đã che, dữ liệu trích xuất, điểm và thông tin liên hệ của hồ sơ. Không thể hoàn tác.',
+        confirmText: 'Xóa vĩnh viễn',
+        cancelText: 'Hủy bỏ',
+        onConfirm: () => document.getElementById('delete-candidate-form').submit()
       });
       return false;
     }

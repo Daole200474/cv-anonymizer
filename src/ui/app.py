@@ -339,6 +339,21 @@ def cleanup_expired_uploads() -> None:
                 pass
 
 
+def delete_runtime_artifacts(*path_values: str | None) -> None:
+    """Delete only files inside the local runtime directory."""
+    runtime_root = RUNTIME.resolve()
+    for value in path_values:
+        if not value:
+            continue
+        try:
+            artifact = Path(value).resolve()
+            artifact.relative_to(runtime_root)
+            artifact.unlink(missing_ok=True)
+        except (OSError, ValueError):
+            # A deletion request must not follow paths outside the runtime area.
+            continue
+
+
 async def scheduled_cleanup_loop(interval_seconds: int = 3600) -> None:
     """Periodically execute raw CV cleanup in the background."""
     while True:
@@ -1102,6 +1117,34 @@ def shortlist_candidate(request: Request, submission_id: str, shortlisted: str =
     audit_event(conn, request, "candidate_shortlist" if value else "candidate_unshortlist", "submission", submission_id, actor=rid)
     conn.commit()
     return RedirectResponse(f"/candidates/{submission_id}", status_code=303)
+
+
+@app.post("/candidates/{submission_id}/delete")
+def delete_candidate_data(request: Request, submission_id: str):
+    """Permanently delete a recruiter's candidate record and local artifacts."""
+    rid = recruiter_id(request)
+    if not rid:
+        return RedirectResponse("/recruiter/login", status_code=303)
+    conn = db()
+    row = conn.execute(
+        "select submissions.id, submissions.job_id, submissions.path, submissions.anonymized_path, submissions.extracted_path "
+        "from submissions join jobs on jobs.id=submissions.job_id where submissions.id=? and jobs.recruiter_id=?",
+        (submission_id, rid),
+    ).fetchone()
+    if row is None:
+        return HTMLResponse("Not found", status_code=404)
+
+    job_id = row["job_id"]
+    artifacts = (row["path"], row["anonymized_path"], row["extracted_path"])
+    conn.execute("delete from candidate_access_tokens where submission_id=?", (submission_id,))
+    conn.execute("delete from field_reviews where submission_id=?", (submission_id,))
+    conn.execute("delete from contact_reveal_audits where submission_id=?", (submission_id,))
+    conn.execute("delete from submissions where id=?", (submission_id,))
+    # The audit event deliberately preserves only an opaque submission ID.
+    audit_event(conn, request, "candidate_data_delete", "submission", submission_id, actor=rid, result="requested")
+    conn.commit()
+    delete_runtime_artifacts(*artifacts)
+    return RedirectResponse(f"/jobs/{job_id}", status_code=303)
 
 
 @app.get("/candidate/status/{token}", response_class=HTMLResponse)
