@@ -9,11 +9,9 @@ from .policy import Policy
 
 MAGIC = {
     ".pdf": b"%PDF-",
-    ".png": b"\x89PNG\r\n\x1a\n",
     ".docx": b"PK\x03\x04",
-    ".jpg": b"\xff\xd8\xff",
-    ".jpeg": b"\xff\xd8\xff",
 }
+SUPPORTED_INPUT_EXTENSIONS = frozenset(MAGIC)
 
 
 class IntakeError(ValueError):
@@ -42,7 +40,7 @@ def inspect_file(path: Path, policy: Policy, allowed_root: Path | None = None) -
     if allowed_root is not None and not _within_root(resolved, allowed_root.resolve()):
         raise IntakeError("INPUT_OUTSIDE_ALLOWED_ROOT")
     suffix = resolved.suffix.lower()
-    if suffix not in policy.allowed_extensions:
+    if suffix not in SUPPORTED_INPUT_EXTENSIONS or suffix not in policy.allowed_extensions:
         raise IntakeError("UNSUPPORTED_FORMAT")
     if resolved.stat().st_size > policy.max_file_mb * 1024 * 1024:
         raise IntakeError("FILE_TOO_LARGE")
@@ -53,20 +51,11 @@ def inspect_file(path: Path, policy: Policy, allowed_root: Path | None = None) -
         raise IntakeError("INPUT_UNREADABLE") from None
     # ISO 32000 permits a PDF header early in the file; some generators prefix a newline.
     # Only leading ASCII whitespace is accepted, never arbitrary bytes before the header.
-    if suffix == ".txt":
-        try:
-            signature.decode("utf-8")
-            valid_signature = b"\0" not in signature
-        except UnicodeDecodeError:
-            valid_signature = False
-    elif suffix in {".png", ".jpg", ".jpeg"}:
-        valid_signature = signature.startswith(MAGIC[".png"]) or signature.startswith(MAGIC[".jpg"])
-    else:
-        valid_signature = (
-            signature.lstrip(b" \t\r\n\f\v").startswith(MAGIC[".pdf"])
-            if suffix == ".pdf"
-            else signature.startswith(MAGIC[suffix])
-        )
+    valid_signature = (
+        signature.lstrip(b" \t\r\n\f\v").startswith(MAGIC[".pdf"])
+        if suffix == ".pdf"
+        else signature.startswith(MAGIC[".docx"])
+    )
     if not valid_signature:
         raise IntakeError("SIGNATURE_MISMATCH")
     if suffix == ".docx":

@@ -1,6 +1,6 @@
 # Scoring module
 
-This module normalizes a JD into a validated JSON object, then compares it with extracted anonymized CV JSON files using a deterministic rubric. The LLM is used only for JD normalization; it never decides the candidate score.
+This module receives validated JD JSON and extracted anonymized CV JSON files, then compares them using a deterministic rubric. JD TXT/Markdown normalization belongs to `src/extract/src/jd_extraction/`; scoring never lets an LLM decide the candidate score.
 
 ## Run with canonical JD JSON
 
@@ -8,13 +8,13 @@ From the repository root:
 
 ```powershell
 .\src\scoring\scripts\run-scoring.ps1 `
-  -CvDir .\src\extract\ui\demo-data `
-  -Jd .\src\scoring\examples\jd-qa.json
+  -CvDir .\src\scoring\examples\cv `
+  -Jd .\src\extract\schemas\jd_sample.json
 ```
 
 Runtime output is written to `data/private/scored/<run-id>/` unless `-OutputDir` is provided. It contains `normalized-jd.json`, `results.json`, `manifest.json`, and `ranking.html`.
 
-Open `ranking.html` directly, or use `src/extract/scripts/run-cv-ranking.ps1` for the interactive offline dashboard.
+Open the generated `ranking.html` directly when you need the deterministic scoring report. The former standalone JSON dashboard has been removed; this report is generated from validated CV/JD JSON by the scoring command.
 
 ## Normalize a TXT/Markdown JD with Gemini
 
@@ -22,8 +22,8 @@ Set `LLM_API_KEY`, `LLM_MODEL`, and optionally `LLM_GEMINI_BASE_URL` in the curr
 
 ```powershell
 .\src\scoring\scripts\run-scoring.ps1 `
-  -CvDir .\src\extract\ui\demo-data `
-  -Jd .\src\extract\ui\demo-data\jd-manual-tester.txt `
+  -CvDir .\src\scoring\examples\cv `
+  -Jd .\src\scoring\examples\jd\jd-manual-tester.txt `
   -WeightsJson "{`"skills`":0.30,`"tools`":0.25,`"experience`":0.20,`"projects`":0.10,`"education_certifications`":0.10,`"languages`":0.05}"
 ```
 

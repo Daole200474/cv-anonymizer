@@ -19,12 +19,12 @@
   </style>
 </head>
 <body>
-<header><div class="header-inner"><div><div class="eyebrow">Internal CV privacy workspace</div><h1>Che CV an toàn hơn</h1><p>Upload một hoặc nhiều CV, theo dõi tiến trình và xem nhanh bản PDF đã che ngay trên cùng một màn hình.</p></div><div><a class="storage-link" href="/storage.html">🗂 Quản lý job &amp; dữ liệu</a><div class="secure" style="margin-top:10px;text-align:center">● Chỉ dùng trong mạng nội bộ</div></div></div></header>
+<header><div class="header-inner"><div><div class="eyebrow">Internal CV privacy workspace</div><h1>Che CV an toàn hơn</h1><p>Upload một hoặc nhiều CV, theo dõi tiến trình và xem nhanh bản PDF đã che ngay trên cùng một màn hình.</p></div><div><a class="storage-link" href="/storage.html">Quản lý job &amp; dữ liệu</a><div class="secure" style="margin-top:10px;text-align:center">Chỉ dùng trong mạng nội bộ</div></div></div></header>
 <main>
   <div class="grid">
     <section class="card">
       <h2>Tạo đợt che CV</h2><p class="sub">Chọn tối đa 1000 file PDF/DOCX, tổng dung lượng tối đa 1 GB, mỗi file tối đa 20 MB.</p>
-      <div id="drop" class="drop" tabindex="0"><span class="drop-icon">↥</span><strong>Kéo thả file vào đây hoặc bấm để chọn</strong><small>Hỗ trợ chọn nhiều file cùng lúc · PDF, DOCX</small><input id="files" type="file" accept=".pdf,.docx" multiple hidden></div>
+      <div id="drop" class="drop" tabindex="0"><strong>Kéo thả file vào đây hoặc bấm để chọn</strong><small>Hỗ trợ chọn nhiều file cùng lúc · PDF, DOCX</small><input id="files" type="file" accept=".pdf,.docx" multiple hidden></div>
       <div class="toolbar"><strong>File chờ upload</strong><span id="count" class="count">Chưa chọn file</span></div><ul id="selected" class="file-list"></ul>
       <div class="note"><strong>File theo job (tự chọn):</strong> Tên job, JD, score tổng hợp và score riêng cho từng CV đều có thể bỏ trống. JD: PDF/DOCX/TXT/MD. Score: PDF/DOCX/XLSX/CSV/TXT.</div>
       <label>Tên job/vị trí (optional)<input id="jobTitle" type="text" maxlength="160" style="display:block;width:100%;margin-top:5px;padding:9px;border:1px solid var(--line);border-radius:8px;font:inherit"></label>
@@ -32,7 +32,7 @@
       <label style="display:block;margin-top:10px">Score tổng hợp (optional, có thể chọn nhiều)<input id="jobScores" type="file" multiple accept=".pdf,.docx,.xlsx,.csv,.txt,.md" style="display:block;margin-top:5px"></label>
       <div class="policy"><label class="check"><input id="school" type="checkbox" checked> Che tên trường<small>Blind test</small></label><label class="check"><input id="company" type="checkbox" checked> Che tên công ty<small>Blind test</small></label><label class="check"><input id="dob" type="checkbox" checked> Che ngày sinh<small>Thông tin cá nhân</small></label><label class="check"><input id="gender" type="checkbox" checked> Che giới tính<small>Thông tin cá nhân</small></label></div>
       <div class="note"><strong>Chế độ blind:</strong> che trường + công ty để kiểm tra độ sạch. Chưa dùng file này cho scoring.</div>
-      <div class="actions"><button id="submit" class="primary" disabled>🚀 Bắt đầu che</button><button id="clear" class="secondary">Xóa danh sách</button></div><p id="message" class="message"></p>
+      <div class="actions"><button id="submit" class="primary" disabled>Bắt đầu che</button><button id="clear" class="secondary">Xóa danh sách</button></div><p id="message" class="message"></p>
     </section>
     <aside class="card"><h2>Đợt test nội bộ</h2><p class="sub">Tổng quan phiên làm việc hiện tại</p><div class="side-list"><div class="stat"><span>Đợt che CV</span><strong id="jobCount">0</strong></div><div class="stat"><span>PDF đã che</span><strong id="doneCount">0</strong></div><div class="stat"><span>Chờ review</span><strong id="reviewCount">0</strong></div></div><div class="tip"><strong>Kiểm tra sau khi tải</strong>Tìm lại tên, email, số điện thoại và CCCD trong text layer của PDF. Không chỉ kiểm tra bằng mắt.</div></aside>
   </div>

@@ -6,7 +6,7 @@ import json
 import bcrypt
 from fastapi.testclient import TestClient
 
-from app import app
+from src.anonymize.ui.viewer.app import app
 
 
 def _pdf_bytes() -> bytes:

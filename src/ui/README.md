@@ -55,15 +55,31 @@ The home page links to two flows:
 The Create job form has two input modes:
 
 - **Nhập từng trường:** enter the title, role, requirements and summary directly. The UI maps these fields into a validated JD JSON without an LLM call.
-- **Dán JD đầy đủ:** paste a complete recruitment post or select one `.txt`, `.md`, or normalized `.json` file. TXT/Markdown use the scoring module's Gemini JD parser and require `LLM_API_KEY` (optionally `LLM_MODEL` and `LLM_GEMINI_BASE_URL`) in the server process environment. JSON is validated directly. If parsing fails or the key is missing, the job stays in `draft`, shows the error on its detail page, and cannot be published. The `raw_text` is retained so it can be retried later.
+- **Dán JD đầy đủ:** paste a complete recruitment post or select one `.txt`, `.md`, or normalized `.json` file. TXT/Markdown use the extraction module's Gemini JD parser and require `LLM_API_KEY` (optionally `LLM_MODEL` and `LLM_GEMINI_BASE_URL`) in the server process environment. JSON is validated directly. If parsing fails or the key is missing, the job stays in `draft`, shows the error on its detail page, and cannot be published. The `raw_text` is retained so it can be retried later.
 
-Both modes store the normalized JD in `jd_input.normalized`. The UI still does not run background CV processing.
+Both modes store the normalized JD in `jd_input.normalized`. After a valid CV upload, the local background worker runs anonymization, extraction and deterministic scoring in sequence.
 
-Publication settings use a score threshold from 0 to 100 to define which scored CV counts as qualified. For example, a threshold of 75 and a target of 10 means automatic intake closing after 10 CVs score at least 75. This option becomes meaningful when the scoring worker is connected. Date/time fields are entered in Vietnam local time (UTC+07:00).
+Publication settings use a score threshold from 0 to 100 to define which scored CV counts as qualified. For example, a threshold of 75 and a target of 10 means automatic intake closing after 10 CVs score at least 75. Date/time fields are entered in Vietnam local time (UTC+07:00).
+
+JD nhập bằng TXT/Markdown/JSON luôn ở trạng thái bản nháp cho đến khi recruiter xem JSON chuẩn hóa và bấm “Xác nhận JD đã chuẩn hóa”. Chỉ JD đã xác nhận mới được chuyển sang `open`.
 
 The recruiter and public job lists show the latest posting time. When a job opens without a start date, the opening time is saved in `open_at`. Closing and reopening replaces `open_at` with the new opening time. Recruiters can edit a job at `/jobs/{job_id}/edit`, including JD fields/text and intake limits. Existing open jobs created before this field was introduced may show “Chưa ghi nhận” because their earlier opening time cannot be recovered reliably; editing the start date records a chosen value.
 
-Candidates apply at `/apply/{job_id}` and can upload PDF/DOCX only. The UI-first pipeline stores `received` submissions and exposes later states (`anonymized`, `extracted`, `scored`, `reviewed`, `failed`) for the worker integration. Recruiters review one candidate at `/candidates/{submission_id}`: contact is hidden by default, confidence overrides are stored as auditable field reviews, and reveal requires a reason plus an audit record. Contact is never used for scoring.
+Candidates apply at `/apply/{job_id}` and can upload PDF/DOCX only. The server enforces a 10MB limit per CV, a maximum configured quota of 100 CV per job, and checks the PDF/DOCX file signature, not only the filename extension. The form collects name, email and phone for later contact, plus a separate checkbox recording whether the candidate allows contact reveal; the database keeps an `email_hash` for duplicate detection and never uses contact for scoring. The worker persists `RECEIVED`, `ANONYMIZING`, `ANONYMIZED`, `EXTRACTING`, `EXTRACTED`, `SCORING`, `DONE`, `EXTRACT_FAILED`, `SCORING_FAILED`, and `REVIEW_REQUIRED`. Recruiters review one candidate at `/candidates/{submission_id}`: contact is hidden by default, the recruiter must shortlist the candidate before reveal, confidence overrides and reveal actions store session/IP audit fields, reveal requires a reason, and reveal is blocked when the candidate did not grant consent. Raw uploads older than 14 days are removed when the runtime database is opened.
+
+Mỗi job có `version` để chống ghi đè khi hai phiên cùng sửa. Khi job đã có hồ sơ mà JD được sửa, hệ thống tăng `jd_version`, lưu bản chuẩn hóa trong `jd_versions`, và gắn submission mới vào đúng `jd_version_id` để điểm hồ sơ cũ không bị đổi theo JD mới.
+
+Worker lưu đường dẫn artifact anonymized/extracted và tái sử dụng theo `file_sha256` khi cùng CV được nộp cho JD khác; chỉ bước scoring chạy lại cho cặp CV–JD mới.
+
+Contact được mã hóa bằng Fernet trước khi lưu vào `contact_json`. Khi triển khai, bắt buộc đặt biến môi trường `CONTACT_ENCRYPTION_KEY` (khóa Fernet 32-byte dạng URL-safe); không đưa khóa vào Git hoặc file `.env` đã commit. `email_hash` vẫn là hash một chiều dùng cho chống trùng.
+
+Tạo khóa một lần bằng lệnh: `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`, sau đó lưu vào secret/environment của máy chạy web.
+
+Review confidence được lưu tách thành `model_confidence`, `recruiter_confidence` và `effective_confidence`; evidence gốc không bị ghi đè.
+
+Nếu cùng email nộp một CV khác cho cùng job, hồ sơ cũ được đánh dấu `is_superseded=1` và không tham gia xếp hạng hiện tại; hồ sơ cũ vẫn được giữ để audit. Cùng email, cùng hash CV và cùng job trong 24 giờ sẽ bị từ chối là nộp trùng. Nếu cùng hash file xuất hiện với email khác, submission mới được đánh dấu `possible_duplicate=1` để recruiter kiểm tra thủ công, không bị tự động từ chối.
+
+Khi một submission ở `EXTRACT_FAILED` hoặc `SCORING_FAILED`, recruiter có thể dùng nút “Thử lại đúng bước lỗi”. Hệ thống tăng `retry_count`, chỉ chuyển lại về đúng bước lỗi và sau ba lần chuyển sang `REVIEW_REQUIRED`; không tự biến lỗi thành điểm 0.
 
 The UI stores its SQLite database and uploaded files under `data/private/` (or `CV_ANONYMIZER_RUNTIME_DIR` if configured). Use synthetic/anonymized files only and never commit the database, uploads, or credentials.
 
@@ -99,7 +115,7 @@ Run it from GitHub:
 1. Open **Actions → Deploy UI to AWS**.
 2. Click **Run workflow**.
 3. Enter `main` as the ref unless a reviewed branch is intentionally being tested.
-4. Confirm the UI tests pass, then open `https://app.daole.me`.
+4. Confirm the UI tests pass, then open `https://cvanonymizer.daole.me`.
 
 The workflow expects the `DEPLOY_PATH` GitHub Actions environment secret. The
 EC2 checkout must already contain this repository and Docker Compose. The
@@ -114,8 +130,8 @@ docker compose up -d --build web
 ```
 
 For Nginx, use the example config at
-[`deploy/nginx/app.daole.me.conf.example`](../../deploy/nginx/app.daole.me.conf.example),
-point `app.daole.me` to the EC2 Elastic IP, and proxy the domain to
+[`deploy/nginx/cvanonymizer.daole.me.conf.example`](../../deploy/nginx/cvanonymizer.daole.me.conf.example),
+point `cvanonymizer.daole.me` to the EC2 Elastic IP, and proxy the domain to
 `http://127.0.0.1:8001`. Do not expose port 8001 publicly. Enable HTTPS with
 Certbot after the HTTP proxy works. If a deployment is bad, check the previous
 commit with `git log --oneline -5`, check it out on EC2, and rebuild the `web`

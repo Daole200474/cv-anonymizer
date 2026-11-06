@@ -29,7 +29,7 @@ PYTHON_BIN="$VENV_DIR/bin/python"
 
 # Kiem tra file dau vao
 shopt -s nullglob
-files=("$INPUT_DIR"/*.pdf "$INPUT_DIR"/*.docx "$INPUT_DIR"/*.png "$INPUT_DIR"/*.txt)
+files=("$INPUT_DIR"/*.pdf "$INPUT_DIR"/*.docx)
 shopt -u nullglob
 
 if [ ${#files[@]} -eq 0 ]; then

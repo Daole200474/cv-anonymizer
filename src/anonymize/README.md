@@ -2,9 +2,9 @@
 
 ## 1. What does this directory do? / Thư mục này làm gì?
 
-This module redacts direct identifiers from local PDF, DOCX, and supported image inputs and produces UUID-named anonymized outputs.
+This module redacts direct identifiers from local PDF and DOCX inputs and produces UUID-named anonymized PDF outputs.
 
-Module này che thông tin định danh trực tiếp từ PDF, DOCX và image được hỗ trợ, sau đó tạo output ẩn danh tên UUID.
+Module này chỉ che thông tin định danh trực tiếp từ PDF và DOCX, sau đó tạo PDF ẩn danh tên UUID.
 
 ## 2. What does this directory contain? / Thư mục này chứa những gì?
 

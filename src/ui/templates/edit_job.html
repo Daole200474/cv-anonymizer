@@ -1,27 +1,42 @@
 <!doctype html>
-<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chỉnh sửa {{ job.title }}</title><link rel="stylesheet" href="/static/styles.css"><link rel="stylesheet" href="/static/job-form.css"></head>
-<body><nav class="nav"><a class="brand" href="/jobs"><span class="mark">CV</span> <span data-i18n="nav_brand_recruiter">Recruiter Workspace</span></a><div class="navlinks"><a class="btn light" href="/jobs/{{ job.id }}" style="padding:8px 14px;font-size:13px" data-i18n="job_btn_back">Trở lại job</a></div></nav><main class="container page"><div class="page-head"><div><div class="eyebrow" data-i18n="edit_job_eyebrow">Job settings</div><h1 data-i18n="edit_job_title">Chỉnh sửa job</h1><p class="muted" data-i18n="edit_job_desc">Thay đổi thông tin tuyển dụng và điều kiện nhận CV.</p></div></div><div class="card form-card create-job"><form method="post" action="/jobs/{{ job.id }}/edit"><div class="field"><label data-i18n="f_title_label">Job title</label><input name="title" value="{{ job.title }}" required></div><div class="field"><label data-i18n="f_desc_label">Mô tả hiển thị cho ứng viên</label><textarea name="description">{{ job.description }}</textarea></div>
-{% if jd.source_type == 'structured' %}<h2 data-i18n="edit_job_field_req">Yêu cầu theo từng trường</h2><div class="split"><div class="field"><label data-i18n="f_role_label">Vị trí chuyên môn</label><input name="role" value="{{ jd.fields.role or '' }}"></div><div class="field"><label data-i18n="f_exp_label">Kinh nghiệm tối thiểu (năm)</label><input name="min_years_experience" type="number" min="0" step="0.5" value="{{ jd.fields.min_years_experience or '' }}"></div></div><div class="split"><div class="field"><label data-i18n="f_skills_label">Skills</label><input name="skills" value="{{ jd.fields.skills|join(', ') }}"></div><div class="field"><label data-i18n="f_tools_label">Tools</label><input name="tools" value="{{ jd.fields.tools|join(', ') }}"></div></div><div class="split"><div class="field"><label data-i18n="f_edu_label">Education</label><input name="education" value="{{ jd.fields.education|join(', ') }}"></div><div class="field"><label data-i18n="f_cert_label">Certifications</label><input name="certifications" value="{{ jd.fields.certifications|join(', ') }}"></div></div><div class="field"><label data-i18n="f_lang_label">Languages</label><input name="languages" value="{{ jd.fields.languages|join(', ') }}"></div>{% else %}<h2 data-i18n="edit_job_full_jd">JD đầy đủ</h2><div class="field"><label data-i18n="f_raw_label">Nội dung tuyển dụng</label><textarea name="jd_text">{{ jd.raw_text or '' }}</textarea><small class="muted" data-i18n="f_raw_hint">Thay đổi nội dung sẽ chạy lại JD parser và validation khi lưu.</small></div>{% endif %}
-<h2 data-i18n="f_rules_title">Cài đặt nhận CV</h2><div class="split"><div class="field"><label data-i18n="f_open_label">Bắt đầu nhận CV</label><input name="open_at" type="datetime-local" value="{{ datetime_local_value(job.open_at) }}"></div><div class="field"><label data-i18n="f_close_label">Hạn nộp CV</label><input name="close_at" type="datetime-local" value="{{ datetime_local_value(job.close_at) }}"></div></div><div class="split"><div class="field"><label data-i18n="f_quota_label">Số CV tối đa</label><input name="max_submissions" type="number" min="1" value="{{ job.max_submissions or '' }}"></div><div class="field"><label data-i18n="f_thresh_label">Điểm tối thiểu để tính là CV đạt</label><input name="qualified_threshold" type="number" min="0" max="100" step="0.1" value="{{ job.qualified_threshold if job.qualified_threshold is not none else '' }}"></div></div><div class="split"><div class="field"><label data-i18n="f_target_label">Số CV đạt để tự đóng</label><input name="qualified_target" type="number" min="1" value="{{ job.qualified_target or '' }}"></div><label class="check"><input name="close_when_qualified" type="checkbox" {% if job.close_when_qualified %}checked{% endif %}> <span data-i18n="f_autoclose_label">Tự ngừng nhận CV khi đủ số CV đạt</span></label></div><button class="btn primary" data-i18n="edit_job_save_btn">Lưu thay đổi</button></form></div></main>
-
-  <!-- FOOTER TỐI GIẢN CHO TRANG NGHIỆP VỤ -->
-  <footer class="app-footer">
-    <div class="container app-footer-inner">
-      <span>© 2026 – 2027 CV Anonymizer · KLTN Khoa học Máy tính – ĐH Công Nghiệp TP.HCM</span>
-      <span class="muted" data-i18n="footer_runtime_status">Mô hình nghiên cứu vận hành cục bộ (Local Offline Prototype)</span>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Chỉnh sửa {{ job.title }}</title>
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v=1">
+  <link rel="stylesheet" href="/static/styles.css">
+  <link rel="stylesheet" href="/static/job-form.css">
+</head>
+<body>
+  <nav class="nav">
+    <a class="brand" href="/jobs"><span class="mark">CV</span><span>Recruiter Workspace</span></a>
+    <div class="navlinks"><a class="btn light" href="/jobs/{{ job.id }}">Trở lại job</a></div>
+  </nav>
+  <main class="container page">
+    <div class="page-head"><div><div class="eyebrow">Job settings</div><h1>Chỉnh sửa job</h1><p class="muted">Thay đổi thông tin tuyển dụng và điều kiện nhận CV.</p></div></div>
+    <div class="card form-card create-job">
+      <form method="post" action="/jobs/{{ job.id }}/edit">
+        <input type="hidden" name="version" value="{{ job.version or 1 }}">
+        <div class="field"><label>Job title</label><input name="title" value="{{ job.title }}" required></div>
+        <div class="field"><label>Mô tả hiển thị cho ứng viên</label><textarea name="description">{{ job.description }}</textarea></div>
+        {% if jd.source_type == 'structured' %}
+        <h2>Yêu cầu theo từng trường</h2>
+        <div class="split"><div class="field"><label>Vị trí chuyên môn</label><input name="role" value="{{ jd.fields.role or '' }}"></div><div class="field"><label>Kinh nghiệm tối thiểu (năm)</label><input name="min_years_experience" type="number" min="0" step="0.5" value="{{ jd.fields.min_years_experience or '' }}"></div></div>
+        <div class="split"><div class="field"><label>Skills</label><input name="skills" value="{{ jd.fields.skills|join(', ') }}"></div><div class="field"><label>Tools</label><input name="tools" value="{{ jd.fields.tools|join(', ') }}"></div></div>
+        <div class="split"><div class="field"><label>Education</label><input name="education" value="{{ jd.fields.education|join(', ') }}"></div><div class="field"><label>Certifications</label><input name="certifications" value="{{ jd.fields.certifications|join(', ') }}"></div></div>
+        <div class="field"><label>Languages</label><input name="languages" value="{{ jd.fields.languages|join(', ') }}"></div>
+        {% else %}
+        <h2>JD đầy đủ</h2><div class="field"><label>Nội dung tuyển dụng</label><textarea name="jd_text">{{ jd.raw_text or '' }}</textarea><small class="muted">Thay đổi nội dung sẽ chạy lại JD parser và validation khi lưu.</small></div>
+        {% endif %}
+        <h2>Cài đặt nhận CV</h2>
+        <div class="split"><div class="field"><label>Bắt đầu nhận CV</label><input name="open_at" type="datetime-local" value="{{ datetime_local_value(job.open_at) }}"></div><div class="field"><label>Hạn nộp CV</label><input name="close_at" type="datetime-local" value="{{ datetime_local_value(job.close_at) }}"></div></div>
+        <div class="split"><div class="field"><label>Số CV tối đa</label><input name="max_submissions" type="number" min="1" max="100" value="{{ job.max_submissions or '' }}"><small class="muted">Tối đa 100 CV cho mỗi job.</small></div><div class="field"><label>Điểm tối thiểu để tính là CV đạt</label><input name="qualified_threshold" type="number" min="0" max="100" step="0.1" value="{{ job.qualified_threshold if job.qualified_threshold is not none else '' }}"></div></div>
+        <div class="split"><div class="field"><label>Số CV đạt để tự đóng</label><input name="qualified_target" type="number" min="1" value="{{ job.qualified_target or '' }}"></div><label class="check"><input name="close_when_qualified" type="checkbox" {% if job.close_when_qualified %}checked{% endif %}> Tự ngừng nhận CV khi đủ số CV đạt</label></div>
+        <button class="btn primary">Lưu thay đổi</button>
+      </form>
     </div>
-  </footer>
-
-  <aside class="floating-lang" title="Chuyển đổi ngôn ngữ / Switch Language">
-    <div class="lang-toggle-track">
-      <button type="button" class="lang-btn-pill active" data-lang="vi" title="Tiếng Việt" aria-label="Tiếng Việt">
-        <img src="/static/flags/vi.svg" alt="Tiếng Việt" class="flag-icon">
-      </button>
-      <button type="button" class="lang-btn-pill" data-lang="en" title="English" aria-label="English">
-        <img src="/static/flags/en.svg" alt="English" class="flag-icon">
-      </button>
-    </div>
-  </aside>
-
-  <script src="/static/i18n.js"></script>
-</body></html>
+  </main>
+  <footer class="app-footer"><div class="container app-footer-inner"><span>CV Anonymizer</span><span class="muted">Local privacy-first prototype</span></div></footer>
+</body>
+</html>

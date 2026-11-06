@@ -41,7 +41,7 @@ from .storage import ObjectStorage
 MAX_FILES_PER_JOB = 1000
 MAX_UPLOAD_BYTES = 20 * 1024 * 1024
 MAX_BATCH_BYTES = 1024 * 1024 * 1024
-SUPPORTED_EXTENSIONS = frozenset({".pdf", ".docx", ".png", ".jpg", ".jpeg"})
+SUPPORTED_EXTENSIONS = frozenset({".pdf", ".docx"})
 SUPPORTED_ATTACHMENT_EXTENSIONS = frozenset({".pdf", ".docx", ".txt", ".md", ".xlsx", ".csv"})
 PUBLIC_STATUSES = frozenset({"QUEUED", "PROCESSING", "DONE", "REVIEW_REQUIRED", "FAILED", "DELETED"})
 
@@ -419,17 +419,6 @@ class JobStore:
                 temporary_dir.mkdir(parents=True, exist_ok=True)
                 pdf_source = temporary_dir / f"{file_id}.pdf"
                 convert_docx_to_pdf(source, pdf_source)
-            elif intake.source_format in {"png", "jpg", "jpeg"}:
-                import pymupdf
-
-                temporary_dir = self._job_dir(job_id) / "tmp"
-                temporary_dir.mkdir(parents=True, exist_ok=True)
-                pdf_source = temporary_dir / f"{file_id}.pdf"
-                image_doc = pymupdf.open(source)
-                try:
-                    pdf_source.write_bytes(image_doc.convert_to_pdf())
-                finally:
-                    image_doc.close()
             create_anonymized_pdf(
                 pdf_source,
                 destination,
@@ -995,7 +984,7 @@ def create_app(store: JobStore | None = None) -> FastAPI:
     @app.get("/jobs/{job_id}/raw/{file_id}")
     def download_raw_file(job_id: UUID, file_id: UUID) -> FileResponse:
         path = job_store.raw_path(job_id, file_id)
-        media_types = {".pdf": "application/pdf", ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg"}
+        media_types = {".pdf": "application/pdf", ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document"}
         return FileResponse(path, media_type=media_types.get(path.suffix.lower(), "application/octet-stream"), filename=path.name)
 
     @app.get("/jobs/{job_id}/raw/{file_id}/view")
@@ -1020,7 +1009,7 @@ def create_app(store: JobStore | None = None) -> FastAPI:
                 headers={"Cache-Control": "no-store, private"},
                 background=BackgroundTask(shutil.rmtree, preview_dir, ignore_errors=True),
             )
-        media_types = {".pdf": "application/pdf", ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg"}
+        media_types = {".pdf": "application/pdf", ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document"}
         return FileResponse(
             path,
             media_type=media_types.get(path.suffix.lower(), "application/octet-stream"),

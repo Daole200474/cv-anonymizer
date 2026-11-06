@@ -173,19 +173,8 @@ def anonymize_pdf_command(args: argparse.Namespace) -> int:
             convert_docx_to_pdf(source, temp_pdf)
             pdf_source = temp_pdf
             temp_dir_to_clean = temp_dir
-        elif intake.source_format in {"png", "jpg", "jpeg"}:
-            import tempfile
-            import pymupdf
-            temp_dir = Path(tempfile.mkdtemp(prefix="cv_img_"))
-            temp_pdf = temp_dir / f"{source.stem}.pdf"
-            img_doc = pymupdf.open(source)
-            pdf_bytes = img_doc.convert_to_pdf()
-            img_doc.close()
-            temp_pdf.write_bytes(pdf_bytes)
-            pdf_source = temp_pdf
-            temp_dir_to_clean = temp_dir
         elif intake.source_format != "pdf":
-            raise PdfRedactionError("PDF_DOCX_OR_IMAGE_INPUT_REQUIRED")
+            raise PdfRedactionError("PDF_OR_DOCX_INPUT_REQUIRED")
 
         out_file = output / f"{intake.document_id}.pdf"
         result = create_anonymized_pdf(
@@ -216,7 +205,7 @@ def _resolve_runtime_dirs() -> tuple[Path, Path]:
 
 def quick_anonymize_command(args: argparse.Namespace) -> int:
     requested = Path(args.filename)
-    allowed_exts = {"", ".pdf", ".docx", ".png", ".jpg", ".jpeg"}
+    allowed_exts = {"", ".pdf", ".docx"}
     if requested.is_absolute() or requested.parent != Path(".") or requested.suffix.lower() not in allowed_exts:
         print("anonymize_error=SHORTCUT_FILENAME_REQUIRED", file=sys.stderr)
         return 1
@@ -226,7 +215,7 @@ def quick_anonymize_command(args: argparse.Namespace) -> int:
         return 1
     matches = [
         item for item in input_dir.iterdir()
-        if item.is_file() and item.suffix.lower() in {".pdf", ".docx", ".png", ".jpg", ".jpeg"} and item.stem.casefold() == requested.stem.casefold()
+        if item.is_file() and item.suffix.lower() in {".pdf", ".docx"} and item.stem.casefold() == requested.stem.casefold()
     ]
     if len(matches) != 1:
         print("anonymize_error=INPUT_NOT_FOUND" if not matches else "anonymize_error=AMBIGUOUS_INPUT_FILENAME", file=sys.stderr)
@@ -247,7 +236,7 @@ def anonymize_all_command(args: argparse.Namespace) -> int:
     counts: Counter[str] = Counter()
     sources = [
         item for item in input_dir.iterdir()
-        if item.is_file() and item.suffix.lower() in {".pdf", ".docx", ".png", ".jpg", ".jpeg"}
+        if item.is_file() and item.suffix.lower() in {".pdf", ".docx"}
     ]
     for source in sorted(sources, key=lambda item: item.name.casefold()):
         code = anonymize_pdf_command(
@@ -285,7 +274,7 @@ def main(argv: list[str] | None = None) -> int:
     quick.add_argument("--policy")
     quick.add_argument("--manual-review-completed", action="store_true")
     quick.set_defaults(func=quick_anonymize_command)
-    batch = sub.add_parser("anonymize-all", help="Redact all supported files in data/private/cv/raw")
+    batch = sub.add_parser("anonymize-all", help="Redact all PDF and DOCX files in data/private/cv/raw")
     batch.add_argument("--policy")
     batch.add_argument("--manual-review-completed", action="store_true")
     batch.set_defaults(func=anonymize_all_command)

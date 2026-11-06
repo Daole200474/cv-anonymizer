@@ -1,5 +1,5 @@
 <!doctype html>
 <html lang="vi">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{ filename }} · CV Viewer</title><link rel="stylesheet" href="/static/style.css"></head>
-<body><header><div><a class="back" href="/">← Danh sách CV</a><h1>{{ filename }}</h1><p>PDF đã che · chế độ chỉ xem</p></div><form method="post" action="/logout"><button class="ghost" type="submit">Đăng xuất</button></form></header><main><section class="card viewer-card"><div class="actions top-actions"><a class="button secondary" href="/">Quay lại</a><a class="button primary" href="/cv/{{ filename }}/download">Tải xuống</a></div><iframe class="pdf-frame" src="{{ file_url }}" title="PDF đã che"></iframe></section></main></body>
+<body><header><div><a class="back" href="/">Danh sách CV</a><h1>{{ filename }}</h1><p>PDF đã che · chế độ chỉ xem</p></div><form method="post" action="/logout"><button class="ghost" type="submit">Đăng xuất</button></form></header><main><section class="card viewer-card"><div class="actions top-actions"><a class="button secondary" href="/">Quay lại</a><a class="button primary" href="/cv/{{ filename }}/download">Tải xuống</a></div><iframe class="pdf-frame" src="{{ file_url }}" title="PDF đã che"></iframe></section></main></body>
 </html>

@@ -1,0 +1,47 @@
+# Quy tắc nghiệp vụ
+
+## Job và JD
+
+- Job có trạng thái `DRAFT`, `OPEN` hoặc `CLOSED`. Vòng đời này tách khỏi trạng thái xử lý CV.
+- Job chỉ nhận CV khi đang mở, thỏa `open_at <= now < close_at`, được hiển thị công khai và chưa vượt quota.
+- Nhà tuyển dụng có thể đặt `max_submissions`, `close_when_qualified` và `qualified_target`.
+- Nếu không nhập thời điểm mở, thời điểm publish sẽ trở thành `open_at`. Thời gian lưu trong UTC; giao diện dùng `Asia/Ho_Chi_Minh`.
+- JD đã xác nhận được tạo thành một version. Nếu đã có application thì mọi thay đổi tạo `jd_version_id` mới.
+- Nếu một nhóm tiêu chí không xuất hiện trong cả `must_have` và `nice_to_have`, loại nhóm đó khỏi điểm và chuẩn hóa lại trọng số.
+
+## Application và định danh
+
+- Thông tin cần để liên hệ là tên, điện thoại và email. Ứng viên phải đồng ý che/chấm trước khi nộp; lựa chọn cho phép xem contact là quyết định cuối cho application đó.
+- Contact được mã hóa ngoài dữ liệu chấm. `email_hash` một chiều dùng cho phát hiện trùng và giới hạn tần suất.
+- Candidate chỉ xem application và kết quả của chính mình.
+- Cùng email, cùng JD và cùng hash file trong 24 giờ là trùng. File khác tạo application mới và bản cũ bị loại khỏi xếp hạng hiện tại.
+- Cùng hash CV với JD khác có thể dùng lại kết quả anonymize/extract mà không chạy lại hai bước này.
+
+## Xử lý
+
+Mỗi application chạy qua một pipeline extraction duy nhất, bên trong có nhiều bước:
+
+```text
+RECEIVED → ANONYMIZING → ANONYMIZED → EXTRACTING → EXTRACTED → SCORING → DONE
+```
+
+Trạng thái lỗi là `EXTRACT_FAILED`, `SCORING_FAILED`, sau đó là `REVIEW_REQUIRED` nếu đã thử lại ba lần. Module lỗi được thử lại tại chính bước đó, không chạy lại các bước đã thành công.
+
+## Chấm điểm và bằng chứng
+
+- Scoring chỉ đọc CV JSON và JD JSON đã được kiểm tra hợp lệ.
+- Sáu nhóm là skills, tools, experience, projects, education/certifications và languages.
+- So khớp không phân biệt hoa thường và dùng alias đã cấu hình. Bằng chứng có thể lấy từ skills và responsibilities.
+- `missing_evidence`, `redacted`, `uncertain` và `not_required_by_jd` là bốn trạng thái khác nhau.
+- Contact, tuổi, giới tính, ảnh và địa điểm không bao giờ ảnh hưởng điểm.
+- Recruiter có thể ghi đè confidence của model, nhưng evidence gốc và giá trị model vẫn được giữ lại.
+
+## Đo lường
+
+```text
+Precision = TP / (TP + FP)
+Recall    = TP / (TP + FN)
+F1        = 2 * Precision * Recall / (Precision + Recall)
+```
+
+Anonymize đo theo từng loại PII. Extraction đo theo từng trường bằng normalized match, báo cả micro và macro. Scoring so sánh với rubric chấm tay của recruiter theo từng tiêu chí, không chỉ theo tổng điểm.

@@ -19,7 +19,7 @@ Giao diện tuân thủ nguyên tắc tuyển dụng không thiên vị:
 4. **Mở liên hệ có kiểm toán (Audited Reveal)**: Chỉ mở thông tin liên hệ khi ứng viên đã vượt qua vòng sơ tuyển năng lực; thao tác mở bắt buộc phải nhập lý do và được ghi nhận vĩnh viễn vào nhật ký kiểm toán.
 
 > [!IMPORTANT]
-> **Hiện trạng thực thi**: UI hiện tại tiếp nhận hồ sơ ở trạng thái `received`. Các bước phía sau (`anonymized`, `extracted`, `scored`, `reviewed`, `failed`) đã có khung hiển thị trên giao diện và sẵn sàng kết nối với các worker xử lý ngầm (offline workers).
+> **Hiện trạng thực thi**: UI đã tích hợp đầy đủ pipeline worker ngầm (Background Worker) tự động xử lý tuần tự qua các giai đoạn: tiếp nhận (`received`), che PII (`anonymized`), trích xuất schema (`extracted`), so khớp chấm điểm (`scored`), thẩm định tin cậy (`reviewed`) và quản lý thử lại tại bước lỗi (`failed`/`retry`).
 
 ---
 
@@ -34,7 +34,7 @@ Giao diện tuân thủ nguyên tắc tuyển dụng không thiên vị:
 | [`src/ui/static/open-jobs.css`](../../src/ui/static/open-jobs.css) | Định dạng nhãn trạng thái và ngày đăng tuyển trên thẻ việc làm |
 | [`src/ui/static/i18n.js`](../../src/ui/static/i18n.js) | Chuyển đổi ngôn ngữ song ngữ Tiếng Việt (VI) và Tiếng Anh (EN) phía client qua localStorage |
 | [`src/ui/tests/test_ui.py`](../../src/ui/tests/test_ui.py) | Kiểm thử hồi quy tự động cho các route và hành vi UI bằng dữ liệu tổng hợp (synthetic) |
-| [`src/scoring/jd.py`](../../src/scoring/jd.py) | Trình phân tích cú pháp (JD parser) và validator dùng chung từ module scoring; không viết lại parser riêng |
+| [`src/extract/src/jd_extraction/`](../../src/extract/src/jd_extraction/) | JD parser và validator dùng chung; UI gọi lại module này, không viết parser riêng |
 
 ### Danh mục URL, Template và Phân quyền
 
@@ -161,7 +161,7 @@ Database mặc định lưu tại `data/private/ui.sqlite3`:
 | `LLM_API_KEY` | *(Không có)* | API Key (Gemini) dùng cho JD text parser khi dán nguyên văn bản tuyển dụng |
 
 ### Giới hạn an toàn của Local MVP
-- **Phiên đăng nhập**: Cookie `recruiter_id` hiện là dạng plain text dùng cho môi trường thử nghiệm nội bộ local; chưa có session ký số (signed session token) hay CSRF token cho public internet.
+- **Phiên đăng nhập**: Quản lý phiên bằng session token ngẫu nhiên qua cookie `HttpOnly`, `SameSite`, kiểm soát thời hạn 8 giờ và giới hạn tối đa 5 phiên làm việc đồng thời; mật khẩu recruiter được băm bằng bcrypt.
 - **Bảo mật dữ liệu**: Thư mục `data/private/` được gitignore hoàn toàn. Không commit file database, CV thật hoặc API key lên Git repository.
 
 ---

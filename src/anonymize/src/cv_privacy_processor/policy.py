@@ -7,7 +7,7 @@ import yaml
 
 @dataclass(frozen=True)
 class Policy:
-    allowed_extensions: frozenset[str] = frozenset({".pdf", ".docx", ".png", ".jpg", ".jpeg", ".txt"})
+    allowed_extensions: frozenset[str] = frozenset({".pdf", ".docx"})
     max_file_mb: int = 15
     max_pdf_pages: int = 20
     supported_languages: frozenset[str] = frozenset({"vi", "en"})
@@ -39,7 +39,7 @@ def load_policy(path: Path | str | None = None) -> Policy:
     data = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
     processing, privacy, quality = (data.get(x, {}) for x in ("processing", "privacy", "quality"))
     return Policy(
-        allowed_extensions=frozenset(processing.get("allowed_extensions", [".pdf", ".docx", ".png", ".jpg", ".jpeg", ".txt"])),
+        allowed_extensions=frozenset(processing.get("allowed_extensions", [".pdf", ".docx"])),
         max_file_mb=int(processing.get("max_file_mb", 15)),
         max_pdf_pages=int(processing.get("max_pdf_pages", 20)),
         supported_languages=frozenset(processing.get("supported_languages", ["vi", "en"])),

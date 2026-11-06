@@ -24,7 +24,8 @@ def test_outside_allowed_root_is_blocked(tmp_path: Path):
         inspect_file(other, Policy(), tmp_path)
 
 
-def test_utf8_text_is_an_accepted_input(tmp_path: Path):
-    file = tmp_path / "synthetic.txt"
-    file.write_text("CV test", encoding="utf-8")
-    assert inspect_file(file, Policy(), tmp_path).source_format == "txt"
+def test_standalone_image_is_not_an_accepted_input(tmp_path: Path):
+    file = tmp_path / "synthetic.png"
+    file.write_bytes(b"\x89PNG\r\n\x1a\n")
+    with pytest.raises(IntakeError, match="UNSUPPORTED_FORMAT"):
+        inspect_file(file, Policy(), tmp_path)

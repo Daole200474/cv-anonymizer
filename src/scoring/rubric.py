@@ -9,6 +9,9 @@ from typing import Any
 from .jd import validate_jd
 
 CRITERIA = ("skills", "tools", "experience", "projects", "education_certifications", "languages")
+# The public scoring weight remains named ``projects`` for schema compatibility;
+# JD v1.0 stores the corresponding requirements under ``project_domains``.
+JD_CRITERION_KEYS = {"projects": "project_domains"}
 
 
 def _norm(value: Any) -> str:
@@ -30,12 +33,29 @@ def _values(value: Any) -> list[str]:
     return list(dict.fromkeys(output))
 
 
+def _responsibility_values(cv: dict[str, Any]) -> list[str]:
+    values: list[str] = []
+    for experience in [*(_values_as_dicts(cv.get("work_experience"))), *(_values_as_dicts(cv.get("personal_projects")))]:
+        values.extend(_values(experience.get("responsibilities")))
+        for project in _values_as_dicts(experience.get("projects")):
+            values.extend(_values(project.get("responsibilities")))
+    return list(dict.fromkeys(values))
+
+
+def _values_as_dicts(value: Any) -> list[dict[str, Any]]:
+    if not isinstance(value, list):
+        return []
+    return [item for item in value if isinstance(item, dict)]
+
+
 def _candidate_groups(cv: dict[str, Any]) -> dict[str, list[str]]:
     skills = cv.get("skills") or {}
     profile = cv.get("candidate_profile") or {}
     return {
-        "skills": _values(skills.get("technical_skills")) + _values(skills.get("soft_skills")) + _values(skills.get("domain_knowledge")),
-        "tools": _values(skills.get("tools")) + _values(skills.get("tools_and_frameworks")),
+        # Scoring uses only explicit technical evidence; optional display fields
+        # such as soft skills and domain knowledge are intentionally excluded.
+        "skills": _values(skills.get("technical_skills")) + _responsibility_values(cv),
+        "tools": _values(skills.get("tools")) + _values(skills.get("tools_and_frameworks")) + _responsibility_values(cv),
         "experience": _values(profile.get("total_years_experience")) + _values(cv.get("work_experience")),
         "projects": _values(cv.get("personal_projects")) + _values(cv.get("work_experience")),
         "education_certifications": _values(cv.get("education")) + _values(cv.get("certifications")),
@@ -82,8 +102,9 @@ def score_cv(cv: dict[str, Any], jd: dict[str, Any]) -> dict[str, Any]:
     candidates = _candidate_groups(cv)
     criteria: dict[str, Any] = {}
     for criterion in CRITERIA:
-        must = [*_values(jd["must_have"].get(criterion))]
-        nice = [*_values(jd["nice_to_have"].get(criterion))]
+        jd_key = JD_CRITERION_KEYS.get(criterion, criterion)
+        must = [*_values(jd["must_have"].get(jd_key))]
+        nice = [*_values(jd["nice_to_have"].get(jd_key))]
         criteria[criterion] = _criterion_score(must, nice, candidates[criterion])
     min_years = jd["must_have"].get("min_years_experience")
     years_value = (cv.get("candidate_profile", {}).get("total_years_experience") or {})

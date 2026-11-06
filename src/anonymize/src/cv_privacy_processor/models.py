@@ -43,12 +43,12 @@ class ExtractedBlock(BaseModel):
 class IntakeResult(BaseModel):
     document_id: UUID
     resolved_path: Path
-    source_format: Literal["pdf", "docx", "png", "txt", "jpg", "jpeg"]
+    source_format: Literal["pdf", "docx"]
 
 
 class Processing(BaseModel):
     status: Status
-    source_format: Literal["pdf", "docx", "png", "txt", "jpg", "jpeg"]
+    source_format: Literal["pdf", "docx"]
     extraction_methods: list[str] = []
     ocr_used: bool = False
     manual_review_completed: bool = False

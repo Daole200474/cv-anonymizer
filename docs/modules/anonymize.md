@@ -2,7 +2,7 @@
 
 ## Các bước làm / Processing steps
 
-1. Nhận PDF/DOCX/image tổng hợp từ `data/private/cv/raw/`.
+1. Nhận CV dạng PDF/DOCX từ `data/private/cv/raw/`; ảnh rời (PNG/JPG/JPEG) không được chấp nhận.
 2. Phát hiện PII bằng detector và semantic tags.
 3. Thay PII bằng placeholder hoặc blackout theo policy.
 4. Ghi PDF đã che vào `data/private/cv/anonymized/` và mapping hạn chế vào `data/private/cv/audit/`.

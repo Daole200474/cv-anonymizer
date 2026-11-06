@@ -12,8 +12,6 @@ processing:
   allowed_extensions:
   - .pdf
   - .docx
-  - .png
-  - .txt
   max_file_mb: 15
   max_pdf_pages: 20
   mixed_language_detection: true
