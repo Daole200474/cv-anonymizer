@@ -6,7 +6,7 @@
   <title>CV Anonymizer · Quản lý dữ liệu</title>
   <style>
     :root{--ink:#15263b;--muted:#64748b;--line:#dbe4ee;--surface:#fff;--soft:#f4f7fb;--brand:#125b8a;--dark:#0b3c5f;--green:#15803d;--red:#b42318;--amber:#a16207;--shadow:0 14px 35px #17324d12}
-    *{box-sizing:border-box}body{margin:0;background:linear-gradient(135deg,#eef5fa,#f8fafc 45%,#eef6f2);color:var(--ink);font:15px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}header{background:linear-gradient(115deg,var(--dark),#176b91);color:#fff;padding:24px max(24px,calc((100% - 1180px)/2));box-shadow:0 5px 20px #0b3c5f33}.head{max-width:1180px;margin:auto;display:flex;justify-content:space-between;gap:20px;align-items:center}.back{color:#d9edf8;text-decoration:none;font-weight:700}.back:hover{text-decoration:underline}h1{margin:8px 0 3px;font-size:clamp(25px,4vw,38px);letter-spacing:-.03em}header p{margin:0;color:#d9edf8}.secure{border:1px solid #ffffff44;background:#ffffff14;border-radius:999px;padding:8px 13px;font-size:13px;white-space:nowrap}main{max-width:1180px;margin:auto;padding:28px 20px 56px}.toolbar{display:flex;justify-content:space-between;gap:12px;align-items:center;margin-bottom:18px}.muted{color:var(--muted)}button{font:inherit;border:0;border-radius:9px;padding:9px 13px;cursor:pointer;font-weight:650}.primary{background:var(--brand);color:#fff}.primary:hover{background:#0e476d}.primary:disabled{background:#eef2f4;color:#94a3b8;cursor:not-allowed}.secondary{background:#edf2f7;color:var(--ink)}.secondary:hover{background:#e2eaf2}.danger{background:#fff0ef;color:var(--red)}.danger:hover{background:#ffe1de}.disabled{background:#eef2f4;color:#94a3b8;cursor:not-allowed}.jobs{display:grid;gap:20px}.job{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:20px;box-shadow:var(--shadow)}.job.collapsed{padding-bottom:15px}.job-head{display:flex;justify-content:space-between;gap:15px;align-items:start}.job-id{font-weight:800;word-break:break-all}.job-meta{font-size:12px;color:var(--muted);margin-top:3px}.badge{border-radius:999px;padding:4px 10px;font-size:12px;font-weight:750;white-space:nowrap}.DONE{background:#e9f8ef;color:var(--green)}.PROCESSING,.QUEUED{background:#eaf4ff;color:#1d4f91}.REVIEW_REQUIRED{background:#fff5da;color:var(--amber)}.FAILED,.DELETED{background:#fff0ef;color:var(--red)}.badge.duplicate{background:#fef3c7;color:#92400e;margin-left:8px;font-size:11px;padding:2px 8px}.job-toggle{background:#eaf4ff;color:#125b8a}.job-toggle:hover{background:#d8eef9}.job-body{margin-top:18px}.columns{display:grid;grid-template-columns:1fr 1fr;gap:16px}.panel{border:1px solid var(--line);border-radius:13px;padding:14px;background:#fbfdff}.panel h3{margin:0 0 3px;font-size:16px}.panel p{margin:0 0 10px;color:var(--muted);font-size:13px}.panel-head{display:flex;justify-content:space-between;gap:10px;align-items:start}.file-list{display:grid;gap:7px;margin:12px 0 0}.file{display:flex;align-items:center;gap:8px;border-top:1px solid #edf1f5;padding:9px 0}.file-id{font-family:ui-monospace,monospace;font-size:12px;word-break:break-all;flex:1}.file-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}.file-actions button{font-size:12px;padding:6px 8px}.empty{padding:20px 4px;color:var(--muted);font-size:13px}.job-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}.notice{background:#fff9ec;border-left:3px solid #e7a932;color:#70531b;border-radius:5px;padding:10px 12px;font-size:13px;margin-bottom:18px}.error{color:var(--red);margin:8px 0}.compare{display:none;margin-top:18px;border:1px solid #b8d5e7;border-radius:15px;background:#f5fbff;overflow:hidden}.compare.active{display:block}.compare-head{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:12px 14px;background:linear-gradient(110deg,#e7f5fc,#eef8f3);border-bottom:1px solid #cfe2ee}.compare-title{font-weight:800}.compare-subtitle{font-size:12px;color:var(--muted)}.compare-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:12px}.compare-pane{min-width:0;border:1px solid var(--line);border-radius:11px;background:#fff;overflow:hidden}.compare-pane h4{margin:0;padding:9px 11px;font-size:13px;background:#f8fafc;border-bottom:1px solid var(--line)}.compare-pane iframe{display:block;width:100%;height:620px;border:0;background:#fff}.compare-empty{padding:40px 15px;text-align:center;color:var(--muted);font-size:13px}.compare-hint{padding:0 14px 12px;color:var(--muted);font-size:12px}.modal-backdrop{position:fixed;inset:0;background:rgba(15,23,42,.65);display:flex;align-items:center;justify-content:center;padding:20px;z-index:1000}.modal-backdrop[hidden]{display:none}.modal-card{background:var(--surface);border:1px solid var(--line);border-radius:16px;width:100%;max-width:1100px;max-height:92vh;display:flex;flex-direction:column;box-shadow:0 24px 48px rgba(0,0,0,.25);overflow:hidden}.modal-header{padding:16px 20px;border-bottom:1px solid var(--line);background:#f8fafc;display:flex;justify-content:space-between;align-items:flex-start;gap:16px}.modal-title{margin:0;font-size:18px;font-weight:750;color:var(--ink)}.modal-subtitle{margin:4px 0 0;font-size:13px;color:var(--muted)}.modal-body{padding:16px 20px;overflow-y:auto;flex:1}.modal-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}.modal-pane{border:1px solid var(--line);border-radius:12px;background:#fff;display:flex;flex-direction:column;overflow:hidden}.modal-pane-head{padding:10px 14px;background:var(--soft);border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:8px}.modal-pane-title{font-size:13px;font-weight:700;font-family:ui-monospace,monospace;word-break:break-all}.modal-pane iframe{width:100%;height:460px;border:0;background:#fff}.modal-pane-actions{padding:10px 14px;background:#fff;border-top:1px solid var(--line);display:flex;justify-content:center}.modal-footer{padding:14px 20px;border-top:1px solid var(--line);background:#f8fafc;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}@media(max-width:800px){.columns,.compare-grid,.modal-grid{grid-template-columns:1fr}.head{align-items:start;flex-direction:column}.secure{display:none}.modal-pane iframe{height:360px}}@media(max-width:520px){main{padding:18px 12px 40px}.job{padding:15px}.file{align-items:start;flex-direction:column}.file-actions{justify-content:flex-start}.compare-pane iframe{height:480px}}
+    *{box-sizing:border-box}body{margin:0;background:linear-gradient(135deg,#eef5fa,#f8fafc 45%,#eef6f2);color:var(--ink);font:15px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}header{background:linear-gradient(115deg,var(--dark),#176b91);color:#fff;padding:24px max(24px,calc((100% - 1180px)/2));box-shadow:0 5px 20px #0b3c5f33}.head{max-width:1180px;margin:auto;display:flex;justify-content:space-between;gap:20px;align-items:center}.back{color:#d9edf8;text-decoration:none;font-weight:700}.back:hover{text-decoration:underline}h1{margin:8px 0 3px;font-size:clamp(25px,4vw,38px);letter-spacing:-.03em}header p{margin:0;color:#d9edf8}.secure{border:1px solid #ffffff44;background:#ffffff14;border-radius:999px;padding:8px 13px;font-size:13px;white-space:nowrap}main{max-width:1180px;margin:auto;padding:28px 20px 56px}.toolbar{display:flex;justify-content:space-between;gap:12px;align-items:center;margin-bottom:18px}.muted{color:var(--muted)}button{font:inherit;border:0;border-radius:9px;padding:9px 13px;cursor:pointer;font-weight:650}.primary{background:var(--brand);color:#fff}.primary:hover{background:#0e476d}.primary:disabled{background:#eef2f4;color:#94a3b8;cursor:not-allowed}.secondary{background:#edf2f7;color:var(--ink)}.secondary:hover{background:#e2eaf2}.danger{background:#fff0ef;color:var(--red)}.danger:hover{background:#ffe1de}.disabled{background:#eef2f4;color:#94a3b8;cursor:not-allowed}.jobs{display:grid;gap:20px}.job{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:20px;box-shadow:var(--shadow)}.job.collapsed{padding-bottom:15px}.job-head{display:flex;justify-content:space-between;gap:15px;align-items:start}.job-id{font-weight:800;word-break:break-all}.job-meta{font-size:12px;color:var(--muted);margin-top:3px}.badge{border-radius:999px;padding:4px 10px;font-size:12px;font-weight:750;white-space:nowrap}.DONE{background:#e9f8ef;color:var(--green)}.PROCESSING,.QUEUED{background:#eaf4ff;color:#1d4f91}.REVIEW_REQUIRED{background:#fff5da;color:var(--amber)}.FAILED,.DELETED{background:#fff0ef;color:var(--red)}.badge.duplicate{background:#fef3c7;color:#92400e;margin-left:8px;font-size:11px;padding:2px 8px}.job-toggle{background:#eaf4ff;color:#125b8a}.job-toggle:hover{background:#d8eef9}.job-body{margin-top:18px}.columns{display:grid;grid-template-columns:1fr 1fr;gap:16px}.panel{border:1px solid var(--line);border-radius:13px;padding:14px;background:#fbfdff}.panel h3{margin:0 0 3px;font-size:16px}.panel p{margin:0 0 10px;color:var(--muted);font-size:13px}.panel-head{display:flex;justify-content:space-between;gap:10px;align-items:start}.file-list{display:grid;gap:7px;margin:12px 0 0}.file{display:flex;align-items:center;gap:8px;border-top:1px solid #edf1f5;padding:9px 0}.file-id{font-family:ui-monospace,monospace;font-size:12px;word-break:break-all;flex:1}.file-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}.file-actions button{font-size:12px;padding:6px 8px}.empty{padding:20px 4px;color:var(--muted);font-size:13px}.job-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}.job-push-progress{margin-top:12px;padding:12px 14px;border:1px solid #b8d5e7;border-radius:10px;background:#f0f7fb;display:none}.job-push-progress.active{display:block}.push-info{display:flex;justify-content:space-between;align-items:center;font-size:13px;margin-bottom:6px}.push-status{font-weight:700;color:var(--dark)}.push-percent{font-family:ui-monospace,monospace;font-weight:700;color:var(--brand)}.progress-bar{background:#e2e8f0;border-radius:999px;height:8px;overflow:hidden;width:100%}.progress-fill{background:var(--brand);height:100%;width:0%;transition:width .25s ease}.notice{background:#fff9ec;border-left:3px solid #e7a932;color:#70531b;border-radius:5px;padding:10px 12px;font-size:13px;margin-bottom:18px}.error{color:var(--red);margin:8px 0}.compare{display:none;margin-top:18px;border:1px solid #b8d5e7;border-radius:15px;background:#f5fbff;overflow:hidden}.compare.active{display:block}.compare-head{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:12px 14px;background:linear-gradient(110deg,#e7f5fc,#eef8f3);border-bottom:1px solid #cfe2ee}.compare-title{font-weight:800}.compare-subtitle{font-size:12px;color:var(--muted)}.compare-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:12px}.compare-pane{min-width:0;border:1px solid var(--line);border-radius:11px;background:#fff;overflow:hidden}.compare-pane h4{margin:0;padding:9px 11px;font-size:13px;background:#f8fafc;border-bottom:1px solid var(--line)}.compare-pane iframe{display:block;width:100%;height:620px;border:0;background:#fff}.compare-empty{padding:40px 15px;text-align:center;color:var(--muted);font-size:13px}.compare-hint{padding:0 14px 12px;color:var(--muted);font-size:12px}.modal-backdrop{position:fixed;inset:0;background:rgba(15,23,42,.65);display:flex;align-items:center;justify-content:center;padding:20px;z-index:1000}.modal-backdrop[hidden]{display:none}.modal-card{background:var(--surface);border:1px solid var(--line);border-radius:16px;width:100%;max-width:1100px;max-height:92vh;display:flex;flex-direction:column;box-shadow:0 24px 48px rgba(0,0,0,.25);overflow:hidden}.modal-header{padding:16px 20px;border-bottom:1px solid var(--line);background:#f8fafc;display:flex;justify-content:space-between;align-items:flex-start;gap:16px}.modal-title{margin:0;font-size:18px;font-weight:750;color:var(--ink)}.modal-subtitle{margin:4px 0 0;font-size:13px;color:var(--muted)}.modal-body{padding:16px 20px;overflow-y:auto;flex:1}.modal-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}.modal-pane{border:1px solid var(--line);border-radius:12px;background:#fff;display:flex;flex-direction:column;overflow:hidden}.modal-pane-head{padding:10px 14px;background:var(--soft);border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:8px}.modal-pane-title{font-size:13px;font-weight:700;font-family:ui-monospace,monospace;word-break:break-all}.modal-pane iframe{width:100%;height:460px;border:0;background:#fff}.modal-pane-actions{padding:10px 14px;background:#fff;border-top:1px solid var(--line);display:flex;justify-content:center}.modal-footer{padding:14px 20px;border-top:1px solid var(--line);background:#f8fafc;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}@media(max-width:800px){.columns,.compare-grid,.modal-grid{grid-template-columns:1fr}.head{align-items:start;flex-direction:column}.secure{display:none}.modal-pane iframe{height:360px}}@media(max-width:520px){main{padding:18px 12px 40px}.job{padding:15px}.file{align-items:start;flex-direction:column}.file-actions{justify-content:flex-start}.compare-pane iframe{height:480px}}
   </style>
 </head>
 <body>
@@ -22,9 +22,9 @@
       <div class="modal-header">
         <div>
           <h2 class="modal-title">Phát hiện CV có nội dung trùng lặp</h2>
-          <p class="modal-subtitle">Các CV không trùng đã được ưu tiên đẩy lên AWS. Hãy đối chiếu hai bản CV dưới đây để quyết định giữ hay xóa.</p>
+          <p class="modal-subtitle">Đối chiếu hai bản CV đã che dưới đây để quyết định trước khi chuyển sang AWS. Sau khi chọn, bảng so sánh sẽ tự động đóng lại và hệ thống tiếp tục đẩy các CV đã xác nhận.</p>
         </div>
-        <button class="secondary" id="dupModalCloseBtn">Đóng</button>
+        <button class="secondary" id="dupModalCloseBtn">Đóng / Hủy</button>
       </div>
       <div class="modal-body">
         <div class="modal-grid">
@@ -35,7 +35,7 @@
             </div>
             <iframe id="dupFrameA" title="Bản CV trùng 1"></iframe>
             <div class="modal-pane-actions">
-              <button class="danger" id="dupDeleteABtn">Xóa CV 1 và đẩy CV 2</button>
+              <button class="primary" id="dupChooseABtn">Chọn bản này (Xóa CV 2)</button>
             </div>
           </div>
           <div class="modal-pane">
@@ -45,16 +45,15 @@
             </div>
             <iframe id="dupFrameB" title="Bản CV trùng 2"></iframe>
             <div class="modal-pane-actions">
-              <button class="danger" id="dupDeleteBBtn">Xóa CV 2 và đẩy CV 1</button>
+              <button class="primary" id="dupChooseBBtn">Chọn bản này (Xóa CV 1)</button>
             </div>
           </div>
         </div>
       </div>
       <div class="modal-footer">
-        <span class="muted" style="font-size:13px">Bạn có thể chọn xóa một trong hai bản trùng, hoặc chấp nhận đẩy cả hai lên AWS.</span>
+        <span class="muted" style="font-size:13px">Bạn có thể chọn một trong hai bản hoặc chấp nhận giữ cả hai bản trùng.</span>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <button class="secondary" id="dupSkipBtn">Bỏ qua các CV trùng</button>
-          <button class="primary" id="dupPushBothBtn">Đẩy cả 2 CV lên AWS</button>
+          <button class="secondary" id="dupPushBothBtn">Chọn cả hai bản (Không xóa)</button>
         </div>
       </div>
     </div>
@@ -63,28 +62,82 @@
     const jobsEl=document.querySelector('#jobs'), message=document.querySelector('#message'), summary=document.querySelector('#summary');
     const dupModal=document.querySelector('#duplicateModal'), dupTitleA=document.querySelector('#dupTitleA'), dupTitleB=document.querySelector('#dupTitleB');
     const dupFrameA=document.querySelector('#dupFrameA'), dupFrameB=document.querySelector('#dupFrameB');
-    const dupDeleteABtn=document.querySelector('#dupDeleteABtn'), dupDeleteBBtn=document.querySelector('#dupDeleteBBtn');
-    const dupPushBothBtn=document.querySelector('#dupPushBothBtn'), dupSkipBtn=document.querySelector('#dupSkipBtn'), dupModalCloseBtn=document.querySelector('#dupModalCloseBtn');
+    const dupChooseABtn=document.querySelector('#dupChooseABtn'), dupChooseBBtn=document.querySelector('#dupChooseBBtn');
+    const dupPushBothBtn=document.querySelector('#dupPushBothBtn'), dupModalCloseBtn=document.querySelector('#dupModalCloseBtn');
     let currentJobs=[], currentDupJob=null, currentDupPairs=[], currentPairIndex=0;
+    let currentNonDupFiles=[], currentResolvedDupFiles=[];
     const esc=s=>String(s).replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));
     function ask(text){return window.confirm(text)}
     async function request(url, options={}){const r=await fetch(url,options);if(!r.ok){let detail='Thao tác thất bại.';try{detail=(await r.json()).detail||detail}catch{}throw new Error(detail)}return r}
     function fileRow(job,file,kind){
       const raw=kind==='raw'; const available=raw?file.raw_available:file.anonymized_available;
-      if(!available)return `<div class="file"><span class="file-id">${esc(file.file_id)}${esc(file.extension)} <span class="muted">(đã xóa)</span></span></div>`;
+      if(!available)return `<div class="file" data-file-row="${esc(file.file_id)}"><span class="file-id">${esc(file.file_id)}${esc(file.extension)} <span class="muted">(đã xóa)</span></span></div>`;
       const href=raw?`/jobs/${encodeURIComponent(job.job_id)}/raw/${encodeURIComponent(file.file_id)}/view`:`/jobs/${encodeURIComponent(job.job_id)}/anonymized/${encodeURIComponent(file.file_id)}/view`;
       const del=raw?`/jobs/${encodeURIComponent(job.job_id)}/raw/${encodeURIComponent(file.file_id)}`:`/jobs/${encodeURIComponent(job.job_id)}/anonymized/${encodeURIComponent(file.file_id)}`;
       const pushLabel=file.push_status==='pushed'?'Đã đẩy AWS':file.push_status==='skipped_already_pushed'?'Đã có trên AWS':file.push_status==='failed'?'Đẩy lại AWS':'';
       const failedBadge=raw&&(file.status==='FAILED'||file.status==='REVIEW_REQUIRED'||!file.anonymized_available)?`<span class="badge FAILED" style="margin-left:8px;font-size:11px;padding:2px 8px">Không xử lý được</span>`:'';
       const dupBadge=file.is_duplicate?`<span class="badge duplicate">CV trùng</span>`:'';
-      return `<div class="file"><span class="file-id">${esc(file.file_id)}${esc(file.extension)}${failedBadge}${dupBadge}${pushLabel?` <span class="muted">· ${pushLabel}</span>`:''}</span><div class="file-actions"><button class="secondary" data-preview-kind="${raw?'raw':'anonymized'}" data-preview-url="${href}" data-preview-name="${esc(file.file_id)}${esc(file.extension)}">${raw?'Mở CV gốc':'Xem PDF'}</button><button class="danger" data-delete-url="${del}" data-label="${raw?'CV gốc':'PDF đã che'}">Xóa</button></div></div>`;
+      return `<div class="file" data-file-row="${esc(file.file_id)}"><span class="file-id">${esc(file.file_id)}${esc(file.extension)}${failedBadge}${dupBadge}<span class="push-tag" data-push-tag="${esc(file.file_id)}">${pushLabel?` <span class="muted">· ${pushLabel}</span>`:''}</span></span><div class="file-actions"><button class="secondary" data-preview-kind="${raw?'raw':'anonymized'}" data-preview-url="${href}" data-preview-name="${esc(file.file_id)}${esc(file.extension)}">${raw?'Mở CV gốc':'Xem PDF'}</button><button class="danger" data-delete-url="${del}" data-label="${raw?'CV gốc':'PDF đã che'}">Xóa</button></div></div>`;
     }
     function panel(job,kind){
       const raw=kind==='raw'; const files=job.files.filter(f=>raw?f.raw_available:f.anonymized_available); const count=files.length;
       const allUrl=raw?`/jobs/${encodeURIComponent(job.job_id)}/raw`:`/jobs/${encodeURIComponent(job.job_id)}/anonymized`;
       return `<div class="panel"><div class="panel-head"><div><h3>${raw?'CV gốc đã upload':'CV đã che'}</h3><p>${count} file còn trên server</p></div><button class="danger" data-delete-url="${allUrl}" data-label="${raw?'toàn bộ CV gốc':'toàn bộ PDF đã che'}" ${count?'':'disabled'}>${raw?'Xóa CV gốc':'Xóa CV đã che'}</button></div><div class="file-list">${count?files.map(f=>fileRow(job,f,kind)).join(''):'<div class="empty">Không còn file.</div>'}</div></div>`;
     }
-    function draw(job){const canPush=job.files.some(file=>file.anonymized_available)||Boolean(job.jd_available)||(Number(job.job_score_file_count)>0);return `<article class="job collapsed"><div class="job-head"><div><div class="job-id">Job ${esc(job.job_id)}</div><div class="job-meta">Tạo lúc: ${new Date(job.created_at).toLocaleString('vi-VN')}</div></div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end"><button class="danger" data-delete-url="/jobs/${encodeURIComponent(job.job_id)}" data-label="toàn bộ job">Xóa job</button><button class="job-toggle" data-toggle>Mở job</button></div></div><div class="job-body" hidden><div class="columns">${panel(job,'raw')}${panel(job,'anonymized')}</div><div class="compare" data-compare><div class="compare-head"><div><div class="compare-title">So sánh CV trực tiếp</div><div class="compare-subtitle" data-compare-name>Chọn CV gốc hoặc PDF đã che để hiển thị</div></div><button class="secondary" data-close-compare>Đóng xem</button></div><div class="compare-grid"><div class="compare-pane"><h4>CV gốc chưa che</h4><div class="compare-empty" data-raw-empty>Chưa chọn CV gốc</div><iframe data-raw-frame title="CV gốc chưa che" hidden></iframe></div><div class="compare-pane"><h4>CV đã che</h4><div class="compare-empty" data-anonymized-empty>Chưa chọn PDF đã che</div><iframe data-anonymized-frame title="CV đã che" hidden></iframe></div></div><div class="compare-hint">Bấm <strong>Mở CV gốc</strong> để xem bên trái, sau đó bấm <strong>Xem PDF</strong> tương ứng để xem bản đã che bên phải.</div></div><div class="job-actions"><a href="/jobs/${encodeURIComponent(job.job_id)}/download"><button class="secondary">Tải ZIP + mapping</button></a><button class="primary" data-push data-job-id="${esc(job.job_id)}" ${canPush?'':'disabled'}>Đẩy lên AWS</button></div></div></article>`}
+    function draw(job){
+      const canPush=job.files.some(file=>file.anonymized_available)||Boolean(job.jd_available)||(Number(job.job_score_file_count)>0);
+      return `<article class="job collapsed" data-job-card="${esc(job.job_id)}">
+        <div class="job-head">
+          <div>
+            <div class="job-id">Job ${esc(job.job_id)}</div>
+            <div class="job-meta">Tạo lúc: ${new Date(job.created_at).toLocaleString('vi-VN')}</div>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end">
+            <span class="badge" data-head-badge="${esc(job.job_id)}" style="display:none;background:#e0f2fe;color:#0369a1">Đang đẩy AWS...</span>
+            <button class="danger" data-delete-url="/jobs/${encodeURIComponent(job.job_id)}" data-label="toàn bộ job">Xóa job</button>
+            <button class="job-toggle" data-toggle>Mở job</button>
+          </div>
+        </div>
+        <div class="job-body" hidden>
+          <div class="columns">${panel(job,'raw')}${panel(job,'anonymized')}</div>
+          <div class="compare" data-compare>
+            <div class="compare-head">
+              <div>
+                <div class="compare-title">So sánh CV trực tiếp</div>
+                <div class="compare-subtitle" data-compare-name>Chọn CV gốc hoặc PDF đã che để hiển thị</div>
+              </div>
+              <button class="secondary" data-close-compare>Đóng xem</button>
+            </div>
+            <div class="compare-grid">
+              <div class="compare-pane">
+                <h4>CV gốc chưa che</h4>
+                <div class="compare-empty" data-raw-empty>Chưa chọn CV gốc</div>
+                <iframe data-raw-frame title="CV gốc chưa che" hidden></iframe>
+              </div>
+              <div class="compare-pane">
+                <h4>CV đã che</h4>
+                <div class="compare-empty" data-anonymized-empty>Chưa chọn PDF đã che</div>
+                <iframe data-anonymized-frame title="CV đã che" hidden></iframe>
+              </div>
+            </div>
+            <div class="compare-hint">Bấm <strong>Mở CV gốc</strong> để xem bên trái, sau đó bấm <strong>Xem PDF</strong> tương ứng để xem bản đã che bên phải.</div>
+          </div>
+          <div class="job-actions">
+            <a href="/jobs/${encodeURIComponent(job.job_id)}/download"><button class="secondary">Tải ZIP + mapping</button></a>
+            <button class="primary" data-push data-job-id="${esc(job.job_id)}" ${canPush?'':'disabled'}>Đẩy lên AWS</button>
+          </div>
+          <div class="job-push-progress" data-push-progress="${esc(job.job_id)}">
+            <div class="push-info">
+              <span class="push-status" data-push-status="${esc(job.job_id)}">Đang chuẩn bị...</span>
+              <span class="push-percent" data-push-percent="${esc(job.job_id)}">0%</span>
+            </div>
+            <div class="progress-bar">
+              <div class="progress-fill" data-push-bar="${esc(job.job_id)}"></div>
+            </div>
+          </div>
+        </div>
+      </article>`;
+    }
     function getDuplicatePairs(files){
       const groups={};
       for(const f of files){
@@ -104,65 +157,146 @@
     function showCurrentPair(){
       if(currentPairIndex>=currentDupPairs.length){
         closeDuplicateModal();
-        message.textContent='Hoàn tất xử lý và đẩy dữ liệu lên AWS.';
-        load();
+        const finalFiles=[...currentNonDupFiles,...currentResolvedDupFiles];
+        executePush(currentDupJob,finalFiles);
         return;
       }
       const [fileA,fileB]=currentDupPairs[currentPairIndex];
-      dupTitleA.textContent=`CV 1: ${fileA.file_id}.pdf`;
-      dupTitleB.textContent=`CV 2: ${fileB.file_id}.pdf`;
+      dupTitleA.textContent=`Bản CV 1: ${fileA.file_id}.pdf`;
+      dupTitleB.textContent=`Bản CV 2: ${fileB.file_id}.pdf`;
       dupFrameA.src=`/jobs/${encodeURIComponent(currentDupJob.job_id)}/anonymized/${encodeURIComponent(fileA.file_id)}/view`;
       dupFrameB.src=`/jobs/${encodeURIComponent(currentDupJob.job_id)}/anonymized/${encodeURIComponent(fileB.file_id)}/view`;
-      dupDeleteABtn.textContent='Xóa CV 1 và đẩy CV 2';
-      dupDeleteBBtn.textContent='Xóa CV 2 và đẩy CV 1';
       dupModal.hidden=false;
     }
     function closeDuplicateModal(){
       dupModal.hidden=true;
       dupFrameA.src='';
       dupFrameB.src='';
-      currentDupJob=null;
-      currentDupPairs=[];
-      currentPairIndex=0;
     }
-    function startDuplicateResolution(job,dupFiles){
+    function startDuplicateResolution(job,dupFiles,nonDupFiles){
       currentDupJob=job;
       currentDupPairs=getDuplicatePairs(dupFiles);
       currentPairIndex=0;
+      currentNonDupFiles=nonDupFiles;
+      currentResolvedDupFiles=[];
       if(!currentDupPairs.length){
-        message.textContent='Không có cặp CV trùng nào cần đối chiếu.';
-        load();
+        executePush(job,[...nonDupFiles,...dupFiles]);
         return;
       }
       showCurrentPair();
     }
-    async function runDupAction(fn){
-      dupDeleteABtn.disabled=true;dupDeleteBBtn.disabled=true;dupPushBothBtn.disabled=true;dupSkipBtn.disabled=true;
-      try{await fn();}catch(e){message.textContent=e.message;}finally{
-        dupDeleteABtn.disabled=false;dupDeleteBBtn.disabled=false;dupPushBothBtn.disabled=false;dupSkipBtn.disabled=false;
-      }
+    function setJobProgress(jobId,statusText,percent){
+      const progressEl=document.querySelector(`[data-push-progress="${jobId}"]`);
+      const statusEl=document.querySelector(`[data-push-status="${jobId}"]`);
+      const percentEl=document.querySelector(`[data-push-percent="${jobId}"]`);
+      const barEl=document.querySelector(`[data-push-bar="${jobId}"]`);
+      const headBadge=document.querySelector(`[data-head-badge="${jobId}"]`);
+      if(progressEl)progressEl.classList.add('active');
+      if(statusEl)statusEl.textContent=statusText;
+      if(percentEl)percentEl.textContent=`${percent}%`;
+      if(barEl)barEl.style.width=`${percent}%`;
+      if(headBadge)headBadge.style.display='inline-block';
     }
-    dupDeleteABtn.onclick=()=>runDupAction(async()=>{
+    async function executePush(job,filesToPush){
+      const jobId=job.job_id;
+      const pushBtn=document.querySelector(`[data-push][data-job-id="${jobId}"]`);
+      const headBadge=document.querySelector(`[data-head-badge="${jobId}"]`);
+      if(pushBtn){pushBtn.disabled=true;pushBtn.textContent='Đang đẩy lên AWS...';}
+      const total=filesToPush.length;
+      if(total===0){
+        setJobProgress(jobId,'Không có CV nào cần đẩy.',0);
+        if(pushBtn){pushBtn.disabled=false;pushBtn.textContent='Đẩy lên AWS';}
+        if(headBadge)headBadge.style.display='none';
+        return;
+      }
+      let successCount=0, failCount=0;
+      for(let i=0;i<total;i++){
+        const file=filesToPush[i];
+        const percent=Math.round((i/total)*100);
+        setJobProgress(jobId,`Đang đẩy CV ${i+1}/${total}: ${file.file_id}.pdf...`,percent);
+        if(pushBtn)pushBtn.textContent=`Đang đẩy (${i+1}/${total})...`;
+        try{
+          await request('/storage/push',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({job_id:jobId,file_ids:[file.file_id]})});
+          successCount++;
+          const tagEls=document.querySelectorAll(`[data-push-tag="${file.file_id}"]`);
+          tagEls.forEach(el=>{el.innerHTML=' <span class="muted">· Đã đẩy AWS</span>';});
+        }catch(err){
+          failCount++;
+          message.textContent=`Lỗi đẩy file ${file.file_id}: ${err.message}`;
+        }
+      }
+      const finalMsg=failCount>0?`Đã đẩy ${successCount}/${total} CV (${failCount} file lỗi).`:`Hoàn tất đẩy toàn bộ ${total} CV lên AWS!`;
+      setJobProgress(jobId,finalMsg,100);
+      message.textContent=failCount>0?`Đã đẩy một phần; ${failCount} file lỗi.`:`Đã kiểm tra/đẩy toàn bộ ${total} CV lên AWS thành công.`;
+      if(pushBtn){pushBtn.textContent='Đã đẩy lên AWS';pushBtn.disabled=false;}
+      if(headBadge)headBadge.style.display='none';
+      setTimeout(async()=>{await load();},1200);
+    }
+    dupChooseABtn.onclick=async()=>{
       const [fileA,fileB]=currentDupPairs[currentPairIndex];
-      await request(`/jobs/${encodeURIComponent(currentDupJob.job_id)}/anonymized/${encodeURIComponent(fileA.file_id)}`,{method:'DELETE'});
-      try{await request(`/jobs/${encodeURIComponent(currentDupJob.job_id)}/raw/${encodeURIComponent(fileA.file_id)}`,{method:'DELETE'});}catch{}
-      await request('/storage/push',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({job_id:currentDupJob.job_id,file_ids:[fileB.file_id]})});
-      currentPairIndex++;showCurrentPair();
-    });
-    dupDeleteBBtn.onclick=()=>runDupAction(async()=>{
+      const job=currentDupJob;
+      closeDuplicateModal();
+      setJobProgress(job.job_id,`Đang xóa bản trùng ${fileB.file_id}.pdf...`,5);
+      try{
+        await request(`/jobs/${encodeURIComponent(job.job_id)}/anonymized/${encodeURIComponent(fileB.file_id)}`,{method:'DELETE'});
+        try{await request(`/jobs/${encodeURIComponent(job.job_id)}/raw/${encodeURIComponent(fileB.file_id)}`,{method:'DELETE'});}catch{}
+      }catch(err){message.textContent=`Không thể xóa CV ${fileB.file_id}: ${err.message}`;}
+      currentResolvedDupFiles.push(fileA);
+      currentPairIndex++;
+      if(currentPairIndex<currentDupPairs.length){
+        showCurrentPair();
+      }else{
+        const finalFiles=[...currentNonDupFiles,...currentResolvedDupFiles];
+        await executePush(job,finalFiles);
+      }
+    };
+    dupChooseBBtn.onclick=async()=>{
       const [fileA,fileB]=currentDupPairs[currentPairIndex];
-      await request(`/jobs/${encodeURIComponent(currentDupJob.job_id)}/anonymized/${encodeURIComponent(fileB.file_id)}`,{method:'DELETE'});
-      try{await request(`/jobs/${encodeURIComponent(currentDupJob.job_id)}/raw/${encodeURIComponent(fileB.file_id)}`,{method:'DELETE'});}catch{}
-      await request('/storage/push',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({job_id:currentDupJob.job_id,file_ids:[fileA.file_id]})});
-      currentPairIndex++;showCurrentPair();
-    });
-    dupPushBothBtn.onclick=()=>runDupAction(async()=>{
+      const job=currentDupJob;
+      closeDuplicateModal();
+      setJobProgress(job.job_id,`Đang xóa bản trùng ${fileA.file_id}.pdf...`,5);
+      try{
+        await request(`/jobs/${encodeURIComponent(job.job_id)}/anonymized/${encodeURIComponent(fileA.file_id)}`,{method:'DELETE'});
+        try{await request(`/jobs/${encodeURIComponent(job.job_id)}/raw/${encodeURIComponent(fileA.file_id)}`,{method:'DELETE'});}catch{}
+      }catch(err){message.textContent=`Không thể xóa CV ${fileA.file_id}: ${err.message}`;}
+      currentResolvedDupFiles.push(fileB);
+      currentPairIndex++;
+      if(currentPairIndex<currentDupPairs.length){
+        showCurrentPair();
+      }else{
+        const finalFiles=[...currentNonDupFiles,...currentResolvedDupFiles];
+        await executePush(job,finalFiles);
+      }
+    };
+    dupPushBothBtn.onclick=async()=>{
       const [fileA,fileB]=currentDupPairs[currentPairIndex];
-      await request('/storage/push',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({job_id:currentDupJob.job_id,file_ids:[fileA.file_id,fileB.file_id]})});
-      currentPairIndex++;showCurrentPair();
-    });
-    dupSkipBtn.onclick=()=>{closeDuplicateModal();load();};
-    dupModalCloseBtn.onclick=()=>{closeDuplicateModal();load();};
+      const job=currentDupJob;
+      closeDuplicateModal();
+      setJobProgress(job.job_id,'Giữ cả hai bản trùng. Đang chuẩn bị đẩy...',5);
+      currentResolvedDupFiles.push(fileA,fileB);
+      currentPairIndex++;
+      if(currentPairIndex<currentDupPairs.length){
+        showCurrentPair();
+      }else{
+        const finalFiles=[...currentNonDupFiles,...currentResolvedDupFiles];
+        await executePush(job,finalFiles);
+      }
+    };
+    dupModalCloseBtn.onclick=()=>{
+      const job=currentDupJob;
+      closeDuplicateModal();
+      if(job){
+        const pushBtn=document.querySelector(`[data-push][data-job-id="${job.job_id}"]`);
+        if(pushBtn)pushBtn.disabled=false;
+        const progressEl=document.querySelector(`[data-push-progress="${job.job_id}"]`);
+        if(progressEl)progressEl.classList.remove('active');
+        const headBadge=document.querySelector(`[data-head-badge="${job.job_id}"]`);
+        if(headBadge)headBadge.style.display='none';
+      }
+      currentDupJob=null;
+      currentDupPairs=[];
+      currentPairIndex=0;
+    };
     async function load(){message.textContent='';jobsEl.innerHTML='<div class="empty">Đang tải...</div>';try{const r=await request('/storage/jobs');const data=await r.json();currentJobs=data.jobs||[];summary.textContent=`${currentJobs.length} job trên server`;jobsEl.innerHTML=currentJobs.length?currentJobs.map(draw).join(''):'<div class="empty">Chưa có job nào.</div>'}catch(e){summary.textContent='Không tải được dữ liệu';message.textContent=e.message;jobsEl.innerHTML='<div class="empty">Không thể đọc danh sách job.</div>'}}
     function setPreview(button){const card=button.closest('.job');const compare=card.querySelector('[data-compare]');const kind=button.dataset.previewKind;const frame=compare.querySelector(`[data-${kind}-frame]`);const empty=compare.querySelector(`[data-${kind}-empty]`);const previous=frame.dataset.objectUrl;if(previous)URL.revokeObjectURL(previous);frame.hidden=false;empty.hidden=true;frame.src=button.dataset.previewUrl;compare.querySelector('[data-compare-name]').textContent=`Đang so sánh: ${button.dataset.previewName}`;compare.classList.add('active');compare.scrollIntoView({behavior:'smooth',block:'start'})}
     jobsEl.addEventListener('click',async e=>{
@@ -179,30 +313,10 @@
         const nonDupFiles=anonymizedFiles.filter(f=>!f.is_duplicate);
         if(dupFiles.length>0){
           push.disabled=true;
-          try{
-            if(nonDupFiles.length>0){
-              message.textContent=`Đang ưu tiên đẩy ${nonDupFiles.length} CV không trùng lên AWS...`;
-              await request('/storage/push',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({job_id:job.job_id,file_ids:nonDupFiles.map(f=>f.file_id)})});
-            }
-            startDuplicateResolution(job,dupFiles);
-          }catch(err){
-            message.textContent=err.message;
-            push.disabled=false;
-          }
+          startDuplicateResolution(job,dupFiles,nonDupFiles);
           return;
         }
-        push.disabled=true;
-        try{
-          message.textContent='Đang đẩy dữ liệu lên AWS...';
-          const r=await request('/storage/push',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({job_id:push.dataset.jobId})});
-          const result=await r.json();
-          const failed=result.results.filter(item=>item.status==='failed').length;
-          message.textContent=failed?`Đã đẩy một phần; ${failed} file lỗi.`:'Đã kiểm tra/đẩy file lên AWS thành công.';
-          await load();
-        }catch(err){
-          message.textContent=err.message;
-          push.disabled=false;
-        }
+        await executePush(job,anonymizedFiles);
         return;
       }
       const b=e.target.closest('[data-delete-url]');if(!b||b.disabled)return;
