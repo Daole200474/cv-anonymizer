@@ -109,6 +109,12 @@ class StorageJobResponse(BaseModel):
     job_title: str | None = None
     jd_available: bool = False
     job_score_file_count: int = 0
+    is_pushing: bool = False
+    push_progress: int = 0
+    push_status_text: str | None = None
+    push_total: int = 0
+    push_done: int = 0
+    push_failed: int = 0
 
 
 class StorageJobListResponse(BaseModel):
@@ -123,6 +129,7 @@ class PushJobRequest(BaseModel):
     job_id: UUID
     actor: str | None = None
     file_ids: list[UUID] | None = None
+    background: bool = False
 
 
 class PushFileResult(BaseModel):
@@ -179,6 +186,45 @@ class JobStore:
         self.mapping_dir.mkdir(parents=True, exist_ok=True)
         self.attachments_dir.mkdir(parents=True, exist_ok=True)
         self._lock = threading.RLock()
+        self._push_status: dict[UUID, dict[str, Any]] = {}
+
+    def get_push_status(self, job_id: UUID) -> dict[str, Any]:
+        with self._lock:
+            return dict(self._push_status.get(job_id) or {
+                "is_pushing": False,
+                "progress": 0,
+                "status_text": None,
+                "total": 0,
+                "current": 0,
+                "failed": 0,
+                "done": 0,
+            })
+
+    def start_push_job_background(
+        self,
+        job_id: UUID,
+        actor: str | None = None,
+        file_ids: list[UUID] | None = None,
+    ) -> None:
+        with self._lock:
+            st = self._push_status.get(job_id)
+            if st and st.get("is_pushing"):
+                return
+            self._push_status[job_id] = {
+                "is_pushing": True,
+                "progress": 0,
+                "status_text": "Đang chuẩn bị đẩy lên AWS...",
+                "total": 0,
+                "current": 0,
+                "failed": 0,
+                "done": 0,
+            }
+        thread = threading.Thread(
+            target=self.push_job,
+            args=(job_id, actor, file_ids),
+            daemon=True,
+        )
+        thread.start()
 
     def _metadata_path(self, job_id: UUID) -> Path:
         return self.jobs_dir / f"{job_id}.json"
@@ -742,38 +788,79 @@ class JobStore:
             else:
                 manifest_result = PushFileResult(filename="manifest.json", status="failed", error=error or "CHECKSUM_MISMATCH")
 
+        total_assets = len(assets)
+        with self._lock:
+            self._push_status[job_id] = {
+                "is_pushing": True,
+                "progress": 0,
+                "status_text": f"Đang chuẩn bị đẩy {total_assets} CV lên AWS...",
+                "total": total_assets,
+                "current": 0,
+                "failed": 0,
+                "done": 0,
+            }
         results: list[PushFileResult] = []
-        for source, relative, owner in assets:
-            filename = relative
-            checksum = self._sha256(source)
-            remote_path = f"{base_dir}/{relative}"
-            status = "failed"
-            error: str | None = None
-            try:
-                existing = self._remote_sha256(config, remote_path)
-                if existing == checksum:
-                    status = "skipped_already_pushed"
-                elif existing:
-                    error = "REMOTE_CHECKSUM_MISMATCH"
-                else:
-                    pushed, error = self._scp(config, source, remote_path)
-                    if pushed and self._remote_sha256(config, remote_path) == checksum:
-                        status = "pushed"
-                    elif pushed:
-                        error = "CHECKSUM_MISMATCH"
-                if owner is not None:
-                    owner["push_status"] = status
-                self._append_push_log(job_id, filename, checksum, actor_name, status, error)
-                results.append(PushFileResult(filename=filename, status=status, sha256=checksum, error=error))
-            except (OSError, ValueError) as exc:
-                error = str(exc) or "PUSH_VALIDATION_FAILED"
-                if owner is not None:
-                    owner["push_status"] = "failed"
-                self._append_push_log(job_id, filename, checksum, actor_name, "failed", error)
-                results.append(PushFileResult(filename=filename, status="failed", sha256=checksum, error=error))
-        results.append(manifest_result)
-        self._save(record)
-        return results
+        try:
+            for idx, (source, relative, owner) in enumerate(assets):
+                filename = relative
+                checksum = self._sha256(source)
+                remote_path = f"{base_dir}/{relative}"
+                status = "failed"
+                error: str | None = None
+                try:
+                    existing = self._remote_sha256(config, remote_path)
+                    if existing == checksum:
+                        status = "skipped_already_pushed"
+                    elif existing:
+                        error = "REMOTE_CHECKSUM_MISMATCH"
+                    else:
+                        pushed, error = self._scp(config, source, remote_path)
+                        if pushed and self._remote_sha256(config, remote_path) == checksum:
+                            status = "pushed"
+                        elif pushed:
+                            error = "CHECKSUM_MISMATCH"
+                    if owner is not None:
+                        owner["push_status"] = status
+                    self._append_push_log(job_id, filename, checksum, actor_name, status, error)
+                    results.append(PushFileResult(filename=filename, status=status, sha256=checksum, error=error))
+                except (OSError, ValueError) as exc:
+                    error = str(exc) or "PUSH_VALIDATION_FAILED"
+                    if owner is not None:
+                        owner["push_status"] = "failed"
+                    self._append_push_log(job_id, filename, checksum, actor_name, "failed", error)
+                    results.append(PushFileResult(filename=filename, status="failed", sha256=checksum, error=error))
+                current = idx + 1
+                percent = int((current / total_assets) * 100)
+                with self._lock:
+                    st = self._push_status.get(job_id)
+                    if st:
+                        st["current"] = current
+                        st["progress"] = percent
+                        st["status_text"] = f"Đang đẩy CV {current}/{total_assets}..."
+                        if status in {"pushed", "skipped_already_pushed"}:
+                            st["done"] += 1
+                        else:
+                            st["failed"] += 1
+            results.append(manifest_result)
+            self._save(record)
+            failed_count = sum(1 for r in results if r.status == "failed")
+            done_count = sum(1 for r in results if r.status in {"pushed", "skipped_already_pushed"})
+            msg = f"Đã đẩy một phần ({failed_count} file lỗi)" if failed_count else f"Hoàn tất đẩy toàn bộ {done_count} CV lên AWS!"
+            with self._lock:
+                self._push_status[job_id] = {
+                    "is_pushing": False,
+                    "progress": 100,
+                    "status_text": msg,
+                    "total": total_assets,
+                    "current": total_assets,
+                    "failed": failed_count,
+                    "done": done_count,
+                }
+            return results
+        finally:
+            with self._lock:
+                if self._push_status.get(job_id, {}).get("is_pushing"):
+                    self._push_status[job_id]["is_pushing"] = False
 
 
 def _run_job_process(root: str, job_id: str) -> None:
@@ -856,6 +943,7 @@ def _storage_response(record: dict[str, Any], store: JobStore) -> StorageJobResp
                 score_attachment_count=len(candidate_scores.get(item["file_id"], [])),
             )
         )
+    push_state = store.get_push_status(job_id)
     return StorageJobResponse(
         job_id=job_id,
         status=_public_status(record),
@@ -864,6 +952,12 @@ def _storage_response(record: dict[str, Any], store: JobStore) -> StorageJobResp
         job_title=record.get("job_title"),
         jd_available=bool(attachments.get("jd")),
         job_score_file_count=len(attachments.get("job_scores", [])),
+        is_pushing=push_state.get("is_pushing", False),
+        push_progress=push_state.get("progress", 0),
+        push_status_text=push_state.get("status_text"),
+        push_total=push_state.get("total", 0),
+        push_done=push_state.get("done", 0),
+        push_failed=push_state.get("failed", 0),
     )
 
 
@@ -881,6 +975,12 @@ def create_app(store: JobStore | None = None) -> FastAPI:
 
     @app.post("/storage/push", response_model=PushJobResponse)
     def push_storage_job(payload: PushJobRequest) -> PushJobResponse:
+        if payload.background:
+            job_store.start_push_job_background(payload.job_id, payload.actor, payload.file_ids)
+            return PushJobResponse(
+                job_id=payload.job_id,
+                results=[PushFileResult(filename="background", status="started")],
+            )
         results = job_store.push_job(payload.job_id, payload.actor, payload.file_ids)
         return PushJobResponse(job_id=payload.job_id, results=results)
 
