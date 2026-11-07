@@ -725,7 +725,23 @@ class JobStore:
             raise HTTPException(status_code=409, detail="Job không có CV đã che hoặc tệp đính kèm nào để đẩy lên AWS.")
         remote_dirs = {str(Path(relative).parent).replace("\\", "/") for _source, relative, _owner in assets}
         if not all(self._remote_mkdir(config, f"{base_dir}/{directory}") for directory in remote_dirs):
-            raise HTTPException(status_code=502, detail="KhÃ´ng thá»ƒ táº¡o thÆ° má»¥c job trÃªn AWS.")
+            raise HTTPException(status_code=502, detail="Không thể tạo thư mục job trên AWS.")
+        # Push manifest FIRST so the job appears immediately on AWS viewer with metadata and candidate list
+        manifest_path = self.attachment_root(job_id) / "manifest.json"
+        manifest_path.parent.mkdir(parents=True, exist_ok=True)
+        manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+        manifest_remote = f"{base_dir}/manifest.json"
+        manifest_checksum = self._sha256(manifest_path)
+        manifest_existing = self._remote_sha256(config, manifest_remote)
+        if manifest_existing == manifest_checksum:
+            manifest_result = PushFileResult(filename="manifest.json", status="skipped_already_pushed", sha256=manifest_checksum)
+        else:
+            pushed, error = self._scp(config, manifest_path, manifest_remote)
+            if pushed and self._remote_sha256(config, manifest_remote) == manifest_checksum:
+                manifest_result = PushFileResult(filename="manifest.json", status="pushed", sha256=manifest_checksum)
+            else:
+                manifest_result = PushFileResult(filename="manifest.json", status="failed", error=error or "CHECKSUM_MISMATCH")
+
         results: list[PushFileResult] = []
         for source, relative, owner in assets:
             filename = relative
@@ -755,21 +771,7 @@ class JobStore:
                     owner["push_status"] = "failed"
                 self._append_push_log(job_id, filename, checksum, actor_name, "failed", error)
                 results.append(PushFileResult(filename=filename, status="failed", sha256=checksum, error=error))
-        if results and not any(result.status == "failed" for result in results):
-            manifest_path = self.attachment_root(job_id) / "manifest.json"
-            manifest_path.parent.mkdir(parents=True, exist_ok=True)
-            manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
-            manifest_remote = f"{base_dir}/manifest.json"
-            manifest_checksum = self._sha256(manifest_path)
-            existing = self._remote_sha256(config, manifest_remote)
-            if existing == manifest_checksum:
-                results.append(PushFileResult(filename="manifest.json", status="skipped_already_pushed", sha256=manifest_checksum))
-            else:
-                pushed, error = self._scp(config, manifest_path, manifest_remote)
-                if pushed and self._remote_sha256(config, manifest_remote) == manifest_checksum:
-                    results.append(PushFileResult(filename="manifest.json", status="pushed", sha256=manifest_checksum))
-                else:
-                    results.append(PushFileResult(filename="manifest.json", status="failed", error=error or "CHECKSUM_MISMATCH"))
+        results.append(manifest_result)
         self._save(record)
         return results
 

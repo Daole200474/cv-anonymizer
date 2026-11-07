@@ -1,5 +1,60 @@
 <!doctype html>
 <html lang="vi">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CV Viewer · Danh sách</title><link rel="stylesheet" href="/static/style.css"></head>
-<body><header><div><div class="eyebrow">AWS anonymized viewer</div><h1>Job CV đã che</h1><p>Chỉ xem dữ liệu job được phép đẩy từ server công ty.</p></div><form method="post" action="/logout"><button class="ghost" type="submit">Đăng xuất</button></form></header><main><section class="card"><div class="section-head"><div><h2>Jobs</h2><p class="muted">{{ jobs|length }} job</p></div></div>{% if jobs %}<div class="file-list">{% for job in jobs %}<article class="file-row"><div class="file-main"><strong>{{ job.title }}</strong><span class="muted">{{ job.candidate_count }} CV đã che · {{ job.job_id }}</span></div><div class="actions"><a class="button primary" href="{{ job.detail_url }}">Mở job</a><form method="post" action="/job/{{ job.job_id }}/delete" onsubmit="return confirm('Xóa vĩnh viễn Job này, gồm toàn bộ CV đã che, JD và score file đã chuyển sang AWS?');"><button class="button danger" type="submit">Xóa job</button></form></div></article>{% endfor %}</div>{% else %}<div class="empty">Chưa có job nào được đẩy hoàn chỉnh.</div>{% endif %}</section></main></body>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Job CV đã che · AWS Viewer</title>
+  <link rel="stylesheet" href="/static/style.css">
+  {% if any_transferring %}
+  <meta http-equiv="refresh" content="3">
+  {% endif %}
+</head>
+<body>
+  <header>
+    <div>
+      <div class="eyebrow">AWS anonymized viewer</div>
+      <h1>Job CV đã che</h1>
+      <p>Chỉ xem dữ liệu job được phép đẩy từ server công ty.</p>
+    </div>
+    <form method="post" action="/logout">
+      <button class="ghost" type="submit">Đăng xuất</button>
+    </form>
+  </header>
+  <main>
+    <section class="card">
+      <div class="section-head">
+        <div>
+          <h2>Jobs</h2>
+          <p class="muted">{{ jobs|length }} job</p>
+        </div>
+      </div>
+      {% if jobs %}
+      <div class="file-list">
+        {% for job in jobs %}
+        <article class="file-row">
+          <div class="file-main">
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+              <strong>{{ job.title }}</strong>
+              <span class="badge {{ job.status_class }}">{{ job.status_label }}</span>
+            </div>
+            <span class="muted">{{ job.ready_count }}/{{ job.total_count }} CV đã che · {{ job.job_id }}</span>
+            <div class="progress-bar">
+              <div class="progress-fill" style="width:{{ job.progress_percent }}%"></div>
+            </div>
+          </div>
+          <div class="actions">
+            <a class="button primary" href="{{ job.detail_url }}">Mở job</a>
+            <form method="post" action="/job/{{ job.job_id }}/delete" onsubmit="return confirm('Xóa vĩnh viễn Job này, gồm toàn bộ CV đã che, JD và score file đã chuyển sang AWS?');">
+              <button class="button danger" type="submit">Xóa job</button>
+            </form>
+          </div>
+        </article>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div class="empty">Chưa có job nào được đẩy hoàn chỉnh.</div>
+      {% endif %}
+    </section>
+  </main>
+</body>
 </html>
