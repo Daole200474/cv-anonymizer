@@ -42,6 +42,12 @@ services:
         condition: service_started
     volumes:
       - api_vault_secrets:/vault/secrets:ro
+      # Server-only SSH assets for the company-to-AWS transfer. Their host
+      # paths come from the ignored production .env file; never commit them.
+      - ${PUSH_SSH_KEY_FILE:?Set PUSH_SSH_KEY_FILE in the server .env}:/run/secrets/company-push-key:ro
+      - ${PUSH_SSH_KNOWN_HOSTS_FILE:?Set PUSH_SSH_KNOWN_HOSTS_FILE in the server .env}:/run/secrets/company-known_hosts:ro
+    environment:
+      PUSH_KNOWN_HOSTS_PATH: /run/secrets/company-known_hosts
     command:
       - python
       - -c

@@ -512,6 +512,9 @@ class JobStore:
             "user": os.environ.get("PUSH_AWS_USER", "").strip(),
             "remote_dir": os.environ.get("PUSH_AWS_DIR", "").strip(),
             "key_path": os.environ.get("PUSH_KEY_PATH", "").strip(),
+            "known_hosts_path": os.environ.get(
+                "PUSH_KNOWN_HOSTS_PATH", "/run/secrets/company-known_hosts"
+            ).strip(),
         }
         if any(not value for value in values.values()):
             raise HTTPException(status_code=503, detail="Push AWS chưa được cấu hình trên server công ty.")
@@ -523,6 +526,8 @@ class JobStore:
             raise HTTPException(status_code=503, detail="PUSH_AWS_HOST không hợp lệ.")
         if not re.fullmatch(r"[A-Za-z0-9_.-]+", values["user"]):
             raise HTTPException(status_code=503, detail="PUSH_AWS_USER không hợp lệ.")
+        if not values["known_hosts_path"] or "\n" in values["known_hosts_path"] or "\r" in values["known_hosts_path"]:
+            raise HTTPException(status_code=503, detail="PUSH_KNOWN_HOSTS_PATH không hợp lệ.")
         return values
 
     @staticmethod
@@ -558,6 +563,8 @@ class JobStore:
             "-o",
             "StrictHostKeyChecking=yes",
             "-o",
+            f"UserKnownHostsFile={config['known_hosts_path']}",
+            "-o",
             "ConnectTimeout=10",
             f"{config['user']}@{config['host']}",
         ]
@@ -591,6 +598,8 @@ class JobStore:
                     "BatchMode=yes",
                     "-o",
                     "StrictHostKeyChecking=yes",
+                    "-o",
+                    f"UserKnownHostsFile={config['known_hosts_path']}",
                     "-o",
                     "ConnectTimeout=10",
                     str(source),

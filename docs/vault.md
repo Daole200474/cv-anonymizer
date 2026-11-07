@@ -77,6 +77,19 @@ private `api.json`; they must not be injected from the server `.env` file.
 private key and `known_hosts` as read-only server mounts, out of Git and out of
 Vault. The AWS host must trust that key, and host-key checking remains strict.
 
+On the company server, create the two files under a root-owned directory and
+set their **absolute host paths** only in the ignored deployment `.env` file:
+
+```dotenv
+PUSH_SSH_KEY_FILE=/opt/cv-anonymizer/secrets/company-push-key
+PUSH_SSH_KNOWN_HOSTS_FILE=/opt/cv-anonymizer/secrets/company-known_hosts
+```
+
+`docker-compose.vault.yml` mounts these files read-only at
+`/run/secrets/company-push-key` and `/run/secrets/company-known_hosts`. The
+API explicitly uses that `known_hosts` file with strict host-key checking. Do
+not copy either file into the repository, a Docker image, or Vault.
+
 ## One-time AppRole bootstrap
 
 Each agent gets distinct bootstrap and rendered-secret volumes:
