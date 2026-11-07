@@ -55,6 +55,7 @@ class FileResponseModel(BaseModel):
     output_name: str | None = None
     reason: str | None = None
     score_attachment_count: int = 0
+    is_cached: bool = False
 
 
 class AttachmentResponse(BaseModel):
@@ -97,6 +98,8 @@ class StorageFileResponse(BaseModel):
     raw_available: bool
     anonymized_available: bool
     score_attachment_count: int = 0
+    is_cached: bool = False
+    cached_from_job: UUID | None = None
 
 
 class StorageJobResponse(BaseModel):
@@ -436,6 +439,69 @@ class JobStore:
             (self.output_dir / f"{job_id}.zip").unlink(missing_ok=True)
             self._metadata_path(job_id).unlink(missing_ok=True)
 
+    def find_cached_anonymized(
+        self,
+        raw_sha256: str,
+        policy: Policy,
+        exclude_job_id: UUID | None = None,
+    ) -> tuple[UUID, UUID, Path, str] | None:
+        if not raw_sha256:
+            return None
+        policy_keys = ("redact_school", "redact_company", "redact_dob", "redact_gender")
+        target_policy = {k: getattr(policy, k, None) for k in policy_keys}
+        with self._lock:
+            for record in self.list_records():
+                rec_job_id_str = record.get("job_id")
+                if not rec_job_id_str:
+                    continue
+                try:
+                    rec_job_id = UUID(rec_job_id_str)
+                except ValueError:
+                    continue
+                if exclude_job_id and rec_job_id == exclude_job_id:
+                    continue
+                rec_policy = record.get("policy") or {}
+                if any(rec_policy.get(k) != target_policy.get(k) for k in policy_keys):
+                    continue
+                for item in record.get("files", []):
+                    if item.get("status") != "DONE" or item.get("output_deleted", False):
+                        continue
+                    item_raw_sha = item.get("raw_sha256")
+                    if not item_raw_sha:
+                        raw_f = self._job_dir(rec_job_id) / f"{item['file_id']}{item.get('extension', '')}"
+                        if raw_f.is_file():
+                            try:
+                                item_raw_sha = self._sha256(raw_f)
+                                item["raw_sha256"] = item_raw_sha
+                            except Exception:
+                                pass
+                    if item_raw_sha == raw_sha256:
+                        out_file_id_str = item.get("file_id")
+                        if not out_file_id_str:
+                            continue
+                        try:
+                            out_file_id = UUID(out_file_id_str)
+                        except ValueError:
+                            continue
+                        out_path = self.output_dir / str(rec_job_id) / f"{out_file_id}.pdf"
+                        if not out_path.is_file():
+                            try:
+                                self.storage.download_file(
+                                    self.storage.anonymized_bucket,
+                                    self.storage.anonymized_key(str(rec_job_id), str(out_file_id)),
+                                    out_path,
+                                )
+                            except Exception:
+                                pass
+                        if out_path.is_file() and out_path.stat().st_size > 0:
+                            return (
+                                rec_job_id,
+                                out_file_id,
+                                out_path,
+                                item.get("anonymized_sha256") or "",
+                            )
+        return None
+
     def _run_job(self, job_id: UUID) -> None:
         with self._lock:
             try:
@@ -471,6 +537,54 @@ class JobStore:
         temporary_dir: Path | None = None
         try:
             destination_dir.mkdir(parents=True, exist_ok=True)
+            raw_sha256 = file_record.get("raw_sha256")
+            if not raw_sha256 and source.is_file():
+                raw_sha256 = self._sha256(source)
+                file_record["raw_sha256"] = raw_sha256
+
+            cached = self.find_cached_anonymized(raw_sha256, policy, exclude_job_id=job_id) if raw_sha256 else None
+            if cached is not None:
+                cached_job_id, cached_file_id, cached_path, cached_anon_sha256 = cached
+                shutil.copy2(cached_path, destination)
+                self.storage.put_file(
+                    self.storage.anonymized_bucket,
+                    self.storage.anonymized_key(str(job_id), str(file_id)),
+                    destination,
+                )
+                anon_sha = cached_anon_sha256 or self._sha256(destination)
+                mapping_path = self.mapping_path(job_id)
+                mapping_path.parent.mkdir(parents=True, exist_ok=True)
+                write_header = not mapping_path.is_file() or mapping_path.stat().st_size == 0
+                with mapping_path.open("a", encoding="utf-8", newline="") as handle:
+                    import csv
+                    writer = csv.writer(handle, lineterminator="\n")
+                    if write_header:
+                        writer.writerow(["anonymized_file", "original_file", "document_id", "timestamp"])
+                    writer.writerow(
+                        [
+                            f"{file_id}.pdf",
+                            file_record.get("original_name", "upload"),
+                            f"cached:{cached_file_id}",
+                            datetime.now(timezone.utc).isoformat(),
+                        ]
+                    )
+                self.storage.put_file(
+                    self.storage.anonymized_bucket,
+                    self.storage.mapping_key(str(job_id)),
+                    mapping_path,
+                )
+                file_record.update(
+                    status="DONE",
+                    output_name=f"{file_id}.pdf",
+                    reason=None,
+                    raw_sha256=raw_sha256,
+                    anonymized_sha256=anon_sha,
+                    is_cached=True,
+                    cached_from_job=str(cached_job_id),
+                    cached_from_file=str(cached_file_id),
+                )
+                return
+
             intake = inspect_file(source, policy, self._job_dir(job_id))
             pdf_source = source
             if intake.source_format == "docx":
@@ -512,7 +626,14 @@ class JobStore:
                 self.storage.mapping_key(str(job_id)),
                 mapping_path,
             )
-            file_record.update(status="DONE", output_name=f"{file_id}.pdf", reason=None)
+            file_record.update(
+                status="DONE",
+                output_name=f"{file_id}.pdf",
+                reason=None,
+                raw_sha256=raw_sha256 or (self._sha256(source) if source.is_file() else None),
+                anonymized_sha256=self._sha256(destination),
+                is_cached=False,
+            )
         except (IntakeError, PdfRedactionError) as exc:
             code = exc.code if isinstance(exc, IntakeError) else str(exc)
             file_record["status"] = "REVIEW_REQUIRED" if self._needs_review(code) else "FAILED"
@@ -884,6 +1005,7 @@ def _response(record: dict[str, Any]) -> JobResponse:
             output_name=item.get("output_name"),
             reason=item.get("reason"),
             score_attachment_count=len((attachments.get("candidate_scores") or {}).get(item["file_id"], [])),
+            is_cached=bool(item.get("is_cached", False)),
         )
 
     return JobResponse(
@@ -941,6 +1063,8 @@ def _storage_response(record: dict[str, Any], store: JobStore) -> StorageJobResp
                 raw_available=raw_path.is_file() and not item.get("raw_deleted", False),
                 anonymized_available=output_path.is_file() and not item.get("output_deleted", False),
                 score_attachment_count=len(candidate_scores.get(item["file_id"], [])),
+                is_cached=bool(item.get("is_cached", False)),
+                cached_from_job=UUID(item["cached_from_job"]) if item.get("cached_from_job") else None,
             )
         )
     push_state = store.get_push_status(job_id)
@@ -1051,6 +1175,7 @@ def create_app(store: JobStore | None = None) -> FastAPI:
                     continue
                 target = job_dir / f"{file_id}{suffix}"
                 size = 0
+                hasher = hashlib.sha256()
                 with target.open("wb") as handle:
                     while chunk := await upload.read(1024 * 1024):
                         size += len(chunk)
@@ -1062,8 +1187,10 @@ def create_app(store: JobStore | None = None) -> FastAPI:
                         if total_size > MAX_BATCH_BYTES:
                             raise HTTPException(status_code=413, detail="Tổng dung lượng mỗi đợt tối đa là 1 GB.")
                         handle.write(chunk)
+                        hasher.update(chunk)
                 await upload.close()
                 if item["status"] != "FAILED":
+                    item["raw_sha256"] = hasher.hexdigest()
                     job_store.storage.put_file(
                         job_store.storage.raw_bucket,
                         job_store.storage.raw_key(str(job_id), str(file_id), suffix),
