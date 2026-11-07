@@ -91,11 +91,17 @@
       const progressActive=(job.is_pushing||(job.push_progress>0&&job.push_progress<100))?' active':'';
       const progressPercent=job.push_progress||0;
       const progressStatus=job.push_status_text||(job.is_pushing?'Đang đẩy lên AWS...':'Đang chuẩn bị...');
+      const totalFiles=job.files.length;
+      const doneFiles=job.files.filter(f=>f.anonymized_available||f.status==='DONE').length;
+      const failedFiles=job.files.filter(f=>f.status==='FAILED').length;
+      const pushedFiles=job.files.filter(f=>f.push_status==='pushed'||f.push_status==='skipped_already_pushed').length;
+      const jobTitlePrefix=job.job_title?`<span style="font-weight:700;color:var(--ink)">${esc(job.job_title)}</span> · `:'';
+      const statsPills=`${totalFiles} CV (${doneFiles} PDF đã che${failedFiles?` · <span style="color:var(--red)">${failedFiles} lỗi</span>`:''}${pushedFiles?` · <span style="color:var(--brand)">${pushedFiles} đã đẩy AWS</span>`:''})`;
       return `<article class="job collapsed" data-job-card="${esc(job.job_id)}">
         <div class="job-head">
           <div>
             <div class="job-id">Job ${esc(job.job_id)}</div>
-            <div class="job-meta">Tạo lúc: ${new Date(job.created_at).toLocaleString('vi-VN')}</div>
+            <div class="job-meta">${jobTitlePrefix}Tạo lúc: ${new Date(job.created_at).toLocaleString('vi-VN')} · ${statsPills}</div>
           </div>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end">
             <span class="badge" data-head-badge="${esc(job.job_id)}" style="display:${headBadgeDisplay};background:#e0f2fe;color:#0369a1">Đang đẩy AWS...</span>
@@ -317,7 +323,11 @@
       currentDupPairs=[];
       currentPairIndex=0;
     };
-    async function load(){message.textContent='';jobsEl.innerHTML='<div class="empty">Đang tải...</div>';try{const r=await request('/storage/jobs');const data=await r.json();currentJobs=data.jobs||[];summary.textContent=`${currentJobs.length} job trên server`;jobsEl.innerHTML=currentJobs.length?currentJobs.map(draw).join(''):'<div class="empty">Chưa có job nào.</div>';const pushing=currentJobs.find(j=>j.is_pushing);if(pushing&&!pollPushTimer){startPollingPush(pushing.job_id);}}catch(e){summary.textContent='Không tải được dữ liệu';message.textContent=e.message;jobsEl.innerHTML='<div class="empty">Không thể đọc danh sách job.</div>'}}
+    async function load(){message.textContent='';jobsEl.innerHTML='<div class="empty">Đang tải...</div>';try{const r=await request('/storage/jobs');const data=await r.json();currentJobs=data.jobs||[];const totalCvs=currentJobs.reduce((sum,j)=>sum+(j.files?j.files.length:0),0);
+        const totalDone=currentJobs.reduce((sum,j)=>sum+(j.files?j.files.filter(f=>f.anonymized_available||f.status==='DONE').length:0),0);
+        const totalFailed=currentJobs.reduce((sum,j)=>sum+(j.files?j.files.filter(f=>f.status==='FAILED').length:0),0);
+        const totalPushed=currentJobs.reduce((sum,j)=>sum+(j.files?j.files.filter(f=>f.push_status==='pushed'||f.push_status==='skipped_already_pushed').length:0),0);
+        summary.textContent=`${currentJobs.length} job trên server · Tổng số: ${totalCvs} CV (${totalDone} PDF đã che${totalFailed?` · ${totalFailed} lỗi`:''}${totalPushed?` · ${totalPushed} đã đẩy AWS`:''})`;jobsEl.innerHTML=currentJobs.length?currentJobs.map(draw).join(''):'<div class="empty">Chưa có job nào.</div>';const pushing=currentJobs.find(j=>j.is_pushing);if(pushing&&!pollPushTimer){startPollingPush(pushing.job_id);}}catch(e){summary.textContent='Không tải được dữ liệu';message.textContent=e.message;jobsEl.innerHTML='<div class="empty">Không thể đọc danh sách job.</div>'}}
     function setPreview(button){const card=button.closest('.job');const compare=card.querySelector('[data-compare]');const kind=button.dataset.previewKind;const frame=compare.querySelector(`[data-${kind}-frame]`);const empty=compare.querySelector(`[data-${kind}-empty]`);const previous=frame.dataset.objectUrl;if(previous)URL.revokeObjectURL(previous);frame.hidden=false;empty.hidden=true;frame.src=button.dataset.previewUrl;compare.querySelector('[data-compare-name]').textContent=`Đang so sánh: ${button.dataset.previewName}`;compare.classList.add('active');compare.scrollIntoView({behavior:'smooth',block:'start'})}
     jobsEl.addEventListener('click',async e=>{
       const preview=e.target.closest('[data-preview-kind]');if(preview){setPreview(preview);return}
