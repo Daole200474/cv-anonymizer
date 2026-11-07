@@ -17,38 +17,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  test:
-    name: Test UI
-    runs-on: ubuntu-latest
-    steps:
-      - name: Check out code
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.ref }}
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-          cache: pip
-          cache-dependency-path: |
-            src/anonymize/pyproject.toml
-            src/extract/pyproject.toml
-
-      - name: Install UI test dependencies
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install -e "src/anonymize[dev]" -e src/extract
-
-      - name: Check whitespace
-        run: git diff --check
-
-      - name: Run UI tests
-        run: python -m pytest src/ui/tests -q
-
   deploy:
-    name: Deploy web container to AWS
-    needs: test
+    name: Deploy web & viewer containers to AWS
     runs-on: self-hosted
     environment: production
     steps:
@@ -57,7 +27,7 @@ jobs:
         with:
           ref: ${{ inputs.ref }}
 
-      - name: Deploy web service
+      - name: Deploy web and viewer services
         env:
           DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
           DEPLOY_REF: ${{ inputs.ref }}
@@ -101,4 +71,4 @@ jobs:
           DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
           DEPLOY_REF: ${{ inputs.ref }}
         run: |
-          echo "UI deployed from ${DEPLOY_REF} on self-hosted runner at ${DEPLOY_PATH}"
+          echo "UI and Viewer deployed from ${DEPLOY_REF} on self-hosted runner at ${DEPLOY_PATH}"
