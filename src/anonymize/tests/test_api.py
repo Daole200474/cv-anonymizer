@@ -445,3 +445,97 @@ def test_push_in_background_updates_push_status_and_completes(tmp_path: Path, mo
     assert "Hoàn tất" in target["push_status_text"]
     assert target["files"][0]["push_status"] in {"pushed", "skipped_already_pushed"}
 
+def test_cross_job_deduplication_cache(tmp_path: Path):
+    runtime = tmp_path / "runtime"
+    store = JobStore(runtime)
+    client = TestClient(create_app(store))
+
+    pdf_a = _synthetic_pdf()
+    doc_b = pymupdf.open()
+    doc_b.new_page().insert_text((72, 72), "Email: candidate_b@example.test\nSkills: Java")
+    pdf_b = doc_b.tobytes()
+    doc_b.close()
+
+    resp1 = client.post(
+        "/jobs",
+        files=[
+            ("files", ("cv_a.pdf", pdf_a, "application/pdf")),
+            ("files", ("cv_b.pdf", pdf_b, "application/pdf")),
+        ],
+        data={
+            "redact_school": "true",
+            "redact_company": "true",
+            "redact_dob": "true",
+            "redact_gender": "true",
+        },
+    )
+    assert resp1.status_code == 202
+    job1_id = resp1.json()["job_id"]
+    job1_data = _wait_for_done(client, job1_id)
+    assert job1_data["status"] == "DONE"
+    assert all(f["is_cached"] is False for f in job1_data["files"])
+
+    # Delete raw CVs of Job 1 to simulate privacy cleanup
+    del_resp = client.delete(f"/jobs/{job1_id}/raw")
+    assert del_resp.status_code == 204
+
+    # Job 2: upload cv_a again (same content), plus a new cv_c
+    doc_c = pymupdf.open()
+    doc_c.new_page().insert_text((72, 72), "Email: candidate_c@example.test\nSkills: C++")
+    pdf_c = doc_c.tobytes()
+    doc_c.close()
+
+    resp2 = client.post(
+        "/jobs",
+        files=[
+            ("files", ("cv_a_renamed.pdf", pdf_a, "application/pdf")),
+            ("files", ("cv_c.pdf", pdf_c, "application/pdf")),
+        ],
+        data={
+            "redact_school": "true",
+            "redact_company": "true",
+            "redact_dob": "true",
+            "redact_gender": "true",
+        },
+    )
+    assert resp2.status_code == 202
+    job2_id = resp2.json()["job_id"]
+    job2_data = _wait_for_done(client, job2_id)
+    assert job2_data["status"] == "DONE"
+
+    files2 = job2_data["files"]
+    cached_file = next(f for f in files2 if f["is_cached"] is True)
+    fresh_file = next(f for f in files2 if f["is_cached"] is False)
+
+    assert cached_file["status"] == "DONE"
+    assert fresh_file["status"] == "DONE"
+
+    storage = client.get("/storage/jobs").json()
+    job2_storage = next(j for j in storage["jobs"] if j["job_id"] == job2_id)
+    st_cached = next(f for f in job2_storage["files"] if f["file_id"] == cached_file["file_id"])
+    assert st_cached["is_cached"] is True
+    assert str(st_cached["cached_from_job"]) == job1_id
+
+    dl_resp = client.get(f"/jobs/{job2_id}/download/{cached_file['file_id']}")
+    assert dl_resp.status_code == 200
+    assert len(dl_resp.content) > 0
+
+    # Job 3: upload cv_a with DIFFERENT policy (redact_school=false)
+    resp3 = client.post(
+        "/jobs",
+        files=[
+            ("files", ("cv_a_diff_policy.pdf", pdf_a, "application/pdf")),
+        ],
+        data={
+            "redact_school": "false",
+            "redact_company": "true",
+            "redact_dob": "true",
+            "redact_gender": "true",
+        },
+    )
+    assert resp3.status_code == 202
+    job3_id = resp3.json()["job_id"]
+    job3_data = _wait_for_done(client, job3_id)
+    assert job3_data["status"] == "DONE"
+    assert job3_data["files"][0]["is_cached"] is False
+
