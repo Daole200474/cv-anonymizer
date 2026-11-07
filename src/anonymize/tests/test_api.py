@@ -382,3 +382,66 @@ def test_selective_push_with_file_ids(tmp_path: Path, monkeypatch):
     assert len(saved_manifests) == 2
     assert set(c["file_id"] for c in saved_manifests[1]["candidates"]) == set(file_ids)
 
+def test_push_in_background_updates_push_status_and_completes(tmp_path: Path, monkeypatch):
+    runtime = tmp_path / "runtime"
+    store = JobStore(runtime)
+    client = TestClient(create_app(store))
+    response = client.post(
+        "/jobs",
+        files=[
+            ("files", ("first.pdf", _synthetic_pdf(), "application/pdf")),
+        ],
+        data={
+            "redact_school": "true",
+            "redact_company": "true",
+            "redact_dob": "true",
+            "redact_gender": "true",
+        },
+    )
+    job_id = response.json()["job_id"]
+    _wait_for_done(client, job_id)
+
+    monkeypatch.setenv("PUSH_AWS_HOST", "203.0.113.10")
+    monkeypatch.setenv("PUSH_AWS_USER", "ec2-user")
+    monkeypatch.setenv("PUSH_AWS_DIR", "/home/ec2-user/data/anonymized")
+    monkeypatch.setenv("PUSH_KEY_PATH", str(tmp_path / "key"))
+    monkeypatch.setenv("PUSH_KNOWN_HOSTS_PATH", str(tmp_path / "known_hosts"))
+    (tmp_path / "key").write_text("fake-key", encoding="utf-8")
+    (tmp_path / "known_hosts").write_text("fake-host", encoding="utf-8")
+
+    remote_hashes = {}
+
+    def fake_run(args, **kwargs):
+        if args[0] == "scp":
+            source_file = Path(args[-2])
+            remote_path = args[-1].split(":")[-1]
+            content = source_file.read_bytes()
+            remote_hashes[remote_path] = hashlib.sha256(content).hexdigest()
+            return subprocess.CompletedProcess(args, 0, "", "")
+        command = str(args[-1])
+        if command.startswith("mkdir -p"):
+            return subprocess.CompletedProcess(args, 0, "", "")
+        for remote_path, remote_checksum in remote_hashes.items():
+            if remote_path in command:
+                return subprocess.CompletedProcess(args, 0, f"{remote_checksum}  remote\n", "")
+        return subprocess.CompletedProcess(args, 1, "", "not found")
+
+    monkeypatch.setattr("cv_privacy_processor.api.subprocess.run", fake_run)
+
+    push_bg = client.post("/storage/push", json={"job_id": job_id, "background": True})
+    assert push_bg.status_code == 200
+    assert push_bg.json()["results"][0]["status"] == "started"
+
+    target = None
+    for _ in range(50):
+        jobs_res = client.get("/storage/jobs").json()["jobs"]
+        target = next(j for j in jobs_res if j["job_id"] == job_id)
+        if not target["is_pushing"] and target["push_progress"] == 100:
+            break
+        time.sleep(0.05)
+
+    assert target is not None
+    assert target["push_progress"] == 100
+    assert "Hoàn tất" in target["push_status_text"]
+    assert target["files"][0]["push_status"] in {"pushed", "skipped_already_pushed"}
+

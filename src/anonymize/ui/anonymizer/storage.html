@@ -85,7 +85,12 @@
       return `<div class="panel"><div class="panel-head"><div><h3>${raw?'CV gốc đã upload':'CV đã che'}</h3><p>${count} file còn trên server</p></div><button class="danger" data-delete-url="${allUrl}" data-label="${raw?'toàn bộ CV gốc':'toàn bộ PDF đã che'}" ${count?'':'disabled'}>${raw?'Xóa CV gốc':'Xóa CV đã che'}</button></div><div class="file-list">${count?files.map(f=>fileRow(job,f,kind)).join(''):'<div class="empty">Không còn file.</div>'}</div></div>`;
     }
     function draw(job){
-      const canPush=job.files.some(file=>file.anonymized_available)||Boolean(job.jd_available)||(Number(job.job_score_file_count)>0);
+      const canPush=(job.files.some(file=>file.anonymized_available)||Boolean(job.jd_available)||(Number(job.job_score_file_count)>0))&&!job.is_pushing;
+      const headBadgeDisplay=job.is_pushing?'inline-block':'none';
+      const pushBtnText=job.is_pushing?'Đang đẩy lên AWS...':'Đẩy lên AWS';
+      const progressActive=(job.is_pushing||(job.push_progress>0&&job.push_progress<100))?' active':'';
+      const progressPercent=job.push_progress||0;
+      const progressStatus=job.push_status_text||(job.is_pushing?'Đang đẩy lên AWS...':'Đang chuẩn bị...');
       return `<article class="job collapsed" data-job-card="${esc(job.job_id)}">
         <div class="job-head">
           <div>
@@ -93,7 +98,7 @@
             <div class="job-meta">Tạo lúc: ${new Date(job.created_at).toLocaleString('vi-VN')}</div>
           </div>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end">
-            <span class="badge" data-head-badge="${esc(job.job_id)}" style="display:none;background:#e0f2fe;color:#0369a1">Đang đẩy AWS...</span>
+            <span class="badge" data-head-badge="${esc(job.job_id)}" style="display:${headBadgeDisplay};background:#e0f2fe;color:#0369a1">Đang đẩy AWS...</span>
             <button class="danger" data-delete-url="/jobs/${encodeURIComponent(job.job_id)}" data-label="toàn bộ job">Xóa job</button>
             <button class="job-toggle" data-toggle>Mở job</button>
           </div>
@@ -124,15 +129,15 @@
           </div>
           <div class="job-actions">
             <a href="/jobs/${encodeURIComponent(job.job_id)}/download"><button class="secondary">Tải ZIP + mapping</button></a>
-            <button class="primary" data-push data-job-id="${esc(job.job_id)}" ${canPush?'':'disabled'}>Đẩy lên AWS</button>
+            <button class="primary" data-push data-job-id="${esc(job.job_id)}" ${canPush?'':'disabled'}>${pushBtnText}</button>
           </div>
-          <div class="job-push-progress" data-push-progress="${esc(job.job_id)}">
+          <div class="job-push-progress${progressActive}" data-push-progress="${esc(job.job_id)}">
             <div class="push-info">
-              <span class="push-status" data-push-status="${esc(job.job_id)}">Đang chuẩn bị...</span>
-              <span class="push-percent" data-push-percent="${esc(job.job_id)}">0%</span>
+              <span class="push-status" data-push-status="${esc(job.job_id)}">${esc(progressStatus)}</span>
+              <span class="push-percent" data-push-percent="${esc(job.job_id)}">${progressPercent}%</span>
             </div>
             <div class="progress-bar">
-              <div class="progress-fill" data-push-bar="${esc(job.job_id)}"></div>
+              <div class="progress-fill" data-push-bar="${esc(job.job_id)}" style="width:${progressPercent}%"></div>
             </div>
           </div>
         </div>
@@ -197,40 +202,55 @@
       if(barEl)barEl.style.width=`${percent}%`;
       if(headBadge)headBadge.style.display='inline-block';
     }
+    let pollPushTimer=null;
+    function startPollingPush(jobId){
+      if(pollPushTimer)clearInterval(pollPushTimer);
+      pollPushTimer=setInterval(async()=>{
+        try{
+          const r=await request('/storage/jobs');
+          const data=await r.json();
+          currentJobs=data.jobs||[];
+          const currentJob=currentJobs.find(j=>j.job_id===jobId);
+          if(!currentJob||!currentJob.is_pushing){
+            clearInterval(pollPushTimer);
+            pollPushTimer=null;
+            if(currentJob&&currentJob.push_status_text){
+              setJobProgress(jobId,currentJob.push_status_text,currentJob.push_progress||100);
+            }
+            setTimeout(async()=>{await load();},1000);
+            return;
+          }
+          setJobProgress(jobId,currentJob.push_status_text||'Đang đẩy lên AWS...',currentJob.push_progress||0);
+        }catch(e){
+          console.error(e);
+        }
+      },1200);
+    }
     async function executePush(job,filesToPush){
       const jobId=job.job_id;
       const pushBtn=document.querySelector(`[data-push][data-job-id="${jobId}"]`);
       const headBadge=document.querySelector(`[data-head-badge="${jobId}"]`);
-      if(pushBtn){pushBtn.disabled=true;pushBtn.textContent='Đang đẩy lên AWS...';}
-      const total=filesToPush.length;
-      if(total===0){
+      const fileIds=filesToPush.map(f=>f.file_id);
+      if(!fileIds.length){
         setJobProgress(jobId,'Không có CV nào cần đẩy.',0);
-        if(pushBtn){pushBtn.disabled=false;pushBtn.textContent='Đẩy lên AWS';}
-        if(headBadge)headBadge.style.display='none';
         return;
       }
-      let successCount=0, failCount=0;
-      for(let i=0;i<total;i++){
-        const file=filesToPush[i];
-        const percent=Math.round((i/total)*100);
-        setJobProgress(jobId,`Đang đẩy CV ${i+1}/${total}: ${file.file_id}.pdf...`,percent);
-        if(pushBtn)pushBtn.textContent=`Đang đẩy (${i+1}/${total})...`;
-        try{
-          await request('/storage/push',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({job_id:jobId,file_ids:[file.file_id]})});
-          successCount++;
-          const tagEls=document.querySelectorAll(`[data-push-tag="${file.file_id}"]`);
-          tagEls.forEach(el=>{el.innerHTML=' <span class="muted">· Đã đẩy AWS</span>';});
-        }catch(err){
-          failCount++;
-          message.textContent=`Lỗi đẩy file ${file.file_id}: ${err.message}`;
-        }
+      setJobProgress(jobId,`Đang khởi tạo đẩy ${fileIds.length} CV lên AWS...`,5);
+      if(pushBtn){pushBtn.disabled=true;pushBtn.textContent='Đang đẩy lên AWS...';}
+      if(headBadge)headBadge.style.display='inline-block';
+      try{
+        await request('/storage/push',{
+          method:'POST',
+          headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({job_id:jobId,file_ids:fileIds,background:true})
+        });
+        message.textContent=`Đã bắt đầu tiến trình đẩy ${fileIds.length} CV lên AWS chạy ngầm trên máy chủ.`;
+        startPollingPush(jobId);
+      }catch(err){
+        message.textContent=`Lỗi khởi tạo đẩy: ${err.message}`;
+        if(pushBtn){pushBtn.disabled=false;pushBtn.textContent='Đẩy lên AWS';}
+        if(headBadge)headBadge.style.display='none';
       }
-      const finalMsg=failCount>0?`Đã đẩy ${successCount}/${total} CV (${failCount} file lỗi).`:`Hoàn tất đẩy toàn bộ ${total} CV lên AWS!`;
-      setJobProgress(jobId,finalMsg,100);
-      message.textContent=failCount>0?`Đã đẩy một phần; ${failCount} file lỗi.`:`Đã kiểm tra/đẩy toàn bộ ${total} CV lên AWS thành công.`;
-      if(pushBtn){pushBtn.textContent='Đã đẩy lên AWS';pushBtn.disabled=false;}
-      if(headBadge)headBadge.style.display='none';
-      setTimeout(async()=>{await load();},1200);
     }
     dupChooseABtn.onclick=async()=>{
       const [fileA,fileB]=currentDupPairs[currentPairIndex];
@@ -297,7 +317,7 @@
       currentDupPairs=[];
       currentPairIndex=0;
     };
-    async function load(){message.textContent='';jobsEl.innerHTML='<div class="empty">Đang tải...</div>';try{const r=await request('/storage/jobs');const data=await r.json();currentJobs=data.jobs||[];summary.textContent=`${currentJobs.length} job trên server`;jobsEl.innerHTML=currentJobs.length?currentJobs.map(draw).join(''):'<div class="empty">Chưa có job nào.</div>'}catch(e){summary.textContent='Không tải được dữ liệu';message.textContent=e.message;jobsEl.innerHTML='<div class="empty">Không thể đọc danh sách job.</div>'}}
+    async function load(){message.textContent='';jobsEl.innerHTML='<div class="empty">Đang tải...</div>';try{const r=await request('/storage/jobs');const data=await r.json();currentJobs=data.jobs||[];summary.textContent=`${currentJobs.length} job trên server`;jobsEl.innerHTML=currentJobs.length?currentJobs.map(draw).join(''):'<div class="empty">Chưa có job nào.</div>';const pushing=currentJobs.find(j=>j.is_pushing);if(pushing&&!pollPushTimer){startPollingPush(pushing.job_id);}}catch(e){summary.textContent='Không tải được dữ liệu';message.textContent=e.message;jobsEl.innerHTML='<div class="empty">Không thể đọc danh sách job.</div>'}}
     function setPreview(button){const card=button.closest('.job');const compare=card.querySelector('[data-compare]');const kind=button.dataset.previewKind;const frame=compare.querySelector(`[data-${kind}-frame]`);const empty=compare.querySelector(`[data-${kind}-empty]`);const previous=frame.dataset.objectUrl;if(previous)URL.revokeObjectURL(previous);frame.hidden=false;empty.hidden=true;frame.src=button.dataset.previewUrl;compare.querySelector('[data-compare-name]').textContent=`Đang so sánh: ${button.dataset.previewName}`;compare.classList.add('active');compare.scrollIntoView({behavior:'smooth',block:'start'})}
     jobsEl.addEventListener('click',async e=>{
       const preview=e.target.closest('[data-preview-kind]');if(preview){setPreview(preview);return}
