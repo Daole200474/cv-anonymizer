@@ -40,6 +40,20 @@ def test_blank_decorated_page_does_not_require_ocr(tmp_path: Path):
     assert not any(block.extraction_method == "ocr_required" for block in blocks)
 
 
+def test_pure_blank_page_is_marked_as_blank_page(tmp_path: Path):
+    import pymupdf
+    path = tmp_path / "pure-blank.pdf"
+    document = pymupdf.open()
+    document.new_page()
+    document.save(path)
+    document.close()
+
+    blocks = extract_pdf(path, max_pages=2)
+    assert len(blocks) == 1
+    assert blocks[0].block_type == "blank_page"
+    assert blocks[0].extraction_method == "blank_page"
+
+
 def test_two_column_layout_is_read_by_column_not_interleaved():
     # x0/y0/x1/y1/text... mirrors the part of PyMuPDF's block tuple that is used.
     raw = [

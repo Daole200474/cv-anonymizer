@@ -480,6 +480,21 @@ def test_detect_faces_on_page_returns_list_safely():
     assert isinstance(rects, list)
     doc.close()
 
+def test_pdf_with_trailing_blank_page_is_redacted_successfully(tmp_path: Path):
+    source = tmp_path / "trailing_blank.pdf"
+    destination = tmp_path / "safe.pdf"
+    document = pymupdf.open()
+    page1 = document.new_page()
+    page1.insert_text((72, 72), "Email: candidate@example.test\nSkills: Python")
+    # Empty page 2
+    document.new_page()
+    document.save(source)
+    document.close()
 
-
+    result = create_anonymized_pdf(source, destination, Policy(), tmp_path)
+    assert destination.is_file()
+    assert result.redacted_regions >= 1
+    output = pymupdf.open(destination)
+    assert len(output) == 2
+    output.close()
 
