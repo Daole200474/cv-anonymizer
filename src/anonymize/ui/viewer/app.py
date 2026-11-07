@@ -437,11 +437,16 @@ def listing(request: Request):
     if redirect:
         return redirect
     jobs = listed_jobs()
+    total_cv_count = sum(int(j.get("ready_count") or 0) for j in jobs)
     any_transferring = any(j.get("is_transferring") for j in jobs)
     return templates.TemplateResponse(
         request=request,
         name="list.html",
-        context={"jobs": jobs, "any_transferring": any_transferring},
+        context={
+            "jobs": jobs,
+            "total_cv_count": total_cv_count,
+            "any_transferring": any_transferring,
+        },
     )
 
 

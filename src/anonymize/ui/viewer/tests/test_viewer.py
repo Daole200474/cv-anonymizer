@@ -110,6 +110,7 @@ def test_job_manifest_groups_optional_jd_and_scores(monkeypatch, tmp_path):
     client.post("/login", data={"username": "dao", "password": "secret"})
     listing = client.get("/")
     assert "Synthetic job" in listing.text
+    assert "Tổng số 1 CV đã che" in listing.text
     detail = client.get(f"/job/{root.name}")
     assert detail.status_code == 200
     asset = client.get(f"/job/{root.name}/asset/candidates/candidate.pdf")
