@@ -131,39 +131,149 @@ def listed_jobs() -> list[dict[str, object]]:
     if not root.is_dir():
         return []
     jobs: list[dict[str, object]] = []
+    seen_job_ids: set[str] = set()
+
     for manifest_path in root.glob("*/manifest.json"):
         if manifest_path.is_symlink():
             continue
         job_id = manifest_path.parent.name
         if not re.fullmatch(r"[0-9a-f-]{36}", job_id):
             continue
+        seen_job_ids.add(job_id)
         try:
             data = json.loads(manifest_path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
         if data.get("job_id") != job_id or not isinstance(data.get("candidates"), list):
             continue
+
+        job_dir = manifest_path.parent
+        candidates = data.get("candidates", [])
+        total_count = len(candidates)
+        ready_count = 0
+        for candidate in candidates:
+            cv_rel = candidate.get("cv")
+            if cv_rel and (job_dir / cv_rel).is_file():
+                ready_count += 1
+
+        is_transferring = (data.get("status") == "transferring") or (total_count > 0 and ready_count < total_count)
+        if total_count == 0:
+            status_label = "Chưa có ứng viên"
+            status_class = "badge-warning"
+            progress_percent = 0
+        elif is_transferring:
+            status_label = f"Đang chuyển: {ready_count}/{total_count} CV"
+            status_class = "badge-info"
+            progress_percent = int((ready_count / total_count) * 100) if total_count else 0
+        else:
+            status_label = f"Hoàn tất ({total_count} CV)"
+            status_class = "badge-success"
+            progress_percent = 100
+
         jobs.append(
             {
                 "job_id": job_id,
                 "title": str(data.get("job_title") or "Job chưa đặt tên"),
-                "candidate_count": len(data["candidates"]),
+                "candidate_count": total_count,
+                "ready_count": ready_count,
+                "total_count": total_count,
+                "status_label": status_label,
+                "status_class": status_class,
+                "is_transferring": is_transferring,
+                "progress_percent": progress_percent,
                 "detail_url": f"/job/{quote(job_id)}",
             }
         )
+
+    for folder in root.iterdir():
+        if not folder.is_dir() or folder.is_symlink() or folder.name in seen_job_ids:
+            continue
+        job_id = folder.name
+        if not re.fullmatch(r"[0-9a-f-]{36}", job_id):
+            continue
+        cand_dir = folder / "candidates"
+        cand_files = list(cand_dir.glob("*.pdf")) if cand_dir.is_dir() else []
+        ready_count = len(cand_files)
+        jobs.append(
+            {
+                "job_id": job_id,
+                "title": "Đang khởi tạo job...",
+                "candidate_count": ready_count,
+                "ready_count": ready_count,
+                "total_count": max(ready_count, 1),
+                "status_label": f"Đang nhận dữ liệu: {ready_count} CV",
+                "status_class": "badge-info",
+                "is_transferring": True,
+                "progress_percent": 50 if ready_count else 10,
+                "detail_url": f"/job/{quote(job_id)}",
+            }
+        )
+
     return sorted(jobs, key=lambda item: str(item["job_id"]), reverse=True)
 
 
 def load_job(job_id: str) -> dict[str, object]:
     if not re.fullmatch(r"[0-9a-f-]{36}", job_id):
         raise FileNotFoundError
-    manifest_path = data_dir() / "jobs" / job_id / "manifest.json"
+    package_dir = data_dir() / "jobs" / job_id
+    manifest_path = package_dir / "manifest.json"
+    if not manifest_path.is_file():
+        if package_dir.is_dir():
+            cand_files = list((package_dir / "candidates").glob("*.pdf")) if (package_dir / "candidates").is_dir() else []
+            return {
+                "job_id": job_id,
+                "job_title": "Đang khởi tạo job...",
+                "status": "transferring",
+                "candidates": [
+                    {
+                        "file_id": f.stem,
+                        "cv": f"candidates/{f.name}",
+                        "score_files": [],
+                        "is_ready": True,
+                        "status_label": "Sẵn sàng",
+                    }
+                    for f in cand_files
+                ],
+                "ready_count": len(cand_files),
+                "total_count": max(len(cand_files), 1),
+                "progress_percent": 50 if cand_files else 10,
+                "is_transferring": True,
+            }
+        raise FileNotFoundError
     try:
         data = json.loads(manifest_path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         raise FileNotFoundError from None
     if data.get("job_id") != job_id or not isinstance(data.get("candidates"), list):
         raise FileNotFoundError
+
+    candidates = data.get("candidates", [])
+    ready_count = 0
+    for candidate in candidates:
+        cv_rel = candidate.get("cv")
+        is_ready = bool(cv_rel and (package_dir / cv_rel).is_file())
+        candidate["is_ready"] = is_ready
+        candidate["status_label"] = "Sẵn sàng" if is_ready else "Đang chuyển..."
+        if is_ready:
+            ready_count += 1
+        for score in candidate.get("score_files", []):
+            s_rel = score.get("path")
+            score["is_ready"] = bool(s_rel and (package_dir / s_rel).is_file())
+
+    if data.get("jd"):
+        jd_rel = data["jd"].get("path")
+        data["jd"]["is_ready"] = bool(jd_rel and (package_dir / jd_rel).is_file())
+
+    for score in data.get("job_score_files", []):
+        s_rel = score.get("path")
+        score["is_ready"] = bool(s_rel and (package_dir / s_rel).is_file())
+
+    total_count = len(candidates)
+    is_transferring = (data.get("status") == "transferring") or (total_count > 0 and ready_count < total_count)
+    data["ready_count"] = ready_count
+    data["total_count"] = total_count
+    data["progress_percent"] = int((ready_count / total_count) * 100) if total_count else 0
+    data["is_transferring"] = is_transferring
     return data
 
 
@@ -326,10 +436,12 @@ def listing(request: Request):
     redirect = require_login(request)
     if redirect:
         return redirect
+    jobs = listed_jobs()
+    any_transferring = any(j.get("is_transferring") for j in jobs)
     return templates.TemplateResponse(
         request=request,
         name="list.html",
-        context={"jobs": listed_jobs()},
+        context={"jobs": jobs, "any_transferring": any_transferring},
     )
 
 

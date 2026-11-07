@@ -173,3 +173,36 @@ def test_delete_job_package_removes_all_job_assets_but_preserves_other_jobs(monk
     assert first.name not in listing.text and second.name in listing.text
     audit = (data_dir / "deletion_audit.jsonl").read_text(encoding="utf-8")
     assert first.name in audit and "job_deleted" in audit
+
+
+def test_job_transferring_progress_and_auto_refresh(monkeypatch, tmp_path):
+    client = _client(monkeypatch, tmp_path)
+    job_dir = Path(tmp_path, "anonymized", "jobs", "33333333-3333-3333-3333-333333333333")
+    (job_dir / "candidates").mkdir(parents=True)
+    # Write only 1 of 2 candidates
+    (job_dir / "candidates" / "c1.pdf").write_bytes(_pdf_bytes())
+    (job_dir / "manifest.json").write_text(json.dumps({
+        "schema_version": 1,
+        "job_id": job_dir.name,
+        "job_title": "Transferring Job",
+        "status": "transferring",
+        "candidates": [
+            {"file_id": "c1", "cv": "candidates/c1.pdf", "score_files": []},
+            {"file_id": "c2", "cv": "candidates/c2.pdf", "score_files": []},
+        ],
+    }), encoding="utf-8")
+
+    client.post("/login", data={"username": "dao", "password": "secret"})
+    listing = client.get("/")
+    assert listing.status_code == 200
+    assert "Transferring Job" in listing.text
+    assert "Đang chuyển: 1/2 CV" in listing.text
+    assert 'http-equiv="refresh"' in listing.text
+    assert "1/2 CV" in listing.text
+
+    detail = client.get(f"/job/{job_dir.name}")
+    assert detail.status_code == 200
+    assert 'http-equiv="refresh"' in detail.text
+    assert "1/2 CV đã sẵn sàng" in detail.text
+    assert "Đang chuyển..." in detail.text
+    assert "Sẵn sàng" in detail.text
