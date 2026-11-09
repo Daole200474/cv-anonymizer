@@ -197,7 +197,7 @@ def listed_cross_job_duplicates() -> list[dict[str, object]]:
     return sorted(duplicate_groups, key=lambda g: (-int(g["count"]), str(g["sha256"])))
 
 
-def listed_jobs() -> list[dict[str, object]]:
+def listed_jobs(duplicate_groups: list[dict[str, object]] | None = None) -> list[dict[str, object]]:
     root = data_dir() / "jobs"
     if not root.is_dir():
         return []
@@ -241,6 +241,11 @@ def listed_jobs() -> list[dict[str, object]]:
             status_class = "badge-success"
             progress_percent = 100
 
+        dup_count = 0
+        if duplicate_groups:
+            for g in duplicate_groups:
+                dup_count += sum(1 for f in g.get("files", []) if f.get("job_id") == job_id)
+
         jobs.append(
             {
                 "job_id": job_id,
@@ -253,6 +258,7 @@ def listed_jobs() -> list[dict[str, object]]:
                 "is_transferring": is_transferring,
                 "progress_percent": progress_percent,
                 "detail_url": f"/job/{quote(job_id)}",
+                "duplicate_count": dup_count,
             }
         )
 
@@ -319,12 +325,23 @@ def load_job(job_id: str) -> dict[str, object]:
         raise FileNotFoundError
 
     candidates = data.get("candidates", [])
+    duplicates = listed_cross_job_duplicates()
+    dup_map: dict[str, list[str]] = {}
+    for group in duplicates:
+        in_this_job = [f for f in group.get("files", []) if f.get("job_id") == job_id]
+        in_other_jobs = [f for f in group.get("files", []) if f.get("job_id") != job_id]
+        if in_this_job and in_other_jobs:
+            for item in in_this_job:
+                dup_map[item["file_id"]] = [o["job_title"] for o in in_other_jobs]
+
     ready_count = 0
     for candidate in candidates:
         cv_rel = candidate.get("cv")
         is_ready = bool(cv_rel and (package_dir / cv_rel).is_file())
         candidate["is_ready"] = is_ready
         candidate["status_label"] = "Sẵn sàng" if is_ready else "Đang chuyển..."
+        candidate["is_duplicate"] = candidate.get("file_id") in dup_map
+        candidate["duplicate_jobs"] = dup_map.get(candidate.get("file_id"), [])
         if is_ready:
             ready_count += 1
         for score in candidate.get("score_files", []):
@@ -507,10 +524,10 @@ def listing(request: Request):
     redirect = require_login(request)
     if redirect:
         return redirect
-    jobs = listed_jobs()
+    duplicate_groups = listed_cross_job_duplicates()
+    jobs = listed_jobs(duplicate_groups)
     total_cv_count = sum(int(j.get("ready_count") or 0) for j in jobs)
     any_transferring = any(j.get("is_transferring") for j in jobs)
-    duplicate_groups = listed_cross_job_duplicates()
     return templates.TemplateResponse(
         request=request,
         name="list.html",

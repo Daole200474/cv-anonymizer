@@ -93,6 +93,9 @@
               {% else %}
               <span class="badge badge-warning">Đang chuyển...</span>
               {% endif %}
+              {% if candidate.is_duplicate %}
+              <span class="badge badge-warning" style="background:#fff7ed;color:#c2410c;border:1px solid #fed7aa" title="Trùng với đợt: {{ candidate.duplicate_jobs|join(', ') }}">Trùng với Job khác</span>
+              {% endif %}
             </div>
             <span class="muted">{{ candidate.score_files|length }} score riêng</span>
           </div>

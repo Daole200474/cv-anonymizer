@@ -240,7 +240,7 @@ def test_cross_job_duplicate_detection_and_resolution_on_viewer(monkeypatch, tmp
 
     client.post("/login", data={"username": "dao", "password": "secret"})
 
-    # Check listing has duplicates section
+    # Check listing has duplicates section, badge on jobs, and top button
     listing = client.get("/")
     assert listing.status_code == 200
     assert "Kiểm tra CV trùng lặp giữa các đợt tuyển dụng" in listing.text
@@ -248,6 +248,13 @@ def test_cross_job_duplicate_detection_and_resolution_on_viewer(monkeypatch, tmp
     assert "Frontend Engineer Đợt 1" in listing.text
     assert "Frontend Engineer Đợt 2" in listing.text
     assert "So sánh và xử lý" in listing.text
+    assert "Có 1 CV trùng" in listing.text
+    assert "Xem CV trùng lặp (1 nhóm)" in listing.text
+
+    # Check candidate detail has badge marking duplicate
+    job1_detail = client.get(f"/job/{job1_dir.name}")
+    assert job1_detail.status_code == 200
+    assert "Trùng với Job khác" in job1_detail.text
 
     # Check API returns duplicate group
     api_res = client.get("/api/duplicates")
