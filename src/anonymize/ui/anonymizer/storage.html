@@ -6,13 +6,35 @@
   <title>CV Anonymizer · Quản lý dữ liệu</title>
   <style>
     :root{--ink:#15263b;--muted:#64748b;--line:#dbe4ee;--surface:#fff;--soft:#f4f7fb;--brand:#125b8a;--dark:#0b3c5f;--green:#15803d;--red:#b42318;--amber:#a16207;--shadow:0 14px 35px #17324d12}
-    *{box-sizing:border-box}body{margin:0;background:linear-gradient(135deg,#eef5fa,#f8fafc 45%,#eef6f2);color:var(--ink);font:15px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}header{background:linear-gradient(115deg,var(--dark),#176b91);color:#fff;padding:24px max(24px,calc((100% - 1180px)/2));box-shadow:0 5px 20px #0b3c5f33}.head{max-width:1180px;margin:auto;display:flex;justify-content:space-between;gap:20px;align-items:center}.back{color:#d9edf8;text-decoration:none;font-weight:700}.back:hover{text-decoration:underline}h1{margin:8px 0 3px;font-size:clamp(25px,4vw,38px);letter-spacing:-.03em}header p{margin:0;color:#d9edf8}.secure{border:1px solid #ffffff44;background:#ffffff14;border-radius:999px;padding:8px 13px;font-size:13px;white-space:nowrap}main{max-width:1180px;margin:auto;padding:28px 20px 56px}.toolbar{display:flex;justify-content:space-between;gap:12px;align-items:center;margin-bottom:18px}.muted{color:var(--muted)}button{font:inherit;border:0;border-radius:9px;padding:9px 13px;cursor:pointer;font-weight:650}.primary{background:var(--brand);color:#fff}.primary:hover{background:#0e476d}.primary:disabled{background:#eef2f4;color:#94a3b8;cursor:not-allowed}.secondary{background:#edf2f7;color:var(--ink)}.secondary:hover{background:#e2eaf2}.danger{background:#fff0ef;color:var(--red)}.danger:hover{background:#ffe1de}.disabled{background:#eef2f4;color:#94a3b8;cursor:not-allowed}.jobs{display:grid;gap:20px}.job{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:20px;box-shadow:var(--shadow)}.job.collapsed{padding-bottom:15px}.job-head{display:flex;justify-content:space-between;gap:15px;align-items:start}.job-id{font-weight:800;word-break:break-all}.job-meta{font-size:12px;color:var(--muted);margin-top:3px}.badge{border-radius:999px;padding:4px 10px;font-size:12px;font-weight:750;white-space:nowrap}.DONE{background:#e9f8ef;color:var(--green)}.PROCESSING,.QUEUED{background:#eaf4ff;color:#1d4f91}.REVIEW_REQUIRED{background:#fff5da;color:var(--amber)}.FAILED,.DELETED{background:#fff0ef;color:var(--red)}.badge.duplicate{background:#fef3c7;color:#92400e;margin-left:8px;font-size:11px;padding:2px 8px}.job-toggle{background:#eaf4ff;color:#125b8a}.job-toggle:hover{background:#d8eef9}.job-body{margin-top:18px}.columns{display:grid;grid-template-columns:1fr 1fr;gap:16px}.panel{border:1px solid var(--line);border-radius:13px;padding:14px;background:#fbfdff}.panel h3{margin:0 0 3px;font-size:16px}.panel p{margin:0 0 10px;color:var(--muted);font-size:13px}.panel-head{display:flex;justify-content:space-between;gap:10px;align-items:start}.file-list{display:grid;gap:7px;margin:12px 0 0}.file{display:flex;align-items:center;gap:8px;border-top:1px solid #edf1f5;padding:9px 0}.file-id{font-family:ui-monospace,monospace;font-size:12px;word-break:break-all;flex:1}.file-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}.file-actions button{font-size:12px;padding:6px 8px}.empty{padding:20px 4px;color:var(--muted);font-size:13px}.job-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}.job-push-progress{margin-top:12px;padding:12px 14px;border:1px solid #b8d5e7;border-radius:10px;background:#f0f7fb;display:none}.job-push-progress.active{display:block}.push-info{display:flex;justify-content:space-between;align-items:center;font-size:13px;margin-bottom:6px}.push-status{font-weight:700;color:var(--dark)}.push-percent{font-family:ui-monospace,monospace;font-weight:700;color:var(--brand)}.progress-bar{background:#e2e8f0;border-radius:999px;height:8px;overflow:hidden;width:100%}.progress-fill{background:var(--brand);height:100%;width:0%;transition:width .25s ease}.notice{background:#fff9ec;border-left:3px solid #e7a932;color:#70531b;border-radius:5px;padding:10px 12px;font-size:13px;margin-bottom:18px}.error{color:var(--red);margin:8px 0}.compare{display:none;margin-top:18px;border:1px solid #b8d5e7;border-radius:15px;background:#f5fbff;overflow:hidden}.compare.active{display:block}.compare-head{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:12px 14px;background:linear-gradient(110deg,#e7f5fc,#eef8f3);border-bottom:1px solid #cfe2ee}.compare-title{font-weight:800}.compare-subtitle{font-size:12px;color:var(--muted)}.compare-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:12px}.compare-pane{min-width:0;border:1px solid var(--line);border-radius:11px;background:#fff;overflow:hidden}.compare-pane h4{margin:0;padding:9px 11px;font-size:13px;background:#f8fafc;border-bottom:1px solid var(--line)}.compare-pane iframe{display:block;width:100%;height:620px;border:0;background:#fff}.compare-empty{padding:40px 15px;text-align:center;color:var(--muted);font-size:13px}.compare-hint{padding:0 14px 12px;color:var(--muted);font-size:12px}.modal-backdrop{position:fixed;inset:0;background:rgba(15,23,42,.65);display:flex;align-items:center;justify-content:center;padding:20px;z-index:1000}.modal-backdrop[hidden]{display:none}.modal-card{background:var(--surface);border:1px solid var(--line);border-radius:16px;width:100%;max-width:1100px;max-height:92vh;display:flex;flex-direction:column;box-shadow:0 24px 48px rgba(0,0,0,.25);overflow:hidden}.modal-header{padding:16px 20px;border-bottom:1px solid var(--line);background:#f8fafc;display:flex;justify-content:space-between;align-items:flex-start;gap:16px}.modal-title{margin:0;font-size:18px;font-weight:750;color:var(--ink)}.modal-subtitle{margin:4px 0 0;font-size:13px;color:var(--muted)}.modal-body{padding:16px 20px;overflow-y:auto;flex:1}.modal-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}.modal-pane{border:1px solid var(--line);border-radius:12px;background:#fff;display:flex;flex-direction:column;overflow:hidden}.modal-pane-head{padding:10px 14px;background:var(--soft);border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:8px}.modal-pane-title{font-size:13px;font-weight:700;font-family:ui-monospace,monospace;word-break:break-all}.modal-pane iframe{width:100%;height:460px;border:0;background:#fff}.modal-pane-actions{padding:10px 14px;background:#fff;border-top:1px solid var(--line);display:flex;justify-content:center}.modal-footer{padding:14px 20px;border-top:1px solid var(--line);background:#f8fafc;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}@media(max-width:800px){.columns,.compare-grid,.modal-grid{grid-template-columns:1fr}.head{align-items:start;flex-direction:column}.secure{display:none}.modal-pane iframe{height:360px}}@media(max-width:520px){main{padding:18px 12px 40px}.job{padding:15px}.file{align-items:start;flex-direction:column}.file-actions{justify-content:flex-start}.compare-pane iframe{height:480px}}
+    *{box-sizing:border-box}body{margin:0;background:linear-gradient(135deg,#eef5fa,#f8fafc 45%,#eef6f2);color:var(--ink);font:15px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}header{background:linear-gradient(115deg,var(--dark),#176b91);color:#fff;padding:24px max(24px,calc((100% - 1180px)/2));box-shadow:0 5px 20px #0b3c5f33}.head{max-width:1180px;margin:auto;display:flex;justify-content:space-between;gap:20px;align-items:center}.back{color:#d9edf8;text-decoration:none;font-weight:700}.back:hover{text-decoration:underline}h1{margin:8px 0 3px;font-size:clamp(25px,4vw,38px);letter-spacing:-.03em}header p{margin:0;color:#d9edf8}.secure{border:1px solid #ffffff44;background:#ffffff14;border-radius:999px;padding:8px 13px;font-size:13px;white-space:nowrap}main{max-width:1180px;margin:auto;padding:28px 20px 56px}.toolbar{display:flex;justify-content:space-between;gap:12px;align-items:center;margin-bottom:18px}.muted{color:var(--muted)}button{font:inherit;border:0;border-radius:9px;padding:9px 13px;cursor:pointer;font-weight:650}.primary{background:var(--brand);color:#fff}.primary:hover{background:#0e476d}.primary:disabled{background:#eef2f4;color:#94a3b8;cursor:not-allowed}.secondary{background:#edf2f7;color:var(--ink)}.secondary:hover{background:#e2eaf2}.danger{background:#fff0ef;color:var(--red)}.danger:hover{background:#ffe1de}.disabled{background:#eef2f4;color:#94a3b8;cursor:not-allowed}.jobs{display:grid;gap:20px}.job{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:20px;box-shadow:var(--shadow)}.job.collapsed{padding-bottom:15px}.job-head{display:flex;justify-content:space-between;gap:15px;align-items:start}.job-id{font-weight:800;word-break:break-all}.job-meta{font-size:12px;color:var(--muted);margin-top:3px}.badge{border-radius:999px;padding:4px 10px;font-size:12px;font-weight:750;white-space:nowrap}.DONE{background:#e9f8ef;color:var(--green)}.PROCESSING,.QUEUED{background:#eaf4ff;color:#1d4f91}.REVIEW_REQUIRED{background:#fff5da;color:var(--amber)}.FAILED,.DELETED{background:#fff0ef;color:var(--red)}.badge.duplicate{background:#fef3c7;color:#92400e;margin-left:8px;font-size:11px;padding:2px 8px}.job-toggle{background:#eaf4ff;color:#125b8a}.job-toggle:hover{background:#d8eef9}.job-body{margin-top:18px}.columns{display:grid;grid-template-columns:1fr 1fr;gap:16px}.panel{border:1px solid var(--line);border-radius:13px;padding:14px;background:#fbfdff}.panel h3{margin:0 0 3px;font-size:16px}.panel p{margin:0 0 10px;color:var(--muted);font-size:13px}.panel-head{display:flex;justify-content:space-between;gap:10px;align-items:start}.file-list{display:grid;gap:7px;margin:12px 0 0}.file{display:flex;align-items:center;gap:8px;border-top:1px solid #edf1f5;padding:9px 0}.file-id{font-family:ui-monospace,monospace;font-size:12px;word-break:break-all;flex:1}.file-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}.file-actions button{font-size:12px;padding:6px 8px}.empty{padding:20px 4px;color:var(--muted);font-size:13px}.job-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}.job-push-progress{margin-top:12px;padding:12px 14px;border:1px solid #b8d5e7;border-radius:10px;background:#f0f7fb;display:none}.job-push-progress.active{display:block}.push-info{display:flex;justify-content:space-between;align-items:center;font-size:13px;margin-bottom:6px}.push-status{font-weight:700;color:var(--dark)}.push-percent{font-family:ui-monospace,monospace;font-weight:700;color:var(--brand)}.progress-bar{background:#e2e8f0;border-radius:999px;height:8px;overflow:hidden;width:100%}.progress-fill{background:var(--brand);height:100%;width:0%;transition:width .25s ease}.notice{background:#fff9ec;border-left:3px solid #e7a932;color:#70531b;border-radius:5px;padding:10px 12px;font-size:13px;margin-bottom:18px}.error{color:var(--red);margin:8px 0}.compare{display:none;margin-top:18px;border:1px solid #b8d5e7;border-radius:15px;background:#f5fbff;overflow:hidden}.compare.active{display:block}.compare-head{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:12px 14px;background:linear-gradient(110deg,#e7f5fc,#eef8f3);border-bottom:1px solid #cfe2ee}.compare-title{font-weight:800}.compare-subtitle{font-size:12px;color:var(--muted)}.compare-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:12px}.compare-pane{min-width:0;border:1px solid var(--line);border-radius:11px;background:#fff;overflow:hidden}.compare-pane h4{margin:0;padding:9px 11px;font-size:13px;background:#f8fafc;border-bottom:1px solid var(--line)}.compare-pane iframe{display:block;width:100%;height:620px;border:0;background:#fff}.compare-empty{padding:40px 15px;text-align:center;color:var(--muted);font-size:13px}.compare-hint{padding:0 14px 12px;color:var(--muted);font-size:12px}.modal-backdrop{position:fixed;inset:0;background:rgba(15,23,42,.65);display:flex;align-items:center;justify-content:center;padding:20px;z-index:1000}.modal-backdrop[hidden]{display:none}.modal-card{background:var(--surface);border:1px solid var(--line);border-radius:16px;width:100%;max-width:1100px;max-height:92vh;display:flex;flex-direction:column;box-shadow:0 24px 48px rgba(0,0,0,.25);overflow:hidden}.modal-header{padding:16px 20px;border-bottom:1px solid var(--line);background:#f8fafc;display:flex;justify-content:space-between;align-items:flex-start;gap:16px}.modal-title{margin:0;font-size:18px;font-weight:750;color:var(--ink)}.modal-subtitle{margin:4px 0 0;font-size:13px;color:var(--muted)}.modal-body{padding:16px 20px;overflow-y:auto;flex:1}.modal-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}.modal-pane{border:1px solid var(--line);border-radius:12px;background:#fff;display:flex;flex-direction:column;overflow:hidden}.modal-pane-head{padding:10px 14px;background:var(--soft);border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:8px}.modal-pane-title{font-size:13px;font-weight:700;font-family:ui-monospace,monospace;word-break:break-all}.modal-pane iframe{width:100%;height:460px;border:0;background:#fff}.modal-pane-actions{padding:10px 14px;background:#fff;border-top:1px solid var(--line);display:flex;justify-content:center}.modal-footer{padding:14px 20px;border-top:1px solid var(--line);background:#f8fafc;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.dup-hub{background:var(--surface);border:1px solid #fed7aa;border-left:4px solid #ea580c;border-radius:14px;padding:16px 20px;margin-bottom:22px;box-shadow:var(--shadow)}
+.dup-hub-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:12px}
+.dup-hub-title{margin:0;font-size:17px;font-weight:750;color:#9a3412}
+.dup-hub-desc{margin:3px 0 0;font-size:13px;color:var(--muted)}
+.dup-groups{display:grid;gap:10px}
+.dup-group-card{border:1px solid var(--line);border-radius:10px;padding:12px 14px;background:#fffdfa}
+.dup-group-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px;flex-wrap:wrap}
+.dup-group-id{font-family:ui-monospace,monospace;font-size:12px;font-weight:700;color:var(--ink)}
+.dup-group-items{display:grid;gap:6px;font-size:13px}
+.dup-item-row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:5px 0;border-top:1px dashed #f1f5f9;flex-wrap:wrap}
+.dup-item-num{font-weight:700;color:var(--muted);margin-right:4px}
+.dup-item-job{font-weight:650;color:var(--brand)}@media(max-width:800px){.columns,.compare-grid,.modal-grid{grid-template-columns:1fr}.head{align-items:start;flex-direction:column}.secure{display:none}.modal-pane iframe{height:360px}}@media(max-width:520px){main{padding:18px 12px 40px}.job{padding:15px}.file{align-items:start;flex-direction:column}.file-actions{justify-content:flex-start}.compare-pane iframe{height:480px}}
   </style>
 </head>
 <body>
   <header><div class="head"><div><a class="back" href="/">Quay lại trang che CV</a><h1>Quản lý dữ liệu các đợt che</h1><p>Xem và xóa riêng CV gốc, PDF đã che, ZIP và mapping trên server.</p></div><div class="secure">Chỉ dùng trong mạng nội bộ</div></div></header>
   <main>
     <div class="notice"><strong>Lưu ý:</strong> CV gốc là dữ liệu nhạy cảm. Xóa CV gốc sẽ xóa file trên volume API và bucket <code>cv-raw</code>. Xóa toàn bộ job sẽ xóa cả PDF đã che, ZIP, mapping và metadata.</div>
+    <section id="crossJobSection" class="dup-hub" hidden>
+      <div class="dup-hub-head">
+        <div>
+          <h2 class="dup-hub-title">Trung tâm kiểm tra CV trùng lặp giữa các đợt tuyển dụng</h2>
+          <p class="dup-hub-desc" id="crossJobDesc">Hệ thống tự động phát hiện các CV có cùng nội dung nộp ở các đợt tuyển dụng khác nhau.</p>
+        </div>
+        <span class="badge duplicate" id="crossJobBadge">0 nhóm trùng</span>
+      </div>
+      <div id="crossJobGroups" class="dup-groups"></div>
+    </section>
     <div class="toolbar"><strong id="summary">Đang tải danh sách job...</strong><button class="secondary" id="refresh">Làm mới</button></div>
     <div id="message" class="error"></div>
     <section id="jobs" class="jobs"><div class="empty">Đang tải...</div></section>
@@ -21,8 +43,8 @@
     <div class="modal-card">
       <div class="modal-header">
         <div>
-          <h2 class="modal-title">Phát hiện CV có nội dung trùng lặp</h2>
-          <p class="modal-subtitle">Đối chiếu hai bản CV đã che dưới đây để quyết định trước khi chuyển sang AWS. Sau khi chọn, bảng so sánh sẽ tự động đóng lại và hệ thống tiếp tục đẩy các CV đã xác nhận.</p>
+          <h2 class="modal-title" id="dupModalTitle">Phát hiện CV có nội dung trùng lặp</h2>
+          <p class="modal-subtitle" id="dupModalSubtitle">Đối chiếu hai bản CV đã che dưới đây để quyết định trước khi chuyển sang AWS. Sau khi chọn, bảng so sánh sẽ tự động đóng lại và hệ thống tiếp tục đẩy các CV đã xác nhận.</p>
         </div>
         <button class="secondary" id="dupModalCloseBtn">Đóng / Hủy</button>
       </div>
@@ -64,8 +86,11 @@
     const dupFrameA=document.querySelector('#dupFrameA'), dupFrameB=document.querySelector('#dupFrameB');
     const dupChooseABtn=document.querySelector('#dupChooseABtn'), dupChooseBBtn=document.querySelector('#dupChooseBBtn');
     const dupPushBothBtn=document.querySelector('#dupPushBothBtn'), dupModalCloseBtn=document.querySelector('#dupModalCloseBtn');
+    const crossJobSection=document.querySelector('#crossJobSection'), crossJobGroups=document.querySelector('#crossJobGroups'), crossJobBadge=document.querySelector('#crossJobBadge');
+    const dupModalTitle=document.querySelector('#dupModalTitle'), dupModalSubtitle=document.querySelector('#dupModalSubtitle');
     let currentJobs=[], currentDupJob=null, currentDupPairs=[], currentPairIndex=0;
     let currentNonDupFiles=[], currentResolvedDupFiles=[];
+    let currentDuplicatesData=null, currentCrossJobPair=null, currentCrossJobGroup=null;
     const esc=s=>String(s).replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));
     function ask(text){return window.confirm(text)}
     async function request(url, options={}){const r=await fetch(url,options);if(!r.ok){let detail='Thao tác thất bại.';try{detail=(await r.json()).detail||detail}catch{}throw new Error(detail)}return r}
@@ -150,6 +175,52 @@
         </div>
       </article>`;
     }
+    function drawCrossJobGroup(group){
+      const isCross=group.is_cross_job;
+      const scopeLabel=isCross?'Trùng giữa các đợt tuyển dụng':'Trùng nội bộ trong đợt';
+      return `<div class="dup-group-card">
+        <div class="dup-group-head">
+          <div>
+            <span class="dup-group-id">Mã nhóm: ${esc(group.group_id)}</span>
+            <span class="badge duplicate" style="margin-left:8px">${esc(scopeLabel)}</span>
+            <span class="muted" style="font-size:12px;margin-left:6px">(${group.job_count} đợt · ${group.file_count} bản CV)</span>
+          </div>
+          <button class="primary" style="font-size:12px;padding:6px 12px" data-cross-compare="${esc(group.group_id)}">So sánh và xử lý</button>
+        </div>
+        <div class="dup-group-items">
+          ${group.files.map((f,idx)=>`<div class="dup-item-row">
+            <div>
+              <span class="dup-item-num">Bản ${idx+1}:</span>
+              <strong class="dup-item-job">${esc(f.job_title||'Đợt không tên')}</strong>
+              <span class="muted">· File: ${esc(f.filename||f.file_id)}</span>
+            </div>
+            <div style="font-size:12px;color:var(--muted)">
+              <span>${f.created_at?esc(new Date(f.created_at).toLocaleString('vi-VN')):''}</span>
+              ${f.push_status==='pushed'||f.push_status==='skipped_already_pushed'?'<span class="badge DONE" style="margin-left:6px;font-size:10px">Đã đẩy AWS</span>':''}
+            </div>
+          </div>`).join('')}
+        </div>
+      </div>`;
+    }
+    function startCrossJobResolution(group){
+      if(!group||!group.files||group.files.length<2)return;
+      currentCrossJobGroup=group;
+      currentCrossJobPair=[group.files[0],group.files[1]];
+      currentDupJob=null;
+      if(dupModalTitle)dupModalTitle.textContent='Đối chiếu CV trùng lặp giữa các đợt tuyển dụng';
+      if(dupModalSubtitle)dupModalSubtitle.textContent='So sánh hai bản CV từ hai đợt khác nhau để chọn giữ bản nào hoặc giữ cả hai.';
+      const fileA=currentCrossJobPair[0], fileB=currentCrossJobPair[1];
+      dupTitleA.textContent=`Bản 1 (${fileA.job_title}): ${fileA.filename}`;
+      dupTitleB.textContent=`Bản 2 (${fileB.job_title}): ${fileB.filename}`;
+      const urlA=fileA.anonymized_available?`/jobs/${encodeURIComponent(fileA.job_id)}/anonymized/${encodeURIComponent(fileA.file_id)}/view`:`/jobs/${encodeURIComponent(fileA.job_id)}/raw/${encodeURIComponent(fileA.file_id)}/view`;
+      const urlB=fileB.anonymized_available?`/jobs/${encodeURIComponent(fileB.job_id)}/anonymized/${encodeURIComponent(fileB.file_id)}/view`:`/jobs/${encodeURIComponent(fileB.job_id)}/raw/${encodeURIComponent(fileB.file_id)}/view`;
+      dupFrameA.src=urlA;
+      dupFrameB.src=urlB;
+      dupChooseABtn.textContent='Giữ bản 1 (Xóa bản 2)';
+      dupChooseBBtn.textContent='Giữ bản 2 (Xóa bản 1)';
+      dupPushBothBtn.textContent='Giữ cả hai bản (Không xóa)';
+      dupModal.hidden=false;
+    }
     function getDuplicatePairs(files){
       const groups={};
       for(const f of files){
@@ -260,6 +331,18 @@
       }
     }
     dupChooseABtn.onclick=async()=>{
+      if(currentCrossJobPair){
+        const [fileA,fileB]=currentCrossJobPair;
+        closeDuplicateModal();
+        try{
+          await request(`/jobs/${encodeURIComponent(fileB.job_id)}/files/${encodeURIComponent(fileB.file_id)}`,{method:'DELETE'});
+          message.textContent=`Đã xóa bản CV trong đợt "${fileB.job_title}", giữ lại bản trong "${fileA.job_title}".`;
+          await load();
+        }catch(err){message.textContent=`Không thể xóa CV: ${err.message}`;}
+        currentCrossJobPair=null;
+        currentCrossJobGroup=null;
+        return;
+      }
       const [fileA,fileB]=currentDupPairs[currentPairIndex];
       const job=currentDupJob;
       closeDuplicateModal();
@@ -278,6 +361,18 @@
       }
     };
     dupChooseBBtn.onclick=async()=>{
+      if(currentCrossJobPair){
+        const [fileA,fileB]=currentCrossJobPair;
+        closeDuplicateModal();
+        try{
+          await request(`/jobs/${encodeURIComponent(fileA.job_id)}/files/${encodeURIComponent(fileA.file_id)}`,{method:'DELETE'});
+          message.textContent=`Đã xóa bản CV trong đợt "${fileA.job_title}", giữ lại bản trong "${fileB.job_title}".`;
+          await load();
+        }catch(err){message.textContent=`Không thể xóa CV: ${err.message}`;}
+        currentCrossJobPair=null;
+        currentCrossJobGroup=null;
+        return;
+      }
       const [fileA,fileB]=currentDupPairs[currentPairIndex];
       const job=currentDupJob;
       closeDuplicateModal();
@@ -296,6 +391,13 @@
       }
     };
     dupPushBothBtn.onclick=async()=>{
+      if(currentCrossJobPair){
+        closeDuplicateModal();
+        message.textContent='Đã xác nhận giữ lại cả hai bản CV trên hệ thống.';
+        currentCrossJobPair=null;
+        currentCrossJobGroup=null;
+        return;
+      }
       const [fileA,fileB]=currentDupPairs[currentPairIndex];
       const job=currentDupJob;
       closeDuplicateModal();
@@ -310,6 +412,8 @@
       }
     };
     dupModalCloseBtn.onclick=()=>{
+      currentCrossJobPair=null;
+      currentCrossJobGroup=null;
       const job=currentDupJob;
       closeDuplicateModal();
       if(job){
@@ -328,8 +432,31 @@
         const totalDone=currentJobs.reduce((sum,j)=>sum+(j.files?j.files.filter(f=>f.anonymized_available||f.status==='DONE').length:0),0);
         const totalFailed=currentJobs.reduce((sum,j)=>sum+(j.files?j.files.filter(f=>f.status==='FAILED').length:0),0);
         const totalPushed=currentJobs.reduce((sum,j)=>sum+(j.files?j.files.filter(f=>f.push_status==='pushed'||f.push_status==='skipped_already_pushed').length:0),0);
-        summary.textContent=`${currentJobs.length} job trên server · Tổng số: ${totalCvs} CV (${totalDone} PDF đã che${totalFailed?` · ${totalFailed} lỗi`:''}${totalPushed?` · ${totalPushed} đã đẩy AWS`:''})`;jobsEl.innerHTML=currentJobs.length?currentJobs.map(draw).join(''):'<div class="empty">Chưa có job nào.</div>';const pushing=currentJobs.find(j=>j.is_pushing);if(pushing&&!pollPushTimer){startPollingPush(pushing.job_id);}}catch(e){summary.textContent='Không tải được dữ liệu';message.textContent=e.message;jobsEl.innerHTML='<div class="empty">Không thể đọc danh sách job.</div>'}}
+        summary.textContent=`${currentJobs.length} job trên server · Tổng số: ${totalCvs} CV (${totalDone} PDF đã che${totalFailed?` · ${totalFailed} lỗi`:''}${totalPushed?` · ${totalPushed} đã đẩy AWS`:''})`;jobsEl.innerHTML=currentJobs.length?currentJobs.map(draw).join(''):'<div class="empty">Chưa có job nào.</div>';
+        try{
+          const dupRes=await request('/storage/duplicates');
+          const dupData=await dupRes.json();
+          currentDuplicatesData=dupData;
+          if(dupData&&dupData.groups&&dupData.groups.length>0){
+            crossJobSection.hidden=false;
+            crossJobBadge.textContent=`${dupData.cross_job_groups_count} nhóm liên đợt · ${dupData.total_duplicates} CV trùng`;
+            crossJobGroups.innerHTML=dupData.groups.map(drawCrossJobGroup).join('');
+          }else{
+            crossJobSection.hidden=true;
+            crossJobGroups.innerHTML='';
+          }
+        }catch(e){crossJobSection.hidden=true;}
+        const pushing=currentJobs.find(j=>j.is_pushing);if(pushing&&!pollPushTimer){startPollingPush(pushing.job_id);}}catch(e){summary.textContent='Không tải được dữ liệu';message.textContent=e.message;jobsEl.innerHTML='<div class="empty">Không thể đọc danh sách job.</div>'}}
     function setPreview(button){const card=button.closest('.job');const compare=card.querySelector('[data-compare]');const kind=button.dataset.previewKind;const frame=compare.querySelector(`[data-${kind}-frame]`);const empty=compare.querySelector(`[data-${kind}-empty]`);const previous=frame.dataset.objectUrl;if(previous)URL.revokeObjectURL(previous);frame.hidden=false;empty.hidden=true;frame.src=button.dataset.previewUrl;compare.querySelector('[data-compare-name]').textContent=`Đang so sánh: ${button.dataset.previewName}`;compare.classList.add('active');compare.scrollIntoView({behavior:'smooth',block:'start'})}
+    document.addEventListener('click',async e=>{
+      const crossBtn=e.target.closest('[data-cross-compare]');
+      if(crossBtn&&currentDuplicatesData){
+        const gid=crossBtn.dataset.crossCompare;
+        const grp=currentDuplicatesData.groups.find(g=>g.group_id===gid||g.sha256===gid);
+        if(grp)startCrossJobResolution(grp);
+        return;
+      }
+    });
     jobsEl.addEventListener('click',async e=>{
       const preview=e.target.closest('[data-preview-kind]');if(preview){setPreview(preview);return}
       const close=e.target.closest('[data-close-compare]');if(close){const compare=close.closest('[data-compare]');compare.classList.remove('active');compare.querySelectorAll('iframe').forEach(frame=>{frame.src='';frame.hidden=true});compare.querySelectorAll('.compare-empty').forEach(empty=>empty.hidden=false);return}

@@ -539,3 +539,57 @@ def test_cross_job_deduplication_cache(tmp_path: Path):
     assert job3_data["status"] == "DONE"
     assert job3_data["files"][0]["is_cached"] is False
 
+
+
+def test_cross_job_duplicate_detection_and_resolution(tmp_path: Path):
+    runtime = tmp_path / "runtime"
+    client = TestClient(create_app(JobStore(runtime)))
+    pdf_bytes = _synthetic_pdf()
+    policy_data = {
+        "redact_school": "true",
+        "redact_company": "true",
+        "redact_dob": "true",
+        "redact_gender": "true",
+    }
+
+    # Create Job 1
+    resp1 = client.post(
+        "/jobs",
+        files=[("files", ("candidate_a.pdf", pdf_bytes, "application/pdf"))],
+        data={"job_title": "Backend 1", **policy_data},
+    )
+    assert resp1.status_code == 202
+    job1_id = resp1.json()["job_id"]
+    _wait_for_done(client, job1_id)
+
+    # Create Job 2 with identical CV
+    resp2 = client.post(
+        "/jobs",
+        files=[("files", ("candidate_a_repeat.pdf", pdf_bytes, "application/pdf"))],
+        data={"job_title": "Frontend 2", **policy_data},
+    )
+    assert resp2.status_code == 202
+    job2_id = resp2.json()["job_id"]
+    _wait_for_done(client, job2_id)
+
+    # Check cross-job duplicates endpoint
+    dups_resp = client.get("/storage/duplicates")
+    assert dups_resp.status_code == 200
+    data = dups_resp.json()
+    assert data["total_groups"] >= 1
+    assert data["cross_job_groups_count"] >= 1
+    group = next(g for g in data["groups"] if g["is_cross_job"])
+    assert group["job_count"] == 2
+    assert group["file_count"] == 2
+    file_jobs = {f["job_id"] for f in group["files"]}
+    assert str(job1_id) in file_jobs
+    assert str(job2_id) in file_jobs
+
+    # Test resolving by deleting file from Job 2 using atomic delete_job_file endpoint
+    file_to_del = next(f for f in group["files"] if f["job_id"] == str(job2_id))
+    del_resp = client.delete(f"/jobs/{job2_id}/files/{file_to_del['file_id']}")
+    assert del_resp.status_code == 204
+
+    # Verify duplicates endpoint after resolution
+    dups_after = client.get("/storage/duplicates").json()
+    assert not any(g["is_cross_job"] for g in dups_after["groups"])
