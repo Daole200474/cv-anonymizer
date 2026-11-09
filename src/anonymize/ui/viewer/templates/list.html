@@ -134,6 +134,11 @@
           <h2>Jobs</h2>
           <p class="muted">{% if jobs %}{{ jobs|length }} job · Tổng số {{ total_cv_count }} CV đã che{% else %}0 job{% endif %}</p>
         </div>
+        {% if duplicate_groups %}
+        <button class="button secondary" type="button" id="btnScrollToDuplicates" style="background:#fff7ed;color:#c2410c;border:1px solid #fed7aa;font-weight:700">
+          Xem CV trùng lặp ({{ duplicate_groups|length }} nhóm)
+        </button>
+        {% endif %}
       </div>
       {% if jobs %}
       <div class="file-list">
@@ -143,6 +148,9 @@
             <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
               <strong>{{ job.title }}</strong>
               <span class="badge {{ job.status_class }}">{{ job.status_label }}</span>
+              {% if job.duplicate_count and job.duplicate_count > 0 %}
+              <span class="badge badge-warning" style="background:#fff7ed;color:#c2410c;border:1px solid #fed7aa">Có {{ job.duplicate_count }} CV trùng</span>
+              {% endif %}
             </div>
             <span class="muted">{{ job.ready_count }}/{{ job.total_count }} CV đã che · {{ job.job_id }}</span>
             <div class="progress-bar">
@@ -343,6 +351,17 @@
           dupModal.hidden = true;
           dupFrameA.src = '';
           dupFrameB.src = '';
+        });
+      }
+      const btnScroll = document.getElementById('btnScrollToDuplicates');
+      if (btnScroll) {
+        btnScroll.addEventListener('click', () => {
+          const sec = document.getElementById('crossJobSection');
+          if (sec) {
+            sec.scrollIntoView({ behavior: 'smooth' });
+            sec.style.outline = '2px solid #ea580c';
+            setTimeout(() => { sec.style.outline = 'none'; }, 2000);
+          }
         });
       }
     })();
