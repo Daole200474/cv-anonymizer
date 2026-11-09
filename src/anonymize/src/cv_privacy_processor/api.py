@@ -965,13 +965,25 @@ class JobStore:
             item["anonymized_sha256"] = self._sha256(source)
             relative = f"candidates/{item['file_id']}.pdf"
             assets.append((source, relative, item))
-            manifest["candidates"].append({"file_id": item["file_id"], "cv": relative, "score_files": []})
+            manifest["candidates"].append({
+                "file_id": item["file_id"],
+                "cv": relative,
+                "score_files": [],
+                "raw_sha256": item.get("raw_sha256"),
+                "anonymized_sha256": item.get("anonymized_sha256"),
+            })
         for item in record.get("files", []):
             if item.get("status") != "DONE":
                 continue
             if item.get("push_status") in {"pushed", "skipped_already_pushed"} and not item.get("output_deleted", False):
                 if not any(c["file_id"] == item["file_id"] for c in manifest["candidates"]):
-                    manifest["candidates"].append({"file_id": item["file_id"], "cv": f"candidates/{item['file_id']}.pdf", "score_files": []})
+                    manifest["candidates"].append({
+                        "file_id": item["file_id"],
+                        "cv": f"candidates/{item['file_id']}.pdf",
+                        "score_files": [],
+                        "raw_sha256": item.get("raw_sha256"),
+                        "anonymized_sha256": item.get("anonymized_sha256"),
+                    })
         candidate_manifest = {item["file_id"]: item for item in manifest["candidates"]}
 
         def add_attachment(attachment: dict[str, Any], relative: str, collection: list[dict[str, Any]] | None = None) -> None:

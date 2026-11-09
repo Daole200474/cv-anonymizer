@@ -15,7 +15,7 @@ from urllib.parse import quote
 
 import bcrypt
 from fastapi import FastAPI, Form, Request
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
@@ -124,6 +124,77 @@ def _safe_relative_path(value: object) -> str | None:
     if not text or path.is_absolute() or ".." in path.parts or "\\" in text:
         return None
     return path.as_posix()
+
+
+def listed_cross_job_duplicates() -> list[dict[str, object]]:
+    """Scan all transferred job packages for cross-job duplicate CV PDFs."""
+    root = data_dir() / "jobs"
+    if not root.is_dir():
+        return []
+
+    records_by_hash: dict[str, list[dict[str, object]]] = {}
+
+    for manifest_path in root.glob("*/manifest.json"):
+        if manifest_path.is_symlink():
+            continue
+        job_id = manifest_path.parent.name
+        if not re.fullmatch(r"[0-9a-f-]{36}", job_id):
+            continue
+        try:
+            data = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if data.get("job_id") != job_id or not isinstance(data.get("candidates"), list):
+            continue
+
+        job_dir = manifest_path.parent
+        job_title = str(data.get("job_title") or "Job chưa đặt tên")
+
+        for candidate in data.get("candidates", []):
+            if not isinstance(candidate, dict):
+                continue
+            file_id = str(candidate.get("file_id") or "")
+            cv_rel = candidate.get("cv")
+            if not cv_rel or not file_id:
+                continue
+            cv_path = (job_dir / cv_rel).resolve()
+            try:
+                if not cv_path.is_file() or not cv_path.is_relative_to(job_dir):
+                    continue
+            except (OSError, RuntimeError):
+                continue
+
+            sha256 = candidate.get("anonymized_sha256") or candidate.get("raw_sha256")
+            if not sha256:
+                try:
+                    sha256 = hashlib.sha256(cv_path.read_bytes()).hexdigest()
+                except OSError:
+                    continue
+
+            stat = cv_path.stat()
+            records_by_hash.setdefault(sha256, []).append({
+                "job_id": job_id,
+                "job_title": job_title,
+                "file_id": file_id,
+                "cv_path": cv_rel,
+                "view_url": f"/job/{quote(job_id)}/asset/{quote(cv_rel)}",
+                "file_size": stat.st_size,
+                "sha256": sha256,
+            })
+
+    duplicate_groups: list[dict[str, object]] = []
+    for sha256, items in records_by_hash.items():
+        if len(items) > 1:
+            distinct_jobs = len({str(it["job_id"]) for it in items})
+            duplicate_groups.append({
+                "sha256": sha256,
+                "sha256_short": sha256[:12],
+                "count": len(items),
+                "distinct_jobs": distinct_jobs,
+                "files": items,
+            })
+
+    return sorted(duplicate_groups, key=lambda g: (-int(g["count"]), str(g["sha256"])))
 
 
 def listed_jobs() -> list[dict[str, object]]:
@@ -439,6 +510,7 @@ def listing(request: Request):
     jobs = listed_jobs()
     total_cv_count = sum(int(j.get("ready_count") or 0) for j in jobs)
     any_transferring = any(j.get("is_transferring") for j in jobs)
+    duplicate_groups = listed_cross_job_duplicates()
     return templates.TemplateResponse(
         request=request,
         name="list.html",
@@ -446,6 +518,7 @@ def listing(request: Request):
             "jobs": jobs,
             "total_cv_count": total_cv_count,
             "any_transferring": any_transferring,
+            "duplicate_groups": duplicate_groups,
         },
     )
 
@@ -488,6 +561,29 @@ def delete_job_candidate_route(request: Request, job_id: str, file_id: str):
     if not removed:
         return HTMLResponse("Candidate package was hidden but one or more files could not be deleted", status_code=500)
     return RedirectResponse(f"/job/{quote(job_id)}", status_code=303)
+
+
+@app.post("/duplicates/delete-candidate")
+def delete_duplicate_candidate_route(
+    request: Request,
+    job_id: str = Form(...),
+    file_id: str = Form(...),
+):
+    redirect = require_login(request)
+    if redirect:
+        return redirect
+    try:
+        delete_job_candidate(job_id, file_id, request)
+    except FileNotFoundError:
+        return HTMLResponse("Not found", status_code=404)
+    return RedirectResponse("/", status_code=303)
+
+
+@app.get("/api/duplicates")
+def api_duplicates(request: Request):
+    if not authenticated(request):
+        return JSONResponse({"detail": "Chưa đăng nhập"}, status_code=401)
+    return {"duplicate_groups": listed_cross_job_duplicates()}
 
 
 @app.post("/job/{job_id}/delete")
