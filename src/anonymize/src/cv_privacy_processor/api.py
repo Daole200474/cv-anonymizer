@@ -124,6 +124,35 @@ class StorageJobListResponse(BaseModel):
     jobs: list[StorageJobResponse]
 
 
+class CrossJobDuplicateItem(BaseModel):
+    job_id: UUID
+    job_title: str | None = None
+    file_id: UUID
+    filename: str | None = None
+    output_name: str | None = None
+    created_at: str | None = None
+    push_status: str | None = None
+    raw_available: bool = False
+    anonymized_available: bool = False
+    sha256: str
+
+
+class CrossJobDuplicateGroup(BaseModel):
+    group_id: str
+    sha256: str
+    file_count: int
+    job_count: int
+    is_cross_job: bool
+    files: list[CrossJobDuplicateItem]
+
+
+class CrossJobDuplicatesResponse(BaseModel):
+    total_groups: int
+    total_duplicates: int
+    cross_job_groups_count: int
+    groups: list[CrossJobDuplicateGroup]
+
+
 class DownloadSelection(BaseModel):
     file_ids: list[UUID] = Field(default_factory=list)
 
@@ -501,6 +530,92 @@ class JobStore:
                                 item.get("anonymized_sha256") or "",
                             )
         return None
+
+    def delete_job_file(self, job_id: UUID, file_id: UUID) -> None:
+        try:
+            self.delete_anonymized_file(job_id, file_id)
+        except Exception:
+            pass
+        try:
+            self.delete_raw_file(job_id, file_id)
+        except Exception:
+            pass
+
+    def list_cross_job_duplicates(self) -> list[dict[str, Any]]:
+        groups: dict[str, list[dict[str, Any]]] = {}
+        with self._lock:
+            for record in self.list_records():
+                rec_job_id_str = record.get("job_id")
+                if not rec_job_id_str or record.get("status") in {"DELETED", "FAILED"}:
+                    continue
+                try:
+                    rec_job_id = UUID(rec_job_id_str)
+                except ValueError:
+                    continue
+                job_title = record.get("job_title") or f"Job {rec_job_id_str[:8]}"
+                created_at = record.get("created_at") or ""
+                for item in record.get("files", []):
+                    file_id_str = item.get("file_id")
+                    if not file_id_str:
+                        continue
+                    try:
+                        file_id = UUID(file_id_str)
+                    except ValueError:
+                        continue
+                    raw_path = self._job_dir(rec_job_id) / f"{file_id}{item.get('extension', '')}"
+                    output_path = self.output_dir / str(rec_job_id) / f"{file_id}.pdf"
+                    raw_avail = raw_path.is_file() and not item.get("raw_deleted", False)
+                    anon_avail = output_path.is_file() and not item.get("output_deleted", False)
+                    if not raw_avail and not anon_avail:
+                        continue
+
+                    checksum = item.get("raw_sha256")
+                    if not checksum and raw_avail:
+                        try:
+                            checksum = self._sha256(raw_path)
+                            item["raw_sha256"] = checksum
+                        except Exception:
+                            pass
+                    if not checksum:
+                        checksum = item.get("anonymized_sha256")
+                    if not checksum and anon_avail:
+                        try:
+                            checksum = self._sha256(output_path)
+                            item["anonymized_sha256"] = checksum
+                        except Exception:
+                            pass
+
+                    if not checksum:
+                        continue
+
+                    file_info = {
+                        "job_id": rec_job_id,
+                        "job_title": job_title,
+                        "file_id": file_id,
+                        "filename": item.get("output_name") or f"{file_id}.pdf",
+                        "output_name": item.get("output_name"),
+                        "created_at": created_at,
+                        "push_status": item.get("push_status"),
+                        "raw_available": raw_avail,
+                        "anonymized_available": anon_avail,
+                        "sha256": str(checksum),
+                    }
+                    groups.setdefault(str(checksum), []).append(file_info)
+
+        result: list[dict[str, Any]] = []
+        for checksum, files in groups.items():
+            if len(files) > 1:
+                jobs_in_group = {str(f["job_id"]) for f in files}
+                result.append({
+                    "group_id": checksum[:12],
+                    "sha256": checksum,
+                    "file_count": len(files),
+                    "job_count": len(jobs_in_group),
+                    "is_cross_job": len(jobs_in_group) > 1,
+                    "files": files,
+                })
+        result.sort(key=lambda g: (not g["is_cross_job"], -g["file_count"]))
+        return result
 
     def _run_job(self, job_id: UUID) -> None:
         with self._lock:
@@ -1096,6 +1211,22 @@ def create_app(store: JobStore | None = None) -> FastAPI:
     @app.get("/storage/jobs", response_model=StorageJobListResponse)
     def list_storage_jobs() -> StorageJobListResponse:
         return StorageJobListResponse(jobs=[_storage_response(record, job_store) for record in job_store.list_records()])
+
+    @app.get("/storage/duplicates", response_model=CrossJobDuplicatesResponse)
+    def list_storage_duplicates() -> CrossJobDuplicatesResponse:
+        groups_data = job_store.list_cross_job_duplicates()
+        total_dups = sum(g["file_count"] for g in groups_data)
+        cross_count = sum(1 for g in groups_data if g["is_cross_job"])
+        return CrossJobDuplicatesResponse(
+            total_groups=len(groups_data),
+            total_duplicates=total_dups,
+            cross_job_groups_count=cross_count,
+            groups=[CrossJobDuplicateGroup(**g) for g in groups_data],
+        )
+
+    @app.delete("/jobs/{job_id}/files/{file_id}", status_code=204)
+    def delete_job_file(job_id: UUID, file_id: UUID) -> None:
+        job_store.delete_job_file(job_id, file_id)
 
     @app.post("/storage/push", response_model=PushJobResponse)
     def push_storage_job(payload: PushJobRequest) -> PushJobResponse:
