@@ -207,3 +207,71 @@ def test_job_transferring_progress_and_auto_refresh(monkeypatch, tmp_path):
     assert "1/2 CV đã sẵn sàng" in detail.text
     assert "Đang chuyển..." in detail.text
     assert "Sẵn sàng" in detail.text
+
+
+def test_cross_job_duplicate_detection_and_resolution_on_viewer(monkeypatch, tmp_path):
+    client = _client(monkeypatch, tmp_path)
+    job1_dir = Path(tmp_path, "anonymized", "jobs", "44444444-4444-4444-4444-444444444444")
+    (job1_dir / "candidates").mkdir(parents=True)
+    shared_pdf_content = b"%PDF-1.4\nShared Duplicate CV Content\n%%EOF\n"
+    (job1_dir / "candidates" / "cand1.pdf").write_bytes(shared_pdf_content)
+    (job1_dir / "manifest.json").write_text(json.dumps({
+        "schema_version": 1,
+        "job_id": job1_dir.name,
+        "job_title": "Frontend Engineer Đợt 1",
+        "status": "ready",
+        "candidates": [
+            {"file_id": "cand1", "cv": "candidates/cand1.pdf", "score_files": []},
+        ],
+    }), encoding="utf-8")
+
+    job2_dir = Path(tmp_path, "anonymized", "jobs", "55555555-5555-5555-5555-555555555555")
+    (job2_dir / "candidates").mkdir(parents=True)
+    (job2_dir / "candidates" / "cand2.pdf").write_bytes(shared_pdf_content)
+    (job2_dir / "manifest.json").write_text(json.dumps({
+        "schema_version": 1,
+        "job_id": job2_dir.name,
+        "job_title": "Frontend Engineer Đợt 2",
+        "status": "ready",
+        "candidates": [
+            {"file_id": "cand2", "cv": "candidates/cand2.pdf", "score_files": []},
+        ],
+    }), encoding="utf-8")
+
+    client.post("/login", data={"username": "dao", "password": "secret"})
+
+    # Check listing has duplicates section
+    listing = client.get("/")
+    assert listing.status_code == 200
+    assert "Kiểm tra CV trùng lặp giữa các đợt tuyển dụng" in listing.text
+    assert "1 nhóm trùng" in listing.text
+    assert "Frontend Engineer Đợt 1" in listing.text
+    assert "Frontend Engineer Đợt 2" in listing.text
+    assert "So sánh và xử lý" in listing.text
+
+    # Check API returns duplicate group
+    api_res = client.get("/api/duplicates")
+    assert api_res.status_code == 200
+    groups = api_res.json()["duplicate_groups"]
+    assert len(groups) == 1
+    assert groups[0]["count"] == 2 and len(groups[0]["files"]) == 2
+    assert groups[0]["distinct_jobs"] == 2
+
+    # Delete candidate 2 from Job 2 (resolve duplicate)
+    del_res = client.post(
+        "/duplicates/delete-candidate",
+        data={"job_id": job2_dir.name, "file_id": "cand2"},
+        follow_redirects=False,
+    )
+    assert del_res.status_code == 303
+    assert del_res.headers["location"] == "/"
+
+    # Candidate 2 file deleted
+    assert not (job2_dir / "candidates" / "cand2.pdf").exists()
+    # Candidate 1 still exists
+    assert (job1_dir / "candidates" / "cand1.pdf").exists()
+
+    # Listing should now report 0 duplicates
+    listing_after = client.get("/")
+    assert listing_after.status_code == 200
+    assert "0 trùng lặp" in listing_after.text
