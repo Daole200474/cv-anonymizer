@@ -1,14 +1,120 @@
 <!doctype html>
 <html lang="vi">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{ job.job_title or 'Job' }} · CV Viewer</title><link rel="stylesheet" href="/static/style.css"></head>
-<body><header><div><a class="back" href="/">Danh sách job</a><div class="eyebrow">AWS anonymized viewer</div><h1>{{ job.job_title or 'Job chưa đặt tên' }}</h1><p>{{ job_id }} · chỉ có CV đã che và file được phép chuyển</p></div><form method="post" action="/logout"><button class="ghost" type="submit">Đăng xuất</button></form></header>
-<main>
-  <section class="card">
-    <h2>JD và score tổng hợp</h2>
-    {% if job.jd %}<p><a class="button primary" href="/job/{{ job_id }}/asset/{{ job.jd.path }}">Mở/Tải JD</a></p>{% else %}<p class="muted">Job này không có JD đính kèm.</p>{% endif %}
-    {% if job.job_score_files %}<div class="file-list">{% for score in job.job_score_files %}<article class="file-row"><div class="file-main"><strong>Score tổng hợp</strong><span class="muted">{{ score.attachment_id }}</span></div><a class="button secondary" href="/job/{{ job_id }}/asset/{{ score.path }}">Mở/Tải</a></article>{% endfor %}</div>{% endif %}
-  </section>
-  <section class="card" style="margin-top:18px"><div class="section-head"><div><h2>Ứng viên đã che</h2><p class="muted">{{ job.candidates|length }} CV</p></div></div>
-    <div class="file-list">{% for candidate in job.candidates %}<article class="file-row"><div class="file-main"><strong>{{ candidate.file_id }}</strong><span class="muted">{{ candidate.score_files|length }} score riêng</span></div><div class="actions"><a class="button primary" href="/job/{{ job_id }}/asset/{{ candidate.cv }}">Xem/Tải CV</a>{% for score in candidate.score_files %}<a class="button secondary" href="/job/{{ job_id }}/asset/{{ score.path }}">Score</a>{% endfor %}<form method="post" action="/job/{{ job_id }}/candidate/{{ candidate.file_id }}/delete" onsubmit="return confirm('Xóa vĩnh viễn CV đã che và score riêng của ứng viên này?');"><button class="button danger" type="submit">Xóa CV</button></form></div></article>{% endfor %}</div>
-  </section>
-</main></body></html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>{{ job.job_title or 'Job' }} · CV Viewer</title>
+  <link rel="stylesheet" href="/static/style.css">
+  {% if job.is_transferring %}
+  <meta http-equiv="refresh" content="3">
+  {% endif %}
+</head>
+<body>
+  <header>
+    <div>
+      <a class="back" href="/">Danh sách job</a>
+      <div class="eyebrow">AWS anonymized viewer</div>
+      <h1>{{ job.job_title or 'Job chưa đặt tên' }}</h1>
+      <p>{{ job_id }} · chỉ có CV đã che và file được phép chuyển</p>
+    </div>
+    <form method="post" action="/logout">
+      <button class="ghost" type="submit">Đăng xuất</button>
+    </form>
+  </header>
+  <main>
+    <section class="card" style="margin-bottom:18px">
+      <div class="section-head">
+        <div>
+          <h2>Tiến độ chuyển dữ liệu Job</h2>
+          <p class="muted">
+            {% if job.is_transferring %}
+            Đang nhận dữ liệu: {{ job.ready_count }}/{{ job.total_count }} CV đã sẵn sàng ({{ job.progress_percent }}%)
+            {% else %}
+            Hoàn tất chuyển dữ liệu: {{ job.total_count }} CV đã sẵn sàng
+            {% endif %}
+          </p>
+        </div>
+        <span class="badge {% if job.is_transferring %}badge-info{% else %}badge-success{% endif %}">
+          {% if job.is_transferring %}Đang chuyển dữ liệu{% else %}Hoàn tất{% endif %}
+        </span>
+      </div>
+      <div class="progress-bar" style="max-width:100%;height:8px;margin-top:10px">
+        <div class="progress-fill" style="width:{{ job.progress_percent }}%"></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>JD và score tổng hợp</h2>
+      {% if job.jd %}
+      <p>
+        {% if job.jd.is_ready %}
+        <a class="button primary" href="/job/{{ job_id }}/asset/{{ job.jd.path }}">Mở/Tải JD</a>
+        {% else %}
+        <span class="badge badge-warning">JD đang chuyển...</span>
+        {% endif %}
+      </p>
+      {% else %}
+      <p class="muted">Job này không có JD đính kèm.</p>
+      {% endif %}
+      {% if job.job_score_files %}
+      <div class="file-list">
+        {% for score in job.job_score_files %}
+        <article class="file-row">
+          <div class="file-main">
+            <strong>Score tổng hợp</strong>
+            <span class="muted">{{ score.attachment_id }}</span>
+          </div>
+          {% if score.is_ready %}
+          <a class="button secondary" href="/job/{{ job_id }}/asset/{{ score.path }}">Mở/Tải</a>
+          {% else %}
+          <span class="badge badge-warning">Đang chuyển...</span>
+          {% endif %}
+        </article>
+        {% endfor %}
+      </div>
+      {% endif %}
+    </section>
+
+    <section class="card" style="margin-top:18px">
+      <div class="section-head">
+        <div>
+          <h2>Ứng viên đã che</h2>
+          <p class="muted">{{ job.ready_count }}/{{ job.candidates|length }} CV đã sẵn sàng</p>
+        </div>
+      </div>
+      <div class="file-list">
+        {% for candidate in job.candidates %}
+        <article class="file-row">
+          <div class="file-main">
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+              <strong>{{ candidate.file_id }}</strong>
+              {% if candidate.is_ready %}
+              <span class="badge badge-success">Sẵn sàng</span>
+              {% else %}
+              <span class="badge badge-warning">Đang chuyển...</span>
+              {% endif %}
+            </div>
+            <span class="muted">{{ candidate.score_files|length }} score riêng</span>
+          </div>
+          <div class="actions">
+            {% if candidate.is_ready %}
+            <a class="button primary" href="/job/{{ job_id }}/asset/{{ candidate.cv }}">Xem/Tải CV</a>
+            {% else %}
+            <span class="button secondary btn-disabled">Đang chờ file...</span>
+            {% endif %}
+            {% for score in candidate.score_files %}
+              {% if score.is_ready %}
+              <a class="button secondary" href="/job/{{ job_id }}/asset/{{ score.path }}">Score</a>
+              {% endif %}
+            {% endfor %}
+            <form method="post" action="/job/{{ job_id }}/candidate/{{ candidate.file_id }}/delete" onsubmit="return confirm('Xóa vĩnh viễn CV đã che và score riêng của ứng viên này?');">
+              <button class="button danger" type="submit">Xóa CV</button>
+            </form>
+          </div>
+        </article>
+        {% endfor %}
+      </div>
+    </section>
+  </main>
+</body>
+</html>

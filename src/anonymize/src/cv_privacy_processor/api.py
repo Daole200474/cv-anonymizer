@@ -20,6 +20,7 @@ import shlex
 import shutil
 import subprocess
 import tempfile
+import time
 import threading
 from typing import Any
 from uuid import UUID, uuid4
@@ -54,6 +55,7 @@ class FileResponseModel(BaseModel):
     output_name: str | None = None
     reason: str | None = None
     score_attachment_count: int = 0
+    is_cached: bool = False
 
 
 class AttachmentResponse(BaseModel):
@@ -89,9 +91,15 @@ class StorageFileResponse(BaseModel):
     status: str
     output_name: str | None = None
     push_status: str | None = None
+    duplicate_group: str | None = None
+    duplicate_count: int = 0
+    is_duplicate: bool = False
+    duplicate_of: UUID | None = None
     raw_available: bool
     anonymized_available: bool
     score_attachment_count: int = 0
+    is_cached: bool = False
+    cached_from_job: UUID | None = None
 
 
 class StorageJobResponse(BaseModel):
@@ -104,6 +112,12 @@ class StorageJobResponse(BaseModel):
     job_title: str | None = None
     jd_available: bool = False
     job_score_file_count: int = 0
+    is_pushing: bool = False
+    push_progress: int = 0
+    push_status_text: str | None = None
+    push_total: int = 0
+    push_done: int = 0
+    push_failed: int = 0
 
 
 class StorageJobListResponse(BaseModel):
@@ -117,6 +131,8 @@ class DownloadSelection(BaseModel):
 class PushJobRequest(BaseModel):
     job_id: UUID
     actor: str | None = None
+    file_ids: list[UUID] | None = None
+    background: bool = False
 
 
 class PushFileResult(BaseModel):
@@ -173,6 +189,45 @@ class JobStore:
         self.mapping_dir.mkdir(parents=True, exist_ok=True)
         self.attachments_dir.mkdir(parents=True, exist_ok=True)
         self._lock = threading.RLock()
+        self._push_status: dict[UUID, dict[str, Any]] = {}
+
+    def get_push_status(self, job_id: UUID) -> dict[str, Any]:
+        with self._lock:
+            return dict(self._push_status.get(job_id) or {
+                "is_pushing": False,
+                "progress": 0,
+                "status_text": None,
+                "total": 0,
+                "current": 0,
+                "failed": 0,
+                "done": 0,
+            })
+
+    def start_push_job_background(
+        self,
+        job_id: UUID,
+        actor: str | None = None,
+        file_ids: list[UUID] | None = None,
+    ) -> None:
+        with self._lock:
+            st = self._push_status.get(job_id)
+            if st and st.get("is_pushing"):
+                return
+            self._push_status[job_id] = {
+                "is_pushing": True,
+                "progress": 0,
+                "status_text": "Đang chuẩn bị đẩy lên AWS...",
+                "total": 0,
+                "current": 0,
+                "failed": 0,
+                "done": 0,
+            }
+        thread = threading.Thread(
+            target=self.push_job,
+            args=(job_id, actor, file_ids),
+            daemon=True,
+        )
+        thread.start()
 
     def _metadata_path(self, job_id: UUID) -> Path:
         return self.jobs_dir / f"{job_id}.json"
@@ -190,7 +245,14 @@ class JobStore:
         target = self._metadata_path(UUID(record["job_id"]))
         temporary = target.with_suffix(".tmp")
         temporary.write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
-        temporary.replace(target)
+        for attempt in range(10):
+            try:
+                temporary.replace(target)
+                break
+            except (PermissionError, OSError):
+                if attempt == 9:
+                    raise
+                time.sleep(0.05)
 
     def create_job(
         self,
@@ -377,6 +439,69 @@ class JobStore:
             (self.output_dir / f"{job_id}.zip").unlink(missing_ok=True)
             self._metadata_path(job_id).unlink(missing_ok=True)
 
+    def find_cached_anonymized(
+        self,
+        raw_sha256: str,
+        policy: Policy,
+        exclude_job_id: UUID | None = None,
+    ) -> tuple[UUID, UUID, Path, str] | None:
+        if not raw_sha256:
+            return None
+        policy_keys = ("redact_school", "redact_company", "redact_dob", "redact_gender")
+        target_policy = {k: getattr(policy, k, None) for k in policy_keys}
+        with self._lock:
+            for record in self.list_records():
+                rec_job_id_str = record.get("job_id")
+                if not rec_job_id_str:
+                    continue
+                try:
+                    rec_job_id = UUID(rec_job_id_str)
+                except ValueError:
+                    continue
+                if exclude_job_id and rec_job_id == exclude_job_id:
+                    continue
+                rec_policy = record.get("policy") or {}
+                if any(rec_policy.get(k) != target_policy.get(k) for k in policy_keys):
+                    continue
+                for item in record.get("files", []):
+                    if item.get("status") != "DONE" or item.get("output_deleted", False):
+                        continue
+                    item_raw_sha = item.get("raw_sha256")
+                    if not item_raw_sha:
+                        raw_f = self._job_dir(rec_job_id) / f"{item['file_id']}{item.get('extension', '')}"
+                        if raw_f.is_file():
+                            try:
+                                item_raw_sha = self._sha256(raw_f)
+                                item["raw_sha256"] = item_raw_sha
+                            except Exception:
+                                pass
+                    if item_raw_sha == raw_sha256:
+                        out_file_id_str = item.get("file_id")
+                        if not out_file_id_str:
+                            continue
+                        try:
+                            out_file_id = UUID(out_file_id_str)
+                        except ValueError:
+                            continue
+                        out_path = self.output_dir / str(rec_job_id) / f"{out_file_id}.pdf"
+                        if not out_path.is_file():
+                            try:
+                                self.storage.download_file(
+                                    self.storage.anonymized_bucket,
+                                    self.storage.anonymized_key(str(rec_job_id), str(out_file_id)),
+                                    out_path,
+                                )
+                            except Exception:
+                                pass
+                        if out_path.is_file() and out_path.stat().st_size > 0:
+                            return (
+                                rec_job_id,
+                                out_file_id,
+                                out_path,
+                                item.get("anonymized_sha256") or "",
+                            )
+        return None
+
     def _run_job(self, job_id: UUID) -> None:
         with self._lock:
             try:
@@ -412,6 +537,54 @@ class JobStore:
         temporary_dir: Path | None = None
         try:
             destination_dir.mkdir(parents=True, exist_ok=True)
+            raw_sha256 = file_record.get("raw_sha256")
+            if not raw_sha256 and source.is_file():
+                raw_sha256 = self._sha256(source)
+                file_record["raw_sha256"] = raw_sha256
+
+            cached = self.find_cached_anonymized(raw_sha256, policy, exclude_job_id=job_id) if raw_sha256 else None
+            if cached is not None:
+                cached_job_id, cached_file_id, cached_path, cached_anon_sha256 = cached
+                shutil.copy2(cached_path, destination)
+                self.storage.put_file(
+                    self.storage.anonymized_bucket,
+                    self.storage.anonymized_key(str(job_id), str(file_id)),
+                    destination,
+                )
+                anon_sha = cached_anon_sha256 or self._sha256(destination)
+                mapping_path = self.mapping_path(job_id)
+                mapping_path.parent.mkdir(parents=True, exist_ok=True)
+                write_header = not mapping_path.is_file() or mapping_path.stat().st_size == 0
+                with mapping_path.open("a", encoding="utf-8", newline="") as handle:
+                    import csv
+                    writer = csv.writer(handle, lineterminator="\n")
+                    if write_header:
+                        writer.writerow(["anonymized_file", "original_file", "document_id", "timestamp"])
+                    writer.writerow(
+                        [
+                            f"{file_id}.pdf",
+                            file_record.get("original_name", "upload"),
+                            f"cached:{cached_file_id}",
+                            datetime.now(timezone.utc).isoformat(),
+                        ]
+                    )
+                self.storage.put_file(
+                    self.storage.anonymized_bucket,
+                    self.storage.mapping_key(str(job_id)),
+                    mapping_path,
+                )
+                file_record.update(
+                    status="DONE",
+                    output_name=f"{file_id}.pdf",
+                    reason=None,
+                    raw_sha256=raw_sha256,
+                    anonymized_sha256=anon_sha,
+                    is_cached=True,
+                    cached_from_job=str(cached_job_id),
+                    cached_from_file=str(cached_file_id),
+                )
+                return
+
             intake = inspect_file(source, policy, self._job_dir(job_id))
             pdf_source = source
             if intake.source_format == "docx":
@@ -453,7 +626,14 @@ class JobStore:
                 self.storage.mapping_key(str(job_id)),
                 mapping_path,
             )
-            file_record.update(status="DONE", output_name=f"{file_id}.pdf", reason=None)
+            file_record.update(
+                status="DONE",
+                output_name=f"{file_id}.pdf",
+                reason=None,
+                raw_sha256=raw_sha256 or (self._sha256(source) if source.is_file() else None),
+                anonymized_sha256=self._sha256(destination),
+                is_cached=False,
+            )
         except (IntakeError, PdfRedactionError) as exc:
             code = exc.code if isinstance(exc, IntakeError) else str(exc)
             file_record["status"] = "REVIEW_REQUIRED" if self._needs_review(code) else "FAILED"
@@ -499,6 +679,9 @@ class JobStore:
             "user": os.environ.get("PUSH_AWS_USER", "").strip(),
             "remote_dir": os.environ.get("PUSH_AWS_DIR", "").strip(),
             "key_path": os.environ.get("PUSH_KEY_PATH", "").strip(),
+            "known_hosts_path": os.environ.get(
+                "PUSH_KNOWN_HOSTS_PATH", "/run/secrets/company-known_hosts"
+            ).strip(),
         }
         if any(not value for value in values.values()):
             raise HTTPException(status_code=503, detail="Push AWS chưa được cấu hình trên server công ty.")
@@ -510,6 +693,8 @@ class JobStore:
             raise HTTPException(status_code=503, detail="PUSH_AWS_HOST không hợp lệ.")
         if not re.fullmatch(r"[A-Za-z0-9_.-]+", values["user"]):
             raise HTTPException(status_code=503, detail="PUSH_AWS_USER không hợp lệ.")
+        if not values["known_hosts_path"] or "\n" in values["known_hosts_path"] or "\r" in values["known_hosts_path"]:
+            raise HTTPException(status_code=503, detail="PUSH_KNOWN_HOSTS_PATH không hợp lệ.")
         return values
 
     @staticmethod
@@ -545,6 +730,8 @@ class JobStore:
             "-o",
             "StrictHostKeyChecking=yes",
             "-o",
+            f"UserKnownHostsFile={config['known_hosts_path']}",
+            "-o",
             "ConnectTimeout=10",
             f"{config['user']}@{config['host']}",
         ]
@@ -578,6 +765,8 @@ class JobStore:
                     "BatchMode=yes",
                     "-o",
                     "StrictHostKeyChecking=yes",
+                    "-o",
+                    f"UserKnownHostsFile={config['known_hosts_path']}",
                     "-o",
                     "ConnectTimeout=10",
                     str(source),
@@ -625,11 +814,13 @@ class JobStore:
         with path.open("a", encoding="utf-8") as handle:
             handle.write(json.dumps(payload, ensure_ascii=False) + "\n")
 
-    def push_job(self, job_id: UUID, actor: str | None = None) -> list[PushFileResult]:
+    def push_job(self, job_id: UUID, actor: str | None = None, file_ids: list[UUID] | None = None) -> list[PushFileResult]:
         config = self._push_config()
         record = self.get(job_id)
-        if record.get("status") != "DONE":
-            raise HTTPException(status_code=409, detail="Chỉ có thể đẩy job ở trạng thái DONE.")
+        if record.get("status") == "DELETED":
+            raise HTTPException(status_code=404, detail="Job đã bị xóa.")
+        if record.get("status") in {"QUEUED", "PROCESSING"}:
+            raise HTTPException(status_code=409, detail="Job đang được xử lý, vui lòng chờ hoàn tất.")
         actor_name = (actor or os.environ.get("PUSH_ACTOR", "unknown")).strip() or "unknown"
         if "\n" in actor_name or "\r" in actor_name:
             actor_name = "unknown"
@@ -645,13 +836,27 @@ class JobStore:
             "job_score_files": [],
             "candidates": [],
         }
+        allowed_file_ids = set(file_ids) if file_ids is not None else None
         for item in record.get("files", []):
             if item.get("status") != "DONE":
                 continue
-            source = self._safe_output_path(job_id, item, self.output_dir)
+            item_file_id = UUID(item["file_id"])
+            if allowed_file_ids is not None and item_file_id not in allowed_file_ids:
+                continue
+            try:
+                source = self._safe_output_path(job_id, item, self.output_dir)
+            except ValueError:
+                continue
+            item["anonymized_sha256"] = self._sha256(source)
             relative = f"candidates/{item['file_id']}.pdf"
             assets.append((source, relative, item))
             manifest["candidates"].append({"file_id": item["file_id"], "cv": relative, "score_files": []})
+        for item in record.get("files", []):
+            if item.get("status") != "DONE":
+                continue
+            if item.get("push_status") in {"pushed", "skipped_already_pushed"} and not item.get("output_deleted", False):
+                if not any(c["file_id"] == item["file_id"] for c in manifest["candidates"]):
+                    manifest["candidates"].append({"file_id": item["file_id"], "cv": f"candidates/{item['file_id']}.pdf", "score_files": []})
         candidate_manifest = {item["file_id"]: item for item in manifest["candidates"]}
 
         def add_attachment(attachment: dict[str, Any], relative: str, collection: list[dict[str, Any]] | None = None) -> None:
@@ -671,6 +876,8 @@ class JobStore:
         for attachment in attachments.get("job_scores", []):
             add_attachment(attachment, f"score-reports/job/{attachment['attachment_id']}{attachment['extension']}", manifest["job_score_files"])
         for candidate_id, score_files in (attachments.get("candidate_scores") or {}).items():
+            if allowed_file_ids is not None and UUID(candidate_id) not in allowed_file_ids:
+                continue
             target = candidate_manifest.get(candidate_id)
             if target is None:
                 continue
@@ -681,57 +888,100 @@ class JobStore:
                     target["score_files"],
                 )
 
+        if not assets:
+            raise HTTPException(status_code=409, detail="Job không có CV đã che hoặc tệp đính kèm nào để đẩy lên AWS.")
         remote_dirs = {str(Path(relative).parent).replace("\\", "/") for _source, relative, _owner in assets}
         if not all(self._remote_mkdir(config, f"{base_dir}/{directory}") for directory in remote_dirs):
-            raise HTTPException(status_code=502, detail="KhÃ´ng thá»ƒ táº¡o thÆ° má»¥c job trÃªn AWS.")
-        results: list[PushFileResult] = []
-        for source, relative, owner in assets:
-            filename = relative
-            checksum = self._sha256(source)
-            remote_path = f"{base_dir}/{relative}"
-            status = "failed"
-            error: str | None = None
-            try:
-                existing = self._remote_sha256(config, remote_path)
-                if existing == checksum:
-                    status = "skipped_already_pushed"
-                elif existing:
-                    error = "REMOTE_CHECKSUM_MISMATCH"
-                else:
-                    pushed, error = self._scp(config, source, remote_path)
-                    if pushed and self._remote_sha256(config, remote_path) == checksum:
-                        status = "pushed"
-                    elif pushed:
-                        error = "CHECKSUM_MISMATCH"
-                if owner is not None:
-                    owner["push_status"] = status
-                self._append_push_log(job_id, filename, checksum, actor_name, status, error)
-                results.append(PushFileResult(filename=filename, status=status, sha256=checksum, error=error))
-            except (OSError, ValueError) as exc:
-                error = str(exc) or "PUSH_VALIDATION_FAILED"
-                if owner is not None:
-                    owner["push_status"] = "failed"
-                self._append_push_log(job_id, filename, checksum, actor_name, "failed", error)
-                results.append(PushFileResult(filename=filename, status="failed", sha256=checksum, error=error))
-        if results and not any(result.status == "failed" for result in results):
-            manifest_path = self.attachment_root(job_id) / "manifest.json"
-            manifest_path.parent.mkdir(parents=True, exist_ok=True)
-            manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
-            manifest_remote = f"{base_dir}/manifest.json"
-            manifest_checksum = self._sha256(manifest_path)
-            existing = self._remote_sha256(config, manifest_remote)
-            if existing == manifest_checksum:
-                results.append(PushFileResult(filename="manifest.json", status="skipped_already_pushed", sha256=manifest_checksum))
-            elif existing:
-                results.append(PushFileResult(filename="manifest.json", status="failed", error="REMOTE_CHECKSUM_MISMATCH"))
+            raise HTTPException(status_code=502, detail="Không thể tạo thư mục job trên AWS.")
+        # Push manifest FIRST so the job appears immediately on AWS viewer with metadata and candidate list
+        manifest_path = self.attachment_root(job_id) / "manifest.json"
+        manifest_path.parent.mkdir(parents=True, exist_ok=True)
+        manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+        manifest_remote = f"{base_dir}/manifest.json"
+        manifest_checksum = self._sha256(manifest_path)
+        manifest_existing = self._remote_sha256(config, manifest_remote)
+        if manifest_existing == manifest_checksum:
+            manifest_result = PushFileResult(filename="manifest.json", status="skipped_already_pushed", sha256=manifest_checksum)
+        else:
+            pushed, error = self._scp(config, manifest_path, manifest_remote)
+            if pushed and self._remote_sha256(config, manifest_remote) == manifest_checksum:
+                manifest_result = PushFileResult(filename="manifest.json", status="pushed", sha256=manifest_checksum)
             else:
-                pushed, error = self._scp(config, manifest_path, manifest_remote)
-                if pushed and self._remote_sha256(config, manifest_remote) == manifest_checksum:
-                    results.append(PushFileResult(filename="manifest.json", status="pushed", sha256=manifest_checksum))
-                else:
-                    results.append(PushFileResult(filename="manifest.json", status="failed", error=error or "CHECKSUM_MISMATCH"))
-        self._save(record)
-        return results
+                manifest_result = PushFileResult(filename="manifest.json", status="failed", error=error or "CHECKSUM_MISMATCH")
+
+        total_assets = len(assets)
+        with self._lock:
+            self._push_status[job_id] = {
+                "is_pushing": True,
+                "progress": 0,
+                "status_text": f"Đang chuẩn bị đẩy {total_assets} CV lên AWS...",
+                "total": total_assets,
+                "current": 0,
+                "failed": 0,
+                "done": 0,
+            }
+        results: list[PushFileResult] = []
+        try:
+            for idx, (source, relative, owner) in enumerate(assets):
+                filename = relative
+                checksum = self._sha256(source)
+                remote_path = f"{base_dir}/{relative}"
+                status = "failed"
+                error: str | None = None
+                try:
+                    existing = self._remote_sha256(config, remote_path)
+                    if existing == checksum:
+                        status = "skipped_already_pushed"
+                    elif existing:
+                        error = "REMOTE_CHECKSUM_MISMATCH"
+                    else:
+                        pushed, error = self._scp(config, source, remote_path)
+                        if pushed and self._remote_sha256(config, remote_path) == checksum:
+                            status = "pushed"
+                        elif pushed:
+                            error = "CHECKSUM_MISMATCH"
+                    if owner is not None:
+                        owner["push_status"] = status
+                    self._append_push_log(job_id, filename, checksum, actor_name, status, error)
+                    results.append(PushFileResult(filename=filename, status=status, sha256=checksum, error=error))
+                except (OSError, ValueError) as exc:
+                    error = str(exc) or "PUSH_VALIDATION_FAILED"
+                    if owner is not None:
+                        owner["push_status"] = "failed"
+                    self._append_push_log(job_id, filename, checksum, actor_name, "failed", error)
+                    results.append(PushFileResult(filename=filename, status="failed", sha256=checksum, error=error))
+                current = idx + 1
+                percent = int((current / total_assets) * 100)
+                with self._lock:
+                    st = self._push_status.get(job_id)
+                    if st:
+                        st["current"] = current
+                        st["progress"] = percent
+                        st["status_text"] = f"Đang đẩy CV {current}/{total_assets}..."
+                        if status in {"pushed", "skipped_already_pushed"}:
+                            st["done"] += 1
+                        else:
+                            st["failed"] += 1
+            results.append(manifest_result)
+            self._save(record)
+            failed_count = sum(1 for r in results if r.status == "failed")
+            done_count = sum(1 for r in results if r.status in {"pushed", "skipped_already_pushed"})
+            msg = f"Đã đẩy một phần ({failed_count} file lỗi)" if failed_count else f"Hoàn tất đẩy toàn bộ {done_count} CV lên AWS!"
+            with self._lock:
+                self._push_status[job_id] = {
+                    "is_pushing": False,
+                    "progress": 100,
+                    "status_text": msg,
+                    "total": total_assets,
+                    "current": total_assets,
+                    "failed": failed_count,
+                    "done": done_count,
+                }
+            return results
+        finally:
+            with self._lock:
+                if self._push_status.get(job_id, {}).get("is_pushing"):
+                    self._push_status[job_id]["is_pushing"] = False
 
 
 def _run_job_process(root: str, job_id: str) -> None:
@@ -755,6 +1005,7 @@ def _response(record: dict[str, Any]) -> JobResponse:
             output_name=item.get("output_name"),
             reason=item.get("reason"),
             score_attachment_count=len((attachments.get("candidate_scores") or {}).get(item["file_id"], [])),
+            is_cached=bool(item.get("is_cached", False)),
         )
 
     return JobResponse(
@@ -774,10 +1025,30 @@ def _storage_response(record: dict[str, Any], store: JobStore) -> StorageJobResp
     job_id = UUID(record["job_id"])
     attachments = record.get("attachments") or {}
     candidate_scores = attachments.get("candidate_scores") or {}
+    duplicate_groups: dict[str, list[dict[str, Any]]] = {}
     for item in record.get("files", []):
         file_id = UUID(item["file_id"])
         raw_path = store._job_dir(job_id) / f"{file_id}{item.get('extension', '')}"
         output_path = store.output_dir / str(job_id) / f"{file_id}.pdf"
+        if not item.get("raw_sha256") and raw_path.is_file():
+            item["raw_sha256"] = store._sha256(raw_path)
+        if not item.get("anonymized_sha256") and output_path.is_file():
+            item["anonymized_sha256"] = store._sha256(output_path)
+        checksum = item.get("raw_sha256") or item.get("anonymized_sha256")
+        is_active = (raw_path.is_file() and not item.get("raw_deleted", False)) or (output_path.is_file() and not item.get("output_deleted", False))
+        if checksum and is_active:
+            duplicate_groups.setdefault(str(checksum), []).append(item)
+
+    for item in record.get("files", []):
+        file_id = UUID(item["file_id"])
+        raw_path = store._job_dir(job_id) / f"{file_id}{item.get('extension', '')}"
+        output_path = store.output_dir / str(job_id) / f"{file_id}.pdf"
+        checksum = item.get("raw_sha256") or item.get("anonymized_sha256")
+        is_active = (raw_path.is_file() and not item.get("raw_deleted", False)) or (output_path.is_file() and not item.get("output_deleted", False))
+        group = duplicate_groups.get(str(checksum), []) if checksum else []
+        is_dup = is_active and len(group) > 1
+        other_dup_id = next((UUID(other["file_id"]) for other in group if other["file_id"] != item["file_id"]), None) if is_dup else None
+
         files.append(
             StorageFileResponse(
                 file_id=file_id,
@@ -785,11 +1056,18 @@ def _storage_response(record: dict[str, Any], store: JobStore) -> StorageJobResp
                 status=item.get("status", "FAILED"),
                 output_name=item.get("output_name"),
                 push_status=item.get("push_status"),
+                duplicate_group=(str(checksum)[:12] if is_dup else None),
+                duplicate_count=len(group),
+                is_duplicate=is_dup,
+                duplicate_of=other_dup_id,
                 raw_available=raw_path.is_file() and not item.get("raw_deleted", False),
                 anonymized_available=output_path.is_file() and not item.get("output_deleted", False),
-            score_attachment_count=len(candidate_scores.get(item["file_id"], [])),
+                score_attachment_count=len(candidate_scores.get(item["file_id"], [])),
+                is_cached=bool(item.get("is_cached", False)),
+                cached_from_job=UUID(item["cached_from_job"]) if item.get("cached_from_job") else None,
             )
         )
+    push_state = store.get_push_status(job_id)
     return StorageJobResponse(
         job_id=job_id,
         status=_public_status(record),
@@ -798,6 +1076,12 @@ def _storage_response(record: dict[str, Any], store: JobStore) -> StorageJobResp
         job_title=record.get("job_title"),
         jd_available=bool(attachments.get("jd")),
         job_score_file_count=len(attachments.get("job_scores", [])),
+        is_pushing=push_state.get("is_pushing", False),
+        push_progress=push_state.get("progress", 0),
+        push_status_text=push_state.get("status_text"),
+        push_total=push_state.get("total", 0),
+        push_done=push_state.get("done", 0),
+        push_failed=push_state.get("failed", 0),
     )
 
 
@@ -815,7 +1099,13 @@ def create_app(store: JobStore | None = None) -> FastAPI:
 
     @app.post("/storage/push", response_model=PushJobResponse)
     def push_storage_job(payload: PushJobRequest) -> PushJobResponse:
-        results = job_store.push_job(payload.job_id, payload.actor)
+        if payload.background:
+            job_store.start_push_job_background(payload.job_id, payload.actor, payload.file_ids)
+            return PushJobResponse(
+                job_id=payload.job_id,
+                results=[PushFileResult(filename="background", status="started")],
+            )
+        results = job_store.push_job(payload.job_id, payload.actor, payload.file_ids)
         return PushJobResponse(job_id=payload.job_id, results=results)
 
     @app.post("/jobs", response_model=JobResponse, status_code=202)
@@ -885,6 +1175,7 @@ def create_app(store: JobStore | None = None) -> FastAPI:
                     continue
                 target = job_dir / f"{file_id}{suffix}"
                 size = 0
+                hasher = hashlib.sha256()
                 with target.open("wb") as handle:
                     while chunk := await upload.read(1024 * 1024):
                         size += len(chunk)
@@ -896,8 +1187,10 @@ def create_app(store: JobStore | None = None) -> FastAPI:
                         if total_size > MAX_BATCH_BYTES:
                             raise HTTPException(status_code=413, detail="Tổng dung lượng mỗi đợt tối đa là 1 GB.")
                         handle.write(chunk)
+                        hasher.update(chunk)
                 await upload.close()
                 if item["status"] != "FAILED":
+                    item["raw_sha256"] = hasher.hexdigest()
                     job_store.storage.put_file(
                         job_store.storage.raw_bucket,
                         job_store.storage.raw_key(str(job_id), str(file_id), suffix),

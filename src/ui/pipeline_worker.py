@@ -37,6 +37,18 @@ def _repo_root() -> Path:
     return Path(__file__).resolve().parents[2]
 
 
+def _submission_exists(conn, submission_id: str) -> bool:
+    return conn.execute("select 1 from submissions where id=?", (submission_id,)).fetchone() is not None
+
+
+def _remove_artifacts(*paths: Path) -> None:
+    for path in paths:
+        try:
+            path.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
 def process_submission(submission_id: str, *, db_path: Path, runtime: Path, start_at: str = "ANONYMIZING") -> None:
     """Process one submission synchronously in a background task."""
     import sqlite3
@@ -75,6 +87,9 @@ def process_submission(submission_id: str, *, db_path: Path, runtime: Path, star
             ).fetchone()
             if cached and Path(cached["anonymized_path"] or "").is_file() and Path(cached["extracted_path"] or "").is_file():
                 shutil.copy2(cached["anonymized_path"], anonymized)
+                if not _submission_exists(conn, submission_id):
+                    _remove_artifacts(anonymized, extracted)
+                    return
                 conn.execute("update submissions set anonymized_path=?,updated_at=? where id=?", (str(anonymized), _now(), submission_id))
                 conn.commit()
             else:
@@ -97,6 +112,9 @@ def process_submission(submission_id: str, *, db_path: Path, runtime: Path, star
                 finally:
                     if converted_pdf is not None:
                         converted_pdf.unlink(missing_ok=True)
+                if not _submission_exists(conn, submission_id):
+                    _remove_artifacts(anonymized, extracted)
+                    return
                 conn.execute("update submissions set anonymized_path=?,updated_at=? where id=?", (str(anonymized), _now(), submission_id))
                 conn.commit()
             _set_status(conn, submission_id, "ANONYMIZED")
@@ -131,6 +149,9 @@ def process_submission(submission_id: str, *, db_path: Path, runtime: Path, star
         if errors:
             raise RuntimeError("INVALID_EXTRACTION: " + "; ".join(errors))
         if start_at in {"ANONYMIZING", "EXTRACTING"}:
+            if not _submission_exists(conn, submission_id):
+                _remove_artifacts(anonymized, extracted)
+                return
             extracted.parent.mkdir(parents=True, exist_ok=True)
             extracted.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
             conn.execute(
@@ -151,6 +172,9 @@ def process_submission(submission_id: str, *, db_path: Path, runtime: Path, star
         if not isinstance(jd, dict):
             raise RuntimeError("JD_NOT_NORMALIZED")
         score = score_cv(payload, jd)
+        if not _submission_exists(conn, submission_id):
+            _remove_artifacts(anonymized, extracted)
+            return
         conn.execute(
             "update submissions set score=?,score_json=?,status=?,last_error=null,updated_at=? where id=?",
             (score.get("score"), json.dumps(score, ensure_ascii=False), "DONE", _now(), submission_id),

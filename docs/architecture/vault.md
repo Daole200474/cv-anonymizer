@@ -8,21 +8,21 @@ The current server design is a single-node Vault instance with TLS, Raft integra
 
 ## Compose modes
 
-Do not run `docker-compose.yml` by itself: it deliberately fails closed when storage credentials are missing. Choose exactly one override:
+Do not run `deploy/compose/docker-compose.yml` by itself: it deliberately fails closed when storage credentials are missing. Choose exactly one override:
 
 ```bash
 # Developer machine only; reads ignored local .env values.
-docker compose -f docker-compose.yml -f docker-compose.local.yml up -d
+docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.local.yml up -d
 
 # Server; Vault Agents provide all service credentials.
-sudo docker compose -f docker-compose.yml -f docker-compose.vault.yml up -d
+sudo docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.vault.yml up -d
 ```
 
 The Vault override never reads `.env` for web, storage, or API credentials.
 
 ## Web sidecar
 
-`docker-compose.vault.yml` is an opt-in production override for the recruiter web service. It starts one Vault Agent dedicated to `web`:
+`deploy/compose/docker-compose.vault.yml` is an opt-in production override for the recruiter web service. It starts one Vault Agent dedicated to `web`:
 
 ```text
 Vault Agent (AppRole: cv-anonymizer-web)
@@ -76,6 +76,19 @@ private `api.json`; they must not be injected from the server `.env` file.
 `/run/secrets/company-push-key`), not the private-key content. Keep the
 private key and `known_hosts` as read-only server mounts, out of Git and out of
 Vault. The AWS host must trust that key, and host-key checking remains strict.
+
+On the company server, create the two files under a root-owned directory and
+set their **absolute host paths** only in the ignored deployment `.env` file:
+
+```dotenv
+PUSH_SSH_KEY_FILE=/opt/cv-anonymizer/secrets/company-push-key
+PUSH_SSH_KNOWN_HOSTS_FILE=/opt/cv-anonymizer/secrets/company-known_hosts
+```
+
+`deploy/compose/docker-compose.vault.yml` mounts these files read-only at
+`/run/secrets/company-push-key` and `/run/secrets/company-known_hosts`. The
+API explicitly uses that `known_hosts` file with strict host-key checking. Do
+not copy either file into the repository, a Docker image, or Vault.
 
 ## One-time AppRole bootstrap
 
@@ -144,12 +157,12 @@ Do not print, commit, or send the Secret ID. It has a 30-day TTL in the current 
 From the repository root on the server:
 
 ```bash
-sudo docker compose -f docker-compose.yml -f docker-compose.vault.yml config -q
-sudo docker compose -f docker-compose.yml -f docker-compose.vault.yml up -d \
+sudo docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.vault.yml config -q
+sudo docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.vault.yml up -d \
   storage-vault-agent api-vault-agent web-vault-agent
-sudo docker compose -f docker-compose.yml -f docker-compose.vault.yml up -d --no-deps --force-recreate \
+sudo docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.vault.yml up -d --no-deps --force-recreate \
   storage api web
-sudo docker compose -f docker-compose.yml -f docker-compose.vault.yml logs --tail=100 \
+sudo docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.vault.yml logs --tail=100 \
   storage-vault-agent api-vault-agent web-vault-agent storage api web
 ```
 

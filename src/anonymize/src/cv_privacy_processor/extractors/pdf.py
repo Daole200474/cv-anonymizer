@@ -146,7 +146,7 @@ def extract_pdf(path: Path, max_pages: int, ocr_languages: str = "vie+eng") -> l
                         )
                     )
             else:
-                blocks.append(ExtractedBlock(page=index, block_type="unreadable", text="", extraction_method="unreadable"))
+                blocks.append(ExtractedBlock(page=index, block_type="blank_page", text="", extraction_method="blank_page"))
             if image_heavy:
                 blocks.append(
                     ExtractedBlock(

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import io
+import json
 import hashlib
 import subprocess
 import time
@@ -233,3 +234,308 @@ def test_push_done_job_uses_scp_checksum_and_is_idempotent(tmp_path: Path, monke
     assert skipped.status_code == 200
     assert skipped.json()["results"][0]["status"] == "skipped_already_pushed"
     assert all(args[0] == "ssh" for args in calls)
+
+
+def test_push_allows_partial_failure_job_with_successful_files(tmp_path: Path, monkeypatch):
+    runtime = tmp_path / "runtime"
+    client = TestClient(create_app(JobStore(runtime)))
+    response = client.post(
+        "/jobs",
+        files=[
+            ("files", ("good.pdf", _synthetic_pdf(), "application/pdf")),
+            ("files", ("bad.pdf", b"corrupted bytes", "application/pdf")),
+        ],
+        data={
+            "redact_school": "true",
+            "redact_company": "true",
+            "redact_dob": "true",
+            "redact_gender": "true",
+        },
+    )
+    assert response.status_code == 202
+    job_id = response.json()["job_id"]
+    job_payload = _wait_for_done(client, job_id)
+    assert job_payload["status"] == "FAILED"
+
+    monkeypatch.setenv("PUSH_AWS_HOST", "203.0.113.10")
+    monkeypatch.setenv("PUSH_AWS_USER", "ec2-user")
+    monkeypatch.setenv("PUSH_AWS_DIR", "/home/ec2-user/data/anonymized")
+    monkeypatch.setenv("PUSH_KEY_PATH", "/home/devops/.ssh/company-push-key")
+    remote_hashes: dict[str, str] = {}
+
+    def fake_run(args, **kwargs):
+        if args[0] == "scp":
+            remote_path = str(args[-1]).split(":", 1)[1]
+            remote_hashes[remote_path] = hashlib.sha256(Path(args[-2]).read_bytes()).hexdigest()
+            return subprocess.CompletedProcess(args, 0, "", "")
+        command = str(args[-1])
+        if command.startswith("mkdir -p"):
+            return subprocess.CompletedProcess(args, 0, "", "")
+        for remote_path, remote_checksum in remote_hashes.items():
+            if remote_path in command:
+                return subprocess.CompletedProcess(args, 0, f"{remote_checksum}  remote\n", "")
+        return subprocess.CompletedProcess(args, 1, "", "not found")
+
+    monkeypatch.setattr("cv_privacy_processor.api.subprocess.run", fake_run)
+    pushed = client.post("/storage/push", json={"job_id": job_id, "actor": "dao"})
+    assert pushed.status_code == 200
+    results = pushed.json()["results"]
+    assert any(r["filename"].startswith("candidates/") and r["status"] == "pushed" for r in results)
+    assert any(r["filename"] == "manifest.json" and r["status"] == "pushed" for r in results)
+
+def test_duplicate_detection_and_resolution(tmp_path: Path):
+    runtime = tmp_path / "runtime"
+    client = TestClient(create_app(JobStore(runtime)))
+    pdf_bytes = _synthetic_pdf()
+    response = client.post(
+        "/jobs",
+        files=[
+            ("files", ("cv1.pdf", pdf_bytes, "application/pdf")),
+            ("files", ("cv2.pdf", pdf_bytes, "application/pdf")),
+        ],
+        data={
+            "redact_school": "true",
+            "redact_company": "true",
+            "redact_dob": "true",
+            "redact_gender": "true",
+        },
+    )
+    assert response.status_code == 202
+    job_id = response.json()["job_id"]
+    _wait_for_done(client, job_id)
+
+    storage = client.get("/storage/jobs")
+    assert storage.status_code == 200
+    job_item = next(j for j in storage.json()["jobs"] if j["job_id"] == job_id)
+    files = job_item["files"]
+    assert len(files) == 2
+    assert all(f["is_duplicate"] is True for f in files)
+    assert all(f["duplicate_count"] == 2 for f in files)
+    assert files[0]["duplicate_group"] == files[1]["duplicate_group"]
+    assert files[0]["duplicate_of"] == files[1]["file_id"]
+
+    del_resp = client.delete(f"/jobs/{job_id}/anonymized/{files[0]['file_id']}")
+    assert del_resp.status_code == 204
+    client.delete(f"/jobs/{job_id}/raw/{files[0]['file_id']}")
+
+    storage_after = client.get("/storage/jobs")
+    job_after = next(j for j in storage_after.json()["jobs"] if j["job_id"] == job_id)
+    rem_file = next(f for f in job_after["files"] if f["file_id"] == files[1]["file_id"])
+    assert rem_file["is_duplicate"] is False
+    assert rem_file["duplicate_count"] == 1
+
+
+def test_selective_push_with_file_ids(tmp_path: Path, monkeypatch):
+    runtime = tmp_path / "runtime"
+    client = TestClient(create_app(JobStore(runtime)))
+    response = client.post(
+        "/jobs",
+        files=[
+            ("files", ("cv1.pdf", _synthetic_pdf(), "application/pdf")),
+            ("files", ("cv2.pdf", _synthetic_pdf(), "application/pdf")),
+        ],
+        data={
+            "redact_school": "true",
+            "redact_company": "true",
+            "redact_dob": "true",
+            "redact_gender": "true",
+        },
+    )
+    assert response.status_code == 202
+    job_id = response.json()["job_id"]
+    job_payload = _wait_for_done(client, job_id)
+    file_ids = [f["file_id"] for f in job_payload["files"]]
+
+    monkeypatch.setenv("PUSH_AWS_HOST", "203.0.113.10")
+    monkeypatch.setenv("PUSH_AWS_USER", "ec2-user")
+    monkeypatch.setenv("PUSH_AWS_DIR", "/home/ec2-user/data/anonymized")
+    monkeypatch.setenv("PUSH_KEY_PATH", "/home/devops/.ssh/company-push-key")
+    remote_hashes: dict[str, str] = {}
+    saved_manifests: list[dict] = []
+
+    def fake_run(args, **kwargs):
+        if args[0] == "scp":
+            source_file = Path(args[-2])
+            remote_path = str(args[-1]).split(":", 1)[1]
+            content = source_file.read_bytes()
+            remote_hashes[remote_path] = hashlib.sha256(content).hexdigest()
+            if source_file.name == "manifest.json":
+                saved_manifests.append(json.loads(content.decode("utf-8")))
+            return subprocess.CompletedProcess(args, 0, "", "")
+        command = str(args[-1])
+        if command.startswith("mkdir -p"):
+            return subprocess.CompletedProcess(args, 0, "", "")
+        for remote_path, remote_checksum in remote_hashes.items():
+            if remote_path in command:
+                return subprocess.CompletedProcess(args, 0, f"{remote_checksum}  remote\n", "")
+        return subprocess.CompletedProcess(args, 1, "", "not found")
+
+    monkeypatch.setattr("cv_privacy_processor.api.subprocess.run", fake_run)
+
+    push1 = client.post("/storage/push", json={"job_id": job_id, "file_ids": [file_ids[0]]})
+    assert push1.status_code == 200
+    assert len(saved_manifests) == 1
+    assert [c["file_id"] for c in saved_manifests[0]["candidates"]] == [file_ids[0]]
+
+    push2 = client.post("/storage/push", json={"job_id": job_id, "file_ids": [file_ids[1]]})
+    assert push2.status_code == 200
+    assert len(saved_manifests) == 2
+    assert set(c["file_id"] for c in saved_manifests[1]["candidates"]) == set(file_ids)
+
+def test_push_in_background_updates_push_status_and_completes(tmp_path: Path, monkeypatch):
+    runtime = tmp_path / "runtime"
+    store = JobStore(runtime)
+    client = TestClient(create_app(store))
+    response = client.post(
+        "/jobs",
+        files=[
+            ("files", ("first.pdf", _synthetic_pdf(), "application/pdf")),
+        ],
+        data={
+            "redact_school": "true",
+            "redact_company": "true",
+            "redact_dob": "true",
+            "redact_gender": "true",
+        },
+    )
+    job_id = response.json()["job_id"]
+    _wait_for_done(client, job_id)
+
+    monkeypatch.setenv("PUSH_AWS_HOST", "203.0.113.10")
+    monkeypatch.setenv("PUSH_AWS_USER", "ec2-user")
+    monkeypatch.setenv("PUSH_AWS_DIR", "/home/ec2-user/data/anonymized")
+    monkeypatch.setenv("PUSH_KEY_PATH", str(tmp_path / "key"))
+    monkeypatch.setenv("PUSH_KNOWN_HOSTS_PATH", str(tmp_path / "known_hosts"))
+    (tmp_path / "key").write_text("fake-key", encoding="utf-8")
+    (tmp_path / "known_hosts").write_text("fake-host", encoding="utf-8")
+
+    remote_hashes = {}
+
+    def fake_run(args, **kwargs):
+        if args[0] == "scp":
+            source_file = Path(args[-2])
+            remote_path = args[-1].split(":")[-1]
+            content = source_file.read_bytes()
+            remote_hashes[remote_path] = hashlib.sha256(content).hexdigest()
+            return subprocess.CompletedProcess(args, 0, "", "")
+        command = str(args[-1])
+        if command.startswith("mkdir -p"):
+            return subprocess.CompletedProcess(args, 0, "", "")
+        for remote_path, remote_checksum in remote_hashes.items():
+            if remote_path in command:
+                return subprocess.CompletedProcess(args, 0, f"{remote_checksum}  remote\n", "")
+        return subprocess.CompletedProcess(args, 1, "", "not found")
+
+    monkeypatch.setattr("cv_privacy_processor.api.subprocess.run", fake_run)
+
+    push_bg = client.post("/storage/push", json={"job_id": job_id, "background": True})
+    assert push_bg.status_code == 200
+    assert push_bg.json()["results"][0]["status"] == "started"
+
+    target = None
+    for _ in range(50):
+        jobs_res = client.get("/storage/jobs").json()["jobs"]
+        target = next(j for j in jobs_res if j["job_id"] == job_id)
+        if not target["is_pushing"] and target["push_progress"] == 100:
+            break
+        time.sleep(0.05)
+
+    assert target is not None
+    assert target["push_progress"] == 100
+    assert "Hoàn tất" in target["push_status_text"]
+    assert target["files"][0]["push_status"] in {"pushed", "skipped_already_pushed"}
+
+def test_cross_job_deduplication_cache(tmp_path: Path):
+    runtime = tmp_path / "runtime"
+    store = JobStore(runtime)
+    client = TestClient(create_app(store))
+
+    pdf_a = _synthetic_pdf()
+    doc_b = pymupdf.open()
+    doc_b.new_page().insert_text((72, 72), "Email: candidate_b@example.test\nSkills: Java")
+    pdf_b = doc_b.tobytes()
+    doc_b.close()
+
+    resp1 = client.post(
+        "/jobs",
+        files=[
+            ("files", ("cv_a.pdf", pdf_a, "application/pdf")),
+            ("files", ("cv_b.pdf", pdf_b, "application/pdf")),
+        ],
+        data={
+            "redact_school": "true",
+            "redact_company": "true",
+            "redact_dob": "true",
+            "redact_gender": "true",
+        },
+    )
+    assert resp1.status_code == 202
+    job1_id = resp1.json()["job_id"]
+    job1_data = _wait_for_done(client, job1_id)
+    assert job1_data["status"] == "DONE"
+    assert all(f["is_cached"] is False for f in job1_data["files"])
+
+    # Delete raw CVs of Job 1 to simulate privacy cleanup
+    del_resp = client.delete(f"/jobs/{job1_id}/raw")
+    assert del_resp.status_code == 204
+
+    # Job 2: upload cv_a again (same content), plus a new cv_c
+    doc_c = pymupdf.open()
+    doc_c.new_page().insert_text((72, 72), "Email: candidate_c@example.test\nSkills: C++")
+    pdf_c = doc_c.tobytes()
+    doc_c.close()
+
+    resp2 = client.post(
+        "/jobs",
+        files=[
+            ("files", ("cv_a_renamed.pdf", pdf_a, "application/pdf")),
+            ("files", ("cv_c.pdf", pdf_c, "application/pdf")),
+        ],
+        data={
+            "redact_school": "true",
+            "redact_company": "true",
+            "redact_dob": "true",
+            "redact_gender": "true",
+        },
+    )
+    assert resp2.status_code == 202
+    job2_id = resp2.json()["job_id"]
+    job2_data = _wait_for_done(client, job2_id)
+    assert job2_data["status"] == "DONE"
+
+    files2 = job2_data["files"]
+    cached_file = next(f for f in files2 if f["is_cached"] is True)
+    fresh_file = next(f for f in files2 if f["is_cached"] is False)
+
+    assert cached_file["status"] == "DONE"
+    assert fresh_file["status"] == "DONE"
+
+    storage = client.get("/storage/jobs").json()
+    job2_storage = next(j for j in storage["jobs"] if j["job_id"] == job2_id)
+    st_cached = next(f for f in job2_storage["files"] if f["file_id"] == cached_file["file_id"])
+    assert st_cached["is_cached"] is True
+    assert str(st_cached["cached_from_job"]) == job1_id
+
+    dl_resp = client.get(f"/jobs/{job2_id}/download/{cached_file['file_id']}")
+    assert dl_resp.status_code == 200
+    assert len(dl_resp.content) > 0
+
+    # Job 3: upload cv_a with DIFFERENT policy (redact_school=false)
+    resp3 = client.post(
+        "/jobs",
+        files=[
+            ("files", ("cv_a_diff_policy.pdf", pdf_a, "application/pdf")),
+        ],
+        data={
+            "redact_school": "false",
+            "redact_company": "true",
+            "redact_dob": "true",
+            "redact_gender": "true",
+        },
+    )
+    assert resp3.status_code == 202
+    job3_id = resp3.json()["job_id"]
+    job3_data = _wait_for_done(client, job3_id)
+    assert job3_data["status"] == "DONE"
+    assert job3_data["files"][0]["is_cached"] is False
+

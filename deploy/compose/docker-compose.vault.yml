@@ -1,5 +1,5 @@
 # Production override: inject recruiter credentials with a Vault Agent sidecar.
-# Use with: docker compose -f docker-compose.yml -f docker-compose.vault.yml up -d
+# Use with: docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.vault.yml up -d
 #
 # The external volumes are provisioned on the server. They are deliberately not
 # created by Compose so a normal `down -v` cannot remove AppRole bootstrap data.
@@ -9,7 +9,7 @@ services:
     restart: unless-stopped
     command: vault agent -config=/vault/config/storage-agent.hcl
     volumes:
-      - ./deploy/vault/storage-agent.hcl:/vault/config/storage-agent.hcl:ro
+      - ../vault/storage-agent.hcl:/vault/config/storage-agent.hcl:ro
       - /opt/vault/bootstrap/ca.crt:/vault/tls/ca.crt:ro
       - storage_vault_bootstrap:/vault/bootstrap:ro
       - storage_vault_secrets:/vault/secrets
@@ -19,7 +19,7 @@ services:
     restart: unless-stopped
     command: vault agent -config=/vault/config/api-agent.hcl
     volumes:
-      - ./deploy/vault/api-agent.hcl:/vault/config/api-agent.hcl:ro
+      - ../vault/api-agent.hcl:/vault/config/api-agent.hcl:ro
       - /opt/vault/bootstrap/ca.crt:/vault/tls/ca.crt:ro
       - api_vault_bootstrap:/vault/bootstrap:ro
       - api_vault_secrets:/vault/secrets
@@ -42,6 +42,12 @@ services:
         condition: service_started
     volumes:
       - api_vault_secrets:/vault/secrets:ro
+      # Server-only SSH assets for the company-to-AWS transfer. Their host
+      # paths come from the ignored production .env file; never commit them.
+      - ${PUSH_SSH_KEY_FILE:?Set PUSH_SSH_KEY_FILE in the server .env}:/run/secrets/company-push-key:ro
+      - ${PUSH_SSH_KNOWN_HOSTS_FILE:?Set PUSH_SSH_KNOWN_HOSTS_FILE in the server .env}:/run/secrets/company-known_hosts:ro
+    environment:
+      PUSH_KNOWN_HOSTS_PATH: /run/secrets/company-known_hosts
     command:
       - python
       - -c
@@ -68,7 +74,7 @@ services:
     # The Vault image entrypoint recognizes `server`, but not bare `agent`.
     command: vault agent -config=/vault/config/web-agent.hcl
     volumes:
-      - ./deploy/vault/web-agent.hcl:/vault/config/web-agent.hcl:ro
+      - ../vault/web-agent.hcl:/vault/config/web-agent.hcl:ro
       - /opt/vault/bootstrap/ca.crt:/vault/tls/ca.crt:ro
       - web_vault_bootstrap:/vault/bootstrap:ro
       - web_vault_secrets:/vault/secrets

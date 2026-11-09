@@ -3,13 +3,13 @@
 # once Vault Agent deployment is enabled.
 services:
   storage:
-    env_file: .env
+    env_file: ../../.env
     environment:
       RUSTFS_ACCESS_KEY: ${MINIO_ROOT_USER}
       RUSTFS_SECRET_KEY: ${MINIO_ROOT_PASSWORD}
 
   api:
-    env_file: .env
+    env_file: ../../.env
 
   web:
     environment:
