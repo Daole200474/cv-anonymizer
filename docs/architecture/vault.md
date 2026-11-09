@@ -1,5 +1,9 @@
 # Vault deployment
 
+> [!NOTE]
+> Configuration files for Vault Agent sidecars are located at [`deploy/vault/`](../../deploy/vault/README.md).
+> Docker Compose production override is defined at [`deploy/compose/docker-compose.vault.yml`](../../deploy/compose/docker-compose.vault.yml).
+
 ## Scope
 
 This project uses HashiCorp Vault to keep deployment secrets out of Git, `.env`, and the Docker Compose definition. Vault is not a CV, PDF, mapping-file, or runtime-data store.

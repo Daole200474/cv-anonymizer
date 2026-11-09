@@ -1,40 +1,19 @@
-# report
+# Báo cáo và tài liệu nghiên cứu (Report & Academic Materials)
 
-## 1. What does this directory do? / Thư mục này làm gì?
+Thư mục này quản lý toàn bộ báo cáo nghiên cứu, slide thuyết trình, biểu đồ minh họa và danh mục tài liệu tham khảo cho đề tài Khóa luận tốt nghiệp: **"Hệ thống hỗ trợ tuyển dụng công bằng bằng phương pháp ẩn danh và so khớp CV–JD"**.
 
-This directory is reserved for local research reports, presentation slides, and figures.
+## Cấu trúc thư mục
 
-Thư mục này dành cho báo cáo nghiên cứu, slide thuyết trình và hình minh họa local.
+- [`information/`](information/project_info.md): Thông tin chi tiết đề tài, tác giả (Lê Thành Đạo, Ngô Văn Ninh), GVHD (ThS. Nguyễn Ngọc Lễ) và chuyên ngành.
+- [`slides/`](slides/): Slide thuyết trình các giai đoạn báo cáo khóa luận.
+- [`papers/`](papers/README.md): Danh mục tài liệu tham khảo và bài báo khoa học chuyên ngành, tổng hợp chi tiết trong workbook [`papers/references.xlsx`](papers/references.xlsx) qua 4 module (`anonymize`, `extract`, `scoring`, `ui`).
+- [`image/`](image/): Logo dự án (bản chính thức và rút gọn), sơ đồ kiến trúc hệ thống phục vụ báo cáo.
 
-## 2. What does this directory contain? / Thư mục này chứa những gì?
+## Quy tắc dữ liệu báo cáo
 
-- [slides/](slides/) — presentation files / file slide.
-- [figures/](figures/) — figures and charts / hình và biểu đồ.
-- [papers/](papers/) — literature organized in four module folders and one shared `references.xlsx` workbook / tài liệu chia theo bốn module và một workbook `references.xlsx` dùng chung.
-
-## 3. How do I use it? / Sử dụng như thế nào?
-
-Keep generated or sensitive report artifacts local unless they are synthetic and explicitly approved for Git. Follow [AGENTS.md](../AGENTS.md) before committing.
-
-Giữ artifact báo cáo sinh ra hoặc nhạy cảm ở local trừ khi là synthetic và được duyệt để commit. Đọc [AGENTS.md](../AGENTS.md) trước khi commit.
-
-Paper PDFs are kept local by default because publication licenses may restrict redistribution. Commit only metadata, DOI/links, and analysis notes unless the paper license explicitly permits redistribution.
-
-## Reproducible synthetic evaluation
-
-The repository includes a small, fully synthetic direct-PII benchmark at
-[`data/samples/synthetic_pii_eval.json`](../data/samples/synthetic_pii_eval.json).
-Run the evaluation from the repository root:
-
-```powershell
-.\src\anonymize\.venv\Scripts\python.exe .\src\anonymize\scripts\evaluate_synthetic.py
-```
-
-It prints per-entity and micro precision, recall and F1 without reading or
-writing private runtime data. At the committed baseline, the nine synthetic
-labels produce 1.0000 micro precision, recall and F1. This is a regression
-benchmark, not a claim of equivalent performance on real CVs. Any experiment
-on real documents remains local and must report its sample selection, manual
-labeling method, policy configuration and limitations.
-
-Mặc định chỉ giữ PDF bài báo ở máy local vì giấy phép xuất bản có thể hạn chế việc phân phối lại. Chỉ commit metadata, DOI/link và ghi chú phân tích, trừ khi giấy phép cho phép chia sẻ.
+1. **Bảo mật PII:** Không đưa CV thật, thông tin cá nhân của ứng viên hoặc dữ liệu runtime nhạy cảm vào các slide hay tài liệu báo cáo.
+2. **Tài liệu học thuật:** Các file PDF bài báo nghiên cứu chỉ lưu trữ cục bộ (local) trên máy cá nhân theo quy định bản quyền học thuật; Git chỉ lưu trữ file phân tích tổng hợp metadata [`papers/references.xlsx`](papers/references.xlsx).
+3. **Thực nghiệm mẫu:** Đánh giá độ chính xác (Precision, Recall, F1) trên dữ liệu tổng hợp (synthetic) có thể chạy kiểm chứng lại bất kỳ lúc nào bằng lệnh:
+   ```powershell
+   .\src\anonymize\.venv\Scripts\python.exe .\src\anonymize\scripts\evaluate_synthetic.py
+   ```

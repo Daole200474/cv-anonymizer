@@ -7,7 +7,7 @@ from pathlib import Path
 EXTRACT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(EXTRACT_ROOT / "src"))
 
-from cv_extraction.extractor import extract_directory
+from cv_extraction.extractor import extract_directory  # noqa: E402
 
 BASE_DIR = EXTRACT_ROOT
 

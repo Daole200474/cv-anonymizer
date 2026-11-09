@@ -1,5 +1,10 @@
 # Quy định che và giữ thông tin trên CV (CV Redaction Policy)
 
+> [!IMPORTANT]
+> **Phân định vai trò:** Đây là tài liệu **Thiết kế kiến trúc và Đặc tả quy tắc (Design & Specification)** cho module Anonymize.
+> Để xem hướng dẫn cài đặt, thiết lập môi trường và lệnh chạy thực tế (**How-to-run / Operational Guide**), vui lòng xem tại [`src/anonymize/README.md`](../../src/anonymize/README.md).
+
+
 ## Các bước làm / Processing steps
 
 1. Nhận CV dạng PDF/DOCX từ `data/private/cv/raw/`; ảnh rời (PNG/JPG/JPEG) không được chấp nhận.
