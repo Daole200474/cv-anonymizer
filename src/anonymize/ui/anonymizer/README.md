@@ -32,18 +32,34 @@ Mở:
 
 ## Chạy trên server công ty
 
+Trước khi deploy, file `.env` chỉ có trên server phải giữ hai đường dẫn SSH dùng để đẩy PDF đã che sang AWS. Không commit key, `known_hosts` hoặc `.env` vào Git:
+
+```dotenv
+PUSH_SSH_KEY_FILE=/duong-dan-tren-server/company-push-key
+PUSH_SSH_KNOWN_HOSTS_FILE=/duong-dan-tren-server/company-known_hosts
+```
+
+Lệnh dưới đây cập nhật source từ GitLab `main`, sau đó chỉ rebuild/restart API. Không dùng `docker compose down -v` vì có thể xóa volume runtime.
+
 ```bash
 cd ~/cv-anonymizer
-git checkout main
 git pull --ff-only origin main
-docker compose -f deploy/compose/docker-compose.yml up -d --build api
+
+sudo docker compose \
+  -f deploy/compose/docker-compose.yml \
+  -f deploy/compose/docker-compose.vault.yml \
+  up -d --build --force-recreate --no-deps api
 ```
 
 Kiểm tra:
 
 ```bash
-docker compose -f deploy/compose/docker-compose.yml ps
-curl http://127.0.0.1:8000/health
+sudo docker compose \
+  -f deploy/compose/docker-compose.yml \
+  -f deploy/compose/docker-compose.vault.yml \
+  ps api
+
+curl -I http://127.0.0.1:8000/storage.html
 ```
 
 Mở giao diện bằng địa chỉ nội bộ của server, ví dụ `http://192.168.1.185:8000/`.
@@ -56,7 +72,7 @@ Mở giao diện bằng địa chỉ nội bộ của server, ví dụ `http://1
    - Bấm **Mở CV gốc** để xem CV chưa che ở khung bên trái. Với DOCX, server chuyển tạm sang PDF để browser hiển thị nội tuyến, rồi xóa bản preview tạm sau khi gửi xong.
    - Bấm **Xem PDF** tương ứng để mở PDF đã che ở khung bên phải và so sánh trực tiếp.
    - Hai khung preview chỉ hiển thị trong trang quản lý nội bộ; không tạo bản sao mới trên server.
-4. Chỉ khi job ở trạng thái `DONE` mới dùng **Đẩy lên AWS**.
+4. Khi xử lý đã kết thúc và có ít nhất một PDF đã che, dùng **Đẩy lên AWS**. File lỗi được đánh dấu riêng và không được chuyển; nếu có CV trùng, giao diện yêu cầu đối chiếu trước khi quyết định chuyển.
 
 CV gốc, mapping và file runtime không được commit lên GitHub. Chỉ PDF đã che mới được phép đẩy sang viewer AWS.
 
