@@ -38,11 +38,11 @@ jobs:
           git fetch origin "$DEPLOY_REF"
           git checkout "$DEPLOY_REF"
           git pull --ff-only origin "$DEPLOY_REF"
-          docker compose up -d --build web
-          docker compose ps web
-          if [ -f docker-compose.viewer.yml ]; then
-            docker compose -f docker-compose.viewer.yml up -d --build viewer
-            docker compose -f docker-compose.viewer.yml ps viewer
+          docker compose -f deploy/compose/docker-compose.yml up -d --build web
+          docker compose -f deploy/compose/docker-compose.yml ps web
+          if [ -f deploy/compose/docker-compose.viewer.yml ]; then
+            docker compose -f deploy/compose/docker-compose.viewer.yml up -d --build viewer
+            docker compose -f deploy/compose/docker-compose.viewer.yml ps viewer
           fi
           for attempt in $(seq 1 30); do
             if curl --fail --silent --show-error --max-time 5 http://127.0.0.1:8001/ >/dev/null; then
@@ -52,7 +52,7 @@ jobs:
             echo "UI is not ready yet (attempt ${attempt}/30); waiting 2 seconds"
             sleep 2
           done
-          if [ -f docker-compose.viewer.yml ]; then
+          if [ -f deploy/compose/docker-compose.viewer.yml ]; then
             for attempt in $(seq 1 15); do
               if curl --fail --silent --show-error --max-time 5 http://127.0.0.1:8002/health >/dev/null; then
                 echo "Viewer health check passed on attempt ${attempt}"
@@ -61,7 +61,7 @@ jobs:
               echo "Viewer is not ready yet (attempt ${attempt}/15); waiting 2 seconds"
               sleep 2
             done
-            docker compose -f docker-compose.viewer.yml logs --tail=50 viewer
+            docker compose -f deploy/compose/docker-compose.viewer.yml logs --tail=50 viewer
             echo "Viewer health check failed after 30 seconds" >&2
             exit 1
           fi

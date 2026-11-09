@@ -16,6 +16,7 @@ Luồng tổng thể là `CV gốc → anonymize → extract → chấm theo JD 
 - [CONTRIBUTING.md](CONTRIBUTING.md) — branch, PR, review workflow / quy trình branch, PR, review.
 - [docs/](docs/README.md) — technical documentation map / bản đồ tài liệu kỹ thuật.
 - [data/](data/README.md) — data locations and safety rules / vị trí và quy tắc dữ liệu.
+- [deploy/](deploy/README.md) — deployment and container configurations / cấu hình triển khai và container.
 - [src/anonymize/](src/anonymize/README.md) — CV redaction module / module che CV.
 - [src/extract/](src/extract/README.md) — structured extraction module / module trích xuất.
 - [src/scoring/](src/scoring/README.md) — deterministic JD scoring / chấm điểm theo JD.

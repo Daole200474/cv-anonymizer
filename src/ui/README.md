@@ -128,7 +128,7 @@ stored in GitHub Actions. The workflow runs:
 git fetch origin <ref>
 git checkout <ref>
 git pull --ff-only origin <ref>
-docker compose up -d --build web
+docker compose -f deploy/compose/docker-compose.yml up -d --build web
 ```
 
 For Nginx, use the example config at
