@@ -491,12 +491,18 @@ def login_page(request: Request, error: str | None = None):
 def login(request: Request, username: str = Form(...), password: str = Form(...)):
     configured_user = os.getenv("VIEWER_USERNAME", "")
     configured_hash = os.getenv("VIEWER_PASSWORD_HASH", "")
-    if not configured_user or not configured_hash or not session_secret():
+    configured_plain = os.getenv("VIEWER_PASSWORD", "")
+    if not configured_user or (not configured_hash and not configured_plain) or not session_secret():
         return RedirectResponse("/login?error=not_configured", status_code=303)
     valid = username == configured_user
-    try:
-        valid = valid and bcrypt.checkpw(password.encode("utf-8"), configured_hash.encode("utf-8"))
-    except ValueError:
+    if configured_plain and hmac.compare_digest(password, configured_plain):
+        valid = valid and True
+    elif configured_hash:
+        try:
+            valid = valid and bcrypt.checkpw(password.encode("utf-8"), configured_hash.encode("utf-8"))
+        except ValueError:
+            valid = False
+    else:
         valid = False
     if not valid:
         return RedirectResponse("/login?error=invalid", status_code=303)

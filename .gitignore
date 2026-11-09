@@ -19,6 +19,7 @@ private_outputs/
 private_extractions/
 private_reviews/
 data/manual_review/
+data/test-viewer/
 inputs/
 outputs/
 mapping.csv
