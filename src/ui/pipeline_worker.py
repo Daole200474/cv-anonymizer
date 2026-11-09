@@ -65,12 +65,13 @@ def process_submission(submission_id: str, *, db_path: Path, runtime: Path, star
     try:
         if start_at == "ANONYMIZING":
             _set_status(conn, submission_id, "ANONYMIZING")
-        if not source.is_file():
-            raise RuntimeError("SOURCE_FILE_MISSING")
-
         if start_at == "ANONYMIZING":
+            if not source.is_file():
+                raise RuntimeError("SOURCE_FILE_MISSING")
             # Import the anonymizer only for the first stage so scoring retry
-            # does not depend on the converter package being available.
+            # does not depend on the converter package being available. Later
+            # retries consume persisted anonymized/extracted artifacts and must
+            # remain possible after raw-upload retention removes the source.
             anonymize_src = _repo_root() / "src" / "anonymize" / "src"
             if str(anonymize_src) not in sys.path:
                 sys.path.insert(0, str(anonymize_src))
@@ -93,12 +94,24 @@ def process_submission(submission_id: str, *, db_path: Path, runtime: Path, star
                 conn.commit()
             else:
                 source_pdf = source
+                converted_pdf: Path | None = None
                 if source.suffix.lower() == ".docx":
                     source_pdf = runtime / "cv" / "converted" / f"{submission_id}.pdf"
-                    convert_docx_to_pdf(source, source_pdf)
+                    converted_pdf = source_pdf
+                    converted_pdf.parent.mkdir(parents=True, exist_ok=True)
+                    converted_pdf.unlink(missing_ok=True)
+                    try:
+                        convert_docx_to_pdf(source, converted_pdf)
+                    except Exception:
+                        converted_pdf.unlink(missing_ok=True)
+                        raise
                 if source_pdf.suffix.lower() != ".pdf":
                     raise RuntimeError("UNSUPPORTED_SOURCE_FORMAT")
-                create_anonymized_pdf(source_pdf, anonymized, load_policy(), allowed_root=runtime)
+                try:
+                    create_anonymized_pdf(source_pdf, anonymized, load_policy(), allowed_root=runtime)
+                finally:
+                    if converted_pdf is not None:
+                        converted_pdf.unlink(missing_ok=True)
                 if not _submission_exists(conn, submission_id):
                     _remove_artifacts(anonymized, extracted)
                     return

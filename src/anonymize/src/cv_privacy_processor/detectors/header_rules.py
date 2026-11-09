@@ -19,8 +19,16 @@ class HeaderContactDetector(EntityDetector):
     LOCATION_ICONS = {"📍", "", "", "\uf041", "\uf3c5", "\uf124"}
     CALENDAR_ICONS = {"📅", "", "\uf133", "\uf073"}
     CONTACT_ICONS = LOCATION_ICONS | CALENDAR_ICONS | {"👤", "", "\uf007", "📞", "", "\uf095"}
-    GENDER = re.compile(r"^(?:male|female|other|non-binary|nam|nữ)$", re.I)
-    GENDER_WORD = re.compile(r"\b(male|female|other|non-binary|nam|nữ)\b", re.I)
+    GENDER = re.compile(
+        r"^(?:male|female|other|non-binary|nam|nữ|khác|khong\s*xac\s*dinh|không\s*xác\s*định|"
+        r"khong\s*muon\s*tiet\s*lo|không\s*muốn\s*tiết\s*lộ)$",
+        re.I,
+    )
+    GENDER_WORD = re.compile(
+        r"(?<![A-Za-zÀ-ỹĐđ])(male|female|other|non-binary|nam|nữ|khác|khong\s*xac\s*dinh|"
+        r"không\s*xác\s*định|khong\s*muon\s*tiet\s*lo|không\s*muốn\s*tiết\s*lộ)(?![A-Za-zÀ-ỹĐđ])",
+        re.I,
+    )
     DATE = re.compile(
         r"(?ix)^(?:\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[/-]\d{1,2}[/-]\d{2,5}|"
         r"\d{1,2}\s*(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|"

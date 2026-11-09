@@ -1,0 +1,33 @@
+{
+  "schema_version": "1.0",
+  "description": "Synthetic direct-PII benchmark. All identities and contact details are invented for testing.",
+  "records": [
+    {
+      "id": "direct-contact-en",
+      "text": "Full name: Synthetic Candidate\nEmail: candidate@example.test\nPhone: +84 912 345 678\nSkills: Python, SQL",
+      "labels": [
+        {"entity_type": "PERSON_NAME", "value": "Synthetic Candidate"},
+        {"entity_type": "EMAIL", "value": "candidate@example.test"},
+        {"entity_type": "PHONE", "value": "+84 912 345 678"}
+      ]
+    },
+    {
+      "id": "demographic-vi",
+      "text": "Ngày sinh: 01/01/2000\nGiới tính: Không xác định\nTình trạng hôn nhân: Độc thân\nCCCD: 012345678901",
+      "labels": [
+        {"entity_type": "DOB", "value": "01/01/2000"},
+        {"entity_type": "GENDER", "value": "Không xác định"},
+        {"entity_type": "MARITAL_STATUS", "value": "Độc thân"},
+        {"entity_type": "NATIONAL_ID", "value": "012345678901"}
+      ]
+    },
+    {
+      "id": "address-and-profile",
+      "text": "Address: 17 Example Lane, Sample City\nPortfolio: https://portfolio.example.test/synthetic\nTechnical skills: Docker, SQL",
+      "labels": [
+        {"entity_type": "EXACT_ADDRESS", "value": "17 Example Lane, Sample City"},
+        {"entity_type": "PERSONAL_URL", "value": "https://portfolio.example.test/synthetic"}
+      ]
+    }
+  ]
+}

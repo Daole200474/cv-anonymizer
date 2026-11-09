@@ -38,7 +38,16 @@ class ContextDetector(EntityDetector):
     )
     ROLE_TAIL = re.compile(r"\s*(?:[-|–—])\s*(?:[A-Za-z ]*(?:tester|engineer|developer|designer|manager|analyst|intern|specialist))\s*$", re.I)
     NAME = re.compile(r"[A-Za-zÀ-ỹĐđ'’.-]+(?:\s+[A-Za-zÀ-ỹĐđ'’.-]+){1,5}$")
-    GENDER = re.compile(r"(?:nam|nữ|male|female|other|non-binary)$", re.I)
+    GENDER = re.compile(
+        r"(?:nam|nữ|male|female|other|non-binary|khác|khong\s*xac\s*dinh|không\s*xác\s*định|"
+        r"khong\s*muon\s*tiet\s*lo|không\s*muốn\s*tiết\s*lộ)$",
+        re.I,
+    )
+    GENDER_VALUE = re.compile(
+        r"(?:nam|nữ|male|female|other|non-binary|khác|khong\s*xac\s*dinh|không\s*xác\s*định|"
+        r"khong\s*muon\s*tiet\s*lo|không\s*muốn\s*tiết\s*lộ)(?=$|[|•·;,])",
+        re.I,
+    )
     MARITAL_STATUS_VALUE = re.compile(r"(?:độc\s*thân|đã\s*kết\s*hôn|kết\s*hôn|ly\s*hôn|single|married|divorced)$", re.I)
 
     SOCIAL_LABEL_PATTERN = (
@@ -164,10 +173,10 @@ class ContextDetector(EntityDetector):
                         continue
                     end = value_offset + len(extracted)
                 elif entity == "GENDER":
-                    cand = re.split(r"[\s|•·;,]", value)[0].strip()
-                    if not self.GENDER.fullmatch(cand):
+                    gender_match = self.GENDER_VALUE.match(value)
+                    if not gender_match:
                         continue
-                    end = value_offset + len(cand)
+                    end = value_offset + gender_match.end()
                 elif entity == "MARITAL_STATUS":
                     cand = re.split(r"[|•·;,]", value)[0].strip()
                     if not self.MARITAL_STATUS_VALUE.fullmatch(cand):

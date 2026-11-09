@@ -10,3 +10,7 @@ services:
 
   api:
     env_file: ../../.env
+
+  web:
+    environment:
+      APP_ENV: development
