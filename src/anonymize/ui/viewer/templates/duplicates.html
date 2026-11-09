@@ -1,0 +1,325 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Xử lý CV trùng lặp · AWS Viewer</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <style>
+    .modal-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.7);
+      align-items: center;
+      justify-content: center;
+      z-index: 9999;
+      padding: 16px;
+    }
+    .modal-backdrop.is-open {
+      display: flex;
+    }
+    .modal-card {
+      background: #fff;
+      border-radius: 16px;
+      width: 95vw;
+      max-width: 1400px;
+      height: 90vh;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+      overflow: hidden;
+    }
+    .modal-header {
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: #f8fafc;
+    }
+    .modal-title {
+      margin: 0 0 4px;
+      font-size: 18px;
+    }
+    .modal-subtitle {
+      margin: 0;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .modal-body {
+      flex: 1;
+      padding: 16px;
+      overflow: hidden;
+    }
+    .modal-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      height: 100%;
+    }
+    .modal-pane {
+      display: flex;
+      flex-direction: column;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      overflow: hidden;
+      background: #fbfdff;
+    }
+    .modal-pane-head {
+      padding: 10px 14px;
+      background: #f1f5f9;
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .modal-frame {
+      flex: 1;
+      border: 0;
+      width: 100%;
+      height: 100%;
+      background: #e2e8f0;
+    }
+    .modal-pane-actions {
+      padding: 10px 14px;
+      border-top: 1px solid var(--line);
+      background: #fff;
+      display: flex;
+      justify-content: center;
+    }
+    .modal-footer {
+      padding: 12px 20px;
+      border-top: 1px solid var(--line);
+      display: flex;
+      justify-content: flex-end;
+      background: #f8fafc;
+    }
+    .dup-group-card {
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 12px;
+      background: #fffdfa;
+      border: 1px solid #fed7aa;
+      border-radius: 12px;
+      padding: 14px 16px;
+    }
+    .dup-item-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 12px;
+      background: #fff;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <a class="back" href="/">Danh sách job</a>
+      <div class="eyebrow">AWS anonymized viewer</div>
+      <h1>Trung tâm xử lý CV trùng lặp</h1>
+      <p>Tổng hợp các bản CV có nội dung giống nhau giữa các đợt tuyển dụng khác nhau.</p>
+    </div>
+    <form method="post" action="/logout">
+      <button class="ghost" type="submit">Đăng xuất</button>
+    </form>
+  </header>
+  <main>
+    <section class="card">
+      <div class="section-head">
+        <div>
+          <h2>Các nhóm CV trùng lặp</h2>
+          <p class="muted">
+            {% if duplicate_groups %}
+            Phát hiện {{ duplicate_groups|length }} nhóm CV có nội dung trùng nhau giữa các đợt tuyển dụng.
+            {% else %}
+            Hiện tại không có CV nào bị trùng lặp giữa các đợt tuyển dụng.
+            {% endif %}
+          </p>
+        </div>
+        <span class="badge {% if duplicate_groups %}badge-warning{% else %}badge-success{% endif %}">
+          {% if duplicate_groups %}{{ duplicate_groups|length }} nhóm trùng{% else %}0 trùng lặp{% endif %}
+        </span>
+      </div>
+
+      {% if duplicate_groups %}
+      <div class="file-list" id="duplicateGroupList">
+        {% for group in duplicate_groups %}
+        <article class="dup-group-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
+            <div>
+              <span class="badge badge-warning" style="margin-right:8px">Mã băm: {{ group.sha256_short }}</span>
+              <span class="muted">{{ group.count }} bản CV giống nhau trên {{ group.distinct_jobs }} đợt tuyển dụng</span>
+            </div>
+            <button class="button primary btn-compare" type="button" data-group='{{ group|tojson }}'>
+              So sánh và xử lý
+            </button>
+          </div>
+          <div style="display:grid;gap:8px">
+            {% for item in group.files %}
+            <div class="dup-item-row">
+              <div>
+                <strong>{{ item.job_title }}</strong>
+                <span class="muted" style="margin-left:8px;font-size:12px">Job: {{ item.job_id[:8] }}... · CV: {{ item.file_id[:8] }}... ({{ (item.file_size / 1024)|round(1) }} KB)</span>
+              </div>
+              <div class="actions">
+                <a class="button secondary" href="{{ item.view_url }}" target="_blank">Xem PDF</a>
+                <form method="post" action="/duplicates/delete-candidate" onsubmit="return confirm('Xóa bản CV này khỏi Job {{ item.job_title }} trên AWS?');">
+                  <input type="hidden" name="job_id" value="{{ item.job_id }}">
+                  <input type="hidden" name="file_id" value="{{ item.file_id }}">
+                  <input type="hidden" name="redirect_to" value="/duplicates">
+                  <button class="button danger" type="submit">Xóa bản này</button>
+                </form>
+              </div>
+            </div>
+            {% endfor %}
+          </div>
+        </article>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div class="empty" style="padding:48px 20px">
+        <p style="margin-bottom:16px">Tất cả các bản CV trên hệ thống đều độc lập, không có bản ghi nào bị trùng lặp.</p>
+        <a class="button primary" href="/">Quay về trang danh sách Job</a>
+      </div>
+      {% endif %}
+    </section>
+  </main>
+
+  <!-- MODAL SO SÁNH HAI BẢN CV TRÙNG LẶP -->
+  <div id="duplicateModal" class="modal-backdrop">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <h2 class="modal-title" id="dupModalTitle">So sánh CV trùng lặp giữa các đợt tuyển dụng</h2>
+          <p class="modal-subtitle" id="dupModalSubtitle">Đối chiếu hai bản CV dưới đây để quyết định giữ bản nào trên AWS Viewer.</p>
+        </div>
+        <button class="button secondary" type="button" id="dupModalCloseBtn">Đóng</button>
+      </div>
+      <div class="modal-body">
+        <div class="modal-grid">
+          <div class="modal-pane">
+            <div class="modal-pane-head">
+              <strong id="dupTitleA">Bản 1</strong>
+              <span class="badge badge-warning">CV trùng</span>
+            </div>
+            <iframe id="dupFrameA" title="Bản CV 1" class="modal-frame"></iframe>
+            <div class="modal-pane-actions">
+              <button class="button primary" type="button" id="dupChooseABtn">Giữ bản 1 (Xóa bản 2)</button>
+            </div>
+          </div>
+          <div class="modal-pane">
+            <div class="modal-pane-head">
+              <strong id="dupTitleB">Bản 2</strong>
+              <span class="badge badge-warning">CV trùng</span>
+            </div>
+            <iframe id="dupFrameB" title="Bản CV 2" class="modal-frame"></iframe>
+            <div class="modal-pane-actions">
+              <button class="button primary" type="button" id="dupChooseBBtn">Giữ bản 2 (Xóa bản 1)</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="button secondary" type="button" id="dupKeepBothBtn">Giữ cả hai bản (Không xóa)</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function() {
+      const dupModal = document.getElementById('duplicateModal');
+      const dupTitleA = document.getElementById('dupTitleA');
+      const dupTitleB = document.getElementById('dupTitleB');
+      const dupFrameA = document.getElementById('dupFrameA');
+      const dupFrameB = document.getElementById('dupFrameB');
+      const dupChooseABtn = document.getElementById('dupChooseABtn');
+      const dupChooseBBtn = document.getElementById('dupChooseBBtn');
+      const dupKeepBothBtn = document.getElementById('dupKeepBothBtn');
+      const dupModalCloseBtn = document.getElementById('dupModalCloseBtn');
+
+      let currentFileA = null;
+      let currentFileB = null;
+
+      document.querySelectorAll('.btn-compare').forEach(btn => {
+        btn.addEventListener('click', () => {
+          try {
+            const raw = btn.getAttribute('data-group');
+            const group = JSON.parse(raw);
+            if (!group || !group.files || group.files.length < 2) return;
+            currentFileA = group.files[0];
+            currentFileB = group.files[1];
+
+            dupTitleA.textContent = 'Bản 1: ' + currentFileA.job_title + ' (' + currentFileA.file_id.slice(0, 8) + ')';
+            dupTitleB.textContent = 'Bản 2: ' + currentFileB.job_title + ' (' + currentFileB.file_id.slice(0, 8) + ')';
+            dupFrameA.src = currentFileA.view_url;
+            dupFrameB.src = currentFileB.view_url;
+            dupModal.classList.add('is-open');
+          } catch (e) {
+            console.error(e);
+          }
+        });
+      });
+
+      function submitDelete(jobId, fileId) {
+        const form = document.createElement('form');
+        form.method = 'POST';
+        form.action = '/duplicates/delete-candidate';
+        const inJob = document.createElement('input');
+        inJob.type = 'hidden';
+        inJob.name = 'job_id';
+        inJob.value = jobId;
+        form.appendChild(inJob);
+        const inFile = document.createElement('input');
+        inFile.type = 'hidden';
+        inFile.name = 'file_id';
+        inFile.value = fileId;
+        form.appendChild(inFile);
+        const inRedirect = document.createElement('input');
+        inRedirect.type = 'hidden';
+        inRedirect.name = 'redirect_to';
+        inRedirect.value = '/duplicates';
+        form.appendChild(inRedirect);
+        document.body.appendChild(form);
+        form.submit();
+      }
+
+      if (dupChooseABtn) {
+        dupChooseABtn.addEventListener('click', () => {
+          if (!currentFileA || !currentFileB) return;
+          if (confirm('Xác nhận giữ bản trong "' + currentFileA.job_title + '" và xóa bản trong "' + currentFileB.job_title + '" trên AWS?')) {
+            submitDelete(currentFileB.job_id, currentFileB.file_id);
+          }
+        });
+      }
+
+      if (dupChooseBBtn) {
+        dupChooseBBtn.addEventListener('click', () => {
+          if (!currentFileA || !currentFileB) return;
+          if (confirm('Xác nhận giữ bản trong "' + currentFileB.job_title + '" và xóa bản trong "' + currentFileA.job_title + '" trên AWS?')) {
+            submitDelete(currentFileA.job_id, currentFileA.file_id);
+          }
+        });
+      }
+
+      function closeModal() {
+        dupModal.classList.remove('is-open');
+        dupFrameA.src = '';
+        dupFrameB.src = '';
+      }
+
+      if (dupKeepBothBtn) {
+        dupKeepBothBtn.addEventListener('click', closeModal);
+      }
+
+      if (dupModalCloseBtn) {
+        dupModalCloseBtn.addEventListener('click', closeModal);
+      }
+    })();
+  </script>
+</body>
+</html>

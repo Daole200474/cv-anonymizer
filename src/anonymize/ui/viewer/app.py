@@ -586,11 +586,27 @@ def delete_job_candidate_route(request: Request, job_id: str, file_id: str):
     return RedirectResponse(f"/job/{quote(job_id)}", status_code=303)
 
 
+@app.get("/duplicates", response_class=HTMLResponse)
+def duplicates_page(request: Request):
+    redirect = require_login(request)
+    if redirect:
+        return redirect
+    duplicate_groups = listed_cross_job_duplicates()
+    return templates.TemplateResponse(
+        request=request,
+        name="duplicates.html",
+        context={
+            "duplicate_groups": duplicate_groups,
+        },
+    )
+
+
 @app.post("/duplicates/delete-candidate")
 def delete_duplicate_candidate_route(
     request: Request,
     job_id: str = Form(...),
     file_id: str = Form(...),
+    redirect_to: str = Form("/duplicates"),
 ):
     redirect = require_login(request)
     if redirect:
@@ -599,7 +615,8 @@ def delete_duplicate_candidate_route(
         delete_job_candidate(job_id, file_id, request)
     except FileNotFoundError:
         return HTMLResponse("Not found", status_code=404)
-    return RedirectResponse("/", status_code=303)
+    target = redirect_to if redirect_to in {"/", "/duplicates"} else "/duplicates"
+    return RedirectResponse(target, status_code=303)
 
 
 @app.get("/api/duplicates")

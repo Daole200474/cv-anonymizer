@@ -240,16 +240,20 @@ def test_cross_job_duplicate_detection_and_resolution_on_viewer(monkeypatch, tmp
 
     client.post("/login", data={"username": "dao", "password": "secret"})
 
-    # Check listing has duplicates section, badge on jobs, and top button
+    # Check listing has clean jobs list with duplicate badge and button to /duplicates
     listing = client.get("/")
     assert listing.status_code == 200
-    assert "Kiểm tra CV trùng lặp giữa các đợt tuyển dụng" in listing.text
-    assert "1 nhóm trùng" in listing.text
-    assert "Frontend Engineer Đợt 1" in listing.text
-    assert "Frontend Engineer Đợt 2" in listing.text
-    assert "So sánh và xử lý" in listing.text
     assert "Có 1 CV trùng" in listing.text
     assert "Xem CV trùng lặp (1 nhóm)" in listing.text
+
+    # Check dedicated /duplicates page groups duplicate CVs together
+    dup_page = client.get("/duplicates")
+    assert dup_page.status_code == 200
+    assert "Trung tâm xử lý CV trùng lặp" in dup_page.text
+    assert "1 nhóm trùng" in dup_page.text
+    assert "Frontend Engineer Đợt 1" in dup_page.text
+    assert "Frontend Engineer Đợt 2" in dup_page.text
+    assert "So sánh và xử lý" in dup_page.text
 
     # Check candidate detail has badge marking duplicate
     job1_detail = client.get(f"/job/{job1_dir.name}")
@@ -271,7 +275,7 @@ def test_cross_job_duplicate_detection_and_resolution_on_viewer(monkeypatch, tmp
         follow_redirects=False,
     )
     assert del_res.status_code == 303
-    assert del_res.headers["location"] == "/"
+    assert del_res.headers["location"] == "/duplicates"
 
     # Candidate 2 file deleted
     assert not (job2_dir / "candidates" / "cand2.pdf").exists()
@@ -279,6 +283,9 @@ def test_cross_job_duplicate_detection_and_resolution_on_viewer(monkeypatch, tmp
     assert (job1_dir / "candidates" / "cand1.pdf").exists()
 
     # Listing should now report 0 duplicates
+    dup_page_after = client.get("/duplicates")
+    assert dup_page_after.status_code == 200
+    assert "0 trùng lặp" in dup_page_after.text
     listing_after = client.get("/")
     assert listing_after.status_code == 200
-    assert "0 trùng lặp" in listing_after.text
+    assert "Có 1 CV trùng" not in listing_after.text
