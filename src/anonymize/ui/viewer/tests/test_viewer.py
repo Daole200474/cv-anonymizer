@@ -289,3 +289,46 @@ def test_cross_job_duplicate_detection_and_resolution_on_viewer(monkeypatch, tmp
     listing_after = client.get("/")
     assert listing_after.status_code == 200
     assert "Có 1 CV trùng" not in listing_after.text
+
+
+def test_download_single_job_zip_and_all_jobs_zip(monkeypatch, tmp_path):
+    import io
+    import zipfile
+
+    client = _client(monkeypatch, tmp_path)
+    job_dir = Path(tmp_path, "anonymized", "jobs", "66666666-6666-6666-6666-666666666666")
+    (job_dir / "candidates").mkdir(parents=True)
+    (job_dir / "candidates" / "test_cv.pdf").write_bytes(_pdf_bytes())
+    (job_dir / "manifest.json").write_text(json.dumps({
+        "schema_version": 1,
+        "job_id": job_dir.name,
+        "job_title": "Backend Golang Engineer",
+        "status": "ready",
+        "candidates": [
+            {"file_id": "test_cv", "cv": "candidates/test_cv.pdf", "score_files": []},
+        ],
+    }), encoding="utf-8")
+
+    client.post("/login", data={"username": "dao", "password": "secret"})
+
+    # 1. Download single job zip
+    res = client.get(f"/job/{job_dir.name}/download-zip")
+    assert res.status_code == 200
+    assert res.headers["content-type"] == "application/zip"
+    assert "attachment;" in res.headers.get("content-disposition", "")
+    assert ".zip" in res.headers.get("content-disposition", "")
+
+    with zipfile.ZipFile(io.BytesIO(res.content)) as zf:
+        names = zf.namelist()
+        assert "candidates/test_cv.pdf" in names
+        assert "manifest.json" in names
+
+    # 2. Download all jobs zip
+    all_res = client.get("/jobs/download-all-zip")
+    assert all_res.status_code == 200
+    assert all_res.headers["content-type"] == "application/zip"
+    assert ".zip" in all_res.headers.get("content-disposition", "")
+
+    with zipfile.ZipFile(io.BytesIO(all_res.content)) as zf:
+        all_names = zf.namelist()
+        assert any("test_cv.pdf" in n for n in all_names)

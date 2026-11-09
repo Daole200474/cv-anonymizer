@@ -10,14 +10,17 @@ import os
 from pathlib import Path
 import re
 import shutil
+import tempfile
 import time
 from urllib.parse import quote
+import zipfile
 
 import bcrypt
 from fastapi import FastAPI, Form, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from starlette.background import BackgroundTask
 
 
 ROOT = Path(__file__).resolve().parent
@@ -624,6 +627,92 @@ def api_duplicates(request: Request):
     if not authenticated(request):
         return JSONResponse({"detail": "Chưa đăng nhập"}, status_code=401)
     return {"duplicate_groups": listed_cross_job_duplicates()}
+
+
+@app.get("/job/{job_id}/download-zip")
+def download_job_zip(request: Request, job_id: str):
+    """Download all anonymized assets of a single job package as a zip archive."""
+    redirect = require_login(request)
+    if redirect:
+        return redirect
+    try:
+        job = load_job(job_id)
+        package = job_package_dir(job_id)
+    except FileNotFoundError:
+        return HTMLResponse("Không tìm thấy job trên server.", status_code=404)
+
+    temp_zip = tempfile.NamedTemporaryFile(delete=False, suffix=".zip")
+    temp_zip_path = Path(temp_zip.name)
+    temp_zip.close()
+
+    try:
+        with zipfile.ZipFile(temp_zip_path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+            for file_path in package.rglob("*"):
+                if file_path.is_file() and not file_path.is_symlink():
+                    archive.write(file_path, arcname=file_path.relative_to(package).as_posix())
+    except Exception:
+        temp_zip_path.unlink(missing_ok=True)
+        raise
+
+    raw_title = str(job.get("job_title") or "job")
+    slug_title = re.sub(r"[^\w\-]+", "_", raw_title).strip("_") or "job"
+    filename = f"{slug_title}_{job_id[:8]}.zip"
+
+    return FileResponse(
+        temp_zip_path,
+        media_type="application/zip",
+        filename=filename,
+        background=BackgroundTask(temp_zip_path.unlink, missing_ok=True),
+    )
+
+
+@app.get("/jobs/download-all-zip")
+def download_all_jobs_zip(request: Request):
+    """Download all jobs and their anonymized assets as a single consolidated zip archive."""
+    redirect = require_login(request)
+    if redirect:
+        return redirect
+    jobs = listed_jobs()
+    if not jobs:
+        return HTMLResponse("Không có job nào để tải về.", status_code=404)
+
+    temp_zip = tempfile.NamedTemporaryFile(delete=False, suffix=".zip")
+    temp_zip_path = Path(temp_zip.name)
+    temp_zip.close()
+
+    added_files = 0
+    try:
+        with zipfile.ZipFile(temp_zip_path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+            for job in jobs:
+                job_id = str(job.get("job_id") or "")
+                try:
+                    package = job_package_dir(job_id)
+                except FileNotFoundError:
+                    continue
+                raw_title = str(job.get("title") or "job")
+                slug_title = re.sub(r"[^\w\-]+", "_", raw_title).strip("_") or "job"
+                folder_name = f"{slug_title}_{job_id[:8]}"
+                for file_path in package.rglob("*"):
+                    if file_path.is_file() and not file_path.is_symlink():
+                        archive.write(file_path, arcname=f"{folder_name}/{file_path.relative_to(package).as_posix()}")
+                        added_files += 1
+    except Exception:
+        temp_zip_path.unlink(missing_ok=True)
+        raise
+
+    if added_files == 0:
+        temp_zip_path.unlink(missing_ok=True)
+        return HTMLResponse("Không có file nào để tải về.", status_code=404)
+
+    timestamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+    filename = f"all_jobs_{timestamp}.zip"
+
+    return FileResponse(
+        temp_zip_path,
+        media_type="application/zip",
+        filename=filename,
+        background=BackgroundTask(temp_zip_path.unlink, missing_ok=True),
+    )
 
 
 @app.post("/job/{job_id}/delete")

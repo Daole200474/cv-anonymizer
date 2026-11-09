@@ -27,11 +27,18 @@
           <h2>Jobs</h2>
           <p class="muted">{% if jobs %}{{ jobs|length }} job · Tổng số {{ total_cv_count }} CV đã che{% else %}0 job{% endif %}</p>
         </div>
-        {% if duplicate_groups %}
-        <a class="button secondary" href="/duplicates" style="background:#fff7ed;color:#c2410c;border:1px solid #fed7aa;font-weight:750">
-          Xem CV trùng lặp ({{ duplicate_groups|length }} nhóm)
-        </a>
-        {% endif %}
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+          {% if duplicate_groups %}
+          <a class="button secondary" href="/duplicates" style="background:#fff7ed;color:#c2410c;border:1px solid #fed7aa;font-weight:750">
+            Xem CV trùng lặp ({{ duplicate_groups|length }} nhóm)
+          </a>
+          {% endif %}
+          {% if jobs %}
+          <a class="button secondary" href="/jobs/download-all-zip" title="Tải toàn bộ tất cả các Job về máy dạng file ZIP">
+            Tải toàn bộ Job (.zip)
+          </a>
+          {% endif %}
+        </div>
       </div>
       {% if jobs %}
       <div class="file-list">
@@ -54,6 +61,7 @@
           </div>
           <div class="actions">
             <a class="button primary" href="{{ job.detail_url }}">Mở job</a>
+            <a class="button secondary" href="/job/{{ job.job_id }}/download-zip" title="Tải toàn bộ CV đã che của Job này (.zip)">Tải ZIP job</a>
             <form method="post" action="/job/{{ job.job_id }}/delete" onsubmit="return confirm('Xóa vĩnh viễn Job này, gồm toàn bộ CV đã che, JD và score file đã chuyển sang AWS?');">
               <button class="button danger" type="submit">Xóa job</button>
             </form>
