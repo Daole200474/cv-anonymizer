@@ -36,13 +36,13 @@ Mở:
 cd ~/cv-anonymizer
 git checkout main
 git pull --ff-only origin main
-docker compose up -d --build api
+docker compose -f deploy/compose/docker-compose.yml up -d --build api
 ```
 
 Kiểm tra:
 
 ```bash
-docker compose ps
+docker compose -f deploy/compose/docker-compose.yml ps
 curl http://127.0.0.1:8000/health
 ```
 

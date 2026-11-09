@@ -32,7 +32,7 @@ services:
 
   api:
     build:
-      context: ./src/anonymize
+      context: ../../src/anonymize
     restart: unless-stopped
     environment:
       MINIO_ENDPOINT: http://storage:9000
@@ -63,7 +63,7 @@ services:
 
   web:
     build:
-      context: .
+      context: ../..
       dockerfile: src/ui/Dockerfile
     restart: unless-stopped
     environment:

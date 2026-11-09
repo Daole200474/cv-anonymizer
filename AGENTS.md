@@ -19,6 +19,7 @@
 - `.vscode/settings.json`: chỉ ẩn cache tự sinh trong VS Code; không ẩn dữ liệu runtime cần người vận hành kiểm tra.
 - `src/extract/`, `src/scoring/`: module dự kiến phát triển.
 - `src/anonymize/ui/`: UI riêng cho bước anonymize/boss-test; không phải recruiter UI.
+- `deploy/`: cấu hình triển khai, Nginx, HashiCorp Vault và Docker Compose.
 - `.github/`: CI và templates cho workflow trên GitHub.
 
 ## Quy tắc bảo mật bắt buộc
