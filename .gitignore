@@ -39,6 +39,12 @@ htmlcov/
 *.egg-info/
 *.log
 
+# Local policy configurations (keep policy.example.yaml committed, ignore active policy.yaml)
+config/policy.yaml
+src/anonymize/config/policy.yaml
+!config/policy.example.yaml
+!src/anonymize/config/policy.example.yaml
+
 # Secrets
 .env
 .env.*
@@ -64,7 +70,7 @@ ocr_tmp/
 !src/ui/static/*.png
 !src/ui/static/**/*.png
 
-# Keep only source-control-safe placeholders in report folders
+# Keep only source-control-safe files in report folders
 report/*
 !report/README.md
 !report/.gitkeep
@@ -72,8 +78,10 @@ report/*
 !report/slides/.gitkeep
 !report/figures/
 !report/figures/.gitkeep
+!report/information/
+!report/information/project_info.md
+!report/image/
+!report/image/*.png
 !report/papers/
-!report/papers/**/
-!report/papers/**/README.md
 !report/papers/README.md
 !report/papers/references.xlsx

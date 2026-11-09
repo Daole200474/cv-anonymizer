@@ -1,5 +1,10 @@
 # src/anonymize
 
+> [!IMPORTANT]
+> **Phân định vai trò:** Đây là tài liệu **Hướng dẫn cài đặt, vận hành và lệnh chạy thực tế (How-to-run / Operational Guide)** cho module Anonymize.
+> Để xem tài liệu thiết kế kiến trúc và đặc tả quy tắc che dữ liệu (**Design & Specification**), vui lòng xem tại [`docs/modules/anonymize.md`](../../docs/modules/anonymize.md).
+
+
 ## 1. What does this directory do? / Thư mục này làm gì?
 
 This module redacts direct identifiers from local PDF and DOCX inputs and produces UUID-named anonymized PDF outputs.

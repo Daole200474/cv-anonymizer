@@ -1,14 +1,16 @@
-# Research papers by module
+# Research Literature & References
 
-This directory organizes literature for the four project modules:
+Thư mục này quản lý danh mục tài liệu nghiên cứu và bài báo khoa học phục vụ đề tài khóa luận.
 
-- [anonymize/](anonymize/) — PII detection and CV anonymization.
-- [extract/](extract/) — PDF layout understanding and structured CV extraction.
-- [scoring/](scoring/) — candidate-to-job matching, rubric design and evaluation.
-- [ui/](ui/) — human review interfaces and privacy-aware workflow design.
+## Tài liệu tham khảo chính
 
-The shared `references.xlsx` contains four sheets (`anonymize`, `extract`, `scoring` and `ui`). Each sheet contains one metadata record per paper and the nine required research fields.
+- **Danh mục 12 bài báo khoa học chuẩn:** Toàn bộ thông tin bài báo, tác giả, năm xuất bản, DOI/link và phân tích phương pháp được lưu trữ đầy đủ trong file [`references.xlsx`](references.xlsx) gồm 4 sheet tương ứng với 4 module:
+  - `anonymize`: Các nghiên cứu về phát hiện PII, NER, ẩn danh hóa dữ liệu và privacy-preserving text processing.
+  - `extract`: Các nghiên cứu về trích xuất dữ liệu có cấu trúc từ PDF và biểu diễn layout CV.
+  - `scoring`: Các nghiên cứu về so khớp CV-JD (candidate-to-job matching), thiết kế rubric và chấm điểm năng lực.
+  - `ui`: Các nghiên cứu về thiết kế giao diện tuyển dụng hỗ trợ con người ra quyết định công bằng.
 
-The four subdirectories contain local paper files for each module. PDF files are intentionally ignored by Git unless explicitly approved.
+## Lưu ý về file PDF bài báo
 
-The CSV files contain bibliographic metadata and analysis notes only. Never add CVs, PII, API keys or private runtime outputs here.
+- Các file PDF bài báo gốc được lưu trữ trên máy cá nhân/local của nhóm nghiên cứu theo chính sách bản quyền của các nhà xuất bản học thuật (IEEE, ACM, Springer, ACL...).
+- Không commit file PDF của bài báo vào Git repository. Chỉ lưu trữ bảng tổng hợp phân tích học thuật và metadata tại đây.

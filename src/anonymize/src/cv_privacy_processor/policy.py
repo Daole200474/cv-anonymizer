@@ -29,6 +29,9 @@ def load_policy(path: Path | str | None = None) -> Policy:
             Path("config/policy.yaml"),
             Path("src/anonymize/config/policy.yaml"),
             Path(__file__).resolve().parent.parent.parent / "config" / "policy.yaml",
+            Path("config/policy.example.yaml"),
+            Path("src/anonymize/config/policy.example.yaml"),
+            Path(__file__).resolve().parent.parent.parent / "config" / "policy.example.yaml",
         ]
         for candidate in candidates:
             if candidate.is_file():
