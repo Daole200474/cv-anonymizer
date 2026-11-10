@@ -12,11 +12,10 @@ privacy:
   require_manual_review_for_indirect_identifiers: true
   block_if_unreadable_embedded_media: true
   # Configurable entity redaction options
-  # Per ADR-001: Standard mode retains school and company for scoring rubric evaluation.
-  # Set true (e.g. in blind test mode) to redact school and company.
-  redact_school: false    # School / University names ([SCHOOL]) - false for scoring mode per ADR-001
-  redact_company: false   # Company / Organization names ([ORGANIZATION]) - false for scoring mode per ADR-001
-  redact_city: false      # Province / City locations ([ADDRESS])
+  # Default mode is strict blind hiring: all direct and demographic identifiers redacted
+  redact_school: true     # School / University names ([SCHOOL])
+  redact_company: true    # Company / Organization names ([ORGANIZATION])
+  redact_city: true       # Province / City locations ([ADDRESS])
   redact_dob: true        # Date / Year of birth ([DOB])
   redact_gender: true     # Gender ([GEN])
 quality:

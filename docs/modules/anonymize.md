@@ -63,3 +63,43 @@ Tài liệu quy định các trường thông tin cần che (ẩn danh) và các
 
 1. **Bảo toàn ngữ cảnh (Context Preservation):** Dùng nhãn thay thế dạng `[LABEL]` thay vì xóa trắng để hệ thống AI/ATS sau này vẫn hiểu được câu văn và ngữ pháp.
 2. **Không để rò rỉ vết định danh:** Tất cả các chuỗi có thể tìm kiếm ngược trên công cụ tìm kiếm (Google Search) để suy ra danh tính đều được coi là thông tin định danh gián tiếp và phải được che.
+3. **Chế độ Tuyển dụng Ẩn danh Nghiêm ngặt (Strict Blind Hiring Defaults):** Mặc định toàn bộ các trường định danh gián tiếp và nhân khẩu học đều được kích hoạt che (`redact_school: true`, `redact_company: true`, `redact_city: true`, `redact_dob: true`, `redact_gender: true`). Không duy trì chế độ mặc định làm lộ địa bàn, trường học, công ty cũ, khách hàng hoặc mã dự án.
+
+---
+
+## 4. Xử lý Ảnh chân dung theo Khung hình thực tế (Frame-Aware Portrait Masking)
+
+Thay thế cơ chế che hộp chữ nhật thô sơ bằng xử lý nhận diện khung hình thông minh:
+
+1. **Phát hiện vị trí khung ảnh:** Xác định tọa độ chính xác của ảnh chân dung trong phần header trang đầu tiên (ảnh nhúng, ảnh cắt, hoặc trang quét raster). Tuyệt đối không tự ý cộng thêm padding làm che lấp văn bản xung quanh.
+2. **Phân loại hình dạng khung bằng OpenCV:** Trích xuất crop cục bộ của vùng ảnh và phân tích đường viền (contour) / kênh alpha / Hough transform để phân loại chính xác:
+   - Hình tròn (Circle)
+   - Hình chữ nhật bo góc (Rounded Rectangle)
+   - Hình chữ nhật tiêu chuẩn (Rectangle)
+   Nếu độ tin cậy phân loại dưới ngưỡng cho phép, che theo đúng bounding box gốc và gắn cờ cảnh báo `PORTRAIT_SHAPE_UNCERTAIN`.
+3. **Tiêu hủy vĩnh viễn pixel gốc (Permanent Redaction):** Áp dụng xóa vĩnh viễn toàn bộ pixel của ảnh gốc khỏi luồng dữ liệu PDF (`apply_redactions(images=2)`), ngăn chặn mọi khả năng phục hồi dữ liệu hình ảnh.
+4. **Bảo tồn nền trang trí xung quanh:** Chèn lại mảng màu xám trang nhã khít theo đúng viền khung chân dung, giữ nguyên hoa văn và màu nền của trang CV nằm bên ngoài khung hình.
+
+---
+
+## 5. Xác thực Hậu Kiểm và Cơ chế Fail-Closed (Post-Redaction Verification)
+
+Sau khi tạo file PDF ẩn danh, hệ thống tự động chạy quy trình hậu kiểm nghiêm ngặt:
+
+1. **Trích xuất lại văn bản:** Đọc toàn bộ văn bản từ file PDF đầu ra để rà soát.
+2. **Rà quét lại bộ phát hiện PII trực tiếp:** Quét lại toàn bộ detector đối với tên, số điện thoại, email, địa chỉ, số định danh pháp lý và liên kết cá nhân.
+3. **Kiểm tra rò rỉ Metadata:** Đảm bảo các trường tác giả (Author), tiêu đề (Title), phần mềm tạo (Creator/Producer) không chứa tên ứng viên hay tên file gốc.
+4. **Kiểm tra khuôn mặt trên trang hiển thị:** Dùng bộ phát hiện khuôn mặt trên trang PDF đã render để xác minh không còn khuôn mặt người sót lại.
+5. **Cơ chế Fail-Closed:**
+   - `APPROVED`: Không còn bất kỳ PII trực tiếp nào và không còn rủi ro chân dung chưa giải quyết.
+   - `REVIEW_REQUIRED`: Xuất hiện cờ rủi ro hình học hoặc nghi vấn PII gián tiếp cần chuyên viên xem xét.
+   - `BLOCKED`: Phát hiện rò rỉ PII trực tiếp, còn khuôn mặt chưa che, rò rỉ metadata hoặc file lỗi. File bị xóa bỏ và dừng toàn bộ luồng xử lý.
+
+---
+
+## 6. Hồ sơ Kiểm toán Cục bộ (Local-Only QA Manifest)
+
+Mỗi lần xử lý file, hệ thống ghi nhận nhật ký kiểm toán tại `data/private/cv/audit/qa_manifest.jsonl`:
+
+- **Dữ liệu được lưu trữ:** Document ID ẩn danh (UUID), số trang, loại thực thể, nguồn detector, độ tin cậy, tọa độ/hình dạng hình học, chiến lược che ảnh, cờ rủi ro và kết luận của thẩm định viên (`accepted`, `missed_pii`, `over_redaction`, `image_shape_error`).
+- **Cam kết bảo mật tuyệt đối:** Tuyệt đối không bao giờ ghi lại tên file gốc, văn bản thô, giá trị PII, bảng ánh xạ (mapping), hay thông tin đăng nhập/khóa bí mật.

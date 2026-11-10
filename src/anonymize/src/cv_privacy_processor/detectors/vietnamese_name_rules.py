@@ -22,6 +22,8 @@ class VietnameseNameDetector(EntityDetector):
         "Đặng", "Bùi", "Đỗ", "Hồ", "Ngô", "Dương", "Lý", "Trương", "Đinh",
         "Lưu", "Cao", "Mai", "Tô", "Đoàn", "Châu", "Lâm", "La", "Tạ", "Hà",
         "Chu", "Kiều", "Quách", "Thái", "Tăng", "Vi", "Nghiêm", "Mạc",
+        "Trịnh", "Lương", "Vương", "Phùng", "Doãn", "Tôn", "Triệu", "Phí",
+        "Nông", "Đồng", "Diệp", "Thạch",
         # Common OCR diacritic distortions
         "Lé", "Lè", "Trán", "Tràn", "Nguyên", "Nguyén", "Dỗ", "Dặng", "Phàm", "Phám",
     )
@@ -29,17 +31,20 @@ class VietnameseNameDetector(EntityDetector):
         "Nguyen", "Tran", "Le", "Pham", "Hoang", "Huynh", "Phan", "Vu", "Vo",
         "Dang", "Bui", "Ngo", "Duong", "Ly", "Truong", "Dinh", "Luu", "Cao",
         "Mai", "Doan", "Chau", "Lam", "Ta", "Chu", "Kieu", "Quach", "Thai",
-        "Tang", "Nghiem", "Mac",
+        "Tang", "Nghiem", "Mac", "Trinh", "Luong", "Vuong", "Phung", "Doan",
+        "Ton", "Trieu", "Phi", "Nong", "Dong", "Diep", "Thach",
     )
-    # Short ambiguous unaccented surnames (e.g. Do, To, Ha, La) require standard Vietnamese middle syllables
-    SURNAMES_SHORT_UNACCENTED = ("Do", "To", "Ha", "La")
+    # Short ambiguous unaccented surnames (e.g. Do, To, Ha, La, Ta) require standard Vietnamese middle syllables
+    SURNAMES_SHORT_UNACCENTED = ("Do", "To", "Ha", "La", "Ta")
     COMMON_MIDDLE = (
         "Van", "Thi", "Thanh", "Ngoc", "Duc", "Minh", "Huu", "Dinh", "Quoc",
         "Hoang", "Xuan", "Anh", "Duy", "Trong", "Cong", "Hai", "Kim", "Viet",
         "Tuan", "Quang", "Bao", "Phuc", "Tien", "Huy", "Khoa", "Tam", "Trang",
+        "Hong", "Thu", "Gia", "The", "Khanh", "Nhat", "Dang", "Tri", "Vinh",
         "Văn", "Thị", "Thành", "Ngọc", "Đức", "Hữu", "Đình", "Quốc", "Hoàng",
         "Xuân", "Ánh", "Trọng", "Công", "Hải", "Việt", "Tuấn", "Bảo", "Phúc",
-        "Tiến", "Khôi",
+        "Tiến", "Khôi", "Hồng", "Thu", "Gia", "Thế", "Khánh", "Nhật", "Đăng",
+        "Trí", "Vĩnh",
     )
 
     _SURNAME_MAIN = "|".join(
@@ -117,19 +122,26 @@ class VietnameseNameDetector(EntityDetector):
             value = text[match.start():end_pos]
 
             # If the name is followed by a newline and 1-2 capitalized name words
-            # (e.g. "TRAN HUONG\nQUYNH"), extend the detection to include the full name.
-            if cut_idx == len(tokens):
+            # (e.g. "TRAN HUONG\nQUYNH"), extend only if the current line has <= 2 tokens (short partial name)
+            # and the next line does not start with another surname.
+            if cut_idx == len(tokens) and len(tokens) <= 2:
                 rest = text[end_pos:]
                 continuation = re.match(r"^[ \t]*\r?\n[ \t]*([^\r\n]+)", rest)
                 if continuation:
                     next_line = continuation.group(1).strip()
+                    first_next_word = next_line.split()[0] if next_line.split() else ""
+                    is_new_name_start = (
+                        first_next_word.capitalize() in self.SURNAMES_ACCENTED
+                        or first_next_word.capitalize() in self.SURNAMES_UNACCENTED
+                    )
                     if (
-                        not HeaderContactDetector.ROLE.search(next_line)
+                        not is_new_name_start
+                        and not HeaderContactDetector.ROLE.search(next_line)
                         and not HeaderContactDetector.SECTION_HEADING.fullmatch(next_line)
                         and not HeaderContactDetector.is_contact_field_label(next_line)
                     ):
                         words = next_line.split()
-                        if 1 <= len(words) <= 2 and all(w.isupper() or w.istitle() for w in words):
+                        if 1 <= len(words) <= 2 and (len(tokens) + len(words) <= 4) and all(w.isupper() or w.istitle() for w in words):
                             end_pos += continuation.end(1)
                             value = text[match.start():end_pos]
 

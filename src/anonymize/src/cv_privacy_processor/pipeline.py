@@ -8,12 +8,14 @@ from .detectors import (
     HeaderContactDetector,
     HeaderLayoutContactDetector,
     HeaderLayoutNameDetector,
+    HeaderContactFallbackDetector,
     OrganizationDetector,
     ProjectConfidentialityDetector,
     PublicationDetector,
     ReferenceDetector,
     RegexDetector,
     VietnameseNameDetector,
+    EnglishNameDetector,
     exclude_public_tool_false_positives,
 )
 from .extractors import extract_docx, extract_pdf
@@ -23,10 +25,11 @@ from .models import CVData, CVOutput, Detection, ExtractedBlock, Processing, Sta
 from .normalize import language_hints, normalize_text
 from .policy import Policy
 from .redactor import INDIRECT, SENSITIVE, redact, resolve_spans, should_redact
+from .qa_manifest import QAManifestEntry, append_qa_manifest_entries
 from .review import ProtectedReviewArtifact, RedactedReviewBlock, ReviewBody
-from .validator import quality_gate
+from .validator import quality_gate, verify_post_redaction
 from datetime import datetime, timezone
-from .pdf_redaction import PdfRedactionError, PdfRedactionResult, redact_pdf, verify_pdf_redaction
+from .pdf_redaction import PdfRedactionError, PdfRedactionResult, redact_pdf
 
 
 def _extract(intake, policy: Policy):
@@ -120,6 +123,7 @@ def _analyze_file(path: Path, policy: Policy, allowed_root: Path | None = None, 
         ContextDetector(),
         HeaderContactDetector(),
         VietnameseNameDetector(),
+        EnglishNameDetector(),
         ReferenceDetector(),
         EducationDetector(),
         ProjectConfidentialityDetector(),
@@ -139,6 +143,7 @@ def _analyze_file(path: Path, policy: Policy, allowed_root: Path | None = None, 
         )
     ]
     detections = exclude_public_tool_false_positives(text, detections)
+    detections.extend(HeaderContactFallbackDetector().detect_fallback(text, detections))
     redacted, counts = redact(text, detections, high_privacy=policy.high_privacy, policy=policy)
     status, flags = quality_gate(redacted, blocks, policy, manual_review_completed)
     if policy.redact_school and any(item.entity_type in {"SCHOOL", "EDUCATION_PERIOD"} for item in detections):
@@ -214,7 +219,44 @@ def create_anonymized_pdf(
         policy=policy,
     )
     source_text, _source_ranges = _normalized_text_with_ranges(blocks)
-    if not verify_pdf_redaction(destination, source_text, detections, policy=policy):
+    verification = verify_post_redaction(
+        destination,
+        source_text,
+        detections,
+        portrait_metadata=result.portrait_metadata,
+        policy=policy,
+    )
+    if verification.status == Status.BLOCKED:
         destination.unlink(missing_ok=True)
-        raise PdfRedactionError("PDF_REDACTION_VERIFICATION_FAILED")
+        flag_summary = ",".join(verification.risk_flags) if verification.risk_flags else "FAILED"
+        raise PdfRedactionError(f"PDF_REDACTION_VERIFICATION_FAILED:{flag_summary}")
+
+    # Record safe, local-only QA evidence (strictly no PII, no filenames, no raw text)
+    qa_entries: list[QAManifestEntry] = []
+    for item in result.redaction_entries:
+        risk_flags = list(item.get("risk_flags", []))
+        if verification.status == Status.REVIEW_REQUIRED:
+            risk_flags.extend([f for f in verification.risk_flags if f not in risk_flags])
+
+        verdict = "accepted"
+        if "PORTRAIT_SHAPE_UNCERTAIN" in risk_flags:
+            verdict = "image_shape_error"
+        elif verification.residual_pii_detected:
+            verdict = "missed_pii"
+
+        qa_entries.append(
+            QAManifestEntry(
+                document_id=str(intake.document_id),
+                page=int(item["page"]),
+                entity_type=str(item["entity_type"]),
+                detector_source=str(item["detector_source"]),
+                confidence=float(item["confidence"]),
+                redaction_geometry=dict(item["redaction_geometry"]),
+                image_masking_strategy=item.get("image_masking_strategy"),
+                risk_flags=risk_flags,
+                reviewer_verdict=verdict,
+            )
+        )
+    append_qa_manifest_entries(qa_entries)
+
     return result

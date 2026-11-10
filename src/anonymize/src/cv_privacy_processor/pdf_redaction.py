@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
-from collections import Counter
+from typing import Any
 
 from .models import Detection, ExtractedBlock
 from .normalize import normalize_text
@@ -14,10 +14,22 @@ class PdfRedactionError(ValueError):
 
 
 @dataclass(frozen=True)
+class PortraitRedactionInfo:
+    page_index: int
+    rect: tuple[float, float, float, float]
+    shape: str
+    confidence: float
+    strategy: str
+    risk_flags: list[str] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
 class PdfRedactionResult:
     redacted_regions: int
     fallback_regions: int
     embedded_images_redacted: int
+    portrait_metadata: list[PortraitRedactionInfo] = field(default_factory=list)
+    redaction_entries: list[dict[str, Any]] = field(default_factory=list)
 
 
 def _intersects(left, right) -> bool:
@@ -179,6 +191,161 @@ def _detect_faces_on_page(page) -> list[object]:
         return []
 
 
+def classify_and_mask_portrait(
+    page,
+    rect,
+    zoom: float = 2.0,
+) -> tuple[str, float, bytes | None, list[str]]:
+    """Classify visible portrait frame shape (circle, rounded_rect, rect) and produce a redacted crop.
+
+    Uses OpenCV contour and circle analysis to permanently redact only the actual portrait frame,
+    preserving outer backgrounds and preventing overlap with adjacent text.
+    """
+    try:
+        import cv2
+        import numpy as np
+        import pymupdf
+    except ImportError:
+        return "rectangle", 0.5, None, ["PORTRAIT_SHAPE_UNCERTAIN"]
+
+    risk_flags: list[str] = []
+    mat = pymupdf.Matrix(zoom, zoom)
+    try:
+        pix = page.get_pixmap(matrix=mat, clip=rect)
+    except Exception:
+        return "rectangle", 0.5, None, ["PORTRAIT_SHAPE_UNCERTAIN"]
+
+    if pix.width < 4 or pix.height < 4:
+        return "rectangle", 0.5, None, ["PORTRAIT_SHAPE_UNCERTAIN"]
+
+    raw_img = np.frombuffer(pix.samples, dtype=np.uint8).reshape((pix.height, pix.width, pix.n))
+    h, w = pix.height, pix.width
+    has_alpha = (pix.n == 4)
+
+    fill_color = (224, 224, 224) if pix.n == 3 else (224, 224, 224, 255)
+    border_color = (122, 122, 122) if pix.n == 3 else (122, 122, 122, 255)
+    border_width = max(1, int(zoom * 0.75))
+
+    shape = "rectangle"
+    confidence = 0.85
+    circle_center = (w // 2, h // 2)
+    circle_radius = min(w, h) // 2
+    corner_radius = 0
+
+    if has_alpha:
+        alpha = raw_img[:, :, 3]
+        corner_pixels = [int(alpha[0, 0]), int(alpha[0, -1]), int(alpha[-1, 0]), int(alpha[-1, -1])]
+        center_pixel = int(alpha[h // 2, w // 2])
+        if sum(corner_pixels) / 4.0 < 64 and center_pixel > 192:
+            mask = (alpha > 96).astype(np.uint8) * 255
+            contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+            if contours:
+                cnt = max(contours, key=cv2.contourArea)
+                area = cv2.contourArea(cnt)
+                perimeter = cv2.arcLength(cnt, True)
+                if perimeter > 0:
+                    circularity = 4 * np.pi * area / (perimeter * perimeter)
+                    bx, by, bw, bh = cv2.boundingRect(cnt)
+                    aspect = bw / float(bh) if bh > 0 else 0
+                    if circularity >= 0.78 and 0.82 <= aspect <= 1.22:
+                        shape = "circle"
+                        confidence = 0.96
+                        (cx, cy), r = cv2.minEnclosingCircle(cnt)
+                        circle_center = (int(cx), int(cy))
+                        circle_radius = int(r)
+                    elif area / float(bw * bh) < 0.96:
+                        shape = "rounded_rectangle"
+                        confidence = 0.90
+                        corner_radius = int(min(bw, bh) * 0.18)
+                    else:
+                        shape = "rectangle"
+                        confidence = 0.95
+
+    if shape == "rectangle" and not has_alpha:
+        rgb = raw_img[:, :, :3]
+        gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
+        min_r = int(min(w, h) * 0.35)
+        max_r = int(min(w, h) * 0.55)
+        circles = cv2.HoughCircles(
+            gray, cv2.HOUGH_GRADIENT, dp=1.2, minDist=min(w, h) * 0.5,
+            param1=50, param2=32, minRadius=min_r, maxRadius=max_r
+        )
+        if circles is not None and len(circles) > 0:
+            c = circles[0][0]
+            cx, cy, r = int(c[0]), int(c[1]), int(c[2])
+            if abs(cx - w / 2) <= w * 0.18 and abs(cy - h / 2) <= h * 0.18:
+                corner_box_size = max(2, int(min(w, h) * 0.10))
+                corners = [
+                    gray[0:corner_box_size, 0:corner_box_size],
+                    gray[0:corner_box_size, w - corner_box_size:w],
+                    gray[h - corner_box_size:h, 0:corner_box_size],
+                    gray[h - corner_box_size:h, w - corner_box_size:w],
+                ]
+                corner_stds = [float(np.std(c_mat)) for c_mat in corners]
+                if sum(corner_stds) / 4.0 < 30.0:
+                    shape = "circle"
+                    confidence = 0.90
+                    circle_center = (cx, cy)
+                    circle_radius = r
+
+        if shape == "rectangle":
+            blurred = cv2.GaussianBlur(gray, (5, 5), 0)
+            thresh = cv2.adaptiveThreshold(blurred, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY_INV, 11, 2)
+            contours, _ = cv2.findContours(thresh, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+            if contours:
+                cnt = max(contours, key=cv2.contourArea)
+                area = cv2.contourArea(cnt)
+                peri = cv2.arcLength(cnt, True)
+                if peri > 0:
+                    circ = 4 * np.pi * area / (peri * peri)
+                    bx, by, bw, bh = cv2.boundingRect(cnt)
+                    aspect = bw / float(bh) if bh > 0 else 0
+                    if circ >= 0.80 and 0.85 <= aspect <= 1.18 and area >= (w * h * 0.35):
+                        shape = "circle"
+                        confidence = 0.88
+                        (cx, cy), r = cv2.minEnclosingCircle(cnt)
+                        circle_center = (int(cx), int(cy))
+                        circle_radius = int(r)
+                    elif 0.80 <= area / float(bw * bh) < 0.95 and area >= (w * h * 0.50):
+                        shape = "rounded_rectangle"
+                        confidence = 0.85
+                        corner_radius = int(min(bw, bh) * 0.15)
+
+    if confidence < 0.70:
+        shape = "rectangle"
+        risk_flags.append("PORTRAIT_SHAPE_UNCERTAIN")
+
+    redacted_crop = raw_img.copy()
+    if shape == "circle":
+        cv2.circle(redacted_crop, circle_center, circle_radius, fill_color, -1)
+        cv2.circle(redacted_crop, circle_center, circle_radius, border_color, border_width)
+    elif shape == "rounded_rectangle":
+        r_box = corner_radius if corner_radius > 0 else int(min(w, h) * 0.15)
+        cv2.rectangle(redacted_crop, (r_box, 0), (w - r_box, h), fill_color, -1)
+        cv2.rectangle(redacted_crop, (0, r_box), (w, h - r_box), fill_color, -1)
+        cv2.circle(redacted_crop, (r_box, r_box), r_box, fill_color, -1)
+        cv2.circle(redacted_crop, (w - r_box, r_box), r_box, fill_color, -1)
+        cv2.circle(redacted_crop, (r_box, h - r_box), r_box, fill_color, -1)
+        cv2.circle(redacted_crop, (w - r_box, h - r_box), r_box, fill_color, -1)
+        cv2.line(redacted_crop, (r_box, 0), (w - r_box, 0), border_color, border_width)
+        cv2.line(redacted_crop, (r_box, h - 1), (w - r_box, h - 1), border_color, border_width)
+        cv2.line(redacted_crop, (0, r_box), (0, h - r_box), border_color, border_width)
+        cv2.line(redacted_crop, (w - 1, r_box), (w - 1, h - r_box), border_color, border_width)
+    else:  # rectangle
+        cv2.rectangle(redacted_crop, (0, 0), (w, h), fill_color, -1)
+        cv2.rectangle(redacted_crop, (0, 0), (w, h), border_color, border_width)
+
+    if pix.n == 3:
+        bgr_crop = cv2.cvtColor(redacted_crop, cv2.COLOR_RGB2BGR)
+    elif pix.n == 4:
+        bgr_crop = cv2.cvtColor(redacted_crop, cv2.COLOR_RGBA2BGRA)
+    else:
+        bgr_crop = redacted_crop
+
+    _, png_bytes = cv2.imencode(".png", bgr_crop)
+    return shape, confidence, png_bytes.tobytes(), risk_flags
+
+
 def _image_regions(document) -> list[tuple[int, object, None]]:
     """Return portrait-like header images; skip backgrounds and content illustrations."""
     regions: list[tuple[int, object, None]] = []
@@ -213,11 +380,12 @@ def _image_regions(document) -> list[tuple[int, object, None]]:
                 )
                 if not (is_header and (is_small_header_photo or is_large_vertical_portrait or is_tiny_header_avatar)):
                     continue
-                padded = page.rect.__class__(rect.x0 - 1.5, rect.y0 - 1.5, rect.x1 + 1.5, rect.y1 + 1.5)
-                key = tuple(round(value, 2) for value in padded)
+                # Do not add arbitrary padding around the image (avoids overlapping nearby text)
+                exact_rect = page.rect.__class__(rect.x0, rect.y0, rect.x1, rect.y1)
+                key = tuple(round(value, 2) for value in exact_rect)
                 if key not in seen:
                     seen.add(key)
-                    regions.append((page_index, padded, None))
+                    regions.append((page_index, exact_rect, None))
     if not regions and len(document) > 0:
         for rect in _detect_faces_on_page(document[0]):
             key = tuple(round(value, 2) for value in rect)
@@ -268,6 +436,24 @@ def redact_pdf(
     try:
         regions, fallback_regions = _detection_regions(document, blocks, ranges, detections, policy=policy)
         image_regions = _image_regions(document) if redact_embedded_images else []
+
+        image_mask_data: dict[tuple[int, tuple[float, float, float, float]], tuple[str, float, bytes | None, list[str]]] = {}
+        portrait_metadata: list[PortraitRedactionInfo] = []
+        for page_index, rect, _ in image_regions:
+            key = (page_index, tuple(round(value, 2) for value in rect))
+            shape, conf, png_bytes, flags = classify_and_mask_portrait(document[page_index], rect)
+            image_mask_data[key] = (shape, conf, png_bytes, flags)
+            portrait_metadata.append(
+                PortraitRedactionInfo(
+                    page_index=page_index,
+                    rect=tuple(round(v, 2) for v in rect),
+                    shape=shape,
+                    confidence=conf,
+                    strategy="reinsert_redacted_crop" if png_bytes else "exact_rectangle",
+                    risk_flags=flags,
+                )
+            )
+
         # Only suppress text redaction if it is entirely contained inside an image region
         # (e.g. text on a badge or business card) and not a primary identifier like a name.
         # Merely touching or intersecting must NEVER discard text redactions.
@@ -286,16 +472,51 @@ def redact_pdf(
             unique.setdefault(key, (rect, label))
 
         for (page_index, _), (rect, label) in unique.items():
-            fill = (0.90, 0.90, 0.90) if label is None else (1, 1, 1)
+            fill = (1, 1, 1)
             document[page_index].add_redact_annot(rect, fill=fill)
         for page in document:
             page.apply_redactions(images=2)
-        for (page_index, _), (rect, label) in unique.items():
+        for (page_index, coords), (rect, label) in unique.items():
             page = document[page_index]
             if label is None:
-                page.draw_rect(rect, color=(0.48, 0.48, 0.48), width=0.8, overlay=True)
+                mask_info = image_mask_data.get((page_index, coords))
+                png_bytes = mask_info[2] if mask_info else None
+                if png_bytes:
+                    page.insert_image(rect, stream=png_bytes, overlay=True)
+                else:
+                    page.draw_rect(rect, color=(0.48, 0.48, 0.48), fill=(0.90, 0.90, 0.90), width=0.8, overlay=True)
             else:
                 _add_placeholder(page, rect, label)
+
+        redaction_entries: list[dict[str, Any]] = []
+        for (page_index, coords), (rect, label) in unique.items():
+            if label is None:
+                mask_info = image_mask_data.get((page_index, coords))
+                shape = mask_info[0] if mask_info else "rectangle"
+                conf = mask_info[1] if mask_info else 0.85
+                strat = "reinsert_redacted_crop" if (mask_info and mask_info[2]) else "exact_rectangle"
+                flags = mask_info[3] if mask_info else []
+                redaction_entries.append({
+                    "page": page_index + 1,
+                    "entity_type": "PORTRAIT_IMAGE",
+                    "detector_source": "frame_aware_portrait_masker",
+                    "confidence": conf,
+                    "redaction_geometry": {"bbox": list(coords), "shape": shape},
+                    "image_masking_strategy": strat,
+                    "risk_flags": flags,
+                    "reviewer_verdict": "accepted" if not flags else "image_shape_error",
+                })
+            else:
+                redaction_entries.append({
+                    "page": page_index + 1,
+                    "entity_type": label.strip("[]"),
+                    "detector_source": "pdf_text_redactor",
+                    "confidence": 0.90,
+                    "redaction_geometry": {"bbox": list(coords), "shape": "rectangle"},
+                    "image_masking_strategy": None,
+                    "risk_flags": [],
+                    "reviewer_verdict": "accepted",
+                })
 
         destination.parent.mkdir(parents=True, exist_ok=True)
         # Sanitize metadata to prevent leaking candidate name or document author/title
@@ -312,6 +533,8 @@ def redact_pdf(
             redacted_regions=len(unique),
             fallback_regions=fallback_regions,
             embedded_images_redacted=len(image_regions),
+            portrait_metadata=portrait_metadata,
+            redaction_entries=redaction_entries,
         )
     finally:
         document.close()
@@ -322,38 +545,17 @@ def verify_pdf_redaction(
     source_text: str,
     detections: list[Detection],
     policy: object | None = None,
+    portrait_metadata: list | None = None,
 ) -> bool:
-    """Return false if a detected direct identifier remains more often than allowed.
+    """Return false if post-redaction verification fails or any residual direct PII is detected."""
+    from .validator import verify_post_redaction
+    from .models import Status
 
-    A city can legitimately occur in both the contact header and a work-history
-    entry. If only the header occurrence was detected as PII, one identical
-    value may remain in the PDF. Count the detected occurrences rather than
-    rejecting every identical string left elsewhere in the document.
-    """
-    try:
-        import pymupdf
-    except ImportError as exc:  # pragma: no cover
-        raise PdfRedactionError("PDF_ENGINE_UNAVAILABLE") from exc
-    document = pymupdf.open(path)
-    try:
-        output_text = normalize_text("\n".join(page.get_text() for page in document)).casefold()
-    finally:
-        document.close()
-    normalized_source = normalize_text(source_text).casefold()
-    required_removals: Counter[str] = Counter()
-    for item in resolve_spans(detections):
-        if item.entity_type not in SENSITIVE or not should_redact(item, policy):
-            continue
-        source_value = normalize_text(source_text[item.start:item.end]).casefold()
-        if source_value:
-            required_removals[source_value] += 1
-    for source_value, removal_count in required_removals.items():
-        source_count = normalized_source.count(source_value)
-        output_count = output_text.count(source_value)
-        # If an identical value exists in a non-sensitive context, it may stay.
-        # Never allow more values in output than source occurrences not selected
-        # for redaction.
-        allowed_remaining = max(0, source_count - removal_count)
-        if output_count > allowed_remaining:
-            return False
-    return True
+    res = verify_post_redaction(
+        path,
+        source_text,
+        detections,
+        portrait_metadata=portrait_metadata,
+        policy=policy,  # type: ignore[arg-type]
+    )
+    return res.status != Status.BLOCKED

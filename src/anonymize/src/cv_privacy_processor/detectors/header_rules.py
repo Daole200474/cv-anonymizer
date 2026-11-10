@@ -16,9 +16,9 @@ class HeaderContactDetector(EntityDetector):
     available = True
     # Font Awesome location markers vary by CV template.  U+F124 is
     # ``location-arrow``; visually it can look like a paper plane.
-    LOCATION_ICONS = {"📍", "", "", "\uf041", "\uf3c5", "\uf124"}
+    LOCATION_ICONS = {"📍", "", "", "\uf041", "\uf3c5", "\uf124", "🏠", "🏡", "📌", "🚩", "🗺️"}
     CALENDAR_ICONS = {"📅", "", "\uf133", "\uf073"}
-    CONTACT_ICONS = LOCATION_ICONS | CALENDAR_ICONS | {"👤", "", "\uf007", "📞", "", "\uf095"}
+    CONTACT_ICONS = LOCATION_ICONS | CALENDAR_ICONS | {"👤", "", "\uf007", "📞", "", "\uf095", "✉", "📧", "", "\uf0e0"}
     GENDER = re.compile(
         r"^(?:male|female|other|non-binary|nam|nữ|khác|khong\s*xac\s*dinh|không\s*xác\s*định|"
         r"khong\s*muon\s*tiet\s*lo|không\s*muốn\s*tiết\s*lộ)$",
@@ -143,6 +143,53 @@ class HeaderContactDetector(EntityDetector):
     )
     KNOWN_CITIES = re.compile(
         rf"(?<![-_])\b(?:{PROVINCE_NAMES})\b(?![-_][A-Za-z0-9])",
+        re.I,
+    )
+    INTERNATIONAL_CITIES = (
+        r"singapore|tokyo|london|paris|berlin|sydney|melbourne|toronto|vancouver|seoul|"
+        r"bangkok|kuala\s*lumpur|jakarta|manila|taipei|hong\s*kong|dublin|amsterdam|"
+        r"new\s*york(?:\s*city)?|san\s*francisco|los\s*angeles|seattle|austin|boston|chicago|"
+        r"dubai|beijing|shanghai|shenzhen|auckland|zurich|munich|frankfurt|stockholm"
+    )
+    COUNTRIES = (
+        r"vietnam|viet\s*nam|việt\s*nam|united\s*states(?:\s*of\s*america)?|usa|u\.s\.a?|us|"
+        r"united\s*kingdom|uk|u\.k\.|australia|canada|japan|germany|france|south\s*korea|korea|"
+        r"thailand|malaysia|indonesia|philippines|taiwan|singapore|netherlands|ireland|"
+        r"new\s*zealand|switzerland|sweden|china|india"
+    )
+    GLOBAL_LOCATION_SEARCH = re.compile(
+        rf"""(?ix)
+        \b(?:{INTERNATIONAL_CITIES})(?:\s*[,-]\s*(?:[A-Z]{{2}}\b|{COUNTRIES}))?\b
+        |
+        \b[A-Z][a-zA-Z\s]{{2,25}},\s*(?:{COUNTRIES})\b
+        """,
+        re.I,
+    )
+    LABEL_ADDRESS_PATTERN = re.compile(
+        r"""(?ix)
+        (?:^|(?<=[|•·\t;,]))\s*
+        (?P<label>địa\s*chỉ|dia\s*chi|address|location|quê\s*quán|que\s*quan|nguyên\s*quán|hometown|nơi\s*ở|residential\s*address|based\s+in)\s*[:\-]\s*
+        (?P<value>[^\r\n|•·;]+)
+        """
+    )
+    FULL_VIETNAMESE_ADDRESS = re.compile(
+        r"""(?ix)
+        \b(?:
+            (?:số\s*\d+[a-z]?|no\.?\s*\d+|thôn\s+[^,]+|xóm\s+[^,]+|khu\s+phố\s+[^,]+|tổ\s+\d+|alley\s+\d+|ngõ\s+\d+|hẻm\s+\d+)
+            [ \t]*,?[ \t]*
+        )?
+        (?:(?:đường|street|phố|st\.?|road|rd\.?|avenue|ave\.?)\s+[A-Za-zÀ-ỹĐđ0-9\s'’.-]+)
+        (?:[ \t]*,?[ \t]*(?:phường|ward|xã|thị\s*trấn|p\.?)\s+[A-Za-zÀ-ỹĐđ0-9\s'’.-]+)?
+        (?:[ \t]*,?[ \t]*(?:quận|district|huyện|thị\s*xã|q\.?|dist\.?)\s+[A-Za-zÀ-ỹĐđ0-9\s'’.-]+)?
+        (?:[ \t]*,?[ \t]*(?:thành\s*phố|tp\.?|tỉnh|city|province)\s+[A-Za-zÀ-ỹĐđ0-9\s'’.-]+)?
+        (?:[ \t]*,?[ \t]*(?:việt\s*nam|viet\s*nam|vietnam))?
+        """
+    )
+    ADDRESS_CONTINUATION = re.compile(
+        r"""(?ix)
+        ^[ \t]*(?:,|-)?[ \t]*
+        (?:quận|district|huyện|phường|ward|xã|thành\s*phố|tp\.?|tỉnh|city|province|vietnam|việt\s*nam|viet\s*nam)\b
+        """,
         re.I,
     )
     ANCHOR_PII_PATTERN = re.compile(
@@ -273,6 +320,92 @@ class HeaderContactDetector(EntityDetector):
 
             if previous in self.LOCATION_ICONS and value:
                 findings.append(Detection(start=value_start, end=value_end, entity_type="EXACT_ADDRESS", confidence=0.76, source="header_context"))
+
+            # Icon on the same line as location
+            for loc_icon in self.LOCATION_ICONS:
+                if loc_icon in line:
+                    pos = line.find(loc_icon)
+                    after_icon = line[pos + len(loc_icon):].strip()
+                    if after_icon and len(after_icon) >= 3 and not self.SECTION_HEADING.fullmatch(after_icon):
+                        icon_val_start = offset + line.find(after_icon, pos)
+                        findings.append(
+                            Detection(
+                                start=icon_val_start,
+                                end=icon_val_start + len(after_icon),
+                                entity_type="EXACT_ADDRESS",
+                                confidence=0.88,
+                                source="header_icon_address",
+                            )
+                        )
+
+            # Explicit address label (e.g. "Address: 123 Nguyen Hue..." or "Địa chỉ: ...")
+            for m in self.LABEL_ADDRESS_PATTERN.finditer(line):
+                prefix = line[max(0, m.start() - 40):m.start()]
+                if re.search(r"\b(?:company|employer|client|workplace|project|công\s*ty|doanh\s*nghiệp|university|college|school|trường|đại\s*học|học\s*viện)\b", prefix, re.I):
+                    continue
+                addr_val = m.group("value").strip()
+                if addr_val and len(addr_val) >= 3:
+                    a_start = offset + m.start("value") + (len(m.group("value")) - len(m.group("value").lstrip()))
+                    a_end = a_start + len(addr_val)
+                    # Check if next line is continuation of multi-line address
+                    if index + 1 < len(lines):
+                        next_offset, next_line = lines[index + 1]
+                        next_stripped = next_line.strip()
+                        has_colon_label = bool(re.match(r"^[A-Za-zÀ-ỹĐđ\s]{2,20}\s*[:\-]", next_stripped))
+                        if (
+                            next_stripped
+                            and not has_colon_label
+                            and not self.is_contact_field_label(next_stripped.split(":")[0])
+                            and (self.ADDRESS_CONTINUATION.search(next_stripped) or self.ADDRESS_INDICATOR.search(next_stripped) or self.KNOWN_CITIES.search(next_stripped))
+                            and not self.SECTION_HEADING.fullmatch(next_stripped)
+                            and not self.ROLE.search(next_stripped)
+                        ):
+                            a_end = next_offset + len(next_line.rstrip())
+                    findings.append(
+                        Detection(
+                            start=a_start,
+                            end=a_end,
+                            entity_type="EXACT_ADDRESS",
+                            confidence=0.92,
+                            source="header_label_address",
+                        )
+                    )
+
+            # Full structured Vietnamese address anywhere in the text
+            for m in self.FULL_VIETNAMESE_ADDRESS.finditer(line):
+                addr_text = m.group().strip()
+                prefix = line[max(0, m.start() - 40):m.start()]
+                if re.search(r"\b(?:company|employer|client|workplace|project|công\s*ty|doanh\s*nghiệp|university|college|school|trường|đại\s*học|học\s*viện)\b", prefix, re.I):
+                    continue
+                if len(addr_text) >= 12 and not self.ROLE.search(addr_text):
+                    m_start = offset + m.start() + (len(m.group()) - len(m.group().lstrip()))
+                    m_end = m_start + len(addr_text)
+                    findings.append(
+                        Detection(
+                            start=m_start,
+                            end=m_end,
+                            entity_type="EXACT_ADDRESS",
+                            confidence=0.90,
+                            source="full_vietnamese_address",
+                        )
+                    )
+
+            # Global / international city and country locations
+            for m in self.GLOBAL_LOCATION_SEARCH.finditer(line):
+                loc_text = m.group().strip()
+                prefix = line[max(0, m.start() - 40):m.start()]
+                if re.search(r"\b(?:company|employer|client|workplace|project|công\s*ty|doanh\s*nghiệp|university|college|school|trường|đại\s*học|học\s*viện)\b", prefix, re.I):
+                    continue
+                g_start = offset + m.start() + (len(m.group()) - len(m.group().lstrip()))
+                findings.append(
+                    Detection(
+                        start=g_start,
+                        end=g_start + len(loc_text),
+                        entity_type="EXACT_ADDRESS",
+                        confidence=0.88,
+                        source="city_location",
+                    )
+                )
 
             # Location values can appear as standalone lines, in bullet lists,
             # or alongside other contact fields (e.g. "email | phone | address").
@@ -444,6 +577,101 @@ class HeaderContactDetector(EntityDetector):
             nearby_lines = (candidate for _, candidate in lines[index + 1 : min(index + 5, len(lines))])
             if any(self._is_role_line(candidate) for candidate in nearby_lines):
                 findings.append(Detection(start=value_start, end=value_end, entity_type="PERSON_NAME", confidence=0.80, source="header_nearby_role"))
+
+        # Unlabeled header name candidate at the very top of the CV (first 5 non-empty lines)
+        common_tech_words = re.compile(
+            r"\b(?:python|java|c\+\+|javascript|typescript|react|vue|angular|node|docker|kubernetes|aws|azure|"
+            r"sql|nosql|postman|selenium|git|html|css|linux|agile|scrum|ci/cd|devops|rest|api|jira)\b",
+            re.I,
+        )
+        for index in range(min(5, len(lines))):
+            if index >= first_section:
+                break
+            offset, line = lines[index]
+            value_start, value_end, value = self._value_span(offset, line)
+            tokens = value.split()
+            if (
+                2 <= len(tokens) <= 4
+                and self._is_name_candidate(value)
+                and (value.isupper() or all(t[0].isupper() for t in tokens if t))
+                and not common_tech_words.search(value)
+                and not any(f.start <= value_start and f.end >= value_end for f in findings)
+            ):
+                findings.append(
+                    Detection(
+                        start=value_start,
+                        end=value_end,
+                        entity_type="PERSON_NAME",
+                        confidence=0.82,
+                        source="header_unlabeled_name",
+                    )
+                )
+                break  # Typically only one primary candidate name at the very top
+
+        return findings
+
+
+class HeaderContactFallbackDetector:
+    """Fallback detector for remaining unidentified lines in the header/contact area.
+
+    Per requirement 2: When a possible direct PII value appears in the header/contact area
+    but cannot be identified exactly, automatically mask the complete related text area.
+    This runs after primary detectors to prevent masking identified phone/email/education fields.
+    """
+
+    def detect_fallback(self, text: str, existing_detections: list[Detection]) -> list[Detection]:
+        lines = HeaderContactDetector._lines(text)
+        section_indices = [
+            index for index, (_, line) in enumerate(lines)
+            if HeaderContactDetector.SECTION_HEADING.fullmatch(line.strip())
+        ]
+        first_section = min(section_indices) if section_indices else len(lines)
+        contact_positions = [
+            index for index, (_, line) in enumerate(lines[:20])
+            if line.strip() in HeaderContactDetector.CONTACT_ICONS
+        ]
+        has_anchor = any(
+            HeaderContactDetector.ANCHOR_PII_PATTERN.search(line) or line.strip() in HeaderContactDetector.CONTACT_ICONS
+            for _, line in lines[:min(15, first_section)]
+        )
+        if not has_anchor and not contact_positions:
+            return []
+
+        common_tech_words = re.compile(
+            r"\b(?:python|java|c\+\+|javascript|typescript|react|vue|angular|node|docker|kubernetes|aws|azure|"
+            r"sql|nosql|postman|selenium|git|html|css|linux|agile|scrum|ci/cd|devops|rest|api|jira)\b",
+            re.I,
+        )
+        non_contact_labels = re.compile(
+            r"\b(?:project|paper|award|role|publication|summary|profile|objective|statement|education|experience|"
+            r"dự\s*án|bài\s*báo|giải\s*thưởng|vai\s*trò|kinh\s*nghiệm|học\s*vấn|mục\s*tiêu|tóm\s*tắt)\b",
+            re.I,
+        )
+        findings: list[Detection] = []
+        for index in range(min(12, first_section)):
+            offset, line = lines[index]
+            value_start, value_end, value = HeaderContactDetector._value_span(offset, line)
+            if not value or len(value) < 4 or len(value) > 85:
+                continue
+            if (
+                HeaderContactDetector.SECTION_HEADING.fullmatch(value)
+                or HeaderContactDetector.ROLE.search(value)
+                or HeaderContactDetector.is_contact_field_label(value)
+                or common_tech_words.search(value)
+                or non_contact_labels.search(value)
+            ):
+                continue
+            all_dets = existing_detections + findings
+            if not any(f.start < value_end and f.end > value_start for f in all_dets):
+                findings.append(
+                    Detection(
+                        start=value_start,
+                        end=value_end,
+                        entity_type="EXACT_ADDRESS",
+                        confidence=0.75,
+                        source="header_contact_fallback",
+                    )
+                )
         return findings
 
 
@@ -461,11 +689,12 @@ class HeaderLayoutNameDetector:
             is_ocr = block.extraction_method == "ocr"
             is_top_header = block.source_region[1] <= block.page_height * 0.22
             is_display_name = (
-                value.isupper()
+                (value.isupper() or all(w and w[0].isupper() for w in value.split()))
                 and 2 <= word_count <= 5
                 and HeaderContactDetector.NAME_LINE.fullmatch(value.title())
                 and not HeaderContactDetector.SECTION_HEADING.fullmatch(value)
                 and not HeaderContactDetector.ROLE.search(value)
+                and not HeaderContactDetector.is_contact_field_label(value)
                 and ((block.font_size or 0) >= 14 or is_ocr)
             )
             # A display header may wrap its job title: "NAME - MANUAL\nTESTER".
@@ -529,6 +758,44 @@ class HeaderLayoutNameDetector:
                         source="header_layout_name",
                     )
                 )
+
+        # Detect split display names stored in separate blocks (e.g. Block 1: "JOHN", Block 2: "SMITH"
+        # or Block 1: "NGUYEN VAN", Block 2: "AN" in multi-column or multi-line header layouts)
+        header_blocks = [
+            (b, s, e) for b, s, e in ranges
+            if b.page == 1 and b.source_region and b.page_height and b.source_region[1] <= b.page_height * 0.25
+        ]
+        for i in range(len(header_blocks) - 1):
+            b1, s1, e1 = header_blocks[i]
+            b2, s2, e2 = header_blocks[i + 1]
+            t1, t2 = b1.text.strip(), b2.text.strip()
+            joined = f"{t1} {t2}"
+            if (
+                2 <= len(joined.split()) <= 5
+                and (t1.isupper() or all(w and w[0].isupper() for w in t1.split()))
+                and (t2.isupper() or all(w and w[0].isupper() for w in t2.split()))
+                and HeaderContactDetector.NAME_LINE.fullmatch(joined.title())
+                and not HeaderContactDetector.ROLE.search(joined)
+                and not HeaderContactDetector.SECTION_HEADING.fullmatch(t1)
+                and not HeaderContactDetector.SECTION_HEADING.fullmatch(t2)
+                and not HeaderContactDetector.is_contact_field_label(t1)
+                and not HeaderContactDetector.is_contact_field_label(t2)
+                and abs(b1.source_region[1] - b2.source_region[1]) <= 36
+            ):
+                for b_cand, s_cand, e_cand in ((b1, s1, e1), (b2, s2, e2)):
+                    lead = len(b_cand.text) - len(b_cand.text.lstrip())
+                    trail = len(b_cand.text) - len(b_cand.text.rstrip())
+                    if not any(f.start <= s_cand + lead and f.end >= e_cand - trail for f in findings):
+                        findings.append(
+                            Detection(
+                                start=s_cand + lead,
+                                end=e_cand - trail,
+                                entity_type="PERSON_NAME",
+                                confidence=0.88,
+                                source="header_layout_split_name",
+                            )
+                        )
+
         return findings
 
 
@@ -540,6 +807,10 @@ class HeaderLayoutContactDetector:
         r"quê\s*quán|nguyên\s*quán|hometown|nơi\s*sinh|place\s*of\s*birth|tạm\s*trú|thường\s*trú)$",
         re.I,
     )
+    NAME_LABEL = re.compile(
+        r"^(?:họ\s*(?:và\s*)?tên|full\s*name|candidate\s*name|applicant\s*name|name|tên)$",
+        re.I,
+    )
 
     def detect_ranges(self, ranges: list[tuple[ExtractedBlock, int, int]]) -> list[Detection]:
         findings: list[Detection] = []
@@ -548,9 +819,11 @@ class HeaderLayoutContactDetector:
                 continue
             if label_block.source_region[1] > label_block.page_height * 0.45:
                 continue
-            if not self.ADDRESS_LABEL.fullmatch(label_block.text.strip()):
+            is_addr_label = bool(self.ADDRESS_LABEL.fullmatch(label_block.text.strip()))
+            is_name_label = bool(self.NAME_LABEL.fullmatch(label_block.text.strip()))
+            if not is_addr_label and not is_name_label:
                 continue
-            label_x0, _label_y0, _label_x1, label_y1 = label_block.source_region
+            label_x0, _label_y0, label_x1, label_y1 = label_block.source_region
             candidates = []
             for value_block, value_start, value_end in ranges:
                 if value_block.page != label_block.page or value_block.source_region is None:
@@ -558,21 +831,25 @@ class HeaderLayoutContactDetector:
                 value_x0, value_y0, _value_x1, _value_y1 = value_block.source_region
                 same_column = abs(value_x0 - label_x0) <= 24
                 directly_below = label_y1 <= value_y0 <= label_y1 + 48
+                same_row = abs(value_y0 - _label_y0) <= 12 and label_x1 <= value_x0 <= label_x1 + 120
                 value = value_block.text.strip()
-                if same_column and directly_below and value and not self.ADDRESS_LABEL.fullmatch(value):
-                    candidates.append((value_y0 - label_y1, value_block, value_start, value_end))
+                if (same_column and directly_below) or same_row:
+                    if value and not self.ADDRESS_LABEL.fullmatch(value) and not self.NAME_LABEL.fullmatch(value):
+                        dist = abs(value_y0 - label_y1) if directly_below else abs(value_x0 - label_x1)
+                        candidates.append((dist, value_block, value_start, value_end))
             if not candidates:
                 continue
             _distance, value_block, value_start, value_end = min(candidates, key=lambda item: item[0])
             leading_space = len(value_block.text) - len(value_block.text.lstrip())
             trailing_space = len(value_block.text) - len(value_block.text.rstrip())
+            ent_type = "PERSON_NAME" if is_name_label else "EXACT_ADDRESS"
             findings.append(
                 Detection(
                     start=value_start + leading_space,
                     end=value_end - trailing_space,
-                    entity_type="EXACT_ADDRESS",
-                    confidence=0.84,
-                    source="header_layout_address",
+                    entity_type=ent_type,
+                    confidence=0.88 if is_name_label else 0.84,
+                    source="header_layout_name" if is_name_label else "header_layout_address",
                 )
             )
         # PDF reading order can put header fields into independent blocks. Use
