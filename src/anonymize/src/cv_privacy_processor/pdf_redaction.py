@@ -137,6 +137,47 @@ def _detection_regions(
     return regions, fallback_regions
 
 
+def _has_face_in_pixmap(pix) -> bool:
+    """Detect if an image pixmap contains a human face using OpenCV cascades."""
+    try:
+        import cv2
+        import numpy as np
+        import pymupdf
+
+        if pix.width < 24 or pix.height < 24:
+            return False
+
+        if pix.colorspace != pymupdf.csRGB:
+            try:
+                rgb_pix = pymupdf.Pixmap(pymupdf.csRGB, pix)
+            except Exception:
+                rgb_pix = pix
+        else:
+            rgb_pix = pix
+
+        img = np.frombuffer(rgb_pix.samples, dtype=np.uint8).reshape((rgb_pix.height, rgb_pix.width, rgb_pix.n))
+        if rgb_pix.n == 4:
+            gray = cv2.cvtColor(img, cv2.COLOR_RGBA2GRAY)
+        elif rgb_pix.n == 3:
+            gray = cv2.cvtColor(img, cv2.COLOR_RGB2GRAY)
+        else:
+            gray = img
+
+        cascades = [
+            cv2.data.haarcascades + "haarcascade_frontalface_default.xml",
+            cv2.data.haarcascades + "haarcascade_frontalface_alt.xml",
+            cv2.data.haarcascades + "haarcascade_profileface.xml",
+        ]
+        for c_path in cascades:
+            classifier = cv2.CascadeClassifier(c_path)
+            faces = classifier.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=3, minSize=(20, 20))
+            if len(faces) > 0:
+                return True
+        return False
+    except Exception:
+        return False
+
+
 def _detect_faces_on_page(page) -> list[object]:
     """Detect portrait face in header region of a scanned or raster page."""
     try:
@@ -155,8 +196,17 @@ def _detect_faces_on_page(page) -> list[object]:
         else:
             gray = img
 
-        face_cascade = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
-        faces = face_cascade.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=6, minSize=(60, 60))
+        cascades = [
+            cv2.data.haarcascades + "haarcascade_frontalface_default.xml",
+            cv2.data.haarcascades + "haarcascade_frontalface_alt.xml",
+            cv2.data.haarcascades + "haarcascade_profileface.xml",
+        ]
+        faces = []
+        for c_path in cascades:
+            classifier = cv2.CascadeClassifier(c_path)
+            detected = classifier.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=3, minSize=(40, 40))
+            if len(detected) > 0:
+                faces.extend(detected)
 
         rects = []
         sx = page.rect.width / pix.width
@@ -347,58 +397,71 @@ def classify_and_mask_portrait(
 
 
 def _image_regions(document) -> list[tuple[int, object, None]]:
-    """Return portrait-like header images; skip backgrounds and content illustrations."""
+    """Return portrait-like images; skip backgrounds and non-face content illustrations."""
+    import pymupdf
+
     regions: list[tuple[int, object, None]] = []
     seen: set[tuple[float, float, float, float]] = set()
+
     for page_index, page in enumerate(document):
-        # Portraits belong in the first-page header. Later-page images are often
-        # decorations, screenshots or page elements and require human review.
-        if page_index != 0:
-            continue
+        page_area = page.rect.width * page.rect.height
         for image in page.get_images(full=True):
-            for rect in page.get_image_rects(image[0]):
-                page_area = page.rect.width * page.rect.height
+            xref = image[0]
+            for rect in page.get_image_rects(xref):
                 relative_area = (rect.width * rect.height) / page_area if page_area else 1.0
                 aspect_ratio = rect.width / rect.height if rect.height else 0.0
-                # A portrait is normally a modest, near-square/vertical image in
-                # the header. A full-page image is typically a background or scan
-                # and must never be turned into a page-sized privacy mask.
-                is_header = rect.y0 <= page.rect.height * 0.45
-                # Small square-ish header images are commonly portraits. Larger
-                # images need to be distinctly vertical; that admits full-height
-                # CV photos while still rejecting wide/near-square illustrations.
-                is_small_header_photo = 0.002 <= relative_area <= 0.06 and 0.45 <= aspect_ratio <= 1.35
-                is_large_vertical_portrait = 0.06 < relative_area <= 0.16 and 0.45 <= aspect_ratio <= 0.85
-                # Medium square/circular portraits (e.g. 1:1 circular photo up to ~9.5% of page) in top header
-                is_medium_square_portrait = (
-                    0.06 < relative_area <= 0.095
-                    and 0.88 <= aspect_ratio <= 1.12
-                    and rect.y0 <= page.rect.height * 0.20
-                    and rect.width <= page.rect.width * 0.45
-                )
-                # Some visual CV templates use a tiny square avatar in the
-                # top navigation. It is below the normal area threshold but
-                # still personally identifying. Limit this exception to a
-                # genuinely thumbnail-sized, near-square image at the page top.
-                is_tiny_header_avatar = (
-                    0.0003 <= relative_area < 0.002
-                    and 0.80 <= aspect_ratio <= 1.25
-                    and rect.y0 <= page.rect.height * 0.12
-                )
-                if not (is_header and (is_small_header_photo or is_large_vertical_portrait or is_medium_square_portrait or is_tiny_header_avatar)):
+
+                # Skip full-page background images
+                if relative_area >= 0.50:
                     continue
-                # Do not add arbitrary padding around the image (avoids overlapping nearby text)
-                exact_rect = page.rect.__class__(rect.x0, rect.y0, rect.x1, rect.y1)
-                key = tuple(round(value, 2) for value in exact_rect)
-                if key not in seen:
-                    seen.add(key)
-                    regions.append((page_index, exact_rect, None))
+
+                # Skip obvious horizontal divider lines or ultra-wide banners
+                if aspect_ratio >= 3.0 or aspect_ratio <= 0.20:
+                    continue
+
+                # Strategy 1: Direct face detection on the embedded image pixmap
+                # Detects human faces anywhere on any page, regardless of layout or dimensions
+                has_face = False
+                try:
+                    pix = pymupdf.Pixmap(document, xref)
+                    has_face = _has_face_in_pixmap(pix)
+                except Exception:
+                    pass
+
+                if has_face:
+                    exact_rect = page.rect.__class__(rect.x0, rect.y0, rect.x1, rect.y1)
+                    key = tuple(round(value, 2) for value in exact_rect)
+                    if key not in seen:
+                        seen.add(key)
+                        regions.append((page_index, exact_rect, None))
+                    continue
+
+                # Strategy 2: First-page header layout avatar fallback
+                # Protects against low-contrast or artistic portraits where cascades may fail
+                if page_index == 0:
+                    is_header = rect.y0 <= page.rect.height * 0.45
+                    is_small_header_photo = 0.002 <= relative_area <= 0.06 and 0.45 <= aspect_ratio <= 1.35
+                    is_large_vertical_portrait = 0.06 < relative_area <= 0.16 and 0.45 <= aspect_ratio <= 0.85
+                    is_tiny_avatar = (
+                        0.0003 <= relative_area < 0.002
+                        and 0.80 <= aspect_ratio <= 1.25
+                        and rect.y0 <= page.rect.height * 0.12
+                    )
+                    if is_header and (is_small_header_photo or is_large_vertical_portrait or is_tiny_avatar):
+                        exact_rect = page.rect.__class__(rect.x0, rect.y0, rect.x1, rect.y1)
+                        key = tuple(round(value, 2) for value in exact_rect)
+                        if key not in seen:
+                            seen.add(key)
+                            regions.append((page_index, exact_rect, None))
+
+    # Fallback for scanned/raster pages where images are not individually embedded
     if not regions and len(document) > 0:
         for rect in _detect_faces_on_page(document[0]):
             key = tuple(round(value, 2) for value in rect)
             if key not in seen:
                 seen.add(key)
                 regions.append((0, rect, None))
+
     return regions
 
 
