@@ -24,12 +24,25 @@ from .intake import IntakeError, inspect_file
 from .models import CVData, CVOutput, Detection, ExtractedBlock, Processing, Status
 from .normalize import language_hints, normalize_text
 from .policy import Policy
-from .redactor import INDIRECT, SENSITIVE, redact, resolve_spans, should_redact
-from .qa_manifest import QAManifestEntry, append_qa_manifest_entries
-from .review import ProtectedReviewArtifact, RedactedReviewBlock, ReviewBody
-from .validator import quality_gate, verify_post_redaction
+from .redaction import (
+    INDIRECT,
+    SENSITIVE,
+    PdfRedactionError,
+    PdfRedactionResult,
+    redact,
+    redact_pdf,
+    resolve_spans,
+    should_redact,
+)
+from .audit import (
+    ProtectedReviewArtifact,
+    QAManifestEntry,
+    RedactedReviewBlock,
+    ReviewBody,
+    append_qa_manifest_entries,
+)
+from .verification import quality_gate, verify_post_redaction
 from datetime import datetime, timezone
-from .pdf_redaction import PdfRedactionError, PdfRedactionResult, redact_pdf
 
 
 def _extract(intake, policy: Policy):
