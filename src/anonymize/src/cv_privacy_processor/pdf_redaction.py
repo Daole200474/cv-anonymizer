@@ -369,6 +369,13 @@ def _image_regions(document) -> list[tuple[int, object, None]]:
                 # CV photos while still rejecting wide/near-square illustrations.
                 is_small_header_photo = 0.002 <= relative_area <= 0.06 and 0.45 <= aspect_ratio <= 1.35
                 is_large_vertical_portrait = 0.06 < relative_area <= 0.16 and 0.45 <= aspect_ratio <= 0.85
+                # Medium square/circular portraits (e.g. 1:1 circular photo up to ~9.5% of page) in top header
+                is_medium_square_portrait = (
+                    0.06 < relative_area <= 0.095
+                    and 0.88 <= aspect_ratio <= 1.12
+                    and rect.y0 <= page.rect.height * 0.20
+                    and rect.width <= page.rect.width * 0.45
+                )
                 # Some visual CV templates use a tiny square avatar in the
                 # top navigation. It is below the normal area threshold but
                 # still personally identifying. Limit this exception to a
@@ -378,7 +385,7 @@ def _image_regions(document) -> list[tuple[int, object, None]]:
                     and 0.80 <= aspect_ratio <= 1.25
                     and rect.y0 <= page.rect.height * 0.12
                 )
-                if not (is_header and (is_small_header_photo or is_large_vertical_portrait or is_tiny_header_avatar)):
+                if not (is_header and (is_small_header_photo or is_large_vertical_portrait or is_medium_square_portrait or is_tiny_header_avatar)):
                     continue
                 # Do not add arbitrary padding around the image (avoids overlapping nearby text)
                 exact_rect = page.rect.__class__(rect.x0, rect.y0, rect.x1, rect.y1)

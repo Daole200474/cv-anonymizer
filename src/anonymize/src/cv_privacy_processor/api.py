@@ -265,10 +265,15 @@ class JobStore:
         return self.raw_dir / str(job_id)
 
     def _load(self, job_id: UUID) -> dict[str, Any]:
-        try:
-            return json.loads(self._metadata_path(job_id).read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            raise HTTPException(status_code=404, detail="Không tìm thấy job.") from None
+        path = self._metadata_path(job_id)
+        for attempt in range(10):
+            try:
+                return json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                if attempt < 9:
+                    time.sleep(0.05)
+                    continue
+                raise HTTPException(status_code=404, detail="Không tìm thấy job.") from None
 
     def _save(self, record: dict[str, Any]) -> None:
         target = self._metadata_path(UUID(record["job_id"]))

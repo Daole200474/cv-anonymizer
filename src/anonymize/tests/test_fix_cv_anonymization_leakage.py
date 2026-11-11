@@ -278,6 +278,28 @@ def test_portrait_decorative_illustration_is_preserved(tmp_path: Path):
     assert res.embedded_images_redacted == 0
 
 
+def test_square_and_circular_portrait_medium_large_in_header(tmp_path: Path):
+    """Ensure medium-to-large square/circular portraits (6%-14% page area) in header are masked."""
+    pdf_path = tmp_path / "medium_portrait.pdf"
+    dest_path = tmp_path / "medium_portrait_out.pdf"
+    doc = pymupdf.open()
+    page = doc.new_page(width=595, height=842)
+
+    # 190x190pt portrait at top right (~7.2% of page area)
+    portrait_bytes = _create_synthetic_circle_avatar(190)
+    portrait_rect = pymupdf.Rect(390, 20, 580, 210)
+    page.insert_image(portrait_rect, stream=portrait_bytes)
+    page.insert_text((50, 50), "Candidate Name: Jane Doe\nRole: QA Engineer")
+    doc.save(pdf_path)
+    doc.close()
+
+    res = create_anonymized_pdf(pdf_path, dest_path, Policy())
+    assert dest_path.is_file()
+    assert res.embedded_images_redacted == 1
+    assert len(res.portrait_metadata) == 1
+    assert res.portrait_metadata[0].shape == "circle"
+
+
 # ==============================================================================
 # 4. Strict Blind Policy Defaults & Regression
 # ==============================================================================

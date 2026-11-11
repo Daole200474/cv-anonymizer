@@ -27,6 +27,9 @@ def _synthetic_pdf() -> bytes:
 def _wait_for_done(client: TestClient, job_id: str) -> dict:
     for _ in range(100):
         response = client.get(f"/jobs/{job_id}")
+        if response.status_code == 404:
+            time.sleep(0.1)
+            continue
         assert response.status_code == 200
         payload = response.json()
         if payload["status"] in {"DONE", "FAILED", "REVIEW_REQUIRED"}:
