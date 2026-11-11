@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 from collections import Counter
+import re
 
 from .detectors.regex_rules import RegexDetector
 from .models import Detection, ExtractedBlock, Status
@@ -107,12 +108,13 @@ def verify_post_redaction(
             flags.add("RESIDUAL_DIRECT_PII")
 
         # Check if original direct PII strings remain
+        placeholder_pattern = re.compile(r"^\[[a-z0-9_+]+\]$", re.I)
         required_removals: Counter[str] = Counter()
         for item in resolve_spans(detections):
             if item.entity_type not in SENSITIVE or not should_redact(item, policy):
                 continue
             source_value = normalize_text(original_source_text[item.start:item.end]).casefold().strip()
-            if source_value and len(source_value) >= 3:
+            if source_value and len(source_value) >= 3 and not placeholder_pattern.fullmatch(source_value):
                 required_removals[source_value] += 1
 
         for source_value, removal_count in required_removals.items():

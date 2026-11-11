@@ -654,7 +654,8 @@ class HeaderContactFallbackDetector:
             if not value or len(value) < 4 or len(value) > 85:
                 continue
             if (
-                HeaderContactDetector.SECTION_HEADING.fullmatch(value)
+                re.fullmatch(r"\[[A-Za-z0-9_+]+\]", value.strip())
+                or HeaderContactDetector.SECTION_HEADING.fullmatch(value)
                 or HeaderContactDetector.ROLE.search(value)
                 or HeaderContactDetector.is_contact_field_label(value)
                 or common_tech_words.search(value)

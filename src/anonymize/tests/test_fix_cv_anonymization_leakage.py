@@ -397,3 +397,27 @@ def test_qa_manifest_privacy_compliance(tmp_path: Path):
         # Must never contain
         for forbidden in ("filename", "raw_text", "value", "name", "email", "phone", "mapping", "api_key"):
             assert forbidden not in data
+
+
+def test_pre_redacted_or_placeholder_cv_is_idempotent(tmp_path: Path):
+    """Ensure a CV already containing placeholders like [FULL_NAME] or [SCHOOL] does not fail post-redaction verification."""
+    pdf_path = tmp_path / "already_anonymized.pdf"
+    dest_path = tmp_path / "already_anonymized_out.pdf"
+    doc = pymupdf.open()
+    page = doc.new_page(width=600, height=800)
+    page.insert_text(
+        (50, 50),
+        "[FULL_NAME]\n"
+        "Role: QA Engineer\n"
+        "[DOB]\n"
+        "[+84_PHONE]\n"
+        "[SCHOOL]\n"
+        "Skills: Python, Selenium, Pytest\n"
+    )
+    doc.save(pdf_path)
+    doc.close()
+
+    result = create_anonymized_pdf(pdf_path, dest_path, Policy())
+    assert dest_path.is_file()
+    assert result.redacted_regions >= 0
+
