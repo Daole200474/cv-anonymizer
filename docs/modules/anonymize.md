@@ -103,3 +103,17 @@ Mỗi lần xử lý file, hệ thống ghi nhận nhật ký kiểm toán tại
 
 - **Dữ liệu được lưu trữ:** Document ID ẩn danh (UUID), số trang, loại thực thể, nguồn detector, độ tin cậy, tọa độ/hình dạng hình học, chiến lược che ảnh, cờ rủi ro và kết luận của thẩm định viên (`accepted`, `missed_pii`, `over_redaction`, `image_shape_error`).
 - **Cam kết bảo mật tuyệt đối:** Tuyệt đối không bao giờ ghi lại tên file gốc, văn bản thô, giá trị PII, bảng ánh xạ (mapping), hay thông tin đăng nhập/khóa bí mật.
+
+---
+
+## 7. Kiến trúc mã nguồn theo 6 giai đoạn (Source Code Architecture)
+
+Mã nguồn tại `src/anonymize/src/cv_privacy_processor/` được phân chia thành 6 package tương ứng với các giai đoạn của pipeline:
+
+1. **Giai đoạn 1: Tiếp nhận (`intake/`)**: Tiếp nhận file, kiểm tra tính hợp lệ, chuyển đổi DOCX sang PDF, sinh mã UUID.
+2. **Giai đoạn 2: Trích xuất (`extractors/`)**: Trích xuất khối văn bản PDF/DOCX, xử lý OCR Tesseract, chuẩn hóa chuỗi và tọa độ.
+3. **Giai đoạn 3: Phát hiện PII (`detectors/`)**: Các quy tắc regex, họ tên tiếng Việt, tên tiếng Anh, địa chỉ, tổ chức, bố cục header và dự phòng fallback.
+4. **Giai đoạn 4: Che dữ liệu (`redaction/`)**: Che ký tự text layer (`text.py`), che khuôn mặt/ảnh chân dung (`pdf.py`), làm sạch metadata.
+5. **Giai đoạn 5: Hậu kiểm (`verification/`)**: Rà quét PII sót, quét khuôn mặt còn sót, đánh giá cổng chất lượng fail-closed (`verifier.py`).
+6. **Giai đoạn 6: Nhật ký kiểm toán (`audit/`)**: Ghi nhật ký QA manifest an toàn (`qa_manifest.py`), tạo tài liệu xem xét nội bộ (`review.py`).
+
