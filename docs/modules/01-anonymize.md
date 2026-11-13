@@ -21,23 +21,37 @@ Tài liệu quy định các trường thông tin cần che (ẩn danh) và các
 
 ## 1. Thông tin BẮT BUỘC CHE (Redact)
 
-| Hạng mục | Dữ liệu cụ thể | Nhãn thay thế | Lý do |
-| :--- | :--- | :---: | :--- |
-| **Họ và tên** | Tên ứng viên | `[FULL_NAME]` | Định danh trực tiếp |
-| **Liên hệ cá nhân** | Số điện thoại (VN / Quốc tế), Email | `[+84_PHONE]` (VN) / `[PHONE]` (Quốc tế), `[EMAIL]` | Định danh và liên hệ trực tiếp |
-| **Địa chỉ, Quê quán & Địa bàn** | Số nhà, tên đường, thôn xóm, quê quán, nơi sinh, thành phố làm việc/học tập (`Da Nang`, `Hanoi`...) | `[ADDRESS]` | Dữ liệu đời tư cá nhân, chống suy đoán địa bàn cư trú |
-| **Ảnh đại diện** | Ảnh chân dung trên CV | *(Xóa bỏ / Blackout)* | Tránh định kiến ngoại hình, sắc tộc, giới tính |
-| **Liên kết cá nhân** | Facebook, LinkedIn, GitHub cá nhân, Portfolio | `[PROFILE_URL]` | Ngăn truy cập hồ sơ có ảnh/tên |
-| **Link hệ thống & Tên miền công ty** | Website công ty, link hệ thống nội bộ (`mis.dts.com.vn`, `portal.fpt.vn`) | `[ORGANIZATION]` | Chống lộ công ty cũ và dự án mật |
-| **Nhân khẩu học** | Ngày sinh, tuổi, giới tính, tình trạng hôn nhân | `[DOB]`, `[GEN]`, `[MARITAL_STATUS]` | Chống phân biệt tuổi tác, giới tính, tình trạng hôn nhân |
-| **Định danh pháp lý** | Số CCCD, CMND, Số hộ chiếu | `[ID_NUMBER]` | Dữ liệu nhạy cảm cao theo NĐ 13 |
-| **Tên công ty cũ** | Công ty, doanh nghiệp từng làm việc | `[ORGANIZATION]` | Tránh thiên vị danh tiếng công ty |
-| **Tên trường học** | Tên trường Đại học, Cao đẳng | `[SCHOOL]` | Tránh thiên vị trường top / trường tư |
-| **Khách hàng bảo mật** | Tên đối tác/khách hàng có thỏa thuận NDA | `[CLIENT]` | Bảo mật thương mại, chống tra cứu |
-| **Tên mã nội bộ** | Codename dự án nội bộ, sản phẩm độc quyền | `[CODENAME]` | Tránh lộ bí mật kinh doanh |
-| **Người tham chiếu** | Tên, chức vụ, SĐT/email người xác nhận | `[REFERENCE]` | Bảo vệ quyền riêng tư người thứ ba |
-| **Tên bài báo / Patent** | Tên nghiên cứu khoa học, bằng sáng chế cụ thể | `[PUBLICATION]` | Tra Google tên bài sẽ ra tên ứng viên |
-| **Giải thưởng duy nhất** | Danh hiệu độc nhất (Thủ khoa trường A năm X...) | `[AWARD]` | Tra Google tên giải + năm sẽ ra danh tính |
+`Trường` là field ngữ nghĩa trong bảy field trích xuất đã chốt. PII thuộc `candidate_profile` vẫn bị che và không được ghi thành giá trị JSON. `other` chỉ dùng cho nội dung không thuộc field chuẩn hoặc không cần trích xuất. Cột `Link` dẫn đến rule detector xử lý thông tin đó.
+
+| Thông tin | Nhãn | Trường | Link |
+| :--- | :--- | :--- | :--- |
+| Họ và tên ứng viên | `[FULL_NAME]` | `candidate_profile` | [Name detectors](../../src/anonymize/src/detectors/vietnamese_name_rules.py) |
+| Số điện thoại Việt Nam | `[+84_PHONE]` | `candidate_profile` | [Phone rules](../../src/anonymize/src/detectors/regex_rules.py) |
+| Số điện thoại quốc tế | `[PHONE]` | `candidate_profile` | [Phone rules](../../src/anonymize/src/detectors/regex_rules.py) |
+| Email | `[EMAIL]` | `candidate_profile` | [Email rules](../../src/anonymize/src/detectors/regex_rules.py) |
+| Địa chỉ chính xác: số nhà, tên đường, thôn xóm | `[ADDRESS]` | `candidate_profile` | [Address rules](../../src/anonymize/src/detectors/context_rules.py) |
+| Quê quán, nơi sinh hoặc thành phố làm việc/học tập | `[ADDRESS]` | `candidate_profile` | [Location rules](../../src/anonymize/src/detectors/context_rules.py) |
+| Ảnh chân dung trên CV | Xóa ảnh gốc vĩnh viễn; chèn vùng che (mask/blackout) theo khung ảnh | `candidate_profile` | [PDF portrait redaction](../../src/anonymize/src/redaction/pdf.py) |
+| Facebook cá nhân | `[PROFILE_URL]` | `candidate_profile` | [Personal-link rules](../../src/anonymize/src/detectors/regex_rules.py) |
+| LinkedIn cá nhân | `[PROFILE_URL]` | `candidate_profile` | [Personal-link rules](../../src/anonymize/src/detectors/regex_rules.py) |
+| GitHub cá nhân | `[PROFILE_URL]` | `candidate_profile` | [Personal-link rules](../../src/anonymize/src/detectors/regex_rules.py) |
+| Portfolio cá nhân | `[PROFILE_URL]` | `candidate_profile` | [Personal-link rules](../../src/anonymize/src/detectors/regex_rules.py) |
+| Tài khoản mạng xã hội cá nhân | `[PROFILE_URL]` | `candidate_profile` | [Personal-link rules](../../src/anonymize/src/detectors/regex_rules.py) |
+| Ngày sinh | `[DOB]` | `candidate_profile` | [Demographic context rules](../../src/anonymize/src/detectors/context_rules.py) |
+| Tuổi | `[DOB]` | `candidate_profile` | [Demographic context rules](../../src/anonymize/src/detectors/context_rules.py) |
+| Giới tính | `[GEN]` | `candidate_profile` | [Demographic context rules](../../src/anonymize/src/detectors/context_rules.py) |
+| Tình trạng hôn nhân | `[MARITAL_STATUS]` | `candidate_profile` | [Demographic context rules](../../src/anonymize/src/detectors/context_rules.py) |
+| Số CCCD hoặc CMND | `[NATIONAL_ID]` | `candidate_profile` | [Legal-ID rules](../../src/anonymize/src/detectors/regex_rules.py) |
+| Số hộ chiếu | `[NATIONAL_ID]` | `candidate_profile` | [Legal-ID rules](../../src/anonymize/src/detectors/regex_rules.py) |
+| Tên trường đại học, cao đẳng hoặc học viện | `[SCHOOL]` | `education` | [Education rules](../../src/anonymize/src/detectors/education_rules.py) |
+| Công ty hoặc doanh nghiệp từng làm việc | `[ORGANIZATION]` | `work_experience` | [Organization rules](../../src/anonymize/src/detectors/organization_rules.py) |
+| Website công ty | `[ORGANIZATION]` | `work_experience` | [Organization rules](../../src/anonymize/src/detectors/organization_rules.py) |
+| Link hệ thống nội bộ | `[ORGANIZATION]` | `work_experience` | [Organization rules](../../src/anonymize/src/detectors/organization_rules.py) |
+| Tên đối tác hoặc khách hàng có NDA | `[CLIENT]` | `work_experience` | [Project and client rules](../../src/anonymize/src/detectors/project_rules.py) |
+| Codename dự án nội bộ hoặc sản phẩm độc quyền | `[CODENAME]` | `work_experience` | [Project codename rules](../../src/anonymize/src/detectors/project_rules.py) |
+| Danh hiệu hoặc giải thưởng có khả năng truy ngược danh tính | `[AWARD]` | `certifications` | [Award rules](../../src/anonymize/src/detectors/award_rules.py) |
+| Tên bài báo khoa học hoặc bằng sáng chế cụ thể | `[PUBLICATION]` | `other` | [Publication rules](../../src/anonymize/src/detectors/publication_rules.py) |
+| Tên, chức vụ, số điện thoại hoặc email của người tham chiếu | `[REFERENCE]` | `other` | [Reference rules](../../src/anonymize/src/detectors/reference_rules.py) |
 
 ---
 

@@ -24,7 +24,9 @@
 
 ## Quy tắc bảo mật bắt buộc
 
-- Không đọc, thêm, commit hoặc đưa vào log: CV thật, PII (thông tin định danh), `data/private/`, mapping file, `.env`, token, hay credentials.
+- Không đọc, thêm, commit hoặc đưa vào log: CV gốc chưa che, PII (thông tin định danh), mapping file, `.env`, token, hay credentials.
+- Cho phép đọc và dùng file trong `data/private/cv/anonymized/` và `data/private/import_staging/company_anonymized_pdf/candidates/` để kiểm thử và phát triển local vì các file này đã được che thông tin định danh. Không được commit, đưa vào log, hoặc gửi các file này ra ngoài máy local.
+- Các thư mục khác trong `data/private/` vẫn không được đọc nếu không có chỉ đạo cụ thể từ Đạo.
 - Không dùng `git add -f` để vượt qua `.gitignore`.
 - Chỉ dùng fixture/test data tổng hợp, không thể liên kết với người thật.
 - Nếu task cần dữ liệu thật để xác minh, dừng lại và yêu cầu Project Manager chạy local; không upload dữ liệu lên GitHub.
