@@ -6,20 +6,20 @@ from pathlib import Path
 import pymupdf
 from PIL import Image, ImageDraw
 
-from cv_privacy_processor.detectors import (
+from anonymize.detectors import (
     EnglishNameDetector,
     VietnameseNameDetector,
     HeaderContactDetector,
     HeaderLayoutNameDetector,
 )
-from cv_privacy_processor.models import ExtractedBlock, Status
-from cv_privacy_processor.pdf_redaction import (
+from anonymize.models import ExtractedBlock, Status
+from anonymize.redaction import (
     classify_and_mask_portrait,
 )
-from cv_privacy_processor.policy import Policy, load_policy
-from cv_privacy_processor.pipeline import create_anonymized_pdf
-from cv_privacy_processor.qa_manifest import QAManifestEntry, append_qa_manifest_entries
-from cv_privacy_processor.validator import verify_post_redaction
+from anonymize.policy import Policy, load_policy
+from anonymize.pipeline import create_anonymized_pdf
+from anonymize.audit import QAManifestEntry, append_qa_manifest_entries
+from anonymize.verification import verify_post_redaction
 
 
 # ==============================================================================

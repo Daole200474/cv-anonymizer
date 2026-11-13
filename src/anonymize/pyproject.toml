@@ -15,7 +15,11 @@ ocr = ["pytesseract>=0.3.10,<1", "opencv-python-headless>=4.8,<5"]
 server = ["uvicorn[standard]>=0.30,<1"]
 
 [project.scripts]
-cv-anonymize = "cv_privacy_processor.cli:main"
+cv-anonymize = "anonymize.cli:main"
+
+[tool.setuptools.package-dir]
+anonymize = "src"
+cv_privacy_processor = "src"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

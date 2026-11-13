@@ -20,16 +20,16 @@ MODULE_ROOT = Path(__file__).resolve().parents[1]
 if str(MODULE_ROOT / "src") not in sys.path:
     sys.path.insert(0, str(MODULE_ROOT / "src"))
 
-from cv_privacy_processor.detectors import (
+from anonymize.detectors import (
     ContextDetector,
     HeaderContactDetector,
     RegexDetector,
     VietnameseNameDetector,
     exclude_public_tool_false_positives,
 )  # noqa: E402
-from cv_privacy_processor.models import Detection  # noqa: E402
-from cv_privacy_processor.normalize import language_hints, normalize_text  # noqa: E402
-from cv_privacy_processor.redactor import resolve_spans  # noqa: E402
+from anonymize.models import Detection  # noqa: E402
+from anonymize.normalize import language_hints, normalize_text  # noqa: E402
+from anonymize.redaction import resolve_spans  # noqa: E402
 
 
 DEFAULT_FIXTURE = Path(__file__).resolve().parents[3] / "data" / "samples" / "synthetic_pii_eval.json"

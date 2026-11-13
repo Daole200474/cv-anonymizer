@@ -1,7 +1,7 @@
 from pathlib import Path
 import pytest
-from cv_privacy_processor.intake import IntakeError, inspect_file
-from cv_privacy_processor.policy import Policy
+from anonymize.intake import IntakeError, inspect_file
+from anonymize.policy import Policy
 
 
 def test_extension_signature_mismatch_is_blocked(tmp_path: Path):

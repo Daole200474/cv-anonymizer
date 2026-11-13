@@ -618,7 +618,7 @@ def verify_pdf_redaction(
     portrait_metadata: list | None = None,
 ) -> bool:
     """Return false if post-redaction verification fails or any residual direct PII is detected."""
-    from ..validator import verify_post_redaction
+    from ..verification import verify_post_redaction
     from ..models import Status
 
     res = verify_post_redaction(

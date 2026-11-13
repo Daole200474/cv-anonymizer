@@ -1,19 +1,25 @@
 from __future__ import annotations
 
-from .redaction.pdf import (
+from .pdf import (
     PdfRedactionError,
     PdfRedactionResult,
     PortraitRedactionInfo,
     classify_and_mask_portrait,
     redact_pdf,
     verify_pdf_redaction,
-    _detection_regions,
-    _rectangles_for_detection,
-    _intersects,
-    _image_regions,
-    _add_placeholder,
     _detect_faces_on_page,
     _has_face_in_pixmap,
+)
+from .text import (
+    DIRECT,
+    INDIRECT,
+    PLACEHOLDERS,
+    PRIORITY,
+    SENSITIVE,
+    get_placeholder,
+    redact,
+    resolve_spans,
+    should_redact,
 )
 
 __all__ = [
@@ -23,11 +29,15 @@ __all__ = [
     "classify_and_mask_portrait",
     "redact_pdf",
     "verify_pdf_redaction",
-    "_detection_regions",
-    "_rectangles_for_detection",
-    "_intersects",
-    "_image_regions",
-    "_add_placeholder",
     "_detect_faces_on_page",
     "_has_face_in_pixmap",
+    "DIRECT",
+    "INDIRECT",
+    "PLACEHOLDERS",
+    "PRIORITY",
+    "SENSITIVE",
+    "get_placeholder",
+    "redact",
+    "resolve_spans",
+    "should_redact",
 ]

@@ -1,4 +1,4 @@
-from cv_privacy_processor.detectors import (
+from anonymize.detectors import (
     AwardDetector,
     ContextDetector,
     EducationDetector,
@@ -12,8 +12,8 @@ from cv_privacy_processor.detectors import (
     RegexDetector,
     VietnameseNameDetector,
 )
-from cv_privacy_processor.models import ExtractedBlock
-from cv_privacy_processor.redactor import redact
+from anonymize.models import ExtractedBlock
+from anonymize.redaction import redact
 
 
 def _redact(text: str) -> str:
@@ -782,8 +782,8 @@ def test_contact_sidebar_without_label_redacts_city_and_neighbor_address():
 
 
 def test_resolve_spans_priority_inversion_direct_pii_wins_when_indirect_starts_earlier():
-    from cv_privacy_processor.models import Detection
-    from cv_privacy_processor.redactor import resolve_spans
+    from anonymize.models import Detection
+    from anonymize.redaction import resolve_spans
 
     # Organization starts at 0, Name starts at 3 and is nested/overlapping
     org = Detection(start=0, end=20, entity_type="ORGANIZATION", confidence=0.95, source="test")

@@ -31,11 +31,10 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.background import BackgroundTask
 
-from .docx_converter import DocxConversionError, convert_docx_to_pdf
-from .intake import IntakeError, inspect_file
-from .pdf_redaction import PdfRedactionError
+from .intake import DocxConversionError, IntakeError, convert_docx_to_pdf, inspect_file
 from .pipeline import create_anonymized_pdf
 from .policy import Policy, load_policy
+from .redaction import PdfRedactionError
 from .storage import ObjectStorage
 
 
@@ -180,7 +179,7 @@ def _runtime_root() -> Path:
     configured = os.environ.get("CV_ANONYMIZER_RUNTIME_DIR")
     if configured:
         return Path(configured).expanduser().resolve()
-    return Path(__file__).resolve().parents[4] / "data" / "private"
+    return Path(__file__).resolve().parents[3] / "data" / "private"
 
 
 def _policy_payload(policy: Policy) -> dict[str, bool]:
@@ -1532,6 +1531,7 @@ def create_app(store: JobStore | None = None) -> FastAPI:
         if os.environ.get("CV_ANONYMIZER_UI_DIR")
         else Path("/nonexistent"),
         Path("/app/ui/anonymizer"),
+        Path(__file__).resolve().parents[1] / "ui" / "anonymizer",
         Path(__file__).resolve().parents[2] / "ui" / "anonymizer",
     ]
     ui_dir = next((candidate for candidate in ui_candidates if candidate.is_dir()), None)

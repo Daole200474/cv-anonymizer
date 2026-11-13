@@ -1,10 +1,10 @@
 from pathlib import Path
 import tempfile
 import yaml
-from cv_privacy_processor.models import Detection
-from cv_privacy_processor.policy import Policy, load_policy
-from cv_privacy_processor.redactor import should_redact
-from cv_privacy_processor.pipeline import _analyze_file
+from anonymize.models import Detection
+from anonymize.policy import Policy, load_policy
+from anonymize.redaction import should_redact
+from anonymize.pipeline import _analyze_file
 
 
 def test_policy_yaml_loading_with_custom_flags():

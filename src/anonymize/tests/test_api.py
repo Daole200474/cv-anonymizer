@@ -12,8 +12,8 @@ import zipfile
 import pymupdf
 from fastapi.testclient import TestClient
 
-from cv_privacy_processor.api import JobStore, create_app
-from cv_privacy_processor.policy import Policy
+from anonymize.api import JobStore, create_app
+from anonymize.policy import Policy
 
 
 def _synthetic_pdf() -> bytes:
@@ -142,7 +142,7 @@ def test_docx_raw_preview_is_converted_to_a_temporary_inline_pdf(tmp_path: Path,
         destination.write_bytes(_synthetic_pdf())
         return destination
 
-    monkeypatch.setattr("cv_privacy_processor.api.convert_docx_to_pdf", fake_conversion)
+    monkeypatch.setattr("anonymize.api.convert_docx_to_pdf", fake_conversion)
 
     response = client.get(f"/jobs/{job_id}/raw/{file_id}/view")
 
@@ -225,7 +225,7 @@ def test_push_done_job_uses_scp_checksum_and_is_idempotent(tmp_path: Path, monke
                 return subprocess.CompletedProcess(args, 0, f"{remote_checksum}  remote\n", "")
         return subprocess.CompletedProcess(args, 1, "", "not found")
 
-    monkeypatch.setattr("cv_privacy_processor.api.subprocess.run", fake_run)
+    monkeypatch.setattr("anonymize.api.subprocess.run", fake_run)
     pushed = client.post("/storage/push", json={"job_id": job_id, "actor": "dao"})
     assert pushed.status_code == 200
     assert pushed.json()["results"][0]["status"] == "pushed"
@@ -279,7 +279,7 @@ def test_push_allows_partial_failure_job_with_successful_files(tmp_path: Path, m
                 return subprocess.CompletedProcess(args, 0, f"{remote_checksum}  remote\n", "")
         return subprocess.CompletedProcess(args, 1, "", "not found")
 
-    monkeypatch.setattr("cv_privacy_processor.api.subprocess.run", fake_run)
+    monkeypatch.setattr("anonymize.api.subprocess.run", fake_run)
     pushed = client.post("/storage/push", json={"job_id": job_id, "actor": "dao"})
     assert pushed.status_code == 200
     results = pushed.json()["results"]
@@ -373,7 +373,7 @@ def test_selective_push_with_file_ids(tmp_path: Path, monkeypatch):
                 return subprocess.CompletedProcess(args, 0, f"{remote_checksum}  remote\n", "")
         return subprocess.CompletedProcess(args, 1, "", "not found")
 
-    monkeypatch.setattr("cv_privacy_processor.api.subprocess.run", fake_run)
+    monkeypatch.setattr("anonymize.api.subprocess.run", fake_run)
 
     push1 = client.post("/storage/push", json={"job_id": job_id, "file_ids": [file_ids[0]]})
     assert push1.status_code == 200
@@ -429,7 +429,7 @@ def test_push_in_background_updates_push_status_and_completes(tmp_path: Path, mo
                 return subprocess.CompletedProcess(args, 0, f"{remote_checksum}  remote\n", "")
         return subprocess.CompletedProcess(args, 1, "", "not found")
 
-    monkeypatch.setattr("cv_privacy_processor.api.subprocess.run", fake_run)
+    monkeypatch.setattr("anonymize.api.subprocess.run", fake_run)
 
     push_bg = client.post("/storage/push", json={"job_id": job_id, "background": True})
     assert push_bg.status_code == 200

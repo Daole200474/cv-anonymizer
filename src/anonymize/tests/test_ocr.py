@@ -1,6 +1,6 @@
 from PIL import Image
 
-from cv_privacy_processor.extractors.ocr import preprocess_for_ocr
+from anonymize.extractors.ocr import preprocess_for_ocr
 
 
 def test_ocr_preprocessing_normalises_mode_and_upscales_small_images():

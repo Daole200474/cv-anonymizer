@@ -3,12 +3,12 @@ from pathlib import Path
 import pymupdf
 import pytest
 
-from cv_privacy_processor.pipeline import create_anonymized_pdf
-from cv_privacy_processor.policy import Policy
-from cv_privacy_processor.extractors.ocr import OcrResult, OcrWord
-from cv_privacy_processor.pdf_redaction import PdfRedactionError
-from cv_privacy_processor.pdf_redaction import verify_pdf_redaction
-from cv_privacy_processor.models import Detection
+from anonymize.pipeline import create_anonymized_pdf
+from anonymize.policy import Policy
+from anonymize.extractors.ocr import OcrResult, OcrWord
+from anonymize.redaction import PdfRedactionError
+from anonymize.redaction import verify_pdf_redaction
+from anonymize.models import Detection
 
 
 def test_text_pdf_is_redacted_and_original_values_are_not_extractable(tmp_path: Path):
@@ -224,7 +224,7 @@ def _scan_ocr_result() -> OcrResult:
 def test_scan_pdf_requires_explicit_manual_review(tmp_path: Path, monkeypatch):
     source = tmp_path / "scan.pdf"
     _synthetic_scan(source)
-    monkeypatch.setattr("cv_privacy_processor.extractors.pdf.run_local_ocr", lambda *_args: _scan_ocr_result())
+    monkeypatch.setattr("anonymize.extractors.pdf.run_local_ocr", lambda *_args: _scan_ocr_result())
 
     with pytest.raises(PdfRedactionError, match="PDF_SCAN_MANUAL_REVIEW_REQUIRED"):
         create_anonymized_pdf(source, tmp_path / "safe.pdf", Policy(), tmp_path)
@@ -234,7 +234,7 @@ def test_reviewed_scan_pdf_redacts_ocr_coordinates(tmp_path: Path, monkeypatch):
     source = tmp_path / "scan.pdf"
     destination = tmp_path / "safe.pdf"
     _synthetic_scan(source)
-    monkeypatch.setattr("cv_privacy_processor.extractors.pdf.run_local_ocr", lambda *_args: _scan_ocr_result())
+    monkeypatch.setattr("anonymize.extractors.pdf.run_local_ocr", lambda *_args: _scan_ocr_result())
 
     result = create_anonymized_pdf(
         source,
@@ -267,7 +267,7 @@ def test_scan_pdf_with_low_ocr_confidence_is_not_exported(tmp_path: Path, monkey
             for word in _scan_ocr_result().words
         ),
     )
-    monkeypatch.setattr("cv_privacy_processor.extractors.pdf.run_local_ocr", lambda *_args: low_confidence)
+    monkeypatch.setattr("anonymize.extractors.pdf.run_local_ocr", lambda *_args: low_confidence)
 
     with pytest.raises(PdfRedactionError, match="OCR_CONFIDENCE_TOO_LOW"):
         create_anonymized_pdf(
@@ -473,7 +473,7 @@ def test_pdf_metadata_is_sanitized_to_prevent_author_name_leak(tmp_path: Path):
 
 
 def test_detect_faces_on_page_returns_list_safely():
-    from cv_privacy_processor.pdf_redaction import _detect_faces_on_page
+    from anonymize.redaction import _detect_faces_on_page
     doc = pymupdf.open()
     page = doc.new_page()
     rects = _detect_faces_on_page(page)

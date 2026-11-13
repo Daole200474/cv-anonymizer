@@ -1,6 +1,6 @@
-from cv_privacy_processor.models import ExtractedBlock, Status
-from cv_privacy_processor.policy import Policy
-from cv_privacy_processor.validator import quality_gate
+from anonymize.models import ExtractedBlock, Status
+from anonymize.policy import Policy
+from anonymize.verification import quality_gate
 
 
 def test_empty_extraction_fails_closed_to_review():

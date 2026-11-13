@@ -58,7 +58,7 @@ def run_local_ocr(image, languages: str) -> OcrResult:
         import pytesseract
     except ImportError as exc:
         raise ExtractionError("OCR_ENGINE_UNAVAILABLE") from exc
-    project_root = Path(__file__).resolve().parents[3]
+    project_root = Path(__file__).resolve().parents[4]
     tessdata = project_root / "models" / "tessdata"
     if tessdata.is_dir():
         # Keep language assets under the project so ``vie+eng`` does not depend

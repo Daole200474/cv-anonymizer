@@ -1,6 +1,6 @@
 from docx import Document
 
-from cv_privacy_processor.extractors.docx import extract_docx
+from anonymize.extractors.docx import extract_docx
 
 
 def test_docx_keeps_paragraph_and_table_order(tmp_path):

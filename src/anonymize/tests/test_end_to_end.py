@@ -2,11 +2,11 @@ from pathlib import Path
 import json
 import jsonschema
 import uuid
-from cv_privacy_processor.cli import _record_mapping, _write_output, main
-from cv_privacy_processor.models import CVOutput, Processing, Status
-from cv_privacy_processor.pipeline import process_file
-from cv_privacy_processor.pipeline import create_protected_review
-from cv_privacy_processor.policy import Policy
+from anonymize.cli import _record_mapping, _write_output, main
+from anonymize.models import CVOutput, Processing, Status
+from anonymize.pipeline import process_file
+from anonymize.pipeline import create_protected_review
+from anonymize.policy import Policy
 
 
 def test_invalid_input_never_creates_output(tmp_path: Path):
@@ -105,7 +105,7 @@ def test_quick_anonymize_resolves_docx_from_private_inputs(tmp_path: Path, monke
         document.close()
         return output_pdf_path
 
-    monkeypatch.setattr("cv_privacy_processor.docx_converter.convert_docx_to_pdf", fake_docx_conversion)
+    monkeypatch.setattr("anonymize.intake.convert_docx_to_pdf", fake_docx_conversion)
 
     assert main(["anonymize", "candidate_cv"]) == 0
     assert "anonymized_pdf_created=1" in capsys.readouterr().out

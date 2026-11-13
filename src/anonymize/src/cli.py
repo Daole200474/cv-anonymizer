@@ -9,17 +9,17 @@ import sys
 
 from .intake import IntakeError
 from .models import Status
-from .pdf_redaction import PdfRedactionError
 from .pipeline import create_anonymized_pdf, create_protected_review, process_file
 from .policy import load_policy
-from .review import write_review_artifact
+from .redaction import PdfRedactionError
+from .audit import write_review_artifact
 
 MAPPING_COLUMNS = ["anonymized_file", "original_file", "document_id", "timestamp"]
 
 
 def _project_root() -> Path:
     """Return the repository root without relying on the current directory."""
-    return Path(__file__).resolve().parents[4]
+    return Path(__file__).resolve().parents[3]
 
 
 def _runtime_root() -> Path:
@@ -167,7 +167,7 @@ def anonymize_pdf_command(args: argparse.Namespace) -> int:
         pdf_source = source
         if intake.source_format == "docx":
             import tempfile
-            from .docx_converter import convert_docx_to_pdf
+            from .intake import convert_docx_to_pdf
             temp_dir = Path(tempfile.mkdtemp(prefix="cv_docx_"))
             temp_pdf = temp_dir / f"{source.stem}.pdf"
             convert_docx_to_pdf(source, temp_pdf)

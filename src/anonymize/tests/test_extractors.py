@@ -1,7 +1,7 @@
 from pathlib import Path
 import pytest
-from cv_privacy_processor.extractors.pdf import ExtractionError, extract_pdf, order_text_blocks
-from cv_privacy_processor.extractors.layout import analyze_page_layout
+from anonymize.extractors.pdf import ExtractionError, extract_pdf, order_text_blocks
+from anonymize.extractors.layout import analyze_page_layout
 
 
 def test_invalid_pdf_is_not_parsed(tmp_path: Path):

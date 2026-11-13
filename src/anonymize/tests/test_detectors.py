@@ -1,5 +1,5 @@
-from cv_privacy_processor.detectors import ContextDetector, RegexDetector, exclude_public_tool_false_positives
-from cv_privacy_processor.models import Detection
+from anonymize.detectors import ContextDetector, RegexDetector, exclude_public_tool_false_positives
+from anonymize.models import Detection
 
 
 def test_bilingual_direct_identifiers_are_detected():

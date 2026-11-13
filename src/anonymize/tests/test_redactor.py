@@ -1,5 +1,5 @@
-from cv_privacy_processor.detectors import ContextDetector, RegexDetector
-from cv_privacy_processor.redactor import redact
+from anonymize.detectors import ContextDetector, RegexDetector
+from anonymize.redaction import redact
 
 
 def test_redaction_preserves_skills_and_replaces_pii():
