@@ -406,7 +406,7 @@ def _image_regions(document) -> list[tuple[int, object, None]]:
     import pymupdf
 
     regions: list[tuple[int, object, None]] = []
-    seen: set[tuple[float, float, float, float]] = set()
+    seen: set[tuple[int, tuple[float, float, float, float]]] = set()
 
     for page_index, page in enumerate(document):
         page_area = page.rect.width * page.rect.height
@@ -435,7 +435,7 @@ def _image_regions(document) -> list[tuple[int, object, None]]:
 
                 if has_face:
                     exact_rect = page.rect.__class__(rect.x0, rect.y0, rect.x1, rect.y1)
-                    key = tuple(round(value, 2) for value in exact_rect)
+                    key = (page_index, tuple(round(value, 2) for value in exact_rect))
                     if key not in seen:
                         seen.add(key)
                         regions.append((page_index, exact_rect, None))
@@ -454,18 +454,19 @@ def _image_regions(document) -> list[tuple[int, object, None]]:
                     )
                     if is_header and (is_small_header_photo or is_large_vertical_portrait or is_tiny_avatar):
                         exact_rect = page.rect.__class__(rect.x0, rect.y0, rect.x1, rect.y1)
-                        key = tuple(round(value, 2) for value in exact_rect)
+                        key = (page_index, tuple(round(value, 2) for value in exact_rect))
                         if key not in seen:
                             seen.add(key)
                             regions.append((page_index, exact_rect, None))
 
     # Fallback for scanned/raster pages where images are not individually embedded
     if not regions and len(document) > 0:
-        for rect in _detect_faces_on_page(document[0]):
-            key = tuple(round(value, 2) for value in rect)
-            if key not in seen:
-                seen.add(key)
-                regions.append((0, rect, None))
+        for page_idx, page in enumerate(document):
+            for rect in _detect_faces_on_page(page):
+                key = (page_idx, tuple(round(value, 2) for value in rect))
+                if key not in seen:
+                    seen.add(key)
+                    regions.append((page_idx, rect, None))
 
     return regions
 

@@ -147,3 +147,41 @@ def test_post_redaction_targeted_fuzzy_catches_under_redacted_phone(tmp_path):
     res = verify_post_redaction(pdf_file, source_text, detections, policy=Policy())
     assert res.status == Status.BLOCKED
     assert "RESIDUAL_DIRECT_PII" in res.risk_flags
+
+
+def test_image_regions_does_not_skip_duplicate_coordinates_across_pages(tmp_path):
+    import pymupdf
+    from anonymize.redaction.pdf import _image_regions
+    from PIL import Image
+    from io import BytesIO
+
+    # Create a small dummy image
+    img = Image.new("RGB", (60, 60), color=(100, 100, 100))
+    buf = BytesIO()
+    img.save(buf, format="PNG")
+    png_bytes = buf.getvalue()
+
+    # Create a 2-page PDF with identical image coordinates at header
+    doc = pymupdf.open()
+    rect = pymupdf.Rect(40, 30, 100, 90)
+    for _ in range(2):
+        page = doc.new_page()
+        page.insert_image(rect, stream=png_bytes)
+
+    # In fallback or face detection, images with identical coordinates on page 1 and page 2
+    # must not be deduplicated across pages
+    pdf_path = tmp_path / "multi_page_same_rect.pdf"
+    doc.save(pdf_path)
+    doc.close()
+
+    opened_doc = pymupdf.open(pdf_path)
+    # Patch _has_face_in_pixmap to True for testing multi-page redaction
+    from unittest.mock import patch
+    with patch("anonymize.redaction.pdf._has_face_in_pixmap", return_value=True):
+        regions = _image_regions(opened_doc)
+    opened_doc.close()
+
+    page_indices = {r[0] for r in regions}
+    assert 0 in page_indices
+    assert 1 in page_indices
+    assert len(regions) == 2
