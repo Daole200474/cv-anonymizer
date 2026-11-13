@@ -1,0 +1,77 @@
+{
+    "schema_version": "string",
+    "jd_id": "string",
+    "title": "string",
+    "role": "string",
+    "must_have": {
+        "skills": [
+            "string"
+        ],
+        "tools": [
+            "string"
+        ],
+        "min_years_experience": "number | null",
+        "education": [
+            "string"
+        ],
+        "certifications": [
+            "string"
+        ],
+        "languages": [
+            "string"
+        ],
+        "project_domains": [
+            "string"
+        ]
+    },
+    "nice_to_have": {
+        "skills": [
+            "string"
+        ],
+        "tools": [
+            "string"
+        ],
+        "education": [
+            "string"
+        ],
+        "certifications": [
+            "string"
+        ],
+        "languages": [
+            "string"
+        ],
+        "project_domains": [
+            "string"
+        ]
+    },
+    "responsibilities": [
+        "string"
+    ],
+    "weights": {
+        "skills": "number",
+        "tools": "number",
+        "experience": "number",
+        "projects": "number",
+        "education_certifications": "number",
+        "languages": "number"
+    },
+    "scoring_rules": {
+        "must_have_mode": "string",
+        "experience_scoring": "string",
+        "empty_group_rule": "string",
+        "matching": "string",
+        "evidence_source": "string"
+    },
+    "uncertain_fields": [
+        {
+            "field": "string",
+            "note": "string"
+        }
+    ],
+    "source": {
+        "type": "string",
+        "parser": "string",
+        "confidence": "number",
+        "note": "string"
+    }
+}

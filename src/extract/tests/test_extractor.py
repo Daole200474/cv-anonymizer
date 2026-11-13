@@ -2,15 +2,28 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+import re
 import sys
 
 import pymupdf
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
-from cv_extraction.extractor import SectionClassifier, extract_blocks, extract_document
+from cv_extraction.extractor import (
+    SectionClassifier,
+    classify_mixed_experience_project_entry,
+    extract_blocks,
+    extract_document,
+    extract_document_canonical,
+    partition_mixed_experience_project_lines,
+    route_experience_project_section,
+)
 from cv_extraction.schema import normalize_payload, preserve_placeholders, validate_payload
 from cv_extraction.llm_enricher import _merge_evidence
+from cv_extraction.timeline_v2 import validate_timeline_v2
+from cv_extraction.layout_review import build_layout_review
+from cv_extraction.paddle_layout_review import _bbox, _reading_order
+from cv_extraction.semantic_layout import _assign_heading_anchor_fields, build_semantic_field_review
 from check_extraction import check_directory
 
 
@@ -46,6 +59,571 @@ def test_extract_document_matches_sample_contract(tmp_path: Path):
     assert result["personal_projects"]
     assert result["education"][0]["gpa"] == {"value": 3.3, "scale": 4.0}
     assert result["education"][0]["degree"] == "Bachelor"
+
+
+def test_extract_document_canonical_matches_contract(tmp_path: Path):
+    source = tmp_path / "12345678-1234-4234-8234-123456789abc.pdf"
+    document = pymupdf.open()
+    page = document.new_page()
+    page.insert_text((60, 70), "QA Tester\nSKILLS\nPostman, SQL\nEXPERIENCE\nTester\n2023 - Present")
+    document.save(source)
+    document.close()
+
+    result = extract_document_canonical(source, SectionClassifier(None))
+
+    assert "schema_version" not in result
+    assert result["contact"] == {"name": None, "email": None, "phone": None, "location": None}
+    assert validate_timeline_v2(result) == []
+
+
+def test_layout_review_groups_blocks_and_writes_overlay(tmp_path: Path):
+    source = tmp_path / "12345678-1234-4234-8234-123456789abc.pdf"
+    document = pymupdf.open()
+    page = document.new_page()
+    page.insert_text((60, 70), "QA Tester")
+    page.insert_text((60, 130), "SKILLS")
+    page.insert_text((60, 150), "Python, SQL")
+    page.insert_text((60, 220), "EDUCATION")
+    page.insert_text((60, 240), "Bachelor of Information Technology")
+    document.save(source)
+    document.close()
+
+    output = tmp_path / "layout-review"
+    summary = build_layout_review(source, output, model_dir=None)
+
+    assert summary["block_count"] >= 3
+    assert {"header", "skills", "education"}.issubset(set(summary["fields"]))
+    assert (output / "01-layout-blocks.json").is_file()
+    assert (output / "02-field-regions.json").is_file()
+    assert (output / "03-layout-overlay.html").is_file()
+    assert (output / "page-1.png").is_file()
+
+
+def test_paddle_layout_normalizes_boxes_and_orders_each_page():
+    assert _bbox([1, 2, 30, 40]) == {"x0": 1.0, "y0": 2.0, "x1": 30.0, "y1": 40.0}
+    regions = [
+        {"id": 1, "page": 1, "bbox": {"x0": 60, "y0": 20, "x1": 80, "y1": 40}},
+        {"id": 2, "page": 1, "bbox": {"x0": 10, "y0": 20, "x1": 40, "y1": 40}},
+        {"id": 3, "page": 2, "bbox": {"x0": 10, "y0": 10, "x1": 40, "y1": 40}},
+    ]
+
+    _reading_order(regions)
+
+    assert [item["reading_order"] for item in regions] == [2, 1, 1]
+
+
+def test_section_classifier_recognizes_expertise_includes_as_skills():
+    assert SectionClassifier(None).classify("Expertise includes:") == "skills"
+    assert SectionClassifier(None).classify("ABOUT") == "summary"
+
+
+def test_semantic_layout_maps_text_to_paddle_regions_and_client_project_to_experience(tmp_path: Path):
+    source = tmp_path / "12345678-1234-4234-8234-123456789abc.pdf"
+    document = pymupdf.open()
+    page = document.new_page()
+    page.insert_text((60, 70), "SKILLS\nPython, SQL")
+    page.insert_text(
+        (300, 70), "PROJECTS\nClient contract\n03/2023 - 12/2024\nCustomer\n"
+        "Personal capstone project\n01/2022 - 02/2022\n",
+    )
+    page.insert_text((430, 115), "[CLIENT]")
+    page.insert_text((430, 175), "GitHub demo")
+    document.save(source)
+    document.close()
+    output = tmp_path / "layout-review"
+
+    summary = build_semantic_field_review(
+        source,
+        output,
+        pages=[{"page": 1, "width": 893, "height": 1263, "image": "page-1.png", "scale": 1.5}],
+        layout_regions=[
+            {"id": 1, "page": 1, "bbox": {"x0": 0, "y0": 0, "x1": 450, "y1": 1263}, "confidence": 0.9},
+            {"id": 2, "page": 1, "bbox": {"x0": 450, "y0": 0, "x1": 893, "y1": 1263}, "confidence": 0.9},
+        ],
+        model_dir=None,
+    )
+
+    fields = json.loads((output / "05-field-regions.json").read_text(encoding="utf-8"))
+    entry_fields = [item for item in fields if item["entry_id"]]
+    assert summary["field_region_count"] == 3
+    assert [item["field"] for item in entry_fields] == ["experience", "projects"]
+    assert entry_fields[0]["source_layout_region_ids"] == [2]
+    assert entry_fields[0]["entry_id"]
+    assert entry_fields[1]["entry_id"]
+    assert (output / "06-field-overlay.html").is_file()
+
+
+def test_semantic_layout_adds_explicit_fallback_when_no_visual_region_exists(tmp_path: Path):
+    source = tmp_path / "12345678-1234-4234-8234-123456789abc.pdf"
+    document = pymupdf.open()
+    page = document.new_page()
+    page.insert_text((60, 70), "SKILLS\nPython, SQL")
+    document.save(source)
+    document.close()
+    regions: list[dict] = []
+
+    build_semantic_field_review(
+        source,
+        tmp_path / "layout-review",
+        pages=[{"page": 1, "width": 893, "height": 1263, "image": "page-1.png", "scale": 1.5}],
+        layout_regions=regions,
+        model_dir=None,
+    )
+
+    blocks = json.loads((tmp_path / "layout-review" / "04-region-text-blocks.json").read_text(encoding="utf-8"))
+    assert all(block["source_layout_region_id"] is not None for block in blocks)
+    assert {region["layout_type"] for region in regions} == {"text_fallback"}
+
+
+def test_semantic_layout_uses_one_heading_across_table_label_and_value_columns(tmp_path: Path):
+    source = tmp_path / "12345678-1234-4234-8234-123456789abc.pdf"
+    document = pymupdf.open()
+    page = document.new_page()
+    page.insert_text((60, 70), "EDUCATION")
+    page.insert_text((60, 100), "Institution")
+    page.insert_text((300, 100), "[SCHOOL]")
+    document.save(source)
+    document.close()
+    output = tmp_path / "layout-review"
+
+    build_semantic_field_review(
+        source,
+        output,
+        pages=[{"page": 1, "width": 893, "height": 1263, "image": "page-1.png", "scale": 1.5}],
+        layout_regions=[{"id": 1, "page": 1, "bbox": {"x0": 0, "y0": 0, "x1": 893, "y1": 1263}, "confidence": 0.9}],
+        model_dir=None,
+    )
+
+    blocks = json.loads((output / "04-region-text-blocks.json").read_text(encoding="utf-8"))
+    by_text = {block["text"]: block for block in blocks}
+    assert by_text["Institution"]["field"] == "education"
+    assert by_text["[SCHOOL]"]["field"] == "education"
+
+
+def test_semantic_layout_promotes_an_unheaded_long_profile_paragraph(tmp_path: Path):
+    source = tmp_path / "12345678-1234-4234-8234-123456789abc.pdf"
+    document = pymupdf.open()
+    page = document.new_page()
+    page.insert_text((60, 70), "[FULL_NAME]")
+    profile = [
+        "Experienced software tester with API testing and SQL validation.",
+        "Designs test cases and collaborates closely with developers.",
+        "Maintains regression coverage and supports user acceptance testing.",
+    ]
+    for index, line in enumerate(profile):
+        page.insert_text((60, 180 + index * 20), line)
+    page.insert_text((60, 350), "EDUCATION")
+    page.insert_text((60, 370), "Bachelor degree")
+    document.save(source)
+    document.close()
+    output = tmp_path / "layout-review"
+
+    build_semantic_field_review(
+        source,
+        output,
+        pages=[{"page": 1, "width": 893, "height": 1263, "image": "page-1.png", "scale": 1.5}],
+        layout_regions=[{"id": 1, "page": 1, "bbox": {"x0": 0, "y0": 0, "x1": 893, "y1": 1263}, "confidence": 0.9}],
+        model_dir=None,
+    )
+
+    blocks = json.loads((output / "04-region-text-blocks.json").read_text(encoding="utf-8"))
+    assert all(block["field"] == "summary" for block in blocks if block["text"] in profile)
+
+
+def test_semantic_layout_attaches_full_width_body_text_inside_an_entry(tmp_path: Path):
+    source = tmp_path / "12345678-1234-4234-8234-123456789abc.pdf"
+    document = pymupdf.open()
+    page = document.new_page()
+    page.insert_text((60, 70), "PROJECTS")
+    page.insert_text((60, 100), "Client contract")
+    page.insert_text((60, 120), "03/2023 - 12/2024")
+    page.insert_text((60, 140), "Customer [CLIENT]")
+    page.insert_text((60, 160), "Detailed implementation description covering the delivered client contract.")
+    document.save(source)
+    document.close()
+    output = tmp_path / "layout-review"
+
+    build_semantic_field_review(
+        source,
+        output,
+        pages=[{"page": 1, "width": 893, "height": 1263, "image": "page-1.png", "scale": 1.5}],
+        layout_regions=[{"id": 1, "page": 1, "bbox": {"x0": 0, "y0": 0, "x1": 893, "y1": 1263}, "confidence": 0.9}],
+        model_dir=None,
+    )
+
+    blocks = json.loads((output / "04-region-text-blocks.json").read_text(encoding="utf-8"))
+    description = next(block for block in blocks if block["text"].startswith("Detailed implementation"))
+    assert description["field"] == "experience"
+    assert description["entry_id"]
+
+
+def test_grid_zone_review_uses_local_one_two_and_three_lane_grids(tmp_path: Path):
+    source = tmp_path / "12345678-1234-4234-8234-123456789abc.pdf"
+    document = pymupdf.open()
+    page = document.new_page()
+    # Zone 1: one lane at the top of the page.
+    page.insert_text((60, 60), "PROFILE")
+    page.insert_text((60, 85), "QA tester with API testing and quality assurance experience.")
+    # Zone 2: two parallel lanes.
+    page.insert_text((60, 180), "EDUCATION")
+    page.insert_text((60, 205), "Bachelor degree")
+    page.insert_text((280, 180), "SKILLS")
+    page.insert_text((280, 205), "Python, SQL")
+    # Zone 3: three parallel lanes.
+    page.insert_text((40, 330), "CERTIFICATIONS")
+    page.insert_text((40, 355), "Testing certificate")
+    page.insert_text((230, 330), "LANGUAGES")
+    page.insert_text((230, 355), "English")
+    page.insert_text((420, 330), "AWARDS")
+    page.insert_text((420, 355), "Testing award")
+    document.save(source)
+    document.close()
+    output = tmp_path / "layout-review"
+
+    build_semantic_field_review(
+        source,
+        output,
+        pages=[{"page": 1, "width": 893, "height": 1263, "image": "page-1.png", "scale": 1.5}],
+        layout_regions=[{"id": 1, "page": 1, "bbox": {"x0": 0, "y0": 0, "x1": 893, "y1": 1263}, "confidence": 0.9}],
+        model_dir=None,
+    )
+
+    zones = json.loads((output / "07-grid-zones.json").read_text(encoding="utf-8"))
+    assert [zone["lane_count"] for zone in zones] == [1, 2, 3]
+    assert all(zone["heading_anchor_ids"] for zone in zones)
+    assert (output / "08-grid-zone-field-overlay.html").is_file()
+
+
+def test_grid_zone_heading_anchor_does_not_claim_a_neighbour_lane(tmp_path: Path):
+    source = tmp_path / "12345678-1234-4234-8234-123456789abc.pdf"
+    document = pymupdf.open()
+    page = document.new_page()
+    page.insert_text((60, 70), "EDUCATION")
+    page.insert_text((60, 100), "Bachelor degree")
+    page.insert_text((300, 70), "SKILLS")
+    page.insert_text((300, 100), "Python, SQL")
+    document.save(source)
+    document.close()
+    output = tmp_path / "layout-review"
+
+    build_semantic_field_review(
+        source,
+        output,
+        pages=[{"page": 1, "width": 893, "height": 1263, "image": "page-1.png", "scale": 1.5}],
+        layout_regions=[{"id": 1, "page": 1, "bbox": {"x0": 0, "y0": 0, "x1": 893, "y1": 1263}, "confidence": 0.9}],
+        model_dir=None,
+    )
+
+    html = (output / "08-grid-zone-field-overlay.html").read_text(encoding="utf-8")
+    payload = re.search(r"const data=(.*);const host", html).group(1)
+    regions = json.loads(payload)["regions"]
+    by_field = {region["field"]: region for region in regions}
+    assert by_field["education"]["grid_lane_id"] != by_field["skills"]["grid_lane_id"]
+
+
+def test_grid_zone_overlay_recognizes_review_only_heading_synonyms(tmp_path: Path):
+    source = tmp_path / "12345678-1234-4234-8234-123456789abc.pdf"
+    document = pymupdf.open()
+    page = document.new_page()
+    page.insert_text((60, 70), "SCHOOL", fontsize=14, fontname="hebo")
+    page.insert_text((60, 100), "Bachelor degree", fontsize=10)
+    page.insert_text((300, 70), "KY NANG")
+    page.insert_text((300, 100), "Python, SQL")
+    document.save(source)
+    document.close()
+    output = tmp_path / "layout-review"
+
+    build_semantic_field_review(
+        source,
+        output,
+        pages=[{"page": 1, "width": 893, "height": 1263, "image": "page-1.png", "scale": 1.5}],
+        layout_regions=[{"id": 1, "page": 1, "bbox": {"x0": 0, "y0": 0, "x1": 893, "y1": 1263}, "confidence": 0.9}],
+        model_dir=None,
+    )
+
+    html = (output / "08-grid-zone-field-overlay.html").read_text(encoding="utf-8")
+    payload = re.search(r"const data=(.*);const host", html).group(1)
+    assert {region["field"] for region in json.loads(payload)["regions"]} == {"education", "skills"}
+
+
+def test_grid_zone_single_lane_only_changes_field_at_the_next_heading(tmp_path: Path):
+    source = tmp_path / "12345678-1234-4234-8234-123456789abc.pdf"
+    document = pymupdf.open()
+    page = document.new_page()
+    page.insert_text((60, 70), "SKILLS")
+    page.insert_text((60, 95), "Python, SQL")
+    page.insert_text((60, 180), "EDUCATION")
+    page.insert_text((60, 205), "Bachelor degree")
+    document.save(source)
+    document.close()
+    output = tmp_path / "layout-review"
+
+    build_semantic_field_review(
+        source,
+        output,
+        pages=[{"page": 1, "width": 893, "height": 1263, "image": "page-1.png", "scale": 1.5}],
+        layout_regions=[{"id": 1, "page": 1, "bbox": {"x0": 0, "y0": 0, "x1": 893, "y1": 1263}, "confidence": 0.9}],
+        model_dir=None,
+    )
+
+    html = (output / "08-grid-zone-field-overlay.html").read_text(encoding="utf-8")
+    payload = re.search(r"const data=(.*);const host", html).group(1)
+    assert [region["field"] for region in json.loads(payload)["regions"]] == ["skills", "education"]
+
+
+def test_grid_zone_unanchored_content_is_other(tmp_path: Path):
+    source = tmp_path / "12345678-1234-4234-8234-123456789abc.pdf"
+    document = pymupdf.open()
+    page = document.new_page()
+    page.insert_text((60, 70), "Python, SQL, Postman")
+    document.save(source)
+    document.close()
+    output = tmp_path / "layout-review"
+
+    build_semantic_field_review(
+        source,
+        output,
+        pages=[{"page": 1, "width": 893, "height": 1263, "image": "page-1.png", "scale": 1.5}],
+        layout_regions=[{"id": 1, "page": 1, "bbox": {"x0": 0, "y0": 0, "x1": 893, "y1": 1263}, "confidence": 0.9}],
+        model_dir=None,
+    )
+
+    html = (output / "08-grid-zone-field-overlay.html").read_text(encoding="utf-8")
+    payload = re.search(r"const data=(.*);const host", html).group(1)
+    assert {region["field"] for region in json.loads(payload)["regions"]} == {"other"}
+
+
+def test_grid_zone_uses_a_vector_divider_as_a_zone_boundary(tmp_path: Path):
+    source = tmp_path / "12345678-1234-4234-8234-123456789abc.pdf"
+    document = pymupdf.open()
+    page = document.new_page()
+    page.insert_text((60, 70), "SKILLS")
+    page.insert_text((60, 92), "Python, SQL")
+    page.draw_line((40, 115), (520, 115), color=(0.3, 0.3, 0.3), width=1)
+    page.insert_text((60, 135), "EDUCATION")
+    page.insert_text((60, 157), "Bachelor degree")
+    document.save(source)
+    document.close()
+    output = tmp_path / "layout-review"
+
+    build_semantic_field_review(
+        source,
+        output,
+        pages=[{"page": 1, "width": 893, "height": 1263, "image": "page-1.png", "scale": 1.5}],
+        layout_regions=[{"id": 1, "page": 1, "bbox": {"x0": 0, "y0": 0, "x1": 893, "y1": 1263}, "confidence": 0.9}],
+        model_dir=None,
+    )
+
+    zones = json.loads((output / "07-grid-zones.json").read_text(encoding="utf-8"))
+    assert len(zones) == 2
+    html = (output / "08-grid-zone-field-overlay.html").read_text(encoding="utf-8")
+    assert 'id="toggleOverlays"' in html
+    assert "overlays-hidden" in html
+    assert ".controls{position:fixed" in html
+    assert ".legend{position:fixed" in html
+
+
+def test_grid_zone_assigns_a_date_to_the_nearest_preceding_heading():
+    zones = [{
+        "id": 1,
+        "page": 1,
+        "bbox": {"x0": 0, "y0": 0, "x1": 900, "y1": 500},
+        "lane_count": 2,
+        "lanes": [{"lane": 1, "x0": 0, "x1": 300}, {"lane": 2, "x0": 300, "x1": 900}],
+        "heading_anchor_ids": [],
+    }]
+    heading = {
+        "id": 1, "page": 1, "bbox": {"x0": 60, "y0": 60, "x1": 230, "y1": 80},
+        "text": "EXPERIENCE", "grid_zone_id": 1, "grid_lane_id": 1,
+        "grid_heading_field": "experience", "is_grid_heading_candidate": True,
+    }
+    date = {
+        "id": 2, "page": 1, "bbox": {"x0": 500, "y0": 105, "x1": 680, "y1": 125},
+        "text": "01/2024 - Present", "grid_zone_id": 1, "grid_lane_id": 2,
+        "grid_heading_field": None, "is_grid_heading_candidate": False,
+    }
+
+    _assign_heading_anchor_fields([heading, date], zones, SectionClassifier(None))
+
+    assert date["field"] == "experience"
+    assert date["classification_reason"] == "nearest heading anchor for date"
+
+
+def test_layout_review_keeps_two_column_section_contexts_separate(tmp_path: Path):
+    source = tmp_path / "12345678-1234-4234-8234-123456789abc.pdf"
+    document = pymupdf.open()
+    page = document.new_page()
+    page.insert_text((60, 70), "EXPERIENCE")
+    page.insert_text((60, 100), "[ORGANIZATION]")
+    page.insert_text((300, 70), "SKILLS")
+    page.insert_text((300, 100), "Python, SQL")
+    document.save(source)
+    document.close()
+
+    output = tmp_path / "layout-review"
+    build_layout_review(source, output, model_dir=None)
+
+    blocks = json.loads((output / "01-layout-blocks.json").read_text(encoding="utf-8"))
+    by_text = {block["text"].strip(): block for block in blocks}
+    assert by_text["[ORGANIZATION]"]["field"] == "experience"
+    assert by_text["Python, SQL"]["field"] == "skills"
+    assert by_text["[ORGANIZATION]"]["column"] != by_text["Python, SQL"]["column"]
+
+
+def test_layout_review_keeps_three_column_section_contexts_separate(tmp_path: Path):
+    source = tmp_path / "12345678-1234-4234-8234-123456789abc.pdf"
+    document = pymupdf.open()
+    page = document.new_page()
+    page.insert_text((30, 70), "EDUCATION")
+    page.insert_text((30, 100), "Bachelor degree")
+    page.insert_text((230, 70), "SKILLS")
+    page.insert_text((230, 100), "Python, SQL")
+    page.insert_text((430, 70), "AIMS")
+    page.insert_text((430, 100), "Develop testing skills")
+    document.save(source)
+    document.close()
+
+    output = tmp_path / "layout-review"
+    build_layout_review(source, output, model_dir=None)
+
+    blocks = json.loads((output / "01-layout-blocks.json").read_text(encoding="utf-8"))
+    by_text = {block["text"].strip(): block for block in blocks}
+    assert by_text["Bachelor degree"]["field"] == "education"
+    assert by_text["Python, SQL"]["field"] == "skills"
+    assert by_text["Develop testing skills"]["field"] == "summary"
+    assert len({by_text[text]["column"] for text in ("Bachelor degree", "Python, SQL", "Develop testing skills")}) == 3
+
+
+def test_layout_review_assigns_hobbies_to_its_own_region(tmp_path: Path):
+    source = tmp_path / "12345678-1234-4234-8234-123456789abc.pdf"
+    document = pymupdf.open()
+    page = document.new_page()
+    page.insert_text((60, 70), "SKILLS")
+    page.insert_text((60, 90), "Python, SQL")
+    page.insert_text((60, 150), "SO THICH")
+    page.insert_text((60, 170), "Reading and running")
+    document.save(source)
+    document.close()
+
+    output = tmp_path / "layout-review"
+    build_layout_review(source, output, model_dir=None)
+
+    regions = json.loads((output / "02-field-regions.json").read_text(encoding="utf-8"))
+    assert [region["field"] for region in regions] == ["skills", "interests"]
+
+
+def test_layout_review_routes_known_and_unknown_sections(tmp_path: Path):
+    source = tmp_path / "12345678-1234-4234-8234-123456789abc.pdf"
+    document = pymupdf.open()
+    page = document.new_page()
+    page.insert_text((60, 40), "[FULL_NAME]")
+    page.insert_text((60, 70), "LANGUAGES")
+    page.insert_text((60, 90), "English")
+    page.insert_text((60, 150), "REFERENCES")
+    page.insert_text((60, 170), "Reference details")
+    page.insert_text((60, 230), "ADDITIONAL INFORMATION")
+    page.insert_text((60, 250), "Free-form text")
+    document.save(source)
+    document.close()
+
+    output = tmp_path / "layout-review"
+    build_layout_review(source, output, model_dir=None)
+
+    regions = json.loads((output / "02-field-regions.json").read_text(encoding="utf-8"))
+    assert [region["field"] for region in regions] == ["header", "languages", "references", "other"]
+    assert [region["action"] for region in regions] == ["extract", "extract", "ignore", "exclude"]
+
+
+def test_layout_review_never_treats_anonymized_placeholders_as_other_headings(tmp_path: Path):
+    source = tmp_path / "12345678-1234-4234-8234-123456789abc.pdf"
+    document = pymupdf.open()
+    page = document.new_page()
+    page.insert_text((60, 70), "EXPERIENCE")
+    page.insert_text((60, 90), "[ORGANIZATION]")
+    page.insert_text((60, 110), "QA Tester Intern")
+    document.save(source)
+    document.close()
+
+    output = tmp_path / "layout-review"
+    build_layout_review(source, output, model_dir=None)
+
+    regions = json.loads((output / "02-field-regions.json").read_text(encoding="utf-8"))
+    assert [region["field"] for region in regions] == ["experience"]
+
+
+def test_mixed_experience_project_entry_rules_prevent_duplicate_projects():
+    assert classify_mixed_experience_project_entry("[ORGANIZATION] | QA Tester Intern")[0] == "experience"
+    assert classify_mixed_experience_project_entry("Freelance Backend Developer for a client")[0] == "experience"
+    assert classify_mixed_experience_project_entry("Personal capstone project with GitHub demo")[0] == "projects"
+    assert classify_mixed_experience_project_entry("Personal Projects")[0] == "projects"
+    assert classify_mixed_experience_project_entry("Personal project with an API contract")[0] == "projects"
+    assert classify_mixed_experience_project_entry("Personal project link [ORGANIZATION]")[0] == "projects"
+    assert classify_mixed_experience_project_entry("Personal capstone project for [CLIENT]")[0] == "experience"
+    assert classify_mixed_experience_project_entry("Odoo implementation project")[0] == "other"
+
+    experience, projects, other = partition_mixed_experience_project_lines([
+        "[ORGANIZATION] | QA Tester Intern",
+        "Odoo implementation project",
+        "Personal capstone project",
+        "GitHub: https://github.com/example/demo",
+        "Unscoped note",
+    ])
+
+    assert experience == ["[ORGANIZATION] | QA Tester Intern", "Odoo implementation project"]
+    assert projects == ["Personal capstone project", "GitHub: https://github.com/example/demo", "Unscoped note"]
+    assert other == []
+
+
+def test_client_evidence_overrides_a_projects_heading(tmp_path: Path):
+    source = tmp_path / "12345678-1234-4234-8234-123456789abc.pdf"
+    document = pymupdf.open()
+    page = document.new_page()
+    page.insert_text(
+        (60, 70),
+        "PROJECTS\n"
+        "Electronic contract\n"
+        "QA Tester\n"
+        "2023 - 2024\n"
+        "Customer\n"
+        "[CLIENT]",
+    )
+    document.save(source)
+    document.close()
+
+    assert route_experience_project_section(["Customer", "[CLIENT]"], "projects")[0] == "experience"
+
+    extracted = extract_document(source, SectionClassifier(None))
+    assert extracted["work_experience"]
+    assert extracted["personal_projects"] == []
+
+    output = tmp_path / "layout-review"
+    build_layout_review(source, output, model_dir=None)
+    regions = json.loads((output / "02-field-regions.json").read_text(encoding="utf-8"))
+    assert [region["field"] for region in regions] == ["experience"]
+
+
+def test_mixed_section_routes_employment_and_personal_project_to_different_fields(tmp_path: Path):
+    source = tmp_path / "12345678-1234-4234-8234-123456789abc.pdf"
+    document = pymupdf.open()
+    page = document.new_page()
+    page.insert_text(
+        (60, 70),
+        "WORK EXPERIENCE & PROJECTS\n"
+        "[ORGANIZATION] | QA Tester Intern\n"
+        "2024 - 2025\n"
+        "Odoo implementation project\n"
+        "Personal capstone project\n"
+        "GitHub: https://github.com/example/demo",
+    )
+    document.save(source)
+    document.close()
+
+    result = extract_document(source, SectionClassifier(None))
+
+    assert result["work_experience"]
+    assert "Odoo implementation project" in result["work_experience"][0]["responsibilities"]
+    assert result["personal_projects"]
+    assert result["personal_projects"][0]["project_name"] == "Personal capstone project"
 
 
 def test_markdown_reader_can_be_selected(monkeypatch, tmp_path: Path):

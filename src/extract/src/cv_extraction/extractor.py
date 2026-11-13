@@ -26,18 +26,37 @@ import pymupdf
 SECTION_LABELS = {
     "summary": [
         "summary", "profile", "objective", "career objective", "career objectives",
-        "professional summary", "tóm tắt", "mục tiêu nghề nghiệp",
+        "professional summary", "professional overview", "about", "about me", "aims", "goals", "short-term goals", "long-term goals",
+        "tóm tắt", "mục tiêu nghề nghiệp", "mục tiêu ngắn hạn", "mục tiêu dài hạn",
     ],
     "education": ["education", "academic", "học vấn", "trình độ học vấn"],
-    "skills": ["skills", "technical skills", "skill", "kỹ năng", "kỹ năng chuyên môn", "computer skills"],
+    "skills": [
+        "skills", "technical skills", "skill", "expertise", "expertise includes", "expertise include",
+        "technical expertise", "core expertise", "competencies", "kỹ năng", "kỹ năng chuyên môn", "computer skills",
+    ],
     "experience": ["experience", "work experience", "professional experience", "kinh nghiệm làm việc", "kinh nghiệm"],
     "projects": [
         "projects", "selected projects", "featured testing project", "featured project",
         "personal projects", "dự án", "dự án nổi bật",
     ],
+    "experience_projects": [
+        "work experience & projects", "experience and projects", "experience & projects",
+        "kinh nghiệm & dự án", "kinh nghiệm và dự án", "kinh nghiệm làm việc & dự án",
+    ],
     "certifications": ["certifications", "certificates", "certificate", "chứng chỉ"],
     "awards": ["awards", "honors", "honors & awards", "giải thưởng"],
     "activities": ["activities", "volunteer", "extracurricular activities", "hoạt động", "hoạt động ngoại khóa"],
+    "interests": [
+        "interests", "interest", "personal interests", "hobbies", "hobby",
+        "sở thích", "sở thích cá nhân",
+    ],
+    "languages": ["languages", "language", "foreign languages", "ngoại ngữ", "trình độ ngoại ngữ"],
+    "courses": ["courses", "course", "training", "professional training", "khóa học", "đào tạo"],
+    "portfolio": ["portfolio", "personal portfolio"],
+    "publications": ["publications", "publication", "research publications", "công bố", "công bố khoa học"],
+    "references": ["references", "reference", "referees", "người tham chiếu"],
+    "licenses": ["licenses", "license", "professional licenses", "giấy phép hành nghề"],
+    "achievements": ["achievements", "achievement", "accomplishments", "thành tựu"],
 }
 
 TECHNICAL_TERMS = {
@@ -51,6 +70,24 @@ TECHNICAL_TERMS = {
 }
 LANGUAGE_NAMES = {"english", "vietnamese", "tiếng anh", "tiếng việt", "japanese", "korean", "chinese", "ielts", "toeic"}
 ROLE_WORDS = re.compile(r"\b(developer|engineer|tester|testing|qa|qc|analyst|intern|manager|designer|architect|devops|manual|software|full[- ]?stack|backend|frontend|lập trình|kiểm thử|thực tập|quản lý)\b", re.IGNORECASE)
+EMPLOYMENT_EVIDENCE_RE = re.compile(
+    r"\[(?:ORGANIZATION|CLIENT)\]|\b(?:company|client|customer|employer|contract|contractor|"
+    r"freelance|intern|fresher|full[ -]?time|part[ -]?time|worked?\s+at)\b|"
+    r"(?:công ty|khách hàng|hợp đồng|làm việc tại|thực tập)",
+    re.IGNORECASE,
+)
+STRONG_EMPLOYMENT_EVIDENCE_RE = re.compile(
+    r"\[CLIENT\]|\b(?:company|customer|employer|freelance|intern|fresher|"
+    r"full[ -]?time|part[ -]?time|worked?\s+at|client\s*:)\b|"
+    r"(?:công ty|khách hàng|làm việc tại|thực tập)",
+    re.IGNORECASE,
+)
+PERSONAL_PROJECT_EVIDENCE_RE = re.compile(
+    r"\b(?:personal projects?|pet projects?|side projects?|capstone|course projects?|self[- ]?built)\b|"
+    r"(?:dự án cá nhân|đồ án|tự thực hiện|tự xây dựng)",
+    re.IGNORECASE,
+)
+PROJECT_LINK_EVIDENCE_RE = re.compile(r"\b(?:github\.com|gitlab\.com|bitbucket\.org|demo\s*(?:link|url)?|portfolio)\b", re.IGNORECASE)
 NON_SECTION_LABELS = {
     "dob", "gen", "gender", "dateofbirth", "ngaysinh", "gioitinh", "email", "phone",
     "telephone", "address", "diachi", "website", "profile", "fullname", "name",
@@ -298,6 +335,57 @@ class SectionClassifier:
             return None
 
 
+def classify_mixed_experience_project_entry(text: str) -> tuple[str, str]:
+    """Classify evidence without treating the word ``project`` as decisive.
+
+    Employment evidence always wins. This prevents a project delivered for an
+    employer from being duplicated as a personal project. A weak signal such as
+    a technology list or a short duration is intentionally not sufficient.
+    """
+    clean = _clean(text)
+    if STRONG_EMPLOYMENT_EVIDENCE_RE.search(clean):
+        return "experience", "employment evidence"
+    if PERSONAL_PROJECT_EVIDENCE_RE.search(clean):
+        return "projects", "personal or academic project evidence"
+    if PROJECT_LINK_EVIDENCE_RE.search(clean):
+        return "projects", "project link evidence"
+    if EMPLOYMENT_EVIDENCE_RE.search(clean):
+        return "experience", "employment evidence"
+    return "other", "insufficient evidence"
+
+
+def route_experience_project_section(lines: list[str], default: str) -> tuple[str, str]:
+    """Route a clearly bounded section after checking its strongest evidence.
+
+    A CV template can call a client contract a ``PROJECT``. In that case client
+    or employer evidence takes precedence over the visual heading. Only when
+    the section has no strong evidence does its heading provide the fallback.
+    """
+    field, reason = classify_mixed_experience_project_entry("\n".join(lines))
+    if field == "other":
+        return default, "explicit section heading"
+    return field, reason
+
+
+def partition_mixed_experience_project_lines(lines: list[str]) -> tuple[list[str], list[str], list[str]]:
+    """Keep a combined section's descriptions with the last evidenced entry."""
+    experience: list[str] = []
+    projects: list[str] = []
+    other: list[str] = []
+    current = "other"
+    for line in lines:
+        field, _reason = classify_mixed_experience_project_entry(line)
+        if field != "other":
+            current = field
+        if current == "experience":
+            experience.append(line)
+        elif current == "projects":
+            projects.append(line)
+        else:
+            other.append(line)
+    return experience, projects, other
+
+
 def split_sections(lines: list[str], classifier: SectionClassifier) -> dict[str, list[str]]:
     sections: dict[str, list[str]] = defaultdict(list)
     current = "header"
@@ -423,7 +511,7 @@ def _header_summary(header: list[str]) -> str:
 def _fallback_summary(lines: list[str], classifier: SectionClassifier) -> str:
     collected: list[str] = []
     for line in lines:
-        if classifier.classify(line) in {"education", "skills", "experience", "projects", "certifications", "awards", "activities"}:
+        if classifier.classify(line) in {"education", "skills", "experience", "projects", "experience_projects", "certifications", "awards", "activities"}:
             if collected:
                 break
             continue
@@ -561,13 +649,26 @@ def _experience(lines: list[str]) -> list[dict[str, object]]:
 def extract_document(path: Path, classifier: SectionClassifier, reader: str = "pymupdf") -> dict:
     lines = extract_blocks(path, reader=reader)
     sections = split_sections(lines, classifier)
+    mixed_experience, mixed_projects, _mixed_other = partition_mixed_experience_project_lines(
+        sections.get("experience_projects", [])
+    )
+    project_section_field, _project_section_reason = route_experience_project_section(
+        sections.get("projects", []), "projects"
+    )
+    experience_section_field, _experience_section_reason = route_experience_project_section(
+        sections.get("experience", []), "experience"
+    )
     technical, tools, domain, soft, languages = _technical_skills(sections.get("skills", []))
     technical = _dedupe([*technical, *_skills_from_evidence(sections)])
     if not technical and not tools:
         technical, tools = _fallback_skills(lines)
     role = _target_role(sections.get("header", []), sections)
-    experience_lines = sections.get("experience", [])
-    if not experience_lines:
+    experience_lines = [*mixed_experience]
+    if experience_section_field == "experience":
+        experience_lines.extend(sections.get("experience", []))
+    if project_section_field == "experience":
+        experience_lines.extend(sections.get("projects", []))
+    if not experience_lines and not sections.get("projects") and not sections.get("experience_projects"):
         experience_lines = [line for line in lines if YEAR_RANGE.search(line) or MONTH_RANGE.search(line) or ROLE_WORDS.search(line)][:40]
     summary = _summary(sections) or _header_summary(sections.get("header", [])) or _fallback_summary(lines, classifier)
     result = {
@@ -576,13 +677,30 @@ def extract_document(path: Path, classifier: SectionClassifier, reader: str = "p
         "candidate_profile": {"target_role": role, "summary": summary, "total_years_experience": _years_experience(experience_lines)},
         "skills": {"technical_skills": technical, "tools_and_frameworks": tools, "domain_knowledge": domain, "soft_skills": soft, "languages": languages},
         "work_experience": _experience(experience_lines),
-        "personal_projects": _projects(sections.get("projects", [])),
+        "personal_projects": _projects([
+            *(sections.get("projects", []) if project_section_field == "projects" else []),
+            *(sections.get("experience", []) if experience_section_field == "projects" else []),
+            *mixed_projects,
+        ]),
         "education": _education(sections.get("education", []), lines),
         "certifications": [{"name": line, "issuer": "Not specified", "year": (YEAR_RE.findall(line) or ["Not specified"])[-1]} for line in sections.get("certifications", []) if len(line) > 3],
         "awards": [{"title": line, "year": (YEAR_RE.findall(line) or ["Not specified"])[-1]} for line in sections.get("awards", []) if len(line) > 3],
         "activities": [{"organization": line, "role": "Not specified", "period": "Not specified", "description": ""} for line in sections.get("activities", []) if len(line) > 3],
     }
     return result
+
+
+def extract_document_canonical(path: Path, classifier: SectionClassifier, reader: str = "pymupdf") -> dict:
+    """Extract one anonymized PDF into the canonical CV contract."""
+    from .schema import normalize_payload, preserve_placeholders
+    from .timeline_v2 import normalize_timeline_v2
+
+    source_text = "\n".join(extract_blocks(path, reader=reader))
+    legacy = preserve_placeholders(
+        normalize_payload(extract_document(path, classifier, reader=reader), document_id=path.stem),
+        source_text,
+    )
+    return normalize_timeline_v2(legacy, document_id=path.stem, reader=reader)
 
 
 def extract_directory(
@@ -593,6 +711,7 @@ def extract_directory(
     use_llm: bool = False,
 ) -> list[Path]:
     from .schema import normalize_payload, preserve_placeholders, validate_payload
+    from .timeline_v2 import normalize_timeline_v2, validate_timeline_v2
 
     output_dir.mkdir(parents=True, exist_ok=True)
     classifier = SectionClassifier(model_dir)
@@ -609,6 +728,10 @@ def extract_directory(
         errors = validate_payload(payload, source_text)
         if errors:
             raise ValueError(f"INVALID_EXTRACTION {source.name}: {'; '.join(errors)}")
+        payload = normalize_timeline_v2(payload, document_id=source.stem, reader=reader)
+        errors = validate_timeline_v2(payload)
+        if errors:
+            raise ValueError(f"INVALID_TIMELINE_V2 {source.name}: {'; '.join(errors)}")
         destination = output_dir / f"{source.stem}.json"
         destination.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
         outputs.append(destination)

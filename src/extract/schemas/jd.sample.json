@@ -1,0 +1,74 @@
+{
+    "schema_version": "1.0",
+    "jd_id": "synthetic-qa-001",
+    "title": "QA Engineer",
+    "role": "Manual Tester",
+    "must_have": {
+        "skills": [
+            "API testing",
+            "Regression testing",
+            "Test case design"
+        ],
+        "tools": [
+            "Postman"
+        ],
+        "min_years_experience": 2,
+        "education": [],
+        "certifications": [],
+        "languages": [],
+        "project_domains": [
+            "E-commerce",
+            "CRM"
+        ]
+    },
+    "nice_to_have": {
+        "skills": [],
+        "tools": [
+            "Jira"
+        ],
+        "education": [],
+        "certifications": [
+            "ISTQB CTFL"
+        ],
+        "languages": [
+            "English"
+        ],
+        "project_domains": []
+    },
+    "responsibilities": [],
+    "weights": {
+        "skills": 0.3,
+        "tools": 0.25,
+        "experience": 0.2,
+        "projects": 0.1,
+        "education_certifications": 0.1,
+        "languages": 0.05
+    },
+    "scoring_rules": {
+        "must_have_mode": "soft",
+        "experience_scoring": "proportional",
+        "empty_group_rule": "exclude_and_renormalize",
+        "matching": "case_insensitive_and_normalized",
+        "evidence_source": "skills_and_responsibilities"
+    },
+    "uncertain_fields": [
+        {
+            "field": "must_have.education",
+            "note": "JD kh\u00f4ng y\u00eau c\u1ea7u b\u1eb1ng c\u1ea5p c\u1ee5 th\u1ec3, kh\u00f4ng ph\u1ea3i tr\u00edch s\u00f3t."
+        },
+        {
+            "field": "must_have.certifications",
+            "note": "JD kh\u00f4ng y\u00eau c\u1ea7u ch\u1ee9ng ch\u1ec9 b\u1eaft bu\u1ed9c, ISTQB ch\u1ec9 l\u00e0 nice_to_have."
+        },
+        {
+            "field": "must_have.languages",
+            "note": "JD kh\u00f4ng y\u00eau c\u1ea7u ng\u00f4n ng\u1eef b\u1eaft bu\u1ed9c, English ch\u1ec9 l\u00e0 nice_to_have."
+        }
+    ],
+    "source": {
+        "type": "synthetic",
+        "parser": "manual",
+        "confidence": 1.0,
+        "note": "Synthetic test fixture, not a real JD."
+    }
+}

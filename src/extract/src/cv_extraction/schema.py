@@ -40,7 +40,7 @@ REQUIRED_TOP_LEVEL = {
 
 
 def sample_schema() -> dict[str, Any]:
-    sample_path = Path(__file__).resolve().parents[2] / "schemas" / "extracted_cv_sample.json"
+    sample_path = Path(__file__).resolve().parents[2] / "schemas" / "cv.sample.json"
     return json.loads(sample_path.read_text(encoding="utf-8"))
 
 

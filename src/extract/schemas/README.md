@@ -1,9 +1,12 @@
 # Extraction schemas
 
-This directory contains the canonical JSON contract used by the extraction module.
+This directory has exactly four canonical files. Runtime outputs stay in
+`data/private/`, never in this directory.
 
-- `extracted_cv_sample.json` — CV schema v1.0 sample. Runtime outputs stay in `data/private/cv/extracted/`.
-- `jd_sample.json` — normalized JD schema v1.0 sample. Runtime normalized JDs stay in `data/private/jd/normalized/`.
+- `cv.schema.json` — type-only CV template with the same field order as `cv.sample.json`.
+- `cv.sample.json` — one readable example CV JSON following that schema.
+- `jd.schema.json` — type-only JD template with the same field order as `jd.sample.json`.
+- `jd.sample.json` — one readable example JD JSON following that schema.
 
 ## Two-layer contract
 
