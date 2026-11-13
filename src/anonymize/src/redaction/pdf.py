@@ -213,14 +213,19 @@ def _detect_faces_on_page(page) -> list[object]:
         sy = page.rect.height / pix.height
 
         for (x, y, w, h) in faces:
-            center_y = (y + h / 2) * sy
-            if center_y > page.rect.height * 0.45:
+            center_y = page.rect.y0 + (y + h / 2) * sy
+            if center_y > page.rect.y0 + page.rect.height * 0.45:
                 continue
-            # Expand face box modestly to encompass hair, neck, and portrait frame
-            px0 = max(0, x - int(w * 0.15)) * sx
-            py0 = max(0, y - int(h * 0.25)) * sy
-            px1 = min(pix.width, x + w + int(w * 0.15)) * sx
-            py1 = min(pix.height, y + h + int(h * 0.35)) * sy
+            # Expand face box in pixel space: 10% on 4 sides, and 15% on top
+            x0_pix = max(0, x - int(w * 0.10))
+            y0_pix = max(0, y - int(h * 0.15))
+            x1_pix = min(pix.width, x + w + int(w * 0.10))
+            y1_pix = min(pix.height, y + h + int(h * 0.10))
+
+            px0 = max(page.rect.x0, page.rect.x0 + x0_pix * sx)
+            py0 = max(page.rect.y0, page.rect.y0 + y0_pix * sy)
+            px1 = min(page.rect.x1, page.rect.x0 + x1_pix * sx)
+            py1 = min(page.rect.y1, page.rect.y0 + y1_pix * sy)
             rects.append(page.rect.__class__(px0, py0, px1, py1))
 
         # Merge overlapping face boxes for the same portrait

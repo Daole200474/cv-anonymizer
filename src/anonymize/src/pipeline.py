@@ -17,10 +17,11 @@ from .detectors import (
     VietnameseNameDetector,
     EnglishNameDetector,
     exclude_public_tool_false_positives,
+    propagate_name_and_contact_aliases,
 )
 from .extractors import extract_docx, extract_pdf
 from .extractors.pdf import ExtractionError
-from .intake import IntakeError, inspect_file
+from .intake import IntakeError, inspect_file, convert_docx_to_pdf, check_docx_pdf_drift
 from .models import CVData, CVOutput, Detection, ExtractedBlock, Processing, Status
 from .normalize import language_hints, normalize_text
 from .policy import Policy
@@ -157,6 +158,7 @@ def _analyze_file(path: Path, policy: Policy, allowed_root: Path | None = None, 
     ]
     detections = exclude_public_tool_false_positives(text, detections)
     detections.extend(HeaderContactFallbackDetector().detect_fallback(text, detections))
+    detections = propagate_name_and_contact_aliases(text, detections)
     redacted, counts = redact(text, detections, high_privacy=policy.high_privacy, policy=policy)
     status, flags = quality_gate(redacted, blocks, policy, manual_review_completed)
     if policy.redact_school and any(item.entity_type in {"SCHOOL", "EDUCATION_PERIOD"} for item in detections):
@@ -201,75 +203,95 @@ def create_anonymized_pdf(
     manual_review_completed: bool = False,
 ) -> PdfRedactionResult:
     """Create an anonymized PDF, including reviewed scan pages with reliable OCR geometry."""
-    intake, blocks, _redacted_text, _processing, ranges, detections = _analyze_file(
-        path, policy, allowed_root, manual_review_completed=False
-    )
-    if intake.source_format != "pdf":
-        raise PdfRedactionError("PDF_INPUT_REQUIRED")
-    if any(block.extraction_method in {"ocr_required", "unreadable"} for block in blocks):
-        raise PdfRedactionError("PDF_TEXT_LAYER_REQUIRED")
-    pages = {block.page for block in blocks if block.extraction_method not in {"visual_review_required", "blank_page"}}
-    scan_pages = {
-        page
-        for page in pages
-        if any(block.page == page and block.block_type == "scan_ocr_line" for block in blocks)
-    }
-    if scan_pages and not manual_review_completed:
-        raise PdfRedactionError("PDF_SCAN_MANUAL_REVIEW_REQUIRED")
-    scan_blocks = [b for b in blocks if b.block_type == "scan_ocr_line"]
-    if scan_blocks:
-        valid_qualities = [b.quality for b in scan_blocks if b.quality is not None]
-        avg_quality = sum(valid_qualities) / len(valid_qualities) if valid_qualities else 0.0
-        if not valid_qualities or avg_quality < policy.minimum_ocr_confidence:
-            raise PdfRedactionError("OCR_CONFIDENCE_TOO_LOW")
-    result = redact_pdf(
-        intake.resolved_path,
-        destination,
-        blocks,
-        ranges,
-        detections,
-        redact_embedded_images=redact_embedded_images,
-        policy=policy,
-    )
-    source_text, _source_ranges = _normalized_text_with_ranges(blocks)
-    verification = verify_post_redaction(
-        destination,
-        source_text,
-        detections,
-        portrait_metadata=result.portrait_metadata,
-        policy=policy,
-    )
-    if verification.status == Status.BLOCKED:
-        destination.unlink(missing_ok=True)
-        flag_summary = ",".join(verification.risk_flags) if verification.risk_flags else "FAILED"
-        raise PdfRedactionError(f"PDF_REDACTION_VERIFICATION_FAILED:{flag_summary}")
+    temp_dir = None
+    target_path = path
+    docx_risk_flags: list[str] = []
 
-    # Record safe, local-only QA evidence (strictly no PII, no filenames, no raw text)
-    qa_entries: list[QAManifestEntry] = []
-    for item in result.redaction_entries:
-        risk_flags = list(item.get("risk_flags", []))
-        if verification.status == Status.REVIEW_REQUIRED:
-            risk_flags.extend([f for f in verification.risk_flags if f not in risk_flags])
+    if path.suffix.lower() == ".docx":
+        import tempfile
+        temp_dir = tempfile.TemporaryDirectory()
+        converted_pdf_path = Path(temp_dir.name) / f"{path.stem}.pdf"
+        convert_docx_to_pdf(path, converted_pdf_path)
+        drift_result = check_docx_pdf_drift(path, converted_pdf_path)
+        if not drift_result["is_valid"]:
+            docx_risk_flags.extend(drift_result["risk_flags"])
+        target_path = converted_pdf_path
 
-        verdict = "accepted"
-        if "PORTRAIT_SHAPE_UNCERTAIN" in risk_flags:
-            verdict = "image_shape_error"
-        elif verification.residual_pii_detected:
-            verdict = "missed_pii"
-
-        qa_entries.append(
-            QAManifestEntry(
-                document_id=str(intake.document_id),
-                page=int(item["page"]),
-                entity_type=str(item["entity_type"]),
-                detector_source=str(item["detector_source"]),
-                confidence=float(item["confidence"]),
-                redaction_geometry=dict(item["redaction_geometry"]),
-                image_masking_strategy=item.get("image_masking_strategy"),
-                risk_flags=risk_flags,
-                reviewer_verdict=verdict,
-            )
+    try:
+        intake, blocks, _redacted_text, _processing, ranges, detections = _analyze_file(
+            target_path, policy, allowed_root, manual_review_completed=False
         )
-    append_qa_manifest_entries(qa_entries)
+        if intake.source_format != "pdf":
+            raise PdfRedactionError("PDF_INPUT_REQUIRED")
+        if any(block.extraction_method in {"ocr_required", "unreadable"} for block in blocks):
+            raise PdfRedactionError("PDF_TEXT_LAYER_REQUIRED")
+        pages = {block.page for block in blocks if block.extraction_method not in {"visual_review_required", "blank_page"}}
+        scan_pages = {
+            page
+            for page in pages
+            if any(block.page == page and block.block_type == "scan_ocr_line" for block in blocks)
+        }
+        if scan_pages and not manual_review_completed:
+            raise PdfRedactionError("PDF_SCAN_MANUAL_REVIEW_REQUIRED")
+        scan_blocks = [b for b in blocks if b.block_type == "scan_ocr_line"]
+        if scan_blocks:
+            valid_qualities = [b.quality for b in scan_blocks if b.quality is not None]
+            avg_quality = sum(valid_qualities) / len(valid_qualities) if valid_qualities else 0.0
+            if not valid_qualities or avg_quality < policy.minimum_ocr_confidence:
+                raise PdfRedactionError("OCR_CONFIDENCE_TOO_LOW")
+        result = redact_pdf(
+            intake.resolved_path,
+            destination,
+            blocks,
+            ranges,
+            detections,
+            redact_embedded_images=redact_embedded_images,
+            policy=policy,
+        )
+        source_text, _source_ranges = _normalized_text_with_ranges(blocks)
+        verification = verify_post_redaction(
+            destination,
+            source_text,
+            detections,
+            portrait_metadata=result.portrait_metadata,
+            policy=policy,
+        )
+        if verification.status == Status.BLOCKED:
+            destination.unlink(missing_ok=True)
+            flag_summary = ",".join(verification.risk_flags) if verification.risk_flags else "FAILED"
+            raise PdfRedactionError(f"PDF_REDACTION_VERIFICATION_FAILED:{flag_summary}")
 
-    return result
+        # Record safe, local-only QA evidence (strictly no PII, no filenames, no raw text)
+        qa_entries: list[QAManifestEntry] = []
+        for item in result.redaction_entries:
+            risk_flags = list(item.get("risk_flags", []))
+            if verification.status == Status.REVIEW_REQUIRED:
+                risk_flags.extend([f for f in verification.risk_flags if f not in risk_flags])
+            if docx_risk_flags:
+                risk_flags.extend([f for f in docx_risk_flags if f not in risk_flags])
+
+            verdict = "accepted"
+            if "PORTRAIT_SHAPE_UNCERTAIN" in risk_flags:
+                verdict = "image_shape_error"
+            elif verification.residual_pii_detected:
+                verdict = "missed_pii"
+
+            qa_entries.append(
+                QAManifestEntry(
+                    document_id=str(intake.document_id),
+                    page=int(item["page"]),
+                    entity_type=str(item["entity_type"]),
+                    detector_source=str(item["detector_source"]),
+                    confidence=float(item["confidence"]),
+                    redaction_geometry=dict(item["redaction_geometry"]),
+                    image_masking_strategy=item.get("image_masking_strategy"),
+                    risk_flags=risk_flags,
+                    reviewer_verdict=verdict,
+                )
+            )
+        append_qa_manifest_entries(qa_entries)
+
+        return result
+    finally:
+        if temp_dir is not None:
+            temp_dir.cleanup()

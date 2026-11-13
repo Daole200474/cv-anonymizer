@@ -16,19 +16,46 @@ Module chỉ đọc **CV đã che** từ `data/private/cv/anonymized/`; không �
 
 ---
 
-## 1. Trường BẮT BUỘC XÁC ĐỊNH (Canonical extraction fields)
+## 1. Toàn bộ các trường thông tin trong một CV thực tế (Comprehensive CV Sections)
 
-`Nhãn` là heading hoặc từ đồng nghĩa giúp khoanh vùng, không phải field JSON mới. `Trường` là field đích duy nhất trong CV JSON. Mọi heading lạ hoặc nội dung không đủ evidence phải vào `other`.
+Trong thực tế, một bản CV có thể được ứng viên trình bày với rất nhiều mục (sections/fields) độc lập nhằm thể hiện các khía cạnh khác nhau của bản thân. Mỗi trường thông tin này là một loại nội dung riêng biệt, phục vụ một mục đích cụ thể:
 
-| Thông tin | Nhãn | Trường | Link |
-| :--- | :--- | :--- | :--- |
-| Mục tiêu nghề nghiệp, profile, summary, giới thiệu và chức danh mục tiêu | `Profile`, `Summary`, `Objective`, `About me`, `Giới thiệu`, `Mục tiêu nghề nghiệp` | `candidate_profile` | [Chi tiết candidate profile](#candidate_profile) |
-| Học vấn, bằng cấp, chuyên ngành, GPA | `Education`, `Academic Background`, `Học vấn`, `Trình độ học vấn` | `education` | [Chi tiết education](#education) |
-| Công việc tại công ty, freelance, dự án cho khách hàng hoặc dự án trong thời gian làm việc | `Work Experience`, `Employment History`, `Kinh nghiệm làm việc`, `Kinh nghiệm` | `work_experience` | [Chi tiết work experience](#work_experience) |
-| Đồ án, pet project, side project hoặc dự án cá nhân không có quan hệ thuê mướn | `Projects`, `Personal Projects`, `Dự án`, `Đồ án`, `Dự án cá nhân` | `personal_projects` | [Chi tiết personal projects](#personal_projects) |
-| Kỹ năng chuyên môn, công cụ và ngoại ngữ | `Skills`, `Technical Skills`, `Core Competencies`, `Kỹ năng`, `Ngoại ngữ`, `Languages` | `skills` | [Chi tiết skills](#skills) |
-| Chứng chỉ, giấy phép nghề nghiệp, giải thưởng và thành tựu có bằng chứng | `Certifications`, `Certificates`, `Awards`, `Achievements`, `Licenses`, `Chứng chỉ`, `Giải thưởng`, `Thành tựu` | `certifications` | [Chi tiết certifications](#certifications) |
-| Nội dung không có heading phù hợp, heading lạ, vùng mơ hồ, interests, activities, portfolio hoặc references | Không có nhãn chuẩn hoặc không đủ evidence | `other` | [Chi tiết other](#other) |
+| STT | Trường thông tin trong CV | Định nghĩa nội dung | Dạng dữ liệu đặc thù | Mức độ phổ biến |
+| :---: | :--- | :--- | :--- | :--- |
+| 1 | **Thông tin liên hệ & Định danh** *(Contact & Personal Info)* | Họ và tên, số điện thoại, email, địa chỉ, ảnh chân dung, link hồ sơ cá nhân. *(Đã được che/loại bỏ hoàn toàn ở bước Anonymize).* | Dữ liệu định danh PII | Bắt buộc có trên CV gốc |
+| 2 | **Mục tiêu nghề nghiệp** *(Career Objective)* | Định hướng phát triển nghề nghiệp, vị trí ứng tuyển mục tiêu ngắn hạn hoặc dài hạn. | Đoạn văn / Câu ngắn | Thường có |
+| 3 | **Tóm tắt hồ sơ / Giới thiệu bản thân** *(Summary / About Me)* | Đoạn văn tóm lược năng lực chuyên môn, số năm kinh nghiệm, điểm mạnh và giá trị mang lại. | Đoạn văn ngắn | Thường có |
+| 4 | **Học vấn & Bằng cấp** *(Education & Degrees)* | Quá trình đào tạo chính quy, trường đại học/cao đẳng, bậc học, chuyên ngành, niên khóa và điểm GPA. | Danh sách mốc thời gian | Bắt buộc có |
+| 5 | **Kinh nghiệm làm việc** *(Work Experience)* | Lịch sử công tác tại các công ty, doanh nghiệp, vị trí đảm nhiệm, thời gian làm việc và trách nhiệm dự án. | Danh sách mốc thời gian kèm công ty | Bắt buộc có |
+| 6 | **Dự án cá nhân & Đồ án** *(Personal Projects & Capstones)* | Đồ án tốt nghiệp, đồ án môn học, sản phẩm pet projects, mã nguồn mở tự thực hiện độc lập (không thuộc công ty). | Danh sách dự án kèm công nghệ | Thường có |
+| 7 | **Kỹ năng chuyên môn / Kỹ thuật** *(Technical / Hard Skills)* | Ngôn ngữ lập trình, hệ quản trị cơ sở dữ liệu, kiến trúc hệ thống, framework và công nghệ kỹ thuật cốt lõi. | Danh sách từ khóa chuyên môn | Bắt buộc có |
+| 8 | **Công cụ & Nền tảng** *(Tools & Platforms)* | Các phần mềm, nền tảng hỗ trợ (Git, Docker, Postman, Jira, AWS, Linux, Figma...). | Danh sách từ khóa công cụ | Thường có |
+| 9 | **Kỹ năng mềm** *(Soft Skills)* | Khả năng giao tiếp, làm việc nhóm, quản lý thời gian, giải quyết vấn đề, quy trình Agile/Scrum. | Danh sách từ khóa / Mô tả | Thường có |
+| 10 | **Ngoại ngữ** *(Languages)* | Khả năng sử dụng các ngôn ngữ, mức độ thành thạo hoặc điểm số chứng chỉ (IELTS, TOEIC, JLPT...). | Danh sách kèm thang đo | Thường có |
+| 11 | **Chứng chỉ chuyên môn** *(Certifications & Licenses)* | Chứng chỉ quốc tế, giấy phép nghề nghiệp, chứng nhận khóa đào tạo do tổ chức uy tín cấp. | Danh sách kèm đơn vị cấp | Thường có |
+| 12 | **Giải thưởng & Thành tựu** *(Awards & Honors)* | Giải thưởng học thuật, thành tích thi đấu chuyên môn, học bổng tài năng, danh hiệu nhân viên xuất sắc. | Danh sách kèm năm đạt giải | Thường có |
+| 13 | **Nghiên cứu khoa học & Bằng sáng chế** *(Publications & Patents)* | Bài báo hội nghị/tạp chí khoa học, ấn phẩm nghiên cứu hoặc bằng sáng chế đã công bố. | Danh mục tài liệu / Tên bài | Tùy chọn |
+| 14 | **Hoạt động ngoại khóa & Tình nguyện** *(Activities & Volunteering)* | Tham gia câu lạc bộ, công tác tình nguyện xã hội, ban cán sự, tổ chức sự kiện cộng đồng. | Danh sách kèm vai trò | Tùy chọn |
+| 15 | **Sở thích cá nhân** *(Interests & Hobbies)* | Thể thao, âm nhạc, nghệ thuật, đọc sách, nghiên cứu công nghệ trong thời gian rảnh rỗi. | Danh sách từ khóa | Tùy chọn |
+| 16 | **Người tham chiếu** *(References)* | Thông tin người xác thực năng lực (họ tên, chức vụ, công ty, email, số điện thoại của quản lý/giảng viên). | Dữ liệu cá nhân bên thứ ba | Tùy chọn |
+
+---
+
+## 2. Trường BẮT BUỘC XÁC ĐỊNH (Gộp các trường về 7 Nhãn chính)
+
+Trong bài toán trích xuất tự động và so khớp hồ sơ CV với mô tả công việc (JD), việc duy trì 16 trường riêng lẻ sẽ làm phân mảnh dữ liệu và gây nhiễu cho mô hình chấm điểm. Do đó, hệ thống chuẩn hóa bằng cách **gộp toàn bộ 16 trường thực tế ở Mục 1 về 7 Trường chính (Nhãn chính)**.
+
+Bảng dưới đây gom gộp toàn bộ 16 trường thực tế ở Mục 1 về đúng 7 Nhãn chính của hệ thống:
+
+| Nhãn chính | Nhãn gộp (Merged English Sections) | Link |
+| :--- | :--- | :--- |
+| `candidate_profile` | `Career Objective`, `Summary / About Me` *(Contact & Personal Info is anonymized in prior step)* | [Chi tiết candidate_profile](#candidate_profile) |
+| `education` | `Education & Degrees` | [Chi tiết education](#education) |
+| `work_experience` | `Work Experience` | [Chi tiết work_experience](#work_experience) |
+| `personal_projects` | `Personal Projects & Capstones` | [Chi tiết personal_projects](#personal_projects) |
+| `skills` | `Technical / Hard Skills`, `Tools & Platforms`, `Soft Skills`, `Languages` | [Chi tiết skills](#skills) |
+| `certifications` | `Certifications & Licenses`, `Awards & Honors` | [Chi tiết certifications](#certifications) |
+| `other` | `Publications & Patents`, `Activities & Volunteering`, `Interests & Hobbies`, `References` | [Chi tiết other](#other) |
 
 ### `candidate_profile`
 
@@ -72,7 +99,7 @@ Module chỉ đọc **CV đã che** từ `data/private/cv/anonymized/`; không �
 
 ---
 
-## 2. Trường hệ thống không tạo vùng bao
+## 3. Trường hệ thống không tạo vùng bao
 
 | Trường | Quy tắc |
 | :--- | :--- |
@@ -83,7 +110,7 @@ Module chỉ đọc **CV đã che** từ `data/private/cv/anonymized/`; không �
 
 ---
 
-## 3. Schema và đầu ra
+## 4. Schema và đầu ra
 
 - CV schema: [`src/extract/schemas/cv.schema.json`](../../src/extract/schemas/cv.schema.json)
 - CV sample: [`src/extract/schemas/cv.sample.json`](../../src/extract/schemas/cv.sample.json)

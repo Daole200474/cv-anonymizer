@@ -4,12 +4,33 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from collections import Counter
 import re
+import unicodedata
 
 from ..detectors.regex_rules import RegexDetector
 from ..models import Detection, ExtractedBlock, Status
 from ..normalize import normalize_text
 from ..policy import Policy
 from ..redaction import SENSITIVE, resolve_spans, should_redact
+
+
+def _remove_accents(text: str) -> str:
+    nfkd = unicodedata.normalize("NFKD", text)
+    return "".join(c for c in nfkd if not unicodedata.combining(c)).replace("đ", "d").replace("Đ", "D")
+
+
+def _levenshtein_distance(s1: str, s2: str) -> int:
+    if len(s1) < len(s2):
+        return _levenshtein_distance(s2, s1)
+    if not s2:
+        return len(s1)
+    prev = list(range(len(s2) + 1))
+    for i, c1 in enumerate(s1):
+        curr = [i + 1]
+        for j, c2 in enumerate(s2):
+            cost = 0 if c1 == c2 else 1
+            curr.append(min(curr[j] + 1, prev[j + 1] + 1, prev[j] + cost))
+        prev = curr
+    return prev[-1]
 
 
 @dataclass(frozen=True)
@@ -99,13 +120,51 @@ def verify_post_redaction(
         normalized_output = normalize_text(output_text).casefold()
         normalized_source = normalize_text(original_source_text).casefold()
 
-        # Re-run direct detectors on output text
-        regex_matches = [
+        # Tier 6.2 Spatial Regex Check (filtering out 3-5px edge noise/line fragments)
+        raw_regex_matches = [
             m for m in RegexDetector().detect(output_text)
             if m.entity_type in {"EMAIL", "PHONE", "PERSONAL_URL", "NATIONAL_ID", "PASSPORT"}
         ]
-        if regex_matches:
+        valid_regex_matches = []
+        for m in raw_regex_matches:
+            val = output_text[m.start:m.end].strip()
+            if len(val) <= 2 or re.fullmatch(r"[-_.|/\\:;]+", val):
+                continue
+            valid_regex_matches.append(m)
+        if valid_regex_matches:
             flags.add("RESIDUAL_DIRECT_PII")
+
+        # Tier 6.1 Targeted Fuzzy Check:
+        # Check if digits-only for phone/ID or unaccented names remain with Levenshtein <= 1
+        output_digits = re.findall(r"\d{7,15}", output_text)
+        output_words = [w for w in re.findall(r"\b[A-Za-zÀ-ỹĐđ]{2,}\b", output_text)]
+        unacc_output_words = [_remove_accents(w).lower() for w in output_words]
+
+        for det in resolve_spans(detections):
+            if det.entity_type not in SENSITIVE or not should_redact(det, policy):
+                continue
+            raw_val = original_source_text[det.start:det.end].strip()
+
+            if det.entity_type in {"PHONE", "NATIONAL_ID", "PASSPORT"}:
+                raw_digits = re.sub(r"\D", "", raw_val)
+                if len(raw_digits) >= 8:
+                    for cand_digits in output_digits:
+                        if abs(len(cand_digits) - len(raw_digits)) <= 1:
+                            if _levenshtein_distance(cand_digits, raw_digits) <= 1:
+                                flags.add("RESIDUAL_DIRECT_PII")
+                                break
+
+            elif det.entity_type == "PERSON_NAME":
+                name_words = [_remove_accents(w).lower() for w in raw_val.split()]
+                if len(name_words) >= 2:
+                    k = len(name_words)
+                    name_target = " ".join(name_words)
+                    for i in range(len(unacc_output_words) - k + 1):
+                        window = " ".join(unacc_output_words[i : i + k])
+                        if abs(len(window) - len(name_target)) <= 2:
+                            if _levenshtein_distance(window, name_target) <= 1:
+                                flags.add("RESIDUAL_DIRECT_PII")
+                                break
 
         # Check if original direct PII strings remain
         placeholder_pattern = re.compile(r"^\[[a-z0-9_+]+\]$", re.I)

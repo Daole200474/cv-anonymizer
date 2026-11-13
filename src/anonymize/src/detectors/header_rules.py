@@ -100,6 +100,27 @@ class HeaderContactDetector(EntityDetector):
         r")$",
         re.I,
     )
+    COMMON_TECH_WORDS = re.compile(
+        r"\b(?:python|java|c\+\+|javascript|typescript|react|vue|angular|node|docker|kubernetes|aws|azure|"
+        r"sql|nosql|postman|selenium|git|html|css|linux|agile|scrum|ci/cd|devops|rest|api|jira)\b",
+        re.I,
+    )
+    COMMON_SURNAMES = {
+        "nguyen", "nguyễn", "tran", "trần", "le", "lê", "pham", "phạm",
+        "hoang", "hoàng", "huynh", "huỳnh", "phan", "vu", "vũ", "vo", "võ",
+        "dang", "đặng", "bui", "bùi", "do", "đỗ", "ho", "hồ", "ngo", "ngô",
+        "duong", "dương", "ly", "lý", "dao", "đào", "doan", "đoàn", "vuong", "vương",
+        "trinh", "trịnh", "truong", "trương", "dinh", "đinh", "lam", "lâm",
+        "phung", "phùng", "mai", "to", "tô", "ha", "hà", "ta", "tạ",
+        "luong", "lương", "cao", "chau", "châu", "thai", "thái", "la", "trieu", "triệu",
+        "smith", "johnson", "williams", "brown", "jones", "garcia", "miller", "davis",
+        "rodriguez", "martinez", "hernandez", "lopez", "gonzalez", "wilson", "anderson",
+        "thomas", "taylor", "moore", "jackson", "martin", "lee", "perez", "thompson",
+        "white", "harris", "sanchez", "clark", "ramirez", "lewis", "robinson", "walker",
+        "young", "allen", "king", "wright", "scott", "torres", "hill", "flores", "green",
+        "adams", "nelson", "baker", "hall", "rivera", "campbell", "mitchell", "carter",
+        "roberts", "john", "david", "michael", "james", "robert", "mary", "alex", "daniel",
+    }
     ADDRESS_PART = re.compile(r"^[A-Za-zÀ-ỹĐđ0-9'’./ -]{2,}$")
     # All 63 Vietnamese provinces, centrally-governed cities, and major provincial cities
     PROVINCE_NAMES = (
@@ -243,6 +264,34 @@ class HeaderContactDetector(EntityDetector):
             and not cls.PROJECT_METADATA_LABEL.fullmatch(normalized)
             and not cls.ROLE.search(value)
         )
+
+    @classmethod
+    def _matches_name_filter(cls, value: str) -> bool:
+        """3-condition candidate name verification for header geometry detection."""
+        normalized = value.strip().rstrip(":：").strip()
+        words = normalized.split()
+        if not (2 <= len(words) <= 5):
+            return False
+        # Condition 3: Not a section heading, role, contact field label, project metadata, or tech keyword
+        if (
+            cls.SECTION_HEADING.fullmatch(normalized)
+            or cls.is_contact_field_label(normalized)
+            or cls.PROJECT_METADATA_LABEL.fullmatch(normalized)
+            or cls.ROLE.search(normalized)
+            or cls.COMMON_TECH_WORDS.search(normalized)
+        ):
+            return False
+        # Condition 2: Title Case or ALL CAPS
+        is_title_case = all(w[0].isupper() for w in words if w)
+        is_all_caps = normalized.isupper()
+        if not (is_title_case or is_all_caps):
+            return False
+        # Condition 1: Either first/last word matches common surname or pattern conforms to NAME_LINE
+        first_word = words[0].lower().strip(".,'")
+        last_word = words[-1].lower().strip(".,'")
+        if first_word in cls.COMMON_SURNAMES or last_word in cls.COMMON_SURNAMES:
+            return True
+        return bool(cls.NAME_LINE.fullmatch(normalized.title()))
 
     @classmethod
     def _is_role_line(cls, line: str) -> bool:
@@ -681,6 +730,20 @@ class HeaderLayoutNameDetector:
 
     def detect_ranges(self, ranges: list[tuple[ExtractedBlock, int, int]]) -> list[Detection]:
         findings: list[Detection] = []
+        page_1_blocks = [
+            (b, s, e) for b, s, e in ranges
+            if b.page == 1 and b.source_region is not None and b.page_height is not None and b.text.strip()
+        ]
+        # Identify first text block per column to support 2-column & sidebar layouts without rigid y cutoff
+        first_blocks_by_col: dict[str, tuple[ExtractedBlock, int, int]] = {}
+        for b, s, e in page_1_blocks:
+            col_key = getattr(b, "layout_column", "single") or "single"
+            if col_key not in first_blocks_by_col:
+                first_blocks_by_col[col_key] = (b, s, e)
+            elif b.source_region[1] < first_blocks_by_col[col_key][0].source_region[1]:
+                first_blocks_by_col[col_key] = (b, s, e)
+        first_block_ids = {id(b) for b, _, _ in first_blocks_by_col.values()}
+
         for block, start, end in ranges:
             if block.page != 1 or block.source_region is None or block.page_height is None:
                 continue
@@ -688,14 +751,10 @@ class HeaderLayoutNameDetector:
             value = block.text.strip()
             word_count = len(value.split())
             is_ocr = block.extraction_method == "ocr"
-            is_top_header = block.source_region[1] <= block.page_height * 0.22
+            is_first_in_col = (id(block) in first_block_ids) or (block.reading_order in (1, 2))
+            is_top_header = is_first_in_col or (block.source_region[1] <= block.page_height * 0.35)
             is_display_name = (
-                (value.isupper() or all(w and w[0].isupper() for w in value.split()))
-                and 2 <= word_count <= 5
-                and HeaderContactDetector.NAME_LINE.fullmatch(value.title())
-                and not HeaderContactDetector.SECTION_HEADING.fullmatch(value)
-                and not HeaderContactDetector.ROLE.search(value)
-                and not HeaderContactDetector.is_contact_field_label(value)
+                HeaderContactDetector._matches_name_filter(value)
                 and ((block.font_size or 0) >= 14 or is_ocr)
             )
             # A display header may wrap its job title: "NAME - MANUAL\nTESTER".
@@ -764,7 +823,9 @@ class HeaderLayoutNameDetector:
         # or Block 1: "NGUYEN VAN", Block 2: "AN" in multi-column or multi-line header layouts)
         header_blocks = [
             (b, s, e) for b, s, e in ranges
-            if b.page == 1 and b.source_region and b.page_height and b.source_region[1] <= b.page_height * 0.25
+            if b.page == 1 and b.source_region and b.page_height and (
+                id(b) in first_block_ids or b.reading_order in (1, 2) or b.source_region[1] <= b.page_height * 0.35
+            )
         ]
         for i in range(len(header_blocks) - 1):
             b1, s1, e1 = header_blocks[i]
