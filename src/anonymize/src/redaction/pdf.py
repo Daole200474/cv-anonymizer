@@ -102,7 +102,10 @@ def _detection_regions(
                     x0, y0, x1, y1 = block.source_region
                     total_chars = max(1, len(fragment))
                     char_width = (x1 - x0) / total_chars
-                    sub_x0 = x0 if local_start == 0 else max(x0, x0 + (x1 - x0) * (local_start / total_chars) - max(4.0, char_width * 0.8))
+                    if block.block_type == "ocr_vector_line" and local_start <= 4:
+                        sub_x0 = x0
+                    else:
+                        sub_x0 = x0 if local_start == 0 else max(x0, x0 + (x1 - x0) * (local_start / total_chars) - max(4.0, char_width * 0.8))
                     sub_x1 = x1 if local_end >= len(fragment) else min(x1, x0 + (x1 - x0) * (local_end / total_chars) + max(4.0, char_width * 0.8))
                     rects = [page.rect.__class__(sub_x0, y0, sub_x1, y1)]
             # A PDF may store one visible line as several adjacent text runs.

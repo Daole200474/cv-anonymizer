@@ -185,3 +185,40 @@ def test_image_regions_does_not_skip_duplicate_coordinates_across_pages(tmp_path
     assert 0 in page_indices
     assert 1 in page_indices
     assert len(regions) == 2
+
+
+def test_hybrid_vector_ocr_detects_unextracted_vector_text():
+    import pymupdf
+    from unittest.mock import patch
+    from anonymize.extractors.pdf import _extract_hybrid_vector_ocr_blocks
+    from anonymize.extractors.ocr import OcrResult, OcrWord
+
+    # Mock page with drawings
+    class FakePage:
+        rect = pymupdf.Rect(0, 0, 500, 700)
+        def get_drawings(self):
+            return [{"rect": pymupdf.Rect(50, 50, 200, 80)}]
+        def get_images(self):
+            return []
+        def get_pixmap(self, **kwargs):
+            return pymupdf.Pixmap(pymupdf.csRGB, pymupdf.Rect(0, 0, 100, 100), 0)
+        def get_text(self, mode, clip=None):
+            # Simulate empty text layer at clip rectangle
+            return ""
+
+    fake_ocr = OcrResult(
+        text="test.vector@example.com",
+        quality=0.95,
+        word_count=1,
+        words=(
+            OcrWord(text="test.vector@example.com", left=100, top=100, width=300, height=40, line_key=(0, 0, 1), confidence=0.95),
+        ),
+    )
+
+    with patch("anonymize.extractors.ocr.run_local_ocr", return_value=fake_ocr):
+        blocks = _extract_hybrid_vector_ocr_blocks(FakePage(), 1, "vie+eng", 0)
+
+    assert len(blocks) == 1
+    assert blocks[0].block_type == "ocr_vector_line"
+    assert "test.vector@example.com" in blocks[0].text
+    assert blocks[0].extraction_method == "ocr"
