@@ -75,9 +75,25 @@ def process_submission(submission_id: str, *, db_path: Path, runtime: Path, star
             anonymize_src = _repo_root() / "src" / "anonymize" / "src"
             if str(anonymize_src) not in sys.path:
                 sys.path.insert(0, str(anonymize_src))
-            from cv_privacy_processor.docx_converter import convert_docx_to_pdf
-            from cv_privacy_processor.pipeline import create_anonymized_pdf
-            from cv_privacy_processor.policy import load_policy
+            if "anonymize" not in sys.modules or getattr(sys.modules["anonymize"], "__file__", None) is None:
+                import importlib.util
+
+                init_file = anonymize_src / "__init__.py"
+                spec = importlib.util.spec_from_file_location(
+                    "anonymize", init_file, submodule_search_locations=[str(anonymize_src)]
+                )
+                if spec and spec.loader:
+                    mod = importlib.util.module_from_spec(spec)
+                    sys.modules["anonymize"] = mod
+                    spec.loader.exec_module(mod)
+            try:
+                from anonymize.intake import convert_docx_to_pdf
+                from anonymize.pipeline import create_anonymized_pdf
+                from anonymize.policy import load_policy
+            except ImportError:
+                from intake import convert_docx_to_pdf
+                from pipeline import create_anonymized_pdf
+                from policy import load_policy
 
             anonymized.parent.mkdir(parents=True, exist_ok=True)
             cached = conn.execute(
@@ -124,8 +140,9 @@ def process_submission(submission_id: str, *, db_path: Path, runtime: Path, star
         extract_src = _repo_root() / "src" / "extract" / "src"
         if str(extract_src) not in sys.path:
             sys.path.insert(0, str(extract_src))
-        from cv_extraction.extractor import SectionClassifier, extract_document
+        from cv_extraction.extractor import SectionClassifier, extract_document_canonical
         from cv_extraction.schema import normalize_payload, preserve_placeholders, validate_payload
+        from cv_extraction.timeline_v2 import validate_timeline_v2
 
         payload = None
         if start_at in {"ANONYMIZING", "EXTRACTING"}:
@@ -137,15 +154,19 @@ def process_submission(submission_id: str, *, db_path: Path, runtime: Path, star
             if cached and Path(cached["extracted_path"] or "").is_file():
                 payload = json.loads(Path(cached["extracted_path"]).read_text(encoding="utf-8"))
             else:
-                payload = extract_document(anonymized, SectionClassifier(None), reader="pymupdf")
+                payload = extract_document_canonical(anonymized, SectionClassifier(None), reader="pymupdf")
         else:
             stored = conn.execute("select extracted_json from submissions where id=?", (submission_id,)).fetchone()
             payload = json.loads(stored["extracted_json"] or "{}") if stored else {}
             if not isinstance(payload, dict) or not payload:
                 raise RuntimeError("EXTRACTED_JSON_MISSING")
-        payload = normalize_payload(payload, document_id=submission_id)
-        payload = preserve_placeholders(payload, "")
-        errors = validate_payload(payload, "")
+        if "schema_version" not in payload:
+            errors = validate_timeline_v2(payload)
+        else:
+            # Existing persisted v1 output remains readable for scoring retry;
+            # every newly extracted submission is v2.0.
+            payload = preserve_placeholders(normalize_payload(payload, document_id=submission_id), "")
+            errors = validate_payload(payload, "")
         if errors:
             raise RuntimeError("INVALID_EXTRACTION: " + "; ".join(errors))
         if start_at in {"ANONYMIZING", "EXTRACTING"}:

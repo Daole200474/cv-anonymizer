@@ -24,7 +24,10 @@ def _values(value: Any) -> list[str]:
     if isinstance(value, str):
         return [_norm(value)] if _norm(value) else []
     if isinstance(value, dict):
-        return _values(value.get("value") or value.get("name") or value.get("label"))
+        return _values(
+            value.get("value") or value.get("name") or value.get("label")
+            or value.get("role") or value.get("project_name") or value.get("overview")
+        )
     if not isinstance(value, list):
         return []
     output: list[str] = []

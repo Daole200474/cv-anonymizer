@@ -27,7 +27,7 @@ def test_scoring_retry_works_after_raw_upload_retention(tmp_path: Path):
     runtime = tmp_path / "runtime"
     submission_id = "synthetic-submission"
     cv_path = ROOT / "src" / "scoring" / "examples" / "cv" / "candidate-qa.json"
-    jd_path = ROOT / "src" / "extract" / "schemas" / "jd_sample.json"
+    jd_path = ROOT / "src" / "extract" / "schemas" / "jd.sample.json"
     extracted_json = cv_path.read_text(encoding="utf-8")
     jd_json = json.loads(jd_path.read_text(encoding="utf-8"))
 
