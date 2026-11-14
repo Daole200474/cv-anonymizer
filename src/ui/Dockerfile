@@ -8,5 +8,8 @@ COPY src/ui /app/src/ui
 COPY src/scoring /app/src/scoring
 COPY src/extract/src/jd_extraction /app/src/extract/src/jd_extraction
 COPY src/extract/src/cv_extraction /app/src/extract/src/cv_extraction
-COPY src/anonymize/src/cv_privacy_processor /app/src/anonymize/src/cv_privacy_processor
+# The anonymizer package is flat under src/anonymize/src.  The former
+# cv_privacy_processor directory no longer exists, while the recruiter worker
+# imports this source tree at runtime for the anonymize stage.
+COPY src/anonymize/src /app/src/anonymize/src
 CMD ["uvicorn", "src.ui.app:app", "--host", "0.0.0.0", "--port", "8001"]
