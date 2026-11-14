@@ -65,3 +65,12 @@ Do not run `py -3.12 -m venv .venv` or reinstall the package on every run. Repea
 ## 4. Private data directory rules / Quy tắc thư mục dữ liệu riêng tư
 
 See [`data/private/README.md`](../../data/private/README.md) for the folder structure, data lifecycle, and privacy rules.
+
+## 5. Post-redaction safety fallback / Xử lý khi hậu kiểm phát hiện PII còn sót
+
+If post-redaction verification finds direct PII in a PDF output, the module performs
+one local repair pass using the detector evidence already found for that document and
+verifies the result again.  For uncommon producer-generated PDF structures that keep
+selectable text after redaction, it safely flattens the already-redacted visual PDF and
+adds back only an invisible, already-redacted text layer for downstream extraction.
+If verification still detects PII, the output is deleted and the file remains blocked.

@@ -30,8 +30,10 @@ from .redaction import (
     SENSITIVE,
     PdfRedactionError,
     PdfRedactionResult,
+    flatten_pdf_with_safe_text_layer,
     redact,
     redact_pdf,
+    repair_residual_text_layer,
     resolve_spans,
     should_redact,
 )
@@ -218,7 +220,7 @@ def create_anonymized_pdf(
         target_path = converted_pdf_path
 
     try:
-        intake, blocks, _redacted_text, _processing, ranges, detections = _analyze_file(
+        intake, blocks, redacted_text, _processing, ranges, detections = _analyze_file(
             target_path, policy, allowed_root, manual_review_completed=False
         )
         if intake.source_format != "pdf":
@@ -256,6 +258,29 @@ def create_anonymized_pdf(
             portrait_metadata=result.portrait_metadata,
             policy=policy,
         )
+        if verification.residual_pii_detected:
+            repair_residual_text_layer(
+                destination,
+                source_text,
+                detections,
+                policy=policy,
+            )
+            verification = verify_post_redaction(
+                destination,
+                source_text,
+                detections,
+                portrait_metadata=result.portrait_metadata,
+                policy=policy,
+            )
+            if verification.residual_pii_detected:
+                flatten_pdf_with_safe_text_layer(destination, redacted_text)
+                verification = verify_post_redaction(
+                    destination,
+                    source_text,
+                    detections,
+                    portrait_metadata=result.portrait_metadata,
+                    policy=policy,
+                )
         if verification.status == Status.BLOCKED:
             destination.unlink(missing_ok=True)
             flag_summary = ",".join(verification.risk_flags) if verification.risk_flags else "FAILED"
