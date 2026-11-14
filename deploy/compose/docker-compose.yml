@@ -74,7 +74,9 @@ services:
       APP_ENV: ${APP_ENV:-production}
       CONTACT_ENCRYPTION_KEY: ${CONTACT_ENCRYPTION_KEY:-}
     ports:
-      - "127.0.0.1:8001:8001"
+      # Recruiter and evaluation UI is intentionally available to the internal
+      # company network. Restrict this port to the LAN/VPN at the firewall.
+      - "8001:8001"
     volumes:
       - web_runtime:/runtime
 

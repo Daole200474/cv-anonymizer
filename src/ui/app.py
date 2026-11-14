@@ -1537,3 +1537,89 @@ def api_recruiter_reveal_contact(request: Request, application_id: str, reason: 
         return JSONResponse({"error": res.body.decode("utf-8")}, status_code=res.status_code)
     contact = decrypt_contact(db().execute("select contact_json from submissions where id=?", (application_id,)).fetchone()["contact_json"])
     return JSONResponse({"application_id": application_id, "contact": contact})
+
+
+# --- LLM EVALUATION LAB ROUTES ---
+@app.get("/evaluation-lab", response_class=HTMLResponse)
+def evaluation_lab_page(request: Request):
+    return templates.TemplateResponse(request=request, name="evaluation_lab.html", context={})
+
+
+@app.get("/api/evaluation-lab/samples")
+def api_evaluation_lab_samples():
+    from src.ui.llm_evaluator import get_available_samples
+    return JSONResponse(get_available_samples())
+
+
+@app.post("/api/evaluation-lab/evaluate")
+async def api_evaluation_lab_evaluate(request: Request):
+    from src.ui.llm_evaluator import evaluate_all_selected
+    try:
+        payload = await request.json()
+    except Exception as exc:
+        return JSONResponse({"detail": f"Dữ liệu JSON không hợp lệ: {str(exc)}"}, status_code=400)
+
+    cv_data = payload.get("cv_data") or {}
+    jd_data = payload.get("jd_data") or {}
+    rubric_data = payload.get("rubric_data") or {}
+    selected_providers = payload.get("selected_providers") or []
+    provider_configs = payload.get("provider_configs") or {}
+    use_mock = bool(payload.get("use_mock", False))
+
+    if not cv_data or not jd_data or not rubric_data:
+        return JSONResponse({"detail": "Thiếu dữ liệu CV, JD hoặc Rubric."}, status_code=400)
+    if not selected_providers:
+        return JSONResponse({"detail": "Vui lòng chọn ít nhất 1 mô hình."}, status_code=400)
+
+    results = evaluate_all_selected(
+        selected_providers=selected_providers,
+        provider_configs=provider_configs,
+        cv_data=cv_data,
+        jd_data=jd_data,
+        rubric_data=rubric_data,
+        use_mock=use_mock,
+    )
+
+    return JSONResponse({"results": results})
+
+
+@app.post("/api/evaluation-lab/batch-evaluate")
+async def api_evaluation_lab_batch_evaluate(request: Request):
+    from src.ui.llm_evaluator import run_saved_evaluation_batch
+    try:
+        payload = await request.json()
+    except Exception as exc:
+        return JSONResponse({"detail": f"Dữ liệu JSON không hợp lệ: {str(exc)}"}, status_code=400)
+
+    jd_option_id = str(payload.get("jd_option_id") or "")
+    selected_providers = payload.get("selected_providers") or []
+    provider_configs = payload.get("provider_configs") or {}
+    if not jd_option_id:
+        return JSONResponse({"detail": "Cần chọn một JD local trước khi chạy batch."}, status_code=400)
+    if not selected_providers:
+        return JSONResponse({"detail": "Vui lòng chọn ít nhất một mô hình."}, status_code=400)
+    try:
+        batch = await asyncio.to_thread(
+            run_saved_evaluation_batch,
+            jd_option_id=jd_option_id,
+            selected_providers=selected_providers,
+            provider_configs=provider_configs,
+        )
+    except (OSError, ValueError, RuntimeError) as exc:
+        return JSONResponse({"detail": str(exc)}, status_code=400)
+    return JSONResponse({"batch": batch})
+
+
+@app.get("/api/evaluation-lab/history")
+def api_evaluation_lab_history():
+    from src.ui.llm_evaluator import list_saved_evaluation_batches
+    return JSONResponse({"batches": list_saved_evaluation_batches()})
+
+
+@app.get("/api/evaluation-lab/history/{batch_id}")
+def api_evaluation_lab_history_detail(batch_id: str):
+    from src.ui.llm_evaluator import load_saved_evaluation_batch
+    try:
+        return JSONResponse({"batch": load_saved_evaluation_batch(batch_id)})
+    except (FileNotFoundError, ValueError) as exc:
+        return JSONResponse({"detail": str(exc)}, status_code=404)
