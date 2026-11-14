@@ -98,6 +98,68 @@ def _is_visually_blank(image) -> bool:
     return dark_pixels / max(1, body.width * body.height) < 0.002
 
 
+def _extract_hybrid_vector_ocr_blocks(
+    page,
+    page_index: int,
+    languages: str,
+    existing_order: int,
+) -> list[ExtractedBlock]:
+    """Scan page for text rendered as vector curves or graphics that are absent from text layer."""
+    try:
+        from io import BytesIO
+        from PIL import Image
+        import pymupdf
+        from .ocr import run_local_ocr
+
+        # Only run hybrid OCR if page has vector drawings or embedded graphics
+        drawings = page.get_drawings()
+        if not drawings and not page.get_images():
+            return []
+
+        scale = max(1.0, min(2.0, 1400.0 / max(1.0, page.rect.width)))
+        pixmap = page.get_pixmap(matrix=pymupdf.Matrix(scale, scale), alpha=False)
+        image = Image.open(BytesIO(pixmap.tobytes("png")))
+        result = run_local_ocr(image, languages)
+
+        lines: dict[tuple[int, int, int], list] = {}
+        for word in result.words:
+            lines.setdefault(word.line_key, []).append(word)
+
+        missing_blocks: list[ExtractedBlock] = []
+        order = existing_order + 1
+        for words in lines.values():
+            line_text = " ".join(word.text for word in words).strip()
+            if not line_text or len(line_text) < 3:
+                continue
+            x0 = min(word.left for word in words) / scale
+            y0 = min(word.top for word in words) / scale
+            x1 = max(word.left + word.width for word in words) / scale
+            y1 = max(word.top + word.height for word in words) / scale
+
+            # If the PDF text layer already has text in this visual box, skip
+            clip_rect = page.rect.__class__(x0, y0, x1, y1)
+            text_in_rect = page.get_text("text", clip=clip_rect).strip()
+            if not text_in_rect:
+                confidences = [w.confidence for w in words if w.confidence is not None]
+                quality = round(sum(confidences) / len(confidences), 4) if confidences else None
+                missing_blocks.append(
+                    ExtractedBlock(
+                        page=page_index,
+                        block_type="ocr_vector_line",
+                        text=line_text,
+                        extraction_method="ocr",
+                        quality=quality,
+                        source_region=(x0, y0, x1, y1),
+                        page_height=page.rect.height,
+                        reading_order=order,
+                    )
+                )
+                order += 1
+        return missing_blocks
+    except Exception:
+        return []
+
+
 def order_text_blocks(raw_blocks: list[tuple], page_width: float) -> list[tuple]:
     """Compatibility helper returning raw blocks in layout-analyzer order."""
     return [item.raw for item in analyze_page_layout(raw_blocks, page_width)]
@@ -145,6 +207,9 @@ def extract_pdf(path: Path, max_pages: int, ocr_languages: str = "vie+eng") -> l
                             layout_confidence=layout.confidence,
                         )
                     )
+                # Hybrid OCR scan for vector curves or missing text layers
+                hybrid_blocks = _extract_hybrid_vector_ocr_blocks(page, index, ocr_languages, len(blocks))
+                blocks.extend(hybrid_blocks)
             else:
                 blocks.append(ExtractedBlock(page=index, block_type="blank_page", text="", extraction_method="blank_page"))
             if image_heavy:

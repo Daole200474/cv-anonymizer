@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+import tempfile
 
 from ..models import Detection, ExtractedBlock
 from ..normalize import normalize_text
@@ -66,7 +67,21 @@ def _rectangles_for_detection(page, phrase: str, source_region):
                 for rect in found[1:]:
                     merged.include_rect(rect)
                 found = [merged]
-        matches.extend(found)
+        # A text-search rectangle is often rounded to the glyph outline.  A
+        # redaction annotation must fully cover that outline or PyMuPDF can
+        # retain a character at the edge of the matched phrase in the output
+        # text layer.  Add a very small bounded margin before applying the
+        # annotation.  This is deliberately limited to one point so adjacent
+        # CV fields remain readable.
+        for rect in found:
+            matches.append(
+                page.rect.__class__(
+                    max(page.rect.x0, rect.x0 - 1.0),
+                    max(page.rect.y0, rect.y0 - 0.75),
+                    min(page.rect.x1, rect.x1 + 1.0),
+                    min(page.rect.y1, rect.y1 + 0.75),
+                )
+            )
     return matches
 
 
@@ -102,7 +117,10 @@ def _detection_regions(
                     x0, y0, x1, y1 = block.source_region
                     total_chars = max(1, len(fragment))
                     char_width = (x1 - x0) / total_chars
-                    sub_x0 = x0 if local_start == 0 else max(x0, x0 + (x1 - x0) * (local_start / total_chars) - max(4.0, char_width * 0.8))
+                    if block.block_type == "ocr_vector_line" and local_start <= 4:
+                        sub_x0 = x0
+                    else:
+                        sub_x0 = x0 if local_start == 0 else max(x0, x0 + (x1 - x0) * (local_start / total_chars) - max(4.0, char_width * 0.8))
                     sub_x1 = x1 if local_end >= len(fragment) else min(x1, x0 + (x1 - x0) * (local_end / total_chars) + max(4.0, char_width * 0.8))
                     rects = [page.rect.__class__(sub_x0, y0, sub_x1, y1)]
             # A PDF may store one visible line as several adjacent text runs.
@@ -213,14 +231,19 @@ def _detect_faces_on_page(page) -> list[object]:
         sy = page.rect.height / pix.height
 
         for (x, y, w, h) in faces:
-            center_y = (y + h / 2) * sy
-            if center_y > page.rect.height * 0.45:
+            center_y = page.rect.y0 + (y + h / 2) * sy
+            if center_y > page.rect.y0 + page.rect.height * 0.45:
                 continue
-            # Expand face box modestly to encompass hair, neck, and portrait frame
-            px0 = max(0, x - int(w * 0.15)) * sx
-            py0 = max(0, y - int(h * 0.25)) * sy
-            px1 = min(pix.width, x + w + int(w * 0.15)) * sx
-            py1 = min(pix.height, y + h + int(h * 0.35)) * sy
+            # Expand face box in pixel space: 10% on 4 sides, and 15% on top
+            x0_pix = max(0, x - int(w * 0.10))
+            y0_pix = max(0, y - int(h * 0.15))
+            x1_pix = min(pix.width, x + w + int(w * 0.10))
+            y1_pix = min(pix.height, y + h + int(h * 0.10))
+
+            px0 = max(page.rect.x0, page.rect.x0 + x0_pix * sx)
+            py0 = max(page.rect.y0, page.rect.y0 + y0_pix * sy)
+            px1 = min(page.rect.x1, page.rect.x0 + x1_pix * sx)
+            py1 = min(page.rect.y1, page.rect.y0 + y1_pix * sy)
             rects.append(page.rect.__class__(px0, py0, px1, py1))
 
         # Merge overlapping face boxes for the same portrait
@@ -401,7 +424,7 @@ def _image_regions(document) -> list[tuple[int, object, None]]:
     import pymupdf
 
     regions: list[tuple[int, object, None]] = []
-    seen: set[tuple[float, float, float, float]] = set()
+    seen: set[tuple[int, tuple[float, float, float, float]]] = set()
 
     for page_index, page in enumerate(document):
         page_area = page.rect.width * page.rect.height
@@ -430,7 +453,7 @@ def _image_regions(document) -> list[tuple[int, object, None]]:
 
                 if has_face:
                     exact_rect = page.rect.__class__(rect.x0, rect.y0, rect.x1, rect.y1)
-                    key = tuple(round(value, 2) for value in exact_rect)
+                    key = (page_index, tuple(round(value, 2) for value in exact_rect))
                     if key not in seen:
                         seen.add(key)
                         regions.append((page_index, exact_rect, None))
@@ -449,18 +472,19 @@ def _image_regions(document) -> list[tuple[int, object, None]]:
                     )
                     if is_header and (is_small_header_photo or is_large_vertical_portrait or is_tiny_avatar):
                         exact_rect = page.rect.__class__(rect.x0, rect.y0, rect.x1, rect.y1)
-                        key = tuple(round(value, 2) for value in exact_rect)
+                        key = (page_index, tuple(round(value, 2) for value in exact_rect))
                         if key not in seen:
                             seen.add(key)
                             regions.append((page_index, exact_rect, None))
 
     # Fallback for scanned/raster pages where images are not individually embedded
     if not regions and len(document) > 0:
-        for rect in _detect_faces_on_page(document[0]):
-            key = tuple(round(value, 2) for value in rect)
-            if key not in seen:
-                seen.add(key)
-                regions.append((0, rect, None))
+        for page_idx, page in enumerate(document):
+            for rect in _detect_faces_on_page(page):
+                key = (page_idx, tuple(round(value, 2) for value in rect))
+                if key not in seen:
+                    seen.add(key)
+                    regions.append((page_idx, rect, None))
 
     return regions
 
@@ -608,6 +632,157 @@ def redact_pdf(
         )
     finally:
         document.close()
+
+
+def repair_residual_text_layer(
+    pdf_path: Path,
+    original_source_text: str,
+    detections: list[Detection],
+    *,
+    policy: object | None = None,
+) -> int:
+    """Remove detected values that remain after a PDF save/reopen cycle.
+
+    This is a fail-closed repair pass, used only after post-redaction
+    verification reports residual direct PII.  It never scans for or stores
+    new source text: it uses only the values already detected in the source
+    document and writes no value to logs or audit data.
+    """
+    try:
+        import pymupdf
+    except ImportError as exc:  # pragma: no cover - package dependency
+        raise PdfRedactionError("PDF_ENGINE_UNAVAILABLE") from exc
+
+    selected = [
+        item
+        for item in resolve_spans(detections)
+        if item.entity_type in SENSITIVE and should_redact(item, policy)
+    ]
+    if not pdf_path.is_file():
+        return 0
+
+    document = pymupdf.open(pdf_path)
+    repairs: dict[tuple[int, tuple[float, float, float, float]], tuple[object, str]] = {}
+    try:
+        for item in selected:
+            value = original_source_text[item.start:item.end].strip()
+            if not value or value.startswith("[") and value.endswith("]"):
+                continue
+            label = get_placeholder(item.entity_type, value)
+            for page_index, page in enumerate(document):
+                for rect in _rectangles_for_detection(page, value, None):
+                    key = (page_index, tuple(round(coordinate, 2) for coordinate in rect))
+                    repairs.setdefault(key, (rect, label))
+
+        # Re-run the direct-format detector against the temporary output.  A
+        # PDF writer can split or duplicate a URL text run during saving, so a
+        # source-bound phrase search alone may not locate the surviving run.
+        # The values stay in-memory only and are immediately removed.
+        from ..detectors.regex_rules import RegexDetector
+
+        output_text = "\n".join(page.get_text() for page in document)
+        for item in RegexDetector().detect(output_text):
+            if item.entity_type not in {"EMAIL", "PHONE", "PERSONAL_URL", "NATIONAL_ID", "PASSPORT"}:
+                continue
+            value = output_text[item.start:item.end].strip()
+            if not value:
+                continue
+            label = get_placeholder(item.entity_type, value)
+            for page_index, page in enumerate(document):
+                for rect in _rectangles_for_detection(page, value, None):
+                    key = (page_index, tuple(round(coordinate, 2) for coordinate in rect))
+                    repairs.setdefault(key, (rect, label))
+
+        if not repairs:
+            return 0
+
+        for (page_index, _), (rect, _label) in repairs.items():
+            document[page_index].add_redact_annot(rect, fill=(1, 1, 1))
+        for page in document:
+            page.apply_redactions(images=2)
+        for (page_index, _), (rect, label) in repairs.items():
+            _add_placeholder(document[page_index], rect, label)
+
+        with tempfile.NamedTemporaryFile(
+            dir=pdf_path.parent,
+            prefix=f".{pdf_path.stem}.repair-",
+            suffix=".pdf",
+            delete=False,
+        ) as handle:
+            repaired_path = Path(handle.name)
+        try:
+            document.save(repaired_path, garbage=4, deflate=True)
+        finally:
+            document.close()
+        repaired_path.replace(pdf_path)
+        return len(repairs)
+    except Exception:
+        if not document.is_closed:
+            document.close()
+        raise
+
+
+def flatten_pdf_with_safe_text_layer(pdf_path: Path, safe_text: str) -> None:
+    """Rasterize a redacted PDF and attach only its already-redacted text.
+
+    Some producer-generated PDF form objects retain selectable text even after
+    an otherwise valid redaction annotation.  Flattening is the final local
+    fallback: rendered redacted pixels are copied to a fresh PDF and the old
+    text objects are discarded.  The invisible text layer contains only the
+    caller-supplied, already-redacted text so later extraction remains useful.
+    """
+    try:
+        import pymupdf
+    except ImportError as exc:  # pragma: no cover - package dependency
+        raise PdfRedactionError("PDF_ENGINE_UNAVAILABLE") from exc
+
+    source = pymupdf.open(pdf_path)
+    flattened = pymupdf.open()
+    try:
+        for source_page in source:
+            page = flattened.new_page(width=source_page.rect.width, height=source_page.rect.height)
+            pixmap = source_page.get_pixmap(dpi=180, alpha=False)
+            page.insert_image(page.rect, pixmap=pixmap)
+        # Windows does not allow the target file to be replaced while its
+        # source handle is still open.
+        source.close()
+        if len(flattened):
+            # Render mode 3 keeps this safe text searchable but invisible.
+            flattened[0].insert_text(
+                (1, 1),
+                safe_text,
+                fontname="helv",
+                fontsize=1,
+                render_mode=3,
+                color=(1, 1, 1),
+            )
+        flattened.set_metadata({
+            "author": "Anonymized",
+            "title": "Anonymized CV",
+            "subject": "",
+            "keywords": "",
+            "creator": "CV Anonymizer",
+            "producer": "CV Anonymizer",
+        })
+        with tempfile.NamedTemporaryFile(
+            dir=pdf_path.parent,
+            prefix=f".{pdf_path.stem}.flattened-",
+            suffix=".pdf",
+            delete=False,
+        ) as handle:
+            flattened_path = Path(handle.name)
+        try:
+            flattened.save(flattened_path, garbage=4, deflate=True)
+        finally:
+            flattened.close()
+        flattened_path.replace(pdf_path)
+    except Exception:
+        if not flattened.is_closed:
+            flattened.close()
+        raise
+    finally:
+        if not source.is_closed:
+            source.close()
 
 
 def verify_pdf_redaction(

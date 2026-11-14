@@ -6,7 +6,11 @@ import pytest
 from anonymize.pipeline import create_anonymized_pdf
 from anonymize.policy import Policy
 from anonymize.extractors.ocr import OcrResult, OcrWord
-from anonymize.redaction import PdfRedactionError
+from anonymize.redaction import (
+    PdfRedactionError,
+    flatten_pdf_with_safe_text_layer,
+    repair_residual_text_layer,
+)
 from anonymize.redaction import verify_pdf_redaction
 from anonymize.models import Detection
 
@@ -173,6 +177,81 @@ def test_narrow_contact_fields_keep_their_placeholders(tmp_path: Path):
     assert "[DOB]" in text
     assert "[GEN]" in text
     assert "[ADDRESS]" in text
+
+
+def test_short_header_field_is_removed_when_search_box_touches_glyph_edge(tmp_path: Path):
+    """Regression: tight PDF text boxes must not leave a short PII field behind."""
+    source = tmp_path / "tight-header.pdf"
+    destination = tmp_path / "safe.pdf"
+    document = pymupdf.open()
+    page = document.new_page()
+    page.insert_text(
+        (72, 72),
+        "Gender: Female\nAddress: 123 Synthetic Street\nSkills: Python",
+        fontsize=7,
+    )
+    document.save(source)
+    document.close()
+
+    create_anonymized_pdf(source, destination, Policy(), tmp_path)
+
+    output = pymupdf.open(destination)
+    text = "\n".join(page.get_text() for page in output)
+    output.close()
+    assert "Female" not in text
+    assert "123 Synthetic Street" not in text
+    assert "[GEN]" in text
+    assert "[ADDRESS]" in text
+    assert "Skills: Python" in text
+
+
+def test_residual_text_repair_removes_known_direct_identifier(tmp_path: Path):
+    """The repair pass uses existing detector evidence and leaves no raw value behind."""
+    output = tmp_path / "residual.pdf"
+    document = pymupdf.open()
+    page = document.new_page()
+    page.insert_text((72, 72), "Email: repair.synthetic@example.test")
+    document.save(output)
+    document.close()
+
+    source = "Email: repair.synthetic@example.test"
+    start = source.index("repair.synthetic@example.test")
+    detections = [
+        Detection(
+            start=start,
+            end=start + len("repair.synthetic@example.test"),
+            entity_type="EMAIL",
+            confidence=0.99,
+            source="test",
+        )
+    ]
+
+    repaired = repair_residual_text_layer(output, source, detections, policy=Policy())
+    assert repaired == 1
+    result = verify_pdf_redaction(output, source, detections, policy=Policy())
+    assert result
+    document = pymupdf.open(output)
+    text = "\n".join(page.get_text() for page in document)
+    document.close()
+    assert "repair.synthetic@example.test" not in text
+    assert "[EMAIL]" in text
+
+
+def test_flattened_pdf_keeps_only_safe_searchable_text(tmp_path: Path):
+    source = tmp_path / "already-redacted.pdf"
+    document = pymupdf.open()
+    page = document.new_page()
+    page.insert_text((72, 72), "[EMAIL]\nSkills: Python")
+    document.save(source)
+    document.close()
+
+    flatten_pdf_with_safe_text_layer(source, "[EMAIL]\nSkills: Python")
+
+    output = pymupdf.open(source)
+    text = "\n".join(page.get_text() for page in output)
+    output.close()
+    assert "[EMAIL]" in text
+    assert "Skills: Python" in text
 
 
 def test_multiline_name_keeps_the_adjacent_job_title(tmp_path: Path):

@@ -11,6 +11,7 @@ from .organization_rules import OrganizationDetector
 from .publication_rules import PublicationDetector
 from .award_rules import AwardDetector
 from .organization_guard import exclude_public_tool_false_positives
+from .name_linker import propagate_name_and_contact_aliases
 
 __all__ = [
     "EntityDetector",
@@ -29,4 +30,5 @@ __all__ = [
     "PublicationDetector",
     "AwardDetector",
     "exclude_public_tool_false_positives",
+    "propagate_name_and_contact_aliases",
 ]
