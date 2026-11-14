@@ -22,6 +22,11 @@ Compose uses the fixed project name `cv-anonymizer`, so repeated deployments
 update the same containers and do not create a second storage service that
 competes for the local ports.
 
+The anonymization workspace is available on port `8000`; the recruiter and
+evaluation UI is available to the company LAN/VPN on port `8001`. Do not expose
+either port directly to the public Internet; restrict them at the firewall or
+place them behind an authenticated reverse proxy.
+
 Chạy local với file `.env`:
 
 ```bash
