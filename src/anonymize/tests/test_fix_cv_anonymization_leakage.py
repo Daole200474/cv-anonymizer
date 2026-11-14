@@ -4,6 +4,7 @@ import io
 import json
 from pathlib import Path
 import pymupdf
+import pytest
 from PIL import Image, ImageDraw
 
 from anonymize.detectors import (
@@ -214,6 +215,7 @@ def test_location_english_city_country():
 # ==============================================================================
 
 def test_portrait_shapes_classification(tmp_path: Path):
+    pytest.importorskip("cv2")
     pdf_path = tmp_path / "portraits.pdf"
     doc = pymupdf.open()
     page = doc.new_page(width=600, height=800)
@@ -280,6 +282,7 @@ def test_portrait_decorative_illustration_is_preserved(tmp_path: Path):
 
 def test_square_and_circular_portrait_medium_large_in_header(tmp_path: Path):
     """Ensure medium-to-large square/circular portraits (6%-14% page area) in header are masked."""
+    pytest.importorskip("cv2")
     pdf_path = tmp_path / "medium_portrait.pdf"
     dest_path = tmp_path / "medium_portrait_out.pdf"
     doc = pymupdf.open()
