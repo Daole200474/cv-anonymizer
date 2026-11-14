@@ -18,6 +18,10 @@ Chi tiết về thiết kế bảo mật, luồng cấp secret, unseal và chín
 
 ## Cách chạy thông dụng
 
+Compose uses the fixed project name `cv-anonymizer`, so repeated deployments
+update the same containers and do not create a second storage service that
+competes for the local ports.
+
 Chạy local với file `.env`:
 
 ```bash
