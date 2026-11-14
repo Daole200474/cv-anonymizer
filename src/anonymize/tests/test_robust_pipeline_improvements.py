@@ -1,9 +1,5 @@
 from __future__ import annotations
 
-from pathlib import Path
-from collections import Counter
-import pytest
-
 from anonymize.detectors.header_rules import HeaderContactDetector, HeaderLayoutNameDetector
 from anonymize.detectors.name_linker import propagate_name_and_contact_aliases
 from anonymize.intake.docx_converter import check_docx_pdf_drift

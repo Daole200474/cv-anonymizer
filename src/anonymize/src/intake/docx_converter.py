@@ -4,6 +4,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+from typing import Any
 
 
 class DocxConversionError(Exception):
@@ -103,7 +104,6 @@ def check_docx_pdf_drift(docx_path: Path, pdf_path: Path) -> dict[str, Any]:
     import re
     import unicodedata
     from collections import Counter
-    from typing import Any
 
     try:
         import docx

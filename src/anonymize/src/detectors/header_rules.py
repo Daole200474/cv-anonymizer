@@ -749,7 +749,6 @@ class HeaderLayoutNameDetector:
                 continue
             leading_space = len(block.text) - len(block.text.lstrip())
             value = block.text.strip()
-            word_count = len(value.split())
             is_ocr = block.extraction_method == "ocr"
             is_first_in_col = (id(block) in first_block_ids) or (block.reading_order in (1, 2))
             is_top_header = is_first_in_col or (block.source_region[1] <= block.page_height * 0.35)
