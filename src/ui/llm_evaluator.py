@@ -116,7 +116,7 @@ def get_default_level_rubric() -> Dict[str, Any]:
         except Exception:
             pass
 
-    return {
+    fallback = {
     "schema_version": "1.0",
     "rubric_id": "JDO_GROUP_LEVEL_RUBRIC_2025",
     "rubric_metadata": {
@@ -456,7 +456,11 @@ def get_default_level_rubric() -> Dict[str, Any]:
             ]
         }
     ]
-}
+    }
+    # Keep the API contract identical whether the private rubric file is
+    # present on a workstation or the safe built-in fallback is used in CI.
+    fallback["levels"] = fallback["ranking_levels"]
+    return fallback
 
 
 def extract_clean_json(raw_text: str) -> Dict[str, Any]:
