@@ -596,3 +596,61 @@ def test_cross_job_duplicate_detection_and_resolution(tmp_path: Path):
     # Verify duplicates endpoint after resolution
     dups_after = client.get("/storage/duplicates").json()
     assert not any(g["is_cross_job"] for g in dups_after["groups"])
+
+
+def test_storage_jobs_includes_original_name_and_reason_and_approve_endpoint(tmp_path: Path):
+    store = JobStore(tmp_path / "runtime")
+    client = TestClient(create_app(store))
+    pdf_bytes = _synthetic_pdf()
+
+    resp = client.post(
+        "/jobs",
+        files=[("files", ("my-special-cv.pdf", pdf_bytes, "application/pdf"))],
+        data={"job_title": "Test Review", "redact_school": "true", "redact_company": "true", "redact_dob": "true", "redact_gender": "true"},
+    )
+    assert resp.status_code == 202
+    job_id = resp.json()["job_id"]
+    _wait_for_done(client, job_id)
+
+    # 1. Check /storage/jobs returns original_name and reason
+    storage_resp = client.get("/storage/jobs")
+    assert storage_resp.status_code == 200
+    job_record = next(j for j in storage_resp.json()["jobs"] if j["job_id"] == job_id)
+    file_item = job_record["files"][0]
+    assert file_item["original_name"] == "my-special-cv.pdf"
+    assert "reason" in file_item
+
+    # Check single-job storage endpoint /storage/jobs/{job_id}
+    single_storage_resp = client.get(f"/storage/jobs/{job_id}")
+    assert single_storage_resp.status_code == 200
+    single_data = single_storage_resp.json()
+    assert single_data["job_id"] == job_id
+    assert single_data["files"][0]["original_name"] == "my-special-cv.pdf"
+
+    # 2. Simulate a file that was placed in REVIEW_REQUIRED state
+    with store._lock:
+        raw_rec = store.get(UUID(job_id))
+        raw_rec["files"][0]["status"] = "REVIEW_REQUIRED"
+        raw_rec["files"][0]["reason"] = "PDF_SCAN_MANUAL_REVIEW_REQUIRED"
+        raw_rec["status"] = "REVIEW_REQUIRED"
+        store._save(raw_rec)
+
+    storage_review = client.get("/storage/jobs").json()
+    review_job = next(j for j in storage_review["jobs"] if j["job_id"] == job_id)
+    assert review_job["files"][0]["status"] == "REVIEW_REQUIRED"
+    assert review_job["files"][0]["reason"] == "PDF_SCAN_MANUAL_REVIEW_REQUIRED"
+
+    # 3. Call approve endpoint
+    file_id = review_job["files"][0]["file_id"]
+    approve_resp = client.post(f"/jobs/{job_id}/files/{file_id}/approve")
+    assert approve_resp.status_code == 200
+    approved_data = approve_resp.json()
+    assert approved_data["status"] == "DONE"
+    assert approved_data["output_name"] == f"{file_id}.pdf"
+    assert approved_data["reason"] is None
+
+    # Check updated job status
+    updated_storage = client.get("/storage/jobs").json()
+    updated_job = next(j for j in updated_storage["jobs"] if j["job_id"] == job_id)
+    assert updated_job["status"] == "DONE"
+    assert updated_job["files"][0]["status"] == "DONE"

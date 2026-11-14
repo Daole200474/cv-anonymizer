@@ -88,7 +88,9 @@ class StorageFileResponse(BaseModel):
     file_id: UUID
     extension: str
     status: str
+    original_name: str | None = None
     output_name: str | None = None
+    reason: str | None = None
     push_status: str | None = None
     duplicate_group: str | None = None
     duplicate_count: int = 0
@@ -545,6 +547,25 @@ class JobStore:
         except Exception:
             pass
 
+    def approve_file(self, job_id: UUID, file_id: UUID) -> dict[str, Any]:
+        with self._lock:
+            record, item = self._file_record(job_id, file_id)
+            if record.get("status") in {"QUEUED", "PROCESSING"}:
+                raise HTTPException(status_code=409, detail="Job đang xử lý, chưa thể duyệt.")
+            policy = replace(load_policy(), **record.get("policy", {}))
+            self._run_file(job_id, item, policy, manual_review_completed=True)
+            statuses = {f.get("status") for f in record["files"]}
+            if statuses == {"DONE"}:
+                record["status"] = "DONE"
+            elif "REVIEW_REQUIRED" in statuses:
+                record["status"] = "REVIEW_REQUIRED"
+            elif any(s == "DONE" for s in statuses):
+                record["status"] = "DONE"
+            else:
+                record["status"] = "FAILED"
+            self._save(record)
+            return item
+
     def list_cross_job_duplicates(self) -> list[dict[str, Any]]:
         groups: dict[str, list[dict[str, Any]]] = {}
         with self._lock:
@@ -648,7 +669,7 @@ class JobStore:
                 record["status"] = "FAILED"
             self._save(record)
 
-    def _run_file(self, job_id: UUID, file_record: dict[str, Any], policy: Policy) -> None:
+    def _run_file(self, job_id: UUID, file_record: dict[str, Any], policy: Policy, manual_review_completed: bool = False) -> None:
         file_id = UUID(file_record["file_id"])
         source = self._job_dir(job_id) / f"{file_id}{file_record['extension']}"
         destination_dir = self.output_dir / str(job_id)
@@ -716,7 +737,7 @@ class JobStore:
                 destination,
                 policy,
                 allowed_root=pdf_source.parent,
-                manual_review_completed=False,
+                manual_review_completed=manual_review_completed,
             )
             self.storage.put_file(
                 self.storage.anonymized_bucket,
@@ -1185,7 +1206,9 @@ def _storage_response(record: dict[str, Any], store: JobStore) -> StorageJobResp
                 file_id=file_id,
                 extension=item.get("extension", ""),
                 status=item.get("status", "FAILED"),
+                original_name=item.get("original_name"),
                 output_name=item.get("output_name"),
+                reason=item.get("reason"),
                 push_status=item.get("push_status"),
                 duplicate_group=(str(checksum)[:12] if is_dup else None),
                 duplicate_count=len(group),
@@ -1228,6 +1251,11 @@ def create_app(store: JobStore | None = None) -> FastAPI:
     def list_storage_jobs() -> StorageJobListResponse:
         return StorageJobListResponse(jobs=[_storage_response(record, job_store) for record in job_store.list_records()])
 
+    @app.get("/storage/jobs/{job_id}", response_model=StorageJobResponse)
+    def get_storage_job(job_id: UUID) -> StorageJobResponse:
+        record = job_store.get(job_id)
+        return _storage_response(record, job_store)
+
     @app.get("/storage/duplicates", response_model=CrossJobDuplicatesResponse)
     def list_storage_duplicates() -> CrossJobDuplicatesResponse:
         groups_data = job_store.list_cross_job_duplicates()
@@ -1243,6 +1271,19 @@ def create_app(store: JobStore | None = None) -> FastAPI:
     @app.delete("/jobs/{job_id}/files/{file_id}", status_code=204)
     def delete_job_file(job_id: UUID, file_id: UUID) -> None:
         job_store.delete_job_file(job_id, file_id)
+
+    @app.post("/jobs/{job_id}/files/{file_id}/approve", response_model=FileResponseModel)
+    def approve_job_file(job_id: UUID, file_id: UUID) -> FileResponseModel:
+        item = job_store.approve_file(job_id, file_id)
+        attachments = job_store.get(job_id).get("attachments") or {}
+        return FileResponseModel(
+            file_id=UUID(item["file_id"]),
+            status=item["status"],
+            output_name=item.get("output_name"),
+            reason=item.get("reason"),
+            score_attachment_count=len((attachments.get("candidate_scores") or {}).get(item["file_id"], [])),
+            is_cached=bool(item.get("is_cached", False)),
+        )
 
     @app.post("/storage/push", response_model=PushJobResponse)
     def push_storage_job(payload: PushJobRequest) -> PushJobResponse:
