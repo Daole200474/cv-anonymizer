@@ -1,0 +1,1 @@
+"""Canonical extraction contract validation."""

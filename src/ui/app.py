@@ -32,8 +32,15 @@ from fastapi.templating import Jinja2Templates
 
 ROOT = Path(__file__).resolve().parents[2]
 RUNTIME = Path(os.getenv("CV_ANONYMIZER_RUNTIME_DIR", ROOT / "data" / "private"))
-DB_PATH = Path(os.getenv("DATABASE_PATH", RUNTIME / "ui.sqlite3"))
-UPLOAD_ROOT = RUNTIME / "uploads"
+_configured_db_path = os.getenv("DATABASE_PATH")
+_service_db_path = RUNTIME / "services" / "ui.sqlite3"
+_legacy_db_path = RUNTIME / "ui.sqlite3"
+DB_PATH = Path(_configured_db_path) if _configured_db_path else (
+    _legacy_db_path if _legacy_db_path.exists() and not _service_db_path.exists() else _service_db_path
+)
+_service_upload_root = RUNTIME / "services" / "uploads"
+_legacy_upload_root = RUNTIME / "uploads"
+UPLOAD_ROOT = _legacy_upload_root if _legacy_upload_root.is_dir() and not _service_upload_root.exists() else _service_upload_root
 templates = Jinja2Templates(directory=str(Path(__file__).with_name("templates")))
 
 

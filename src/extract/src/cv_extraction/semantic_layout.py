@@ -717,6 +717,10 @@ def _build_grid_zone_review(
     (output / "08-grid-zone-field-overlay.html").write_text(
         _grid_zone_overlay_html(pages, zones, grid_regions), encoding="utf-8"
     )
+    # Keep the labelled source blocks as local-only evidence.  A separate
+    # extractor can now read only blocks that the grid-zone review assigned to
+    # an extractable field, without changing the canonical extraction path.
+    _write_json(output / "09-grid-zone-text-blocks.json", grid_blocks)
     return {
         "grid_zone_count": len(zones),
         "grid_field_region_count": len(grid_regions),

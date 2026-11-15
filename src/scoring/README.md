@@ -12,7 +12,7 @@ From the repository root:
   -Jd .\src\extract\schemas\jd.sample.json
 ```
 
-Runtime output is written to `data/private/scored/<run-id>/` unless `-OutputDir` is provided. It contains `normalized-jd.json`, `results.json`, `manifest.json`, and `ranking.html`.
+Runtime output is written to `data/private/results/scoring/<run-id>/` unless `-OutputDir` is provided. It contains `normalized-jd.json`, `results.json`, `manifest.json`, and `ranking.html`.
 
 Open the generated `ranking.html` directly when you need the deterministic scoring report. The former standalone JSON dashboard has been removed; this report is generated from validated CV/JD JSON by the scoring command.
 

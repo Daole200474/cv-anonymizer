@@ -5,6 +5,8 @@ import sys
 from pathlib import Path
 
 EXTRACT_ROOT = Path(__file__).resolve().parents[1]
+REPOSITORY_ROOT = EXTRACT_ROOT.parents[1]
+sys.path.insert(0, str(REPOSITORY_ROOT))
 sys.path.insert(0, str(EXTRACT_ROOT / "src"))
 
 from cv_extraction.extractor import extract_directory  # noqa: E402
@@ -19,15 +21,17 @@ def main() -> int:
     parser.add_argument("--model", type=Path, default=BASE_DIR / "models/paraphrase-multilingual-MiniLM-L12-v2")
     parser.add_argument(
         "--reader",
-        choices=("pymupdf", "baseline", "docling", "mineru", "auto"),
-        default="pymupdf",
-        help="PDF reader; pymupdf is the main layout method, others are benchmarks",
+        choices=("layout-gemini", "pymupdf", "baseline", "docling", "mineru", "auto"),
+        default="layout-gemini",
+        help="Default layout-gemini sends anonymized text to Gemini; other readers are local benchmarks",
     )
     parser.add_argument(
         "--llm", action="store_true",
         help="Enrich the deterministic result with Gemini using LLM_API_KEY",
     )
     args = parser.parse_args()
+    if args.reader == "layout-gemini":
+        print("WARNING: layout-gemini sends anonymized CV text to Gemini. Set LLM_API_KEY before running.", file=sys.stderr)
     outputs = extract_directory(
         args.input.resolve(), args.output.resolve(), args.model.resolve(),
         reader=args.reader, use_llm=args.llm,

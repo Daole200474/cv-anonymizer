@@ -25,7 +25,7 @@ Trạng thái hợp lệ là `Đã lập kế hoạch`, `Đang làm`, `Cần xá
 ## Đo lường synthetic
 
 Chỉ số PII trực tiếp được đo lặp lại bằng fixture an toàn
-`data/samples/synthetic_pii_eval.json` và script
+`src/anonymize/tests/fixtures/synthetic_pii_eval.json` và script
 `src/anonymize/scripts/evaluate_synthetic.py`. Script báo precision, recall và
 F1 theo entity type, không đọc hoặc ghi `data/private/`. Test regression là
 `src/anonymize/tests/test_synthetic_evaluation.py`. Kết quả trên fixture

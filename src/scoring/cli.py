@@ -39,7 +39,7 @@ def main() -> int:
     elif args.normalize_only:
         output_dir = Path("data/private/jd/normalized") / args.jd.stem
     else:
-        output_dir = Path("data/private/scored") / datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        output_dir = Path("data/private/results/scoring") / datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     if args.normalize_only:
         write_normalized_jd(output_dir, jd)
         print(f"normalized_jd={output_dir / 'normalized-jd.json'}")

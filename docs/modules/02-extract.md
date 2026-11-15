@@ -14,6 +14,12 @@ Module chỉ đọc **CV đã che** từ `data/private/cv/anonymized/`; không �
 5. Đưa từng vùng `other` đã che sang LLM để phân loại có evidence; LLM chỉ được map vào trường chuẩn hoặc loại bỏ.
 6. Chuẩn hóa, validate theo schema và ghi CV JSON. Không đủ evidence thì ghi `uncertain_fields`, không biến suy luận thành dữ kiện.
 
+### Xử lý Gemini cho reader mặc định
+
+Reader `layout-gemini` gửi **chỉ text CV đã anonymize** cùng evidence section/toạ độ deterministic tới Google Gemini để chuẩn hoá và sửa gán field. Không gửi PDF gốc, mapping hay CV chưa che. Cần có `LLM_API_KEY`; nếu Gemini timeout, hết quota hoặc trả JSON không qua validation, document bị `BLOCKED` và không có JSON cho scoring.
+
+Luồng source được tổ chức trong `src/cv_extraction/stages/`: `stage_01_coordinate_extraction` (evidence deterministic), `stage_02_gemini_enrichment` (Gemini chỉ sửa cấu trúc có evidence), `stage_03_contract_validation` (schema, placeholder và timeline), và `stage_04_grid_zone_review` (review độc lập).
+
 ---
 
 ## 1. Toàn bộ các trường thông tin trong một CV thực tế (Comprehensive CV Sections)

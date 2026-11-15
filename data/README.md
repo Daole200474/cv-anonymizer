@@ -8,8 +8,14 @@ Thư mục này quy định nơi chứa input, output sinh ra và sample an toà
 
 ## 2. What does this directory contain? / Thư mục này chứa những gì?
 
-- `private/` — local-only CVs, JDs, outputs, reviews, scoring results, and mappings; its safety README is local-only because Git ignores this path / CV, JD, output, review, scoring và mapping local-only.
-- `samples/` — committed synthetic fixtures used for repeatable evaluation; never place real candidate data here / fixture synthetic dùng để đánh giá có thể lặp lại; tuyệt đối không đặt dữ liệu ứng viên thật tại đây.
+- `private/` — local-only runtime data. Its working layout is grouped by data lifecycle and service ownership:
+  - `cv/` — CV inputs and pipeline artifacts (`raw`, `converted`, `anonymized`, `extracted`, `reviews`, `audit`).
+  - `jd/` — JD inputs and normalized JSON (`raw`, `normalized`).
+  - `inputs/import_staging/` — staged imported anonymized CV packages.
+  - `results/scoring/` and `results/evaluation/` — generated scoring and evaluation results.
+  - `services/api/` — API job metadata, raw/anonymized objects, mappings and attachments.
+  - `services/ui.sqlite3` and `services/uploads/` — local recruiter UI database and temporary uploads.
+- `rubrics/` — optional location for reusable, non-sensitive evaluation rubrics when shared rubric data is present / vị trí tùy chọn cho rubric đánh giá dùng chung không nhạy cảm.
 
 ## 3. How do I use it? / Sử dụng như thế nào?
 

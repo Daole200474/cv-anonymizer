@@ -10,22 +10,51 @@
 2. Đọc tài liệu liên quan trong `docs/` và `src/anonymize/README.md`.
 3. Khi sửa module anonymize, làm việc trong `src/anonymize/` và giữ nguyên public CLI nếu task không yêu cầu đổi nó.
 
-## Cấu trúc hiện tại
+## Cấu trúc chuẩn và rule đặt file
 
-- `src/anonymize/`: module Python đang hoạt động, package, tests và cấu hình.
-- `docs/`: kiến trúc, pipeline, quy tắc anonymization và chính sách dataset.
-- `data/private/`: runtime local-only cho toàn pipeline; dữ liệu thật luôn local.
-- `data/samples/`: chỉ dành cho dữ liệu synthetic an toàn để chia sẻ, nếu cần.
-- `.vscode/settings.json`: chỉ ẩn cache tự sinh trong VS Code; không ẩn dữ liệu runtime cần người vận hành kiểm tra.
-- `src/extract/`, `src/scoring/`: module dự kiến phát triển.
-- `src/anonymize/ui/`: UI riêng cho bước anonymize/boss-test; không phải recruiter UI.
-- `deploy/`: cấu hình triển khai, Nginx, HashiCorp Vault và Docker Compose.
-- `.github/`: CI và templates cho workflow trên GitHub.
+Đây là cấu trúc chuẩn hiện tại. Trước khi tạo hoặc chuyển file, xác định **loại file**, **module sở hữu** và **nơi chạy/nơi tiêu thụ file**; đặt file theo bảng sau. Không chọn vị trí chỉ vì tiện hoặc vì file đang nằm gần chỗ sửa.
+
+| Loại nội dung | Vị trí chuẩn | Quy tắc |
+| --- | --- | --- |
+| Anonymization | `src/anonymize/` | Code, tests, cấu hình mẫu và UI chỉ phục vụ anonymize/viewer thuộc module này. |
+| Extraction | `src/extract/` | Code, tests, schema và script chỉ phục vụ extraction/JD parsing thuộc module này. Các stage nằm trong `src/extract/src/cv_extraction/stages/stage_NN_<name>/`. |
+| Scoring | `src/scoring/` | Code, tests, rubric thuật toán và fixture scoring thuộc module này. |
+| Recruiter/candidate UI | `src/ui/` | App, template, static asset và UI tests của sản phẩm recruiter/candidate. |
+| Hạ tầng code dùng chung | `src/common/` | Chỉ đặt helper được dùng bởi từ hai module trở lên; không đặt nghiệp vụ riêng của một module ở đây. |
+| CV/JD runtime | `data/private/cv/`, `data/private/jd/` | Local-only. CV raw, anonymized, extracted và review vẫn theo cùng cây `cv/`; JD raw/normalized theo `jd/`. Không đọc nếu chưa được cho phép cụ thể, không commit và không đưa vào log. |
+| Import staging | `data/private/inputs/import_staging/` | Chỉ import staging đã được cho phép theo quy tắc dữ liệu; không đưa file ra ngoài local. |
+| Output kết quả | `data/private/results/scoring/`, `data/private/results/evaluation/` | Kết quả scoring/evaluation local-only; không commit. |
+| Service runtime | `data/private/services/` | API state, SQLite database, upload và service artifacts; local-only. |
+| Fixture kiểm thử/evaluation | `<module>/tests/fixtures/` | Fixture thuộc module nào đặt trong module đó; chỉ dùng dữ liệu synthetic an toàn, không thể liên kết với người thật. |
+| Rubric/config dữ liệu dùng chung | `data/rubrics/` hoặc thư mục config của module sở hữu | Chỉ dữ liệu không nhạy cảm; rubric riêng của một module nên ở module đó. Không tự đưa tài liệu nội bộ/doanh nghiệp vào Git nếu chưa rõ quyền chia sẻ. |
+| Tài liệu kỹ thuật | `docs/` | Requirements, architecture, ADR, chính sách và hướng dẫn liên module. README đặt cạnh module mô tả cách dùng module đó. |
+| Báo cáo khóa luận | `report/` | Báo cáo, slide, hình và metadata tài liệu tham khảo; không chứa dữ liệu ứng viên thật. |
+| Hạ tầng triển khai | `deploy/` | Docker Compose, Docker/Nginx/Vault và cấu hình triển khai. |
+| Script local dùng nhiều module | `scripts/local/` | Launcher phục vụ phát triển local. Script riêng một module đặt tại `<module>/scripts/`. |
+| GitHub automation | `.github/` | Workflow, issue/PR templates và cấu hình riêng GitHub. |
+| Cấu hình cấp repository | Root | Chỉ README, AGENTS, CONTRIBUTING, `.gitignore`, `.env.example`, `pyproject.toml` và metadata/cấu hình thực sự áp dụng toàn repository. Không đặt source, rubric, dữ liệu chạy hoặc launcher mới ở root. `.env` chỉ là file local bị ignore, không được đọc/commit. |
+
+### Bắt buộc kiểm tra vị trí khi làm việc
+
+Trước khi tạo, đổi tên, di chuyển hoặc xóa file/thư mục:
+
+1. Đọc README của khu vực nguồn và khu vực đích; kiểm tra quy tắc trong bảng trên.
+2. Xem `git status --short` để giữ nguyên thay đổi có sẵn của người dùng.
+3. Dùng `rg` tìm import, đường dẫn, lệnh chạy, Docker/CI và tài liệu đang tham chiếu đến file.
+4. Không di chuyển chỉ dựa vào tên file. Nếu quyền sở hữu hoặc độ nhạy dữ liệu chưa rõ, giữ nguyên và báo Đạo vị trí đề xuất cùng lý do.
+5. Khi di chuyển, cập nhật đồng bộ import, cấu hình, Docker, scripts, README/docs và mọi tham chiếu tìm được.
+6. Sau thay đổi, chạy `scripts/check-structure.ps1`; xử lý các lỗi nó báo hoặc nêu rõ lỗi nào bị chặn và vì sao. Không tự xóa cache/dữ liệu chỉ vì checker phát hiện.
+
+Checker chỉ kiểm tra quy ước cấu trúc có thể xác định bằng đường dẫn; AI vẫn phải đánh giá ngữ nghĩa của file và đưa ra **đường dẫn hiện tại, đường dẫn đề xuất, lý do, các tham chiếu cần cập nhật**. Không tuyên bố checker chứng minh toàn bộ repository đã tối ưu.
+
+### Các thư mục code sinh tự động
+
+`.venv/`, `models/`, `__pycache__/`, `.pytest_cache/`, `.ruff_cache/`, `*.egg-info/` và output runtime không phải source. Giữ chúng ngoài Git bằng `.gitignore`; chỉ xóa khi task yêu cầu dọn dẹp và đã xác nhận chính xác target. Không nhầm thư mục cache với source bị đặt sai vị trí.
 
 ## Quy tắc bảo mật bắt buộc
 
 - Không đọc, thêm, commit hoặc đưa vào log: CV gốc chưa che, PII (thông tin định danh), mapping file, `.env`, token, hay credentials.
-- Cho phép đọc và dùng file trong `data/private/cv/anonymized/` và `data/private/import_staging/company_anonymized_pdf/candidates/` để kiểm thử và phát triển local vì các file này đã được che thông tin định danh. Không được commit, đưa vào log, hoặc gửi các file này ra ngoài máy local.
+- Cho phép đọc và dùng file trong `data/private/cv/anonymized/` và `data/private/inputs/import_staging/company_anonymized_pdf/candidates/` để kiểm thử và phát triển local vì các file này đã được che thông tin định danh. Không được commit, đưa vào log, hoặc gửi các file này ra ngoài máy local.
 - Các thư mục khác trong `data/private/` vẫn không được đọc nếu không có chỉ đạo cụ thể từ Đạo.
 - Không dùng `git add -f` để vượt qua `.gitignore`.
 - Chỉ dùng fixture/test data tổng hợp, không thể liên kết với người thật.

@@ -20,7 +20,7 @@ Từ `src/anonymize/`, chạy `python -m pytest tests -q`. Test phải dùng d�
 ## Synthetic evaluation / Đánh giá synthetic
 
 The direct-PII benchmark is committed at
-[`data/samples/synthetic_pii_eval.json`](../../../data/samples/synthetic_pii_eval.json).
+[`tests/fixtures/synthetic_pii_eval.json`](fixtures/synthetic_pii_eval.json).
 It reports precision, recall and F1 by PII type without reading or writing any
 private runtime data:
 

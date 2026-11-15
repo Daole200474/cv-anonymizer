@@ -13,6 +13,22 @@ Module này đọc PDF đã che và ghi JSON có cấu trúc theo schema v1.0, k
 - [src/jd_extraction/](src/jd_extraction/) — JD TXT/Markdown/JSON normalization and validation / xử lý JD.
 - [tests/](tests/) — extraction tests / test extraction.
 - [schemas/](schemas/) — canonical CV and JD schema samples and contracts / mẫu và contract schema CV, JD chuẩn.
+
+### CV extraction stages / Các giai đoạn trích xuất CV
+
+The main CV pipeline is organised in importable Python packages under
+`src/cv_extraction/stages/`:
+
+1. `stage_01_coordinate_extraction/` — reads the anonymized PDF and creates
+   deterministic section evidence, including unassigned text and warnings.
+2. `stage_02_gemini_enrichment/` — sends only anonymized text and Stage 01
+   evidence to Gemini for source-bounded structure repair.
+3. `stage_03_contract_validation/` — normalizes, preserves placeholders, and
+   validates schema and timeline before scoring JSON is written.
+4. `stage_04_grid_zone_review/` — creates independent Grid-zone review
+   evidence; it never overwrites the canonical scoring JSON.
+
+`pipeline_stages.py` provides stable import names for the extraction stages.
 - [schemas/cv.schema.json](schemas/cv.schema.json) — type-only canonical CV field template.
 - [schemas/cv.sample.json](schemas/cv.sample.json) — one example CV JSON.
 - [schemas/jd.schema.json](schemas/jd.schema.json) — type-only normalized JD field template.
@@ -57,13 +73,15 @@ cd C:\Users\DaoLe\Documents\KLTN\cv-anonymizer\src\extract
 .\.venv\Scripts\Activate.ps1
 ```
 
-Choose one reader. The script reads all anonymized PDFs from `data/private/cv/anonymized/` and writes JSON plus `manifest.json` to `data/private/cv/extracted/`:
+The default command uses coordinate-aware extraction plus Gemini. It reads all anonymized PDFs from `data/private/cv/anonymized/` and writes canonical JSON plus `manifest.json` to `data/private/cv/extracted/`:
+
+`layout-gemini` is the default reader. It uses a coordinate-rule section baseline, then sends anonymized CV text and that deterministic evidence to Google Gemini; it requires `LLM_API_KEY`, blocks a document if Gemini fails validation, and must only be used where this outbound processing has been approved. Use `pymupdf` for a fully local fallback.
 
 ```powershell
-# Recommended fallback chain: Docling -> MinerU -> PyMuPDF
-.\scripts\run-cv-extract.ps1 -Reader auto
+# Default main pipeline: coordinate-aware evidence + Gemini
+.\scripts\run-cv-extract.ps1
 
-# Lightweight local reader
+# Fully local fallback / benchmark
 .\scripts\run-cv-extract.ps1 -Reader pymupdf
 
 # Optional layout-aware readers (must be installed first)
@@ -71,7 +89,7 @@ Choose one reader. The script reads all anonymized PDFs from `data/private/cv/an
 .\scripts\run-cv-extract.ps1 -Reader mineru
 ```
 
-Optional Gemini enrichment reads `LLM_API_KEY` and `LLM_MODEL` from the environment; it sends only anonymized text:
+Optional Gemini enrichment for a non-default local reader reads `LLM_API_KEY` and `LLM_MODEL` from the environment; it sends only anonymized text:
 
 ```powershell
 .\scripts\run-cv-extract.ps1 -Reader pymupdf -Llm
@@ -116,6 +134,12 @@ To create one local review set for every anonymized PDF, run the batch command. 
 
 ```powershell
 python .\scripts\run-layout-batch-review.py --input-dir ..\..\data\private\cv\anonymized --output ..\..\data\private\cv\layout-reviews\batch-review
+```
+
+To compare Grid-zone field assignment with another section extractor, create local-only section-text evidence from a completed Grid-zone batch. This output is review-stage evidence, not canonical JSON for scoring:
+
+```powershell
+python .\scripts\run-grid-zone-extract.py --review-root ..\..\data\private\cv\layout-reviews\batch-review --output ..\..\data\private\cv\extracted\grid-zone-review
 ```
 
 Recognized review fields include `interests` for headings such as `Sở thích`, `Interests`, and `Hobbies`; this field remains separate from skills and is not used for scoring.

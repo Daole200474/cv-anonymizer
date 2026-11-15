@@ -32,7 +32,7 @@ from anonymize.normalize import language_hints, normalize_text  # noqa: E402
 from anonymize.redaction import resolve_spans  # noqa: E402
 
 
-DEFAULT_FIXTURE = Path(__file__).resolve().parents[3] / "data" / "samples" / "synthetic_pii_eval.json"
+DEFAULT_FIXTURE = MODULE_ROOT / "tests" / "fixtures" / "synthetic_pii_eval.json"
 
 
 def _spans_for_record(record: dict[str, Any]) -> list[dict[str, Any]]:

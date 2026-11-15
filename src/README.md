@@ -12,6 +12,7 @@ Thư mục này chứa các module triển khai của project.
 - [extract/](extract/README.md) — extract structured data / trích xuất dữ liệu có cấu trúc.
 - [scoring/](scoring/README.md) — score candidates against JD / chấm ứng viên theo JD.
 - [ui/](ui/README.md) — local candidate/recruiter UI / UI local.
+- `common/` — shared infrastructure used by multiple modules / hạ tầng dùng chung giữa các module.
 
 The implementation is organized as four pipeline modules:
 

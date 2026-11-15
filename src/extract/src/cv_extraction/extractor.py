@@ -222,7 +222,6 @@ def _extract_blocks_baseline(path: Path) -> list[str]:
         document.close()
     return lines
 
-
 def _extract_blocks_docling(path: Path) -> list[str]:
     from docling.document_converter import DocumentConverter
 
@@ -280,7 +279,8 @@ def extract_blocks(path: Path, reader: str = "pymupdf") -> list[str]:
             except Exception:  # noqa: BLE001 - optional readers must not break offline runs
                 continue
         return _extract_blocks_pymupdf(path)
-    return readers[reader](path)
+    lines = readers[reader](path)
+    return lines
 
 
 class SectionClassifier:
@@ -690,6 +690,51 @@ def extract_document(path: Path, classifier: SectionClassifier, reader: str = "p
     return result
 
 
+def build_coordinate_section_evidence(path: Path, classifier: SectionClassifier) -> dict:
+    """Keep coordinate-backed section evidence for Gemini review.
+
+    This is intentionally conservative: only recognised headings open a
+    section, while unassigned text remains explicit evidence instead of being
+    silently guessed into a field.
+    """
+    document = pymupdf.open(path)
+    sections: dict[str, list[dict]] = defaultdict(list)
+    unassigned: list[dict] = []
+    try:
+        for page_number, page in enumerate(document, start=1):
+            rows: dict[tuple[int, int], list[tuple[float, float, float, float, str]]] = defaultdict(list)
+            for word in page.get_text("words"):
+                if len(word) >= 8 and str(word[4]).strip():
+                    x0, y0, x1, y1, token, block_no, line_no, _ = word
+                    rows[(int(block_no), int(line_no))].append((x0, y0, x1, y1, _clean(token)))
+            current_by_column: dict[int, str | None] = defaultdict(lambda: None)
+            for words in sorted(rows.values(), key=lambda items: (min(item[1] for item in items), min(item[0] for item in items))):
+                words.sort(key=lambda item: item[0])
+                text = _clean(" ".join(item[4] for item in words))
+                if not text:
+                    continue
+                x0, y0 = min(item[0] for item in words), min(item[1] for item in words)
+                x1, y1 = max(item[2] for item in words), max(item[3] for item in words)
+                column = 0 if x0 < page.rect.width / 2 else 1
+                heading = classifier.classify(text.rstrip(":"))
+                if heading:
+                    current_by_column[column] = heading
+                    continue
+                item = {"page": page_number, "bbox": [round(x0, 2), round(y0, 2), round(x1, 2), round(y1, 2)], "text": text}
+                field = current_by_column[column]
+                if field:
+                    sections[field].append(item)
+                else:
+                    unassigned.append(item)
+    finally:
+        document.close()
+    return {
+        "sections": {field: items for field, items in sections.items()},
+        "unassigned_blocks": unassigned,
+        "warning": "Coordinate evidence is deterministic; Gemini must not infer facts outside this evidence or source text.",
+    }
+
+
 def extract_document_canonical(path: Path, classifier: SectionClassifier, reader: str = "pymupdf") -> dict:
     """Extract one anonymized PDF into the canonical CV contract."""
     from .schema import normalize_payload, preserve_placeholders
@@ -707,40 +752,62 @@ def extract_directory(
     input_dir: Path,
     output_dir: Path,
     model_dir: Path | None = None,
-    reader: str = "pymupdf",
+    reader: str = "layout-gemini",
     use_llm: bool = False,
 ) -> list[Path]:
-    from .schema import normalize_payload, preserve_placeholders, validate_payload
-    from .timeline_v2 import normalize_timeline_v2, validate_timeline_v2
+    from .pipeline_stages import (
+        enrich_payload,
+        extract_coordinate_rules,
+        validate_canonical_payload,
+    )
 
     output_dir.mkdir(parents=True, exist_ok=True)
     classifier = SectionClassifier(model_dir)
     outputs: list[Path] = []
+    documents: list[dict[str, str]] = []
     for source in sorted(input_dir.glob("*.pdf")):
-        payload = extract_document(source, classifier, reader=reader)
-        source_text = "\n".join(extract_blocks(source, reader=reader))
-        if use_llm:
-            from .llm_enricher import enrich_payload
-
-            payload = enrich_payload(payload, source_text)
-        payload = normalize_payload(payload, document_id=payload.get("document_id", source.stem))
-        payload = preserve_placeholders(payload, source_text)
-        errors = validate_payload(payload, source_text)
-        if errors:
-            raise ValueError(f"INVALID_EXTRACTION {source.name}: {'; '.join(errors)}")
-        payload = normalize_timeline_v2(payload, document_id=source.stem, reader=reader)
-        errors = validate_timeline_v2(payload)
-        if errors:
-            raise ValueError(f"INVALID_TIMELINE_V2 {source.name}: {'; '.join(errors)}")
+        effective_reader = "pymupdf" if reader == "layout-gemini" else reader
+        payload = extract_document(source, classifier, reader=effective_reader)
+        source_text = "\n".join(extract_blocks(source, reader=effective_reader))
+        if not source_text.strip():
+            documents.append({
+                "document_id": source.stem,
+                "status": "BLOCKED",
+                "error_category": "OCR_REQUIRED",
+            })
+            continue
+        if use_llm or reader == "layout-gemini":
+            try:
+                if reader == "layout-gemini":
+                    # This is the exact coordinate-rule section output used as
+                    # primary evidence for Gemini, including its warnings and
+                    # unassigned blocks.
+                    evidence = extract_coordinate_rules(source)
+                else:
+                    evidence = None
+                payload = enrich_payload(payload, source_text, deterministic_evidence=evidence)
+            except Exception as error:  # fail closed: no scoring JSON for this CV
+                documents.append({"document_id": source.stem, "status": "BLOCKED", "error_category": type(error).__name__})
+                continue
+        payload = validate_canonical_payload(
+            payload,
+            source_text=source_text,
+            document_id=source.stem,
+            reader=reader,
+        )
         destination = output_dir / f"{source.stem}.json"
         destination.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
         outputs.append(destination)
+        documents.append({"document_id": source.stem, "status": "EXTRACTED"})
     manifest = {
-        "input_count": len(outputs),
+        "input_count": len(documents),
         "reader": reader,
-        "llm": use_llm,
+        "llm": use_llm or reader == "layout-gemini",
+        "outbound_processing": reader == "layout-gemini",
         "model": str(model_dir) if classifier.available else "heuristic-fallback",
         "outputs": [path.name for path in outputs],
+        "documents": documents,
+        "blocked_count": sum(item["status"] == "BLOCKED" for item in documents),
     }
     (output_dir / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
     return outputs

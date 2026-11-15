@@ -11,6 +11,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
 
+from src.common.key_rotator import KeyRotator, get_global_rotator
+
 
 DEFAULT_WEIGHTS = {
     "skills": 0.30,
@@ -49,7 +51,7 @@ class MockJDParser:
 
 @dataclass
 class GeminiJDParser:
-    api_key: str
+    api_key: str | None = None
     model: str = "gemini-3.6-flash"
     base_url: str = "https://generativelanguage.googleapis.com/v1beta"
     timeout: float = 120.0
@@ -82,21 +84,28 @@ class GeminiJDParser:
             "generationConfig": {"temperature": 0, "responseMimeType": "application/json"},
         }).encode("utf-8")
         fallback_models = [
-            item.strip() for item in os.getenv(
-                "LLM_FALLBACK_MODELS", "gemini-3.5-flash-lite,gemini-3.7-flash,gemini-3.8-flash"
+            item.strip() for item in (
+                os.getenv("LLM_FALLBACK_MODELS") or "gemini-2.0-flash-lite,gemini-1.5-flash"
             ).split(",") if item.strip() and item.strip() != self.model
         ]
         data: dict[str, Any] | None = None
         last_error: Exception | None = None
-        attempts = max(1, int(os.getenv("LLM_RETRY_ATTEMPTS", "4")))
+        rotator = (
+            KeyRotator([k.strip() for k in self.api_key.split(",") if k.strip()])
+            if self.api_key
+            else get_global_rotator()
+        )
+        attempts = max(int(os.getenv("LLM_RETRY_ATTEMPTS", "4")), rotator.total_keys)
         for model in [self.model, *fallback_models]:
-            request = urllib.request.Request(
-                f"{self.base_url.rstrip('/')}/models/{model}:generateContent?key={self.api_key}",
-                data=body,
-                headers={"Content-Type": "application/json"},
-                method="POST",
-            )
+            model_name = model.strip().lower()
             for attempt in range(attempts):
+                active_key = rotator.get_current_key()
+                request = urllib.request.Request(
+                    f"{self.base_url.rstrip('/')}/models/{model_name}:generateContent?key={active_key}",
+                    data=body,
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
                 try:
                     with urllib.request.urlopen(request, timeout=self.timeout) as response:
                         data = json.loads(response.read().decode("utf-8"))
@@ -104,14 +113,16 @@ class GeminiJDParser:
                 except urllib.error.HTTPError as exc:
                     details = exc.read().decode("utf-8", errors="replace")[:1000]
                     last_error = JDValidationError(f"Gemini HTTP {exc.code}: {details}")
-                    if exc.code not in {429, 500, 503}:
+                    if exc.code == 429 or (exc.code == 403 and "quota" in details.lower()):
+                        rotator.rotate_on_quota_exceeded(active_key)
+                    elif exc.code not in {500, 503}:
                         raise last_error from exc
                     if attempt < attempts - 1:
-                        time.sleep(2 ** attempt)
+                        time.sleep(min(8, 2 ** attempt))
                 except (urllib.error.URLError, TimeoutError) as exc:
                     last_error = JDValidationError(f"Gemini request failed: {exc}")
                     if attempt < attempts - 1:
-                        time.sleep(2 ** attempt)
+                        time.sleep(min(8, 2 ** attempt))
             if data is not None:
                 break
         if data is None:
@@ -135,12 +146,12 @@ class GeminiJDParser:
 
 
 def provider_from_environment() -> JDParser:
-    key = os.getenv("LLM_API_KEY")
-    if not key:
-        raise JDParserBlocked("LLM_API_KEY is not set; provide JD JSON or configure the parser key")
+    rotator = get_global_rotator()
+    if not rotator.has_keys():
+        raise JDParserBlocked("LLM_API_KEY is not set; provide JD JSON or configure the parser key in .env")
     return GeminiJDParser(
-        key,
-        model=os.getenv("LLM_MODEL", "gemini-3.6-flash"),
+        rotator.get_current_key(),
+        model=os.getenv("LLM_MODEL") or os.getenv("GEMINI_MODEL") or "gemini-2.0-flash",
         base_url=os.getenv("LLM_GEMINI_BASE_URL", "https://generativelanguage.googleapis.com/v1beta"),
         timeout=float(os.getenv("LLM_TIMEOUT_SECONDS", "120")),
     )

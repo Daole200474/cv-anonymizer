@@ -1,0 +1,1 @@
+"""Deterministic coordinate-aware extraction."""
