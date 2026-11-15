@@ -18,12 +18,15 @@ import json
 import os
 import re
 import secrets
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 from urllib.error import HTTPError
 from urllib.parse import quote
 from urllib.request import Request, urlopen
+
+from src.common.key_rotator import KeyRotator, get_global_rotator
 
 
 CORE_CRITERIA = (
@@ -105,7 +108,7 @@ BẮT BUỘC: Chỉ trả về một đối tượng JSON duy nhất theo đúng
 
 def get_default_level_rubric() -> Dict[str, Any]:
     """Khung cấp bậc chuẩn kỹ thuật doanh nghiệp dựa trên chính sách JDO2025WP001."""
-    rubric_file = Path(__file__).resolve().parents[2] / "rubric_jdo_levels.json"
+    rubric_file = Path(__file__).resolve().parents[2] / "data" / "rubrics" / "rubric_jdo_levels.json"
     if rubric_file.exists():
         try:
             with open(rubric_file, "r", encoding="utf-8") as f:
@@ -693,15 +696,14 @@ def call_gemini(
     base_url: Optional[str] = None,
     timeout: float = 60.0,
 ) -> Dict[str, Any]:
-    """Gọi API Google Gemini."""
-    model = model_name.strip() or "gemini-2.0-flash"
-    key = api_key.strip() or os.getenv("GEMINI_API_KEY", "") or os.getenv("LLM_API_KEY", "")
-    if not key:
+    """Gọi API Google Gemini với cơ chế xoay vòng key khi hết hạn ngạch."""
+    model = (model_name.strip() or os.getenv("LLM_MODEL") or os.getenv("GEMINI_MODEL") or "gemini-2.0-flash").strip().lower()
+    raw_keys = [k.strip() for k in api_key.split(",") if k.strip()] if api_key.strip() else []
+    rotator = KeyRotator(raw_keys) if raw_keys else get_global_rotator()
+    if not rotator.has_keys():
         raise ValueError("Chưa cung cấp API Key cho Google Gemini.")
 
     root_url = (base_url or "https://generativelanguage.googleapis.com/v1beta").rstrip("/")
-    url = f"{root_url}/models/{quote(model)}:generateContent?key={quote(key)}"
-
     prompt = _build_user_prompt(cv_data, jd_data, rubric_data)
 
     body = {
@@ -712,25 +714,34 @@ def call_gemini(
             "temperature": 0.1,
         },
     }
+    payload_bytes = json.dumps(body, ensure_ascii=False).encode("utf-8")
+    attempts = max(1, len(rotator.keys))
 
-    req = Request(
-        url,
-        data=json.dumps(body, ensure_ascii=False).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
-        method="POST",
-    )
-
-    try:
-        with urlopen(req, timeout=timeout) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
-        raw_text = data["candidates"][0]["content"]["parts"][0]["text"]
-        parsed = extract_clean_json(raw_text)
-        return validate_and_normalize_assessment(parsed)
-    except HTTPError as exc:
-        err_msg = exc.read().decode("utf-8", errors="ignore")
-        raise RuntimeError(f"Lỗi gọi Gemini API (HTTP {exc.code}): {err_msg[:400]}") from exc
-    except Exception as exc:
-        raise RuntimeError(f"Lỗi xử lý Gemini: {str(exc)}") from exc
+    for attempt in range(attempts):
+        key = rotator.get_current_key()
+        url = f"{root_url}/models/{quote(model)}:generateContent?key={quote(key)}"
+        req = Request(
+            url,
+            data=payload_bytes,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        try:
+            with urlopen(req, timeout=timeout) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+            raw_text = data["candidates"][0]["content"]["parts"][0]["text"]
+            parsed = extract_clean_json(raw_text)
+            return validate_and_normalize_assessment(parsed)
+        except HTTPError as exc:
+            err_msg = exc.read().decode("utf-8", errors="ignore")
+            is_quota = exc.code == 429 or (exc.code == 403 and "quota" in err_msg.lower())
+            if is_quota and attempt < attempts - 1:
+                rotator.rotate_on_quota_exceeded(key)
+                time.sleep(1.0)
+                continue
+            raise RuntimeError(f"Lỗi gọi Gemini API (HTTP {exc.code}): {err_msg[:400]}") from exc
+        except Exception as exc:
+            raise RuntimeError(f"Lỗi xử lý Gemini: {str(exc)}") from exc
 
 
 def call_openai(
@@ -1192,7 +1203,7 @@ def evaluation_result_directory() -> Path:
     base_dir = Path(__file__).resolve().parents[2]
     return Path(os.getenv(
         "CV_ANONYMIZER_EVALUATION_RESULTS_DIR",
-        base_dir / "data" / "private" / "evaluation-results",
+        base_dir / "data" / "private" / "results" / "evaluation",
     ))
 
 

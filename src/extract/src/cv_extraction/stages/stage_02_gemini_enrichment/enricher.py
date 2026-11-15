@@ -9,7 +9,8 @@ import urllib.error
 import urllib.request
 from typing import Any
 
-from .schema import TOP_LEVEL, normalize_payload, preserve_placeholders, validate_payload
+from cv_extraction.schema import TOP_LEVEL, normalize_payload, preserve_placeholders, validate_payload
+from src.common.key_rotator import get_global_rotator
 
 
 SCHEMA_RULES = """
@@ -99,23 +100,27 @@ def _merge_evidence(baseline: dict[str, Any], model: dict[str, Any]) -> dict[str
     return merged
 
 
-def enrich_payload(payload: dict[str, Any], source_text: str) -> dict[str, Any]:
+def enrich_payload(payload: dict[str, Any], source_text: str, *, deterministic_evidence: dict[str, Any] | None = None) -> dict[str, Any]:
     """Ask Gemini to improve fields while preserving the existing JSON contract."""
-    api_key = os.getenv("LLM_API_KEY")
-    if not api_key:
-        raise RuntimeError("LLM_API_KEY is not set")
-    model = os.getenv("LLM_MODEL", "gemini-3.6-flash")
+    rotator = get_global_rotator()
+    if not rotator.has_keys():
+        raise RuntimeError("No LLM API keys set; configure LLM_API_KEYS in .env")
+    model = os.getenv("LLM_MODEL") or os.getenv("GEMINI_MODEL") or "gemini-2.0-flash"
     fallback_models = [
         item.strip()
-        for item in os.getenv("LLM_FALLBACK_MODELS", "gemini-3.5-flash-lite,gemini-3.7-flash,gemini-3.8-flash").split(",")
+        for item in (
+            os.getenv("LLM_FALLBACK_MODELS") or "gemini-2.0-flash-lite,gemini-1.5-flash"
+        ).split(",")
         if item.strip() and item.strip() != model
     ]
     prompt = (
         "You are a deterministic CV extraction engine. Return ONLY one valid JSON object.\n\n"
         f"{SCHEMA_RULES}\n\n"
-        "Use the baseline only as a candidate draft: correct it from the CV text, but do not"
-        " delete a supported baseline value just because a section is difficult to read.\n\n"
+        "Use the deterministic coordinate evidence as the primary section assignment. The baseline"
+        " JSON is only a schema draft. Correct it from the CV text, but do not delete supported"
+        " evidence just because a section is difficult to read.\n\n"
         f"BASELINE JSON:\n{json.dumps(payload, ensure_ascii=False)}\n\n"
+        f"DETERMINISTIC COORDINATE EVIDENCE:\n{json.dumps(deterministic_evidence or {}, ensure_ascii=False)}\n\n"
         f"CV TEXT:\n{source_text}"
     )
     body = json.dumps({
@@ -135,15 +140,17 @@ def enrich_payload(payload: dict[str, Any], source_text: str) -> dict[str, Any]:
     last_error: Exception | None = None
     response_data: dict[str, Any] | None = None
     selected_model = model
-    retry_attempts = max(1, int(os.getenv("LLM_RETRY_ATTEMPTS", "4")))
+    retry_attempts = max(int(os.getenv("LLM_RETRY_ATTEMPTS", "4")), rotator.total_keys)
     for candidate_model in [model, *fallback_models]:
-        request = urllib.request.Request(
-            f"{base_url}/models/{candidate_model}:generateContent?key={api_key}",
-            data=body,
-            headers={"Content-Type": "application/json"},
-            method="POST",
-        )
+        candidate_model_name = candidate_model.strip().lower()
         for attempt in range(retry_attempts):
+            active_key = rotator.get_current_key()
+            request = urllib.request.Request(
+                f"{base_url}/models/{candidate_model_name}:generateContent?key={active_key}",
+                data=body,
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
             try:
                 with urllib.request.urlopen(request, timeout=timeout) as response:
                     response_data = json.loads(response.read().decode("utf-8"))
@@ -151,16 +158,18 @@ def enrich_payload(payload: dict[str, Any], source_text: str) -> dict[str, Any]:
             except urllib.error.HTTPError as exc:
                 details = exc.read().decode("utf-8", errors="replace")[:1000]
                 last_error = RuntimeError(f"Gemini HTTP {exc.code}: {details}")
-                if exc.code not in {429, 500, 503}:
+                if exc.code == 429 or (exc.code == 403 and "quota" in details.lower()):
+                    rotator.rotate_on_quota_exceeded(active_key)
+                elif exc.code not in {500, 503}:
                     raise last_error from exc
                 if attempt < retry_attempts - 1:
-                    time.sleep(2 ** attempt)
+                    time.sleep(min(8, 2 ** attempt))
             except (urllib.error.URLError, TimeoutError) as exc:
                 last_error = RuntimeError(
                     f"Gemini request timed out/failed after {timeout:g}s: {exc}"
                 )
                 if attempt < retry_attempts - 1:
-                    time.sleep(2 ** attempt)
+                    time.sleep(min(8, 2 ** attempt))
         if response_data is not None:
             selected_model = candidate_model
             break

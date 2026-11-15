@@ -69,6 +69,8 @@ services:
       dockerfile: src/ui/Dockerfile
     restart: unless-stopped
     environment:
+      # Keep the existing production volume path. Local development defaults to
+      # data/private/services/ui.sqlite3; deployments can migrate separately.
       DATABASE_PATH: /runtime/ui.sqlite3
       CV_ANONYMIZER_RUNTIME_DIR: /runtime
       APP_ENV: ${APP_ENV:-production}

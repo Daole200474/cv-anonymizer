@@ -15,15 +15,19 @@ from cv_extraction.extractor import (
     extract_blocks,
     extract_document,
     extract_document_canonical,
+    extract_directory,
+    extract_blocks,
+    build_coordinate_section_evidence,
     partition_mixed_experience_project_lines,
     route_experience_project_section,
 )
 from cv_extraction.schema import normalize_payload, preserve_placeholders, validate_payload
-from cv_extraction.llm_enricher import _merge_evidence
+from cv_extraction.pipeline_stages import merge_evidence
 from cv_extraction.timeline_v2 import validate_timeline_v2
 from cv_extraction.layout_review import build_layout_review
 from cv_extraction.paddle_layout_review import _bbox, _reading_order
 from cv_extraction.semantic_layout import _assign_heading_anchor_fields, build_semantic_field_review
+from cv_extraction.pipeline_stages import extract_coordinate_rules, extract_grid_zone_sections
 from check_extraction import check_directory
 
 
@@ -59,6 +63,69 @@ def test_extract_document_matches_sample_contract(tmp_path: Path):
     assert result["personal_projects"]
     assert result["education"][0]["gpa"] == {"value": 3.3, "scale": 4.0}
     assert result["education"][0]["degree"] == "Bachelor"
+
+
+def test_coordinate_evidence_keeps_coordinates_and_unassigned_blocks(tmp_path: Path):
+    source = tmp_path / "12345678-1234-4234-8234-123456789abc.pdf"
+    document = pymupdf.open()
+    page = document.new_page()
+    page.insert_text((60, 70), "SKILLS\nPython, SQL")
+    document.save(source)
+    document.close()
+
+    evidence = build_coordinate_section_evidence(source, SectionClassifier(None))
+
+    assert evidence["sections"]["skills"][0]["page"] == 1
+    assert len(evidence["sections"]["skills"][0]["bbox"]) == 4
+
+
+def test_empty_text_layer_is_blocked_with_explicit_ocr_required_status(monkeypatch, tmp_path: Path):
+    source = tmp_path / "12345678-1234-4234-8234-123456789abc.pdf"
+    document = pymupdf.open()
+    document.new_page()
+    document.save(source)
+    document.close()
+    monkeypatch.setattr("cv_extraction.extractor._extract_blocks_pymupdf", lambda _path: [])
+
+    output_dir = tmp_path / "output"
+    assert extract_directory(tmp_path, output_dir, reader="pymupdf") == []
+    manifest = json.loads((output_dir / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["documents"][0]["error_category"] == "OCR_REQUIRED"
+
+
+def test_coordinate_rule_reader_extracts_heading_sections(tmp_path: Path):
+    source = tmp_path / "12345678-1234-4234-8234-123456789abc.pdf"
+    document = pymupdf.open()
+    page = document.new_page()
+    page.insert_text((60, 70), "SKILLS\nPython, SQL\nPROJECTS\nTest automation suite")
+    document.save(source)
+    document.close()
+
+    result = extract_coordinate_rules(source)
+
+    assert "Python, SQL" in result["sections"]["skills"]["content"]
+    assert "Test automation suite" in result["sections"]["projects"]["content"]
+
+
+def test_layout_gemini_blocks_document_when_enrichment_fails(monkeypatch, tmp_path: Path):
+    source = tmp_path / "12345678-1234-4234-8234-123456789abc.pdf"
+    document = pymupdf.open()
+    page = document.new_page()
+    page.insert_text((60, 70), "SKILLS\nPython, SQL")
+    document.save(source)
+    document.close()
+    output = tmp_path / "output"
+
+    monkeypatch.setattr(
+        "cv_extraction.pipeline_stages.enrich_payload",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(RuntimeError("provider failure")),
+    )
+    outputs = extract_directory(tmp_path, output)
+
+    assert outputs == []
+    manifest = json.loads((output / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["blocked_count"] == 1
+    assert not (output / "12345678-1234-4234-8234-123456789abc.json").exists()
 
 
 def test_extract_document_canonical_matches_contract(tmp_path: Path):
@@ -371,6 +438,33 @@ def test_grid_zone_single_lane_only_changes_field_at_the_next_heading(tmp_path: 
     assert [region["field"] for region in json.loads(payload)["regions"]] == ["skills", "education"]
 
 
+def test_grid_zone_stage_reads_only_explicitly_extractable_labelled_blocks():
+    blocks = [
+        {
+            "id": 1, "page": 1, "bbox": {"x0": 20, "y0": 20, "x1": 100, "y1": 40},
+            "text": "SKILLS", "field": "skills", "action": "extract", "is_section_heading": True,
+            "grid_zone_id": 1, "grid_lane_id": 1,
+        },
+        {
+            "id": 2, "page": 1, "bbox": {"x0": 20, "y0": 45, "x1": 180, "y1": 65},
+            "text": "Python, SQL", "field": "skills", "action": "extract", "is_section_heading": False,
+            "grid_zone_id": 1, "grid_lane_id": 1,
+        },
+        {
+            "id": 3, "page": 1, "bbox": {"x0": 20, "y0": 70, "x1": 180, "y1": 90},
+            "text": "Private note", "field": "other", "action": "exclude", "is_section_heading": False,
+            "grid_zone_id": 1, "grid_lane_id": 1,
+        },
+    ]
+
+    payload = extract_grid_zone_sections("candidate-1", blocks)
+
+    assert payload["reader"] == "grid_zone"
+    assert payload["sections"]["skills"]["content"] == "Python, SQL"
+    assert payload["sections"]["skills"]["block_ids"] == [2]
+    assert payload["excluded_block_count"] == 2
+
+
 def test_grid_zone_unanchored_content_is_other(tmp_path: Path):
     source = tmp_path / "12345678-1234-4234-8234-123456789abc.pdf"
     document = pymupdf.open()
@@ -656,7 +750,7 @@ def test_normalize_payload_repairs_common_llm_shape_errors():
 
 
 def test_llm_merge_does_not_erase_baseline_evidence_with_empty_values():
-    merged = _merge_evidence(
+    merged = merge_evidence(
         {"skills": {"technical_skills": ["API testing"]}, "work_experience": [{"role": "Tester"}]},
         {"skills": {"technical_skills": [], "tools": ["Postman"]}, "work_experience": []},
     )

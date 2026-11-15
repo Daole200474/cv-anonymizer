@@ -83,7 +83,7 @@ Nếu cùng email nộp một CV khác cho cùng job, hồ sơ cũ được đá
 
 Khi một submission ở `EXTRACT_FAILED` hoặc `SCORING_FAILED`, recruiter có thể dùng nút “Thử lại đúng bước lỗi”. Hệ thống tăng `retry_count`, chỉ chuyển lại về đúng bước lỗi và sau ba lần chuyển sang `REVIEW_REQUIRED`; không tự biến lỗi thành điểm 0.
 
-The UI stores its SQLite database and uploaded files under `data/private/` (or `CV_ANONYMIZER_RUNTIME_DIR` if configured). Temporary PDF conversions of DOCX uploads are removed immediately after anonymization, including when anonymization fails. Raw uploads are removed after 14 days. Use synthetic/anonymized files only and never commit the database, uploads, or credentials.
+Local UI defaults store the SQLite database at `data/private/services/ui.sqlite3` and uploads under `data/private/services/uploads/` (or beneath `CV_ANONYMIZER_RUNTIME_DIR` if configured). The app reuses legacy `ui.sqlite3` and `uploads/` paths when those exist, and Docker Compose keeps the existing `/runtime/ui.sqlite3` production path to preserve its database. Temporary PDF conversions of DOCX uploads are removed immediately after anonymization, including when anonymization fails. Raw uploads are removed after 14 days. Use synthetic/anonymized files only and never commit the database, uploads, or credentials.
 
 ### Docker / Chạy bằng Docker
 

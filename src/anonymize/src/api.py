@@ -206,7 +206,11 @@ class JobStore:
     """
 
     def __init__(self, root: Path | None = None) -> None:
-        self.root = (root or _runtime_root() / "api").resolve()
+        runtime_root = _runtime_root()
+        service_root = runtime_root / "services" / "api"
+        legacy_root = runtime_root / "api"
+        default_root = legacy_root if legacy_root.is_dir() and not service_root.exists() else service_root
+        self.root = (root or default_root).resolve()
         self.jobs_dir = self.root / "jobs"
         self.raw_dir = self.root / "raw"
         self.output_dir = self.root / "anonymized"
@@ -1356,6 +1360,7 @@ def create_app(store: JobStore | None = None) -> FastAPI:
                     "status": "QUEUED",
                     "extension": suffix,
                     "original_name": Path(upload.filename or "upload").name,
+                    "reason": None,
                 }
                 file_records.append(item)
                 if suffix not in SUPPORTED_EXTENSIONS:

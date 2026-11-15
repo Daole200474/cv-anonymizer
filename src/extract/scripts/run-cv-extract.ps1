@@ -1,13 +1,13 @@
 param(
-    [ValidateSet("pymupdf", "baseline", "docling", "mineru", "auto")]
-    [string]$Reader = "pymupdf",
+    [ValidateSet("layout-gemini", "pymupdf", "baseline", "docling", "mineru", "auto")]
+    [string]$Reader = "layout-gemini",
     [switch]$Llm
 )
 
 $ErrorActionPreference = "Stop"
 
 # Integrated terminals can inherit an old process environment. Fall back to
-# the persistent Windows User variables so -Llm works without manual loading.
+# the persistent Windows User variables so the default layout-gemini reader can run.
 if ([string]::IsNullOrWhiteSpace($env:LLM_API_KEY)) {
     $env:LLM_API_KEY = [Environment]::GetEnvironmentVariable("LLM_API_KEY", "User")
 }
