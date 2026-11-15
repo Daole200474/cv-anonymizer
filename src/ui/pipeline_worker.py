@@ -141,8 +141,7 @@ def process_submission(submission_id: str, *, db_path: Path, runtime: Path, star
         if str(extract_src) not in sys.path:
             sys.path.insert(0, str(extract_src))
         from cv_extraction.extractor import SectionClassifier, extract_document_canonical
-        from cv_extraction.schema import normalize_payload, preserve_placeholders, validate_payload
-        from cv_extraction.timeline_v2 import validate_timeline_v2
+        from cv_extraction.schema import validate_payload
 
         payload = None
         if start_at in {"ANONYMIZING", "EXTRACTING"}:
@@ -160,13 +159,9 @@ def process_submission(submission_id: str, *, db_path: Path, runtime: Path, star
             payload = json.loads(stored["extracted_json"] or "{}") if stored else {}
             if not isinstance(payload, dict) or not payload:
                 raise RuntimeError("EXTRACTED_JSON_MISSING")
-        if "schema_version" not in payload:
-            errors = validate_timeline_v2(payload)
-        else:
-            # Existing persisted v1 output remains readable for scoring retry;
-            # every newly extracted submission is v2.0.
-            payload = preserve_placeholders(normalize_payload(payload, document_id=submission_id), "")
-            errors = validate_payload(payload, "")
+        # The extractor writes one canonical contract.  Old extracted JSON is
+        # deliberately rejected instead of silently entering scoring.
+        errors = validate_payload(payload, "")
         if errors:
             raise RuntimeError("INVALID_EXTRACTION: " + "; ".join(errors))
         if start_at in {"ANONYMIZING", "EXTRACTING"}:

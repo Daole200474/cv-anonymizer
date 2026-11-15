@@ -3,10 +3,16 @@
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 from typing import Any
 
 from .jd import validate_jd
+
+_EXTRACT_SRC = Path(__file__).resolve().parents[1] / "extract" / "src"
+if str(_EXTRACT_SRC) not in sys.path:
+    sys.path.insert(0, str(_EXTRACT_SRC))
+from cv_extraction.schema import validate_payload as validate_cv_payload  # noqa: E402
 
 CRITERIA = ("skills", "tools", "experience", "projects", "education_certifications", "languages")
 # The public scoring weight remains named ``projects`` for schema compatibility;
@@ -38,10 +44,10 @@ def _values(value: Any) -> list[str]:
 
 def _responsibility_values(cv: dict[str, Any]) -> list[str]:
     values: list[str] = []
-    for experience in [*(_values_as_dicts(cv.get("work_experience"))), *(_values_as_dicts(cv.get("personal_projects")))]:
+    for experience in _values_as_dicts(cv.get("work_experience")):
         values.extend(_values(experience.get("responsibilities")))
-        for project in _values_as_dicts(experience.get("projects")):
-            values.extend(_values(project.get("responsibilities")))
+    for project in _values_as_dicts(cv.get("projects")):
+        values.extend(_values(project.get("responsibilities")))
     return list(dict.fromkeys(values))
 
 
@@ -51,16 +57,48 @@ def _values_as_dicts(value: Any) -> list[dict[str, Any]]:
     return [item for item in value if isinstance(item, dict)]
 
 
+def _scoring_allowed(cv: dict[str, Any], path: str) -> bool:
+    """Fail closed for an explicitly uncertain field."""
+    for item in cv.get("uncertain_fields", []):
+        if isinstance(item, dict) and item.get("scoring_allowed") is False:
+            blocked = _norm(item.get("path"))
+            if blocked and (path == blocked or path.startswith(f"{blocked}.") or path.startswith(f"{blocked}[")):
+                return False
+    return True
+
+
 def _candidate_groups(cv: dict[str, Any]) -> dict[str, list[str]]:
     skills = cv.get("skills") or {}
     profile = cv.get("candidate_profile") or {}
+    projects = [
+        project for index, project in enumerate(_values_as_dicts(cv.get("projects")))
+        if _scoring_allowed(cv, f"projects[{index}]")
+    ]
+    technical_skills = [
+        item for index, item in enumerate(_values_as_dicts(skills.get("technical_skills")))
+        if _scoring_allowed(cv, f"skills.technical_skills[{index}]")
+    ]
+    tools = [
+        item for index, item in enumerate(_values_as_dicts(skills.get("tools")))
+        if _scoring_allowed(cv, f"skills.tools[{index}]")
+    ]
+    project_values = [
+        *[value for project in projects for value in _values(project.get("label"))],
+        *[value for project in projects for value in _values(project.get("role"))],
+        *[value for project in projects for value in _values(project.get("domains"))],
+        *[value for project in projects for value in _values(project.get("technologies"))],
+        *[value for project in projects for value in _values(project.get("responsibilities"))],
+    ]
+    project_tools = [
+        value for project in projects for value in _values(project.get("technologies"))
+    ]
     return {
         # Scoring uses only explicit technical evidence; optional display fields
         # such as soft skills and domain knowledge are intentionally excluded.
-        "skills": _values(skills.get("technical_skills")) + _responsibility_values(cv),
-        "tools": _values(skills.get("tools")) + _values(skills.get("tools_and_frameworks")) + _responsibility_values(cv),
+        "skills": _values(technical_skills) + _responsibility_values(cv),
+        "tools": _values(tools) + project_tools + _responsibility_values(cv),
         "experience": _values(profile.get("total_years_experience")) + _values(cv.get("work_experience")),
-        "projects": _values(cv.get("personal_projects")) + _values(cv.get("work_experience")),
+        "projects": project_values,
         "education_certifications": _values(cv.get("education")) + _values(cv.get("certifications")),
         "languages": _values(skills.get("languages")) + _values(cv.get("languages")),
     }
@@ -101,6 +139,9 @@ def _criterion_score(must: list[str], nice: list[str], candidate: list[str]) -> 
 
 
 def score_cv(cv: dict[str, Any], jd: dict[str, Any]) -> dict[str, Any]:
+    cv_errors = validate_cv_payload(cv)
+    if cv_errors:
+        raise ValueError("CV_CONTRACT_INVALID: " + "; ".join(cv_errors))
     jd = validate_jd(jd)
     candidates = _candidate_groups(cv)
     criteria: dict[str, Any] = {}

@@ -16,7 +16,6 @@ from cv_extraction.extractor import (
     extract_document,
     extract_document_canonical,
     extract_directory,
-    extract_blocks,
     build_coordinate_section_evidence,
     partition_mixed_experience_project_lines,
     route_experience_project_section,
@@ -139,7 +138,8 @@ def test_extract_document_canonical_matches_contract(tmp_path: Path):
     result = extract_document_canonical(source, SectionClassifier(None))
 
     assert "schema_version" not in result
-    assert result["contact"] == {"name": None, "email": None, "phone": None, "location": None}
+    assert "contact" not in result
+    assert "projects" in result
     assert validate_timeline_v2(result) == []
 
 
@@ -741,12 +741,23 @@ def test_normalize_payload_repairs_common_llm_shape_errors():
     }
     normalized = normalize_payload(payload, document_id="candidate-1")
     normalized = preserve_placeholders(normalized, "[SCHOOL] [ORGANIZATION]")
-    assert normalized["schema_version"] == "1.0"
+    assert "schema_version" not in normalized
+    assert "contact" not in normalized
     assert normalized["candidate_profile"]["target_role"]["value"] == "QA Engineer"
-    assert normalized["skills"]["tools"] == ["Postman"]
+    assert normalized["skills"]["tools"][0]["canonical_name"] == "Postman"
     assert normalized["work_experience"][0]["end_date"] is None
     assert normalized["education"][0]["gpa"] == {"value": 3.3, "scale": None}
+    assert "[SCHOOL]" not in json.dumps(normalized)
+    assert "[ORGANIZATION]" not in json.dumps(normalized)
     assert validate_payload(normalized, "[SCHOOL] [ORGANIZATION]") == []
+
+
+def test_canonical_contract_rejects_legacy_cv_fields():
+    payload = normalize_payload({}, document_id="candidate-legacy")
+    payload["schema_version"] = "1.0"
+    payload["contact"] = {"name": None}
+    errors = validate_payload(payload)
+    assert "unexpected_top_level=contact,schema_version" in errors
 
 
 def test_llm_merge_does_not_erase_baseline_evidence_with_empty_values():
@@ -770,12 +781,13 @@ def test_normalize_payload_repairs_nested_cv_shapes():
         "education": [{"start_year": "2020", "end_year": "2024", "gpa": "3.3/4.0"}],
     }
     normalized = normalize_payload(payload, document_id="candidate-2")
-    assert normalized["skills"]["tools"] == ["Postman"]
+    assert normalized["skills"]["tools"][0]["canonical_name"] == "Postman"
     assert normalized["skills"]["languages"][0]["language"] == "English"
     assert normalized["candidate_profile"]["total_years_experience"]["value"] == 3
     assert normalized["work_experience"][0]["start_date"] == "2022-01"
     assert normalized["work_experience"][0]["end_date"] is None
-    assert normalized["work_experience"][0]["projects"][0]["name"] == "Booking API"
+    assert normalized["projects"][0]["label"] == "Booking API"
+    assert normalized["projects"][0]["source_type"] == "work"
     assert normalized["education"][0]["gpa"] == {"value": 3.3, "scale": 4.0}
 
 
@@ -806,13 +818,12 @@ def test_normalize_payload_matches_scoring_sample_shapes():
         "[SCHOOL] [ADDRESS] [ORGANIZATION]",
     )
     assert "summary" not in normalized["candidate_profile"]
-    assert "links" not in normalized["contact"]
-    assert normalized["contact"]["location"] == "[ADDRESS]"
-    assert normalized["skills"]["tools"] == ["Jira", "Postman"]
+    assert "contact" not in normalized
+    assert [item["canonical_name"] for item in normalized["skills"]["tools"]] == ["Jira", "Postman", "JSON"]
     assert "domain_knowledge" not in normalized["skills"]
     assert "soft_skills" not in normalized["skills"]
-    assert "awards" not in normalized and "activities" not in normalized
-    assert normalized["work_experience"][0]["responsibilities"] == [{"text": "Design test cases", "lang": ""}]
+    assert normalized["awards"][0]["name"] == "Award"
+    assert normalized["work_experience"][0]["responsibilities"] == [{"text": "Design test cases", "lang": None, "evidence_ids": []}]
     assert normalized["work_experience"][0]["employment_type"] is None
     assert normalized["certifications"][0]["year"] == 2025
     assert validate_payload(normalized, "[SCHOOL] [ADDRESS] [ORGANIZATION]") == []

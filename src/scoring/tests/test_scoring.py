@@ -22,10 +22,19 @@ def jd() -> dict:
 def cv() -> dict:
     return {
         "document_id": "candidate-001",
-        "candidate_profile": {"total_years_experience": {"value": 3, "confidence": 0.9}},
-        "skills": {"technical_skills": ["API testing", "Regression testing"], "tools": ["Postman", "Jira"]},
-        "work_experience": [{"role": "Manual Tester", "responsibilities": ["API testing"]}],
-        "education": [], "certifications": [], "uncertain_fields": [],
+        "extraction_metadata": {"anonymized_input": True, "extracted_at": "2026-01-01T00:00:00Z", "reader": "synthetic", "llm_enriched": False},
+        "candidate_profile": {
+            "target_role": {"value": "Manual Tester", "inferred": False, "confidence": 1.0, "evidence_ids": []},
+            "total_years_experience": {"value": 3, "derived": True, "basis": "synthetic", "evidence_ids": []},
+        },
+        "skills": {
+            "technical_skills": [{"name": "API testing", "canonical_name": "API testing"}, {"name": "Regression testing", "canonical_name": "Regression testing"}],
+            "tools": [{"name": "Postman", "canonical_name": "Postman"}, {"name": "Jira", "canonical_name": "Jira"}],
+            "languages": [],
+        },
+        "work_experience": [{"id": "work-1", "role": "Manual Tester", "start_date": None, "end_date": None, "is_current": False, "date_precision": "unknown", "employment_type": None, "responsibilities": [{"text": "API testing", "lang": None, "evidence_ids": []}], "evidence_ids": []}],
+        "projects": [{"id": "project-1", "source_type": "work", "work_experience_id": "work-1", "label": "API quality project", "domains": ["API testing"], "start_date": None, "end_date": None, "is_current": False, "date_precision": "unknown", "technologies": [{"name": "Postman", "canonical_name": "Postman"}], "responsibilities": []}],
+        "education": [], "certifications": [], "awards": [], "publications": [], "evidence": [], "uncertain_fields": [],
     }
 
 
@@ -66,6 +75,22 @@ def test_score_is_deterministic_and_contains_evidence():
     assert first["score"] > 0
     assert "skills: api testing" in first["evidence"]
     assert "skills: api testing" in first["comment"]["strengths"]
+
+
+def test_project_domain_and_technology_are_scored_from_root_projects():
+    payload = jd()
+    payload["must_have"]["project_domains"] = ["API testing"]
+    payload["must_have"]["tools"] = ["Postman"]
+    result = score_cv(cv(), payload)
+    assert result["criteria"]["projects"]["score"] == 100.0
+    assert result["criteria"]["tools"]["score"] == 100.0
+
+
+def test_old_cv_contract_is_rejected_before_scoring():
+    payload = cv()
+    payload["schema_version"] = "1.0"
+    with pytest.raises(ValueError, match="CV_CONTRACT_INVALID"):
+        score_cv(payload, jd())
 
 
 def test_directory_skips_manifest_and_writes_safe_html(tmp_path: Path):

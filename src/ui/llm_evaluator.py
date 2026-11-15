@@ -41,10 +41,10 @@ CORE_CRITERIA = (
 PROMPT_SYSTEM = """Bạn là chuyên gia thẩm định hồ sơ kỹ thuật và tuyển dụng nhân sự cấp cao.
 Nhiệm vụ của bạn là đối chiếu thông tin giữa:
 1. Hồ sơ ứng viên đã ẩn danh (CV JSON tuân thủ chuẩn cv.schema.json):
-   - candidate_profile (target_role, total_years_experience, summary)
-   - education (degree, major, institution [SCHOOL], gpa, years)
-   - work_experience (company [ORGANIZATION], role, project_name, overview, start/end_date, technologies, responsibilities)
-   - personal_projects (name, role, overview, start/end_date, technologies, responsibilities)
+   - candidate_profile (target_role, total_years_experience)
+   - education (degree, major, gpa, years)
+   - work_experience (role, start/end_date, responsibilities)
+   - projects (source_type, role, domain, technologies, responsibilities)
    - skills (technical_skills, tools, languages)
    - certifications (name, issuer, year, score)
    - uncertain_fields (các trường chưa chắc chắn từ bước trích xuất)
@@ -60,7 +60,7 @@ Nhiệm vụ của bạn là đối chiếu thông tin giữa:
      + Quy mô đội ngũ (team_size): Ưu tiên dự án ứng viên giữ vai trò quản lý/dẫn dắt; nếu thiếu bằng chứng trả về not_evidenced, không trừ điểm hạ cấp.
 
 Lưu ý nghiệp vụ đặc thù:
-- Tiêu chí 'projects' trong đánh giá đối chiếu trực tiếp với 'project_domains' trong JD và các dự án trong 'personal_projects' + 'work_experience' của CV.
+- Tiêu chí 'projects' trong đánh giá đối chiếu trực tiếp với 'project_domains' trong JD và `projects[]` của CV.
 - Chỉ đánh giá dựa trên bằng chứng kỹ thuật có trong CV, không suy đoán dữ liệu thiếu.
 - Bỏ qua các thông tin mềm không có bằng chứng kỹ thuật.
 
@@ -153,14 +153,13 @@ def get_default_level_rubric() -> Dict[str, Any]:
             },
             "project_count_and_scale_rule": {
                 "cv_source_fields": [
-                    "work_experience[].projects[]",
-                    "personal_projects[]"
+                    "projects[]"
                 ],
                 "project_role_source": {
-                    "work_projects": "Lấy từ work_experience[].role tại vị trí làm việc tương ứng",
-                    "personal_projects": "Lấy từ personal_projects[].role"
+                    "work_projects": "Lấy từ projects[].role khi source_type=work",
+                    "personal_projects": "Lấy từ projects[].role khi source_type=personal"
                 },
-                "evidence_sufficiency": "Dự án được tính là có bằng chứng hợp lệ khi có tên dự án (name hoặc project_name) và có ít nhất một trong hai trường: technologies (danh sách không rỗng) hoặc responsibilities (danh sách không rỗng).",
+                "evidence_sufficiency": "Dự án được tính là có bằng chứng hợp lệ khi có label và có ít nhất một trong hai trường: technologies (danh sách không rỗng) hoặc responsibilities (danh sách không rỗng).",
                 "duration_calculation": "duration_months = (end_date.year - start_date.year) * 12 + (end_date.month - start_date.month). Nếu is_current: true hoặc end_date: null tại công việc hiện tại, lấy ngày đánh giá hiện tại.",
                 "project_scale_classification": {
                     "research_group_operational_definition_note": "Định nghĩa quy mô dự án theo thời lượng (ngắn hạn: dưới 6 tháng, trung hạn: từ 6 đến 12 tháng, dài hạn: trên 12 tháng) là định nghĩa nghiệp vụ bổ sung của nhóm nghiên cứu nhằm phục vụ tính toán tự động, không thuộc nội dung văn bản gốc JDO2025WP001.",
@@ -178,10 +177,9 @@ def get_default_level_rubric() -> Dict[str, Any]:
             },
             "team_size_rule": {
                 "cv_source_fields": [
-                    "work_experience[].projects[].team_size",
-                    "personal_projects[].team_size"
+                    "projects[].team_size"
                 ],
-                "path_correction_note": "team_size nằm ở cấp project (work_experience[].projects[].team_size), không nằm ở cấp work_experience.",
+                "path_correction_note": "team_size nằm ở cấp projects[].team_size, không nằm ở cấp work_experience.",
                 "two_step_aggregation_algorithm": [
                     "Bước 1 (Ưu tiên vai trò quản lý): Lọc các dự án mà vai trò (role) của ứng viên chứa từ khóa dẫn dắt/quản lý: ['lead', 'leader', 'quản lý', 'trưởng nhóm', 'tech lead', 'team lead', 'manager', 'pm', 'project manager']. Nếu có các dự án này với team_size hợp lệ (> 0), lấy giá trị max(team_size) trong nhóm này làm candidate_team_size.",
                     "Bước 2 (Fallback - Toàn bộ dự án): Nếu không có dự án nào có vai trò quản lý chứa team_size, lấy max(team_size) trên toàn bộ các dự án có khai báo.",
@@ -600,7 +598,6 @@ def _build_user_prompt(
             "total_years_experience": cv_data.get("candidate_profile", {}).get(
                 "total_years_experience"
             ),
-            "summary": cv_data.get("candidate_profile", {}).get("summary"),
         },
         "skills": {
             "technical_skills": cv_data.get("skills", {}).get("technical_skills", []),
@@ -611,23 +608,18 @@ def _build_user_prompt(
         "work_experience": [
             {
                 "role": exp.get("role"),
-                "company": exp.get("company"),
-                "project_name": exp.get("project_name"),
-                "projects": exp.get("projects", []),
-                "team_size": exp.get("team_size"),
-                "overview": exp.get("overview"),
                 "start_date": exp.get("start_date"),
                 "end_date": exp.get("end_date"),
                 "is_current": exp.get("is_current"),
-                "technologies": exp.get("technologies", []),
                 "responsibilities": exp.get("responsibilities", []),
             }
             for exp in cv_data.get("work_experience", [])
             if isinstance(exp, dict)
         ],
-        "personal_projects": [
+        "projects": [
             {
-                "name": proj.get("name"),
+                "source_type": proj.get("source_type"),
+                "label": proj.get("label"),
                 "role": proj.get("role"),
                 "team_size": proj.get("team_size"),
                 "overview": proj.get("overview"),
@@ -636,7 +628,7 @@ def _build_user_prompt(
                 "technologies": proj.get("technologies", []),
                 "responsibilities": proj.get("responsibilities", []),
             }
-            for proj in cv_data.get("personal_projects", [])
+            for proj in cv_data.get("projects", [])
             if isinstance(proj, dict)
         ],
         "certifications": cv_data.get("certifications", []),

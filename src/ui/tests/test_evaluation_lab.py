@@ -235,6 +235,5 @@ def test_jdo_rubric_exact_v5_values():
 
     # 4. Kiem tra duong dan team_size va cong thuc thoi gian
     rules = rubric["rubric_metadata"]["cv_derivation_rules"]
-    assert "work_experience[].projects[].team_size" in rules["team_size_rule"]["cv_source_fields"]
-    assert "personal_projects[].team_size" in rules["team_size_rule"]["cv_source_fields"]
+    assert rules["team_size_rule"]["cv_source_fields"] == ["projects[].team_size"]
     assert "+ 1" not in rules["project_count_and_scale_rule"]["duration_calculation"]

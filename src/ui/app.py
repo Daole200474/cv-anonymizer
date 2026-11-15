@@ -424,12 +424,12 @@ def extraction_summary(payload: object) -> dict[str, object]:
                 continue
             if kind == "work":
                 title = value_of(item.get("role")) or "Kinh nghiệm làm việc"
-                subtitle = " · ".join(part for part in (value_of(item.get("company")), value_of(item.get("start_date")), value_of(item.get("end_date")) or ("Hiện tại" if item.get("is_current") else "")) if part)
+                subtitle = " · ".join(part for part in (value_of(item.get("start_date")), value_of(item.get("end_date")) or ("Hiện tại" if item.get("is_current") else "")) if part)
             elif kind == "education":
                 title = " · ".join(part for part in (value_of(item.get("degree")), value_of(item.get("major"))) if part) or "Học vấn"
-                subtitle = " · ".join(part for part in (value_of(item.get("institution")), value_of(item.get("start_year")), value_of(item.get("end_year"))) if part)
+                subtitle = " · ".join(part for part in (value_of(item.get("start_year")), value_of(item.get("end_year"))) if part)
             else:
-                title = value_of(item.get("name")) or "Dự án"
+                title = value_of(item.get("label")) or "Dự án"
                 subtitle = value_of(item.get("role"))
             result.append({"title": title, "subtitle": subtitle, "evidence": text_list(item.get("responsibilities"))[:3]})
         return result
@@ -445,7 +445,7 @@ def extraction_summary(payload: object) -> dict[str, object]:
         "target_role": value_of(profile.get("target_role")), "years": value_of(profile.get("total_years_experience")),
         "skills": text_list(skills.get("technical_skills")), "tools": text_list(skills.get("tools")) + text_list(skills.get("tools_and_frameworks")),
         "languages": [item for item in languages if item], "work": build_entries(payload.get("work_experience"), kind="work"),
-        "projects": build_entries(payload.get("personal_projects"), kind="project"), "education": build_entries(payload.get("education"), kind="education"),
+        "projects": build_entries(payload.get("projects"), kind="project"), "education": build_entries(payload.get("education"), kind="education"),
         "certifications": [item for item in certifications if item],
     }
 

@@ -2995,32 +2995,25 @@
                     </div>
                     <div style="background:#f8faff;border-left:3px solid #4338ca;padding:10px 14px;border-radius:6px">
                       <strong style="font-size:13px;color:var(--navy)">3. Gemini enrich và kiểm tra đầu ra</strong>
-                      <p class="muted" style="font-size:12px;margin:2px 0 0;line-height:1.45">Chỉ khi bật <code>-Llm</code>: merge với JSON nháp, chuẩn hóa Schema v1.0, giữ placeholder và ghi trường mơ hồ vào <code>uncertain_fields</code>.</p>
+                      <p class="muted" style="font-size:12px;margin:2px 0 0;line-height:1.45">Chỉ khi bật <code>-Llm</code>: đối chiếu JSON nháp với evidence, chuẩn hóa một contract CV duy nhất, loại dữ liệu định danh và ghi trường mơ hồ vào <code>uncertain_fields</code>.</p>
                     </div>
                   </div>
 
                   <div style="background:#0f172a;border-radius:10px;padding:14px;color:#f8fafc;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11.5px;max-height:230px;overflow-y:auto">
-                    <div style="color:#818cf8;font-weight:700;margin-bottom:6px">Mẫu JSON đầu ra theo Schema v1.0</div>
+                    <div style="color:#818cf8;font-weight:700;margin-bottom:6px">Mẫu JSON CV canonical</div>
                     <pre style="margin:0;color:#cbd5e1;line-height:1.55"><code>{
-  "schema_version": "1.0",
   "document_id": "c6b384ff-190a-4f48-a190-69d6fd0b89ac",
   "candidate_profile": {
-    "target_role": {"value": "Manual Tester / QC Engineer", "confidence": 0.7, "inferred": true},
-    "total_years_experience": { "value": 5.0, "derived": true }
+    "target_role": {"value": "Manual Tester / QC Engineer", "confidence": 0.7, "inferred": true, "evidence_ids": []},
+    "total_years_experience": { "value": 5.0, "derived": true, "basis": "dated work", "evidence_ids": [] }
   },
   "skills": {
-    "technical_skills": ["Manual Testing", "API Testing", "Regression Test", "UAT", "SQL DB"],
-    "tools": ["DBeaver", "Postman", "Swagger", "JIRA", "GitLab"],
+    "technical_skills": [{"name": "API Testing", "canonical_name": "API Testing", "evidence_ids": []}],
+    "tools": [{"name": "Postman", "canonical_name": "Postman", "evidence_ids": []}],
     "languages": [{"language": "English", "proficiency": "Fluent"}]
   },
-  "work_experience": [
-    {
-      "company": "[ORGANIZATION_1]",
-      "role": "QC Engineer",
-      "start_date": "2023",
-      "is_current": true
-    }
-  ]
+  "work_experience": [{"id": "work-1", "role": "QC Engineer", "start_date": "2023", "end_date": null, "is_current": true, "date_precision": "year", "responsibilities": [], "evidence_ids": []}],
+  "projects": [{"id": "project-1", "source_type": "work", "work_experience_id": "work-1", "label": null, "domains": ["E-commerce"], "technologies": [], "responsibilities": [], "evidence_ids": []}]
 }</code></pre>
                   </div>
                 </div>

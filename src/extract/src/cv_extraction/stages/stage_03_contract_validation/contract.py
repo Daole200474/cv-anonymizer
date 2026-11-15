@@ -5,7 +5,6 @@ from __future__ import annotations
 from typing import Any
 
 from cv_extraction.schema import normalize_payload, preserve_placeholders, validate_payload
-from cv_extraction.timeline_v2 import normalize_timeline_v2, validate_timeline_v2
 
 
 def validate_canonical_payload(
@@ -17,8 +16,5 @@ def validate_canonical_payload(
     errors = validate_payload(canonical, source_text)
     if errors:
         raise ValueError(f"INVALID_EXTRACTION: {'; '.join(errors)}")
-    canonical = normalize_timeline_v2(canonical, document_id=document_id, reader=reader)
-    timeline_errors = validate_timeline_v2(canonical)
-    if timeline_errors:
-        raise ValueError(f"INVALID_TIMELINE_V2: {'; '.join(timeline_errors)}")
+    canonical["extraction_metadata"]["reader"] = reader
     return canonical
