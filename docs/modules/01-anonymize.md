@@ -49,7 +49,7 @@ Tài liệu quy định các trường thông tin cần che (ẩn danh) và các
 | Link hệ thống nội bộ | `[ORGANIZATION]` | `work_experience` | [Organization rules](../../src/anonymize/src/detectors/organization_rules.py) |
 | Tên đối tác hoặc khách hàng có NDA | `[CLIENT]` | `work_experience` | [Project and client rules](../../src/anonymize/src/detectors/project_rules.py) |
 | Codename dự án nội bộ hoặc sản phẩm độc quyền | `[CODENAME]` | `work_experience` | [Project codename rules](../../src/anonymize/src/detectors/project_rules.py) |
-| Danh hiệu hoặc giải thưởng có khả năng truy ngược danh tính | `[AWARD]` | `certifications` | [Award rules](../../src/anonymize/src/detectors/award_rules.py) |
+| Danh hiệu hoặc giải thưởng có khả năng truy ngược danh tính | `[AWARD]` | `awards` | [Award rules](../../src/anonymize/src/detectors/award_rules.py) |
 | Tên bài báo khoa học hoặc bằng sáng chế cụ thể | `[PUBLICATION]` | `other` | [Publication rules](../../src/anonymize/src/detectors/publication_rules.py) |
 | Tên, chức vụ, số điện thoại hoặc email của người tham chiếu | `[REFERENCE]` | `other` | [Reference rules](../../src/anonymize/src/detectors/reference_rules.py) |
 
