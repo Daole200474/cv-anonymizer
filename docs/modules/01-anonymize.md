@@ -73,10 +73,47 @@ Tài liệu quy định các trường thông tin cần che (ẩn danh) và các
 
 ---
 
+## 2.1 Ma trận dữ liệu cho CV scoring
+
+PDF đã che và JSON dùng để so sánh CV--JD không có cùng mục đích với CV gốc.
+Mọi field dưới đây phải đi qua một trong ba cách xử lý: **che hoàn toàn**,
+**giữ nguyên**, hoặc **khử định danh**. Khử định danh nghĩa là bỏ tên riêng có
+thể dẫn tới ứng viên, nhưng giữ lại bằng chứng chuyên môn dưới dạng trung tính.
+
+| Nhóm dữ liệu | PDF đã che | JSON scoring | Quy tắc chốt |
+| --- | --- | --- | --- |
+| Họ tên, email, điện thoại, giấy tờ định danh, ảnh | Che hoàn toàn | Không ghi | Không được dùng để so sánh hoặc làm evidence. |
+| Ngày sinh, tuổi, giới tính, tình trạng hôn nhân | Che hoàn toàn | Không ghi | Không phải tiêu chí CV--JD/rubric. |
+| Địa chỉ, quê quán, thành phố học hoặc làm việc | Che hoàn toàn | Không ghi | Không dùng địa điểm để suy luận năng lực. Nếu cần vận hành tuyển dụng, xử lý availability ở luồng riêng sau screening. |
+| Tên trường | Che bằng `[SCHOOL]` | Không ghi tên trường | Giữ `degree_level`, `degree`, `major`, GPA và năm học; trường không là input scoring mặc định. |
+| Tên công ty, website công ty, link hệ thống nội bộ | Che bằng `[ORGANIZATION]` | Không ghi tên công ty | Giữ role, thời gian làm việc, trách nhiệm và project thuộc công việc. |
+| Project có tên riêng, khách hàng NDA, codename/sản phẩm nội bộ | Che tên riêng | Ghi `domains`, overview đã khử định danh, thời gian, role, team size, technologies và responsibilities | Ví dụ giữ `E-commerce platform`, không giữ tên sản phẩm/khách hàng. |
+| Technical skills, tools, frameworks, databases, phương pháp làm việc | Giữ nguyên | Ghi nguyên và liên kết evidence project/công việc | Là input trực tiếp để so sánh với JD. |
+| Chức danh, thời gian làm việc, loại hình công việc | Giữ nguyên | Ghi nguyên | Dùng để tính kinh nghiệm, thời lượng project và cấp bậc. |
+| Học vấn | Giữ degree, major, GPA, năm học; che trường | Ghi degree level, degree, major, GPA, năm học | Không thay năm học bằng tuổi hoặc ngày sinh. |
+| Ngoại ngữ | Giữ | Ghi language, proficiency, chứng chỉ/điểm nếu có | Cần để so với yêu cầu CEFR, IELTS hoặc TOEIC sau này. |
+| Chứng chỉ chuẩn hóa | Giữ | Ghi name, issuer, score, score scale, năm cấp/hết hạn nếu có | Không ghi credential ID/serial number. |
+| Giải thưởng | Che tên cuộc thi/tổ chức nếu có thể tìm ngược | Ghi `award_type`, rank, technical domain, year khi có đủ bằng chứng | Award là field `awards`, không phải `certifications`. |
+| Bài báo, bằng sáng chế | Che tiêu đề/tác giả/tên venue có thể tìm ngược | Ghi publication type, technical area, year khi có đủ bằng chứng | Không coi là contact hoặc skills nếu chưa có evidence kỹ thuật rõ ràng. |
+| URL profile cá nhân, GitHub cá nhân, portfolio cá nhân | Che URL | Không ghi URL | Chỉ giữ skill/project evidence đã được trích xuất độc lập từ CV. |
+| Link tài liệu công khai không gắn danh tính | Giữ | Không dùng làm evidence mặc định | Ví dụ documentation của framework; không phải profile ứng viên. |
+| Người tham chiếu | Che hoàn toàn | Không ghi | Bảo vệ PII của người thứ ba. |
+
+### Quy tắc bắt buộc cho schema CV mới
+
+1. Schema scoring không chứa `contact`, tên trường, tên công ty, client name,
+   codename, URL profile hay dữ liệu nhân khẩu học.
+2. Một project phải có thể biểu diễn domain, role, mốc thời gian, team size,
+   technologies và responsibilities mà không cần tên riêng.
+3. Mọi evidence dùng để nâng điểm phải xuất phát từ CV đã che; dữ liệu bị che
+   không được khôi phục vào JSON hoặc prompt LLM.
+4. Nếu không thể khử định danh một field mà vẫn giữ đủ ngữ cảnh chuyên môn,
+   field đó không được dùng để scoring và phải được đánh dấu uncertain.
+
 ## 3. Nguyên tắc thay thế (Replacement Principle)
 
 1. **Bảo toàn ngữ cảnh (Context Preservation):** Dùng nhãn thay thế dạng `[LABEL]` thay vì xóa trắng để hệ thống AI/ATS sau này vẫn hiểu được câu văn và ngữ pháp.
-2. **Không để rò rỉ vết định danh:** Tất cả các chuỗi có thể tìm kiếm ngược trên công cụ tìm kiếm (Google Search) để suy ra danh tính đều được coi là thông tin định danh gián tiếp và phải được che.
+2. **Không để rò rỉ vết định danh:** Chuỗi có thể tìm kiếm ngược để liên kết trực tiếp với ứng viên phải được che. Với dữ liệu vừa có rủi ro định danh vừa có giá trị chuyên môn, áp dụng khử định danh theo ma trận ở mục 2.1 thay vì xóa toàn bộ evidence.
 3. **Chế độ Tuyển dụng Ẩn danh Nghiêm ngặt (Strict Blind Hiring Defaults):** Mặc định toàn bộ các trường định danh gián tiếp và nhân khẩu học đều được kích hoạt che (`redact_school: true`, `redact_company: true`, `redact_city: true`, `redact_dob: true`, `redact_gender: true`). Không duy trì chế độ mặc định làm lộ địa bàn, trường học, công ty cũ, khách hàng hoặc mã dự án.
 
 ---
