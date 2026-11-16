@@ -7,7 +7,7 @@
 - Nhà tuyển dụng có thể đặt `max_submissions`, `close_when_qualified` và `qualified_target`.
 - Nếu không nhập thời điểm mở, thời điểm publish sẽ trở thành `open_at`. Thời gian lưu trong UTC; giao diện dùng `Asia/Ho_Chi_Minh`.
 - JD đã xác nhận được tạo thành một version. Nếu đã có application thì mọi thay đổi tạo `jd_version_id` mới.
-- Nếu một nhóm tiêu chí không xuất hiện trong cả `must_have` và `nice_to_have`, loại nhóm đó khỏi điểm và chuẩn hóa lại trọng số.
+- Nếu không có requirement nào cho một nhóm tiêu chí, loại nhóm đó khỏi điểm và chuẩn hóa lại trọng số. Requirement có priority là `required` hoặc `preferred`.
 
 ## Application và định danh
 

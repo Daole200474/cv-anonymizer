@@ -460,6 +460,46 @@ DEFAULT_WEIGHTS = {
 }
 
 
+def jd_for_display(jd: object) -> dict[str, object]:
+    """Add non-persisted presentation groups for legacy job-page templates."""
+    source = jd if isinstance(jd, dict) else {}
+    result = dict(source)
+    normalized = source.get("normalized")
+    if not isinstance(normalized, dict) or not isinstance(normalized.get("requirements"), list):
+        return result
+    display = {
+        "required": {"skills": [], "tools": [], "min_years_experience": None, "project_domains": [], "education": [], "certifications": [], "languages": []},
+        "preferred": {"skills": [], "tools": [], "min_years_experience": None, "project_domains": [], "education": [], "certifications": [], "languages": []},
+    }
+    for item in normalized["requirements"]:
+        if not isinstance(item, dict):
+            continue
+        priority = item.get("priority")
+        criterion = item.get("criterion")
+        if priority not in display:
+            continue
+        group = display[priority]
+        if criterion == "experience":
+            group["min_years_experience"] = item.get("minimum_years")
+        elif criterion == "projects":
+            value = item.get("domain") or item.get("canonical_name") or item.get("name")
+            if value:
+                group["project_domains"].append(value)
+        elif criterion == "languages":
+            value = item.get("language")
+            if value:
+                group["languages"].append(value)
+        elif criterion in {"skills", "tools", "education", "certifications"}:
+            value = item.get("canonical_name") or item.get("name") or item.get("degree") or item.get("major")
+            if value:
+                group[criterion].append(value)
+    normalized_view = dict(normalized)
+    normalized_view["must_have"] = display["required"]
+    normalized_view["nice_to_have"] = display["preferred"]
+    result["normalized"] = normalized_view
+    return result
+
+
 def normalized_jd_preview(title: str, fields: dict[str, object], raw_text: str, source_type: str) -> dict[str, object]:
     """Normalize explicitly labelled form fields without an LLM call."""
     years = fields.get("min_years_experience")
@@ -467,22 +507,21 @@ def normalized_jd_preview(title: str, fields: dict[str, object], raw_text: str, 
         years = float(years) if years not in (None, "") else None
     except (TypeError, ValueError):
         years = None
+    requirements: list[dict[str, object]] = []
+    for criterion, field_name in (("skills", "skills"), ("tools", "tools"), ("certifications", "certifications")):
+        for value in fields.get(field_name, []) if isinstance(fields.get(field_name), list) else []:
+            requirements.append({"id": f"{criterion}-{len(requirements) + 1}", "criterion": criterion, "priority": "required", "name": value})
+    for value in fields.get("education", []) if isinstance(fields.get("education"), list) else []:
+        requirements.append({"id": f"education-{len(requirements) + 1}", "criterion": "education", "priority": "required", "name": value})
+    for value in fields.get("languages", []) if isinstance(fields.get("languages"), list) else []:
+        requirements.append({"id": f"language-{len(requirements) + 1}", "criterion": "languages", "priority": "required", "language": value})
+    if years is not None:
+        requirements.append({"id": f"experience-{len(requirements) + 1}", "criterion": "experience", "priority": "required", "minimum_years": years})
     return validate_jd({
         "jd_id": f"ui-preview-{uuid.uuid4()}",
-        "title": title.strip(),
-        "role": fields.get("role") or None,
-        "must_have": {
-            "skills": fields.get("skills", []),
-            "tools": fields.get("tools", []),
-            "min_years_experience": years,
-            "project_domains": [],
-            "education": fields.get("education", []),
-            "certifications": fields.get("certifications", []),
-            "languages": fields.get("languages", []),
-        },
-        "nice_to_have": {"skills": [], "tools": [], "project_domains": [], "certifications": [], "languages": []},
-        "weights": DEFAULT_WEIGHTS,
-        "uncertain_fields": [],
+        "job_profile": {"title": title.strip(), "role": fields.get("role") or None, "target_level": None},
+        "requirements": requirements, "responsibilities": [], "weights": DEFAULT_WEIGHTS,
+        "scoring_policy": {}, "uncertain_fields": [],
         "source": {"type": source_type, "parser": "structured-form", "confidence": 1.0},
     })
 
@@ -530,7 +569,7 @@ def job_is_open(job: sqlite3.Row, conn: sqlite3.Connection | None = None) -> boo
 
 
 def job_context(job: sqlite3.Row, submissions: list[sqlite3.Row]) -> dict[str, object]:
-    jd = parse_json(job["jd_input"], {})
+    jd = jd_for_display(parse_json(job["jd_input"], {}))
     threshold = job["qualified_threshold"]
     scored = sum(1 for row in submissions if row["score"] is not None)
     return {
@@ -755,7 +794,7 @@ async def create_job(
         validation_status = "blocked"
         validation_error = str(exc)
     if normalized:
-        title = title.strip() or str(normalized["title"])
+        title = title.strip() or str(normalized["job_profile"]["title"])
     if not title.strip():
         title = "JD đang chờ chuẩn hóa"
     if input_mode == "text" and not description.strip():
@@ -933,7 +972,7 @@ def retry_jd(request: Request, job_id: str):
         normalized = (normalize_jd_json(json.loads(jd["raw_text"])) if jd["source_type"] == "json"
                       else normalize_jd_text(jd["raw_text"], weights=DEFAULT_WEIGHTS))
         jd.update(normalized=normalized, validation_status="valid", validation_error=None, confirmed=True)
-        title = job["title"] if job["title"] != "JD đang chờ chuẩn hóa" else str(normalized["title"])
+        title = job["title"] if job["title"] != "JD đang chờ chuẩn hóa" else str(normalized["job_profile"]["title"])
         conn.execute("update jobs set title=?,jd_input=?,jd_confirmed=1,version=version+1,updated_at=? where id=?", (title, json.dumps(jd, ensure_ascii=False), now_iso(), job_id))
         conn.execute("insert or replace into jd_versions (id,job_id,version,normalized_json,created_at,created_by) values (?,?,?,?,?,?)", (f"{job_id}:v{int(job['jd_version'] or 1)}", job_id, int(job["jd_version"] or 1), json.dumps(normalized, ensure_ascii=False), now_iso(), rid))
     except (JDParserBlocked, JDValidationError, ValueError, KeyError, OSError) as exc:
@@ -950,7 +989,7 @@ def apply_page(request: Request, job_id: str):
         return HTMLResponse("Not found", status_code=404)
     if not job_is_open(job):
         return templates.TemplateResponse(request=request, name="closed_job.html", context={"job": job})
-    return templates.TemplateResponse(request=request, name="apply.html", context={"job": job, "jd": parse_json(job["jd_input"], {})})
+    return templates.TemplateResponse(request=request, name="apply.html", context={"job": job, "jd": jd_for_display(parse_json(job["jd_input"], {}))})
 
 
 @app.post("/submit/{job_id}")

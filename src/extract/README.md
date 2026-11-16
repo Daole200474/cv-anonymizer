@@ -31,7 +31,6 @@ The main CV pipeline is organised in importable Python packages under
 `pipeline_stages.py` provides stable import names for the extraction stages.
 - [schemas/cv.schema.json](schemas/cv.schema.json) — type-only canonical CV field template.
 - [schemas/jd.schema.json](schemas/jd.schema.json) — type-only normalized JD field template.
-- [schemas/jd.sample.json](schemas/jd.sample.json) — one example JD JSON.
 - The CV extractor runs once. Scoring reads only the six required matching groups; optional display fields are never required for scoring.
 - Placeholder từ PDF đã che được dùng để bảo vệ source text, nhưng không được ghi vào canonical CV JSON. `uncertain_fields` chỉ ghi nhận việc loại trừ đó, không sao chép placeholder.
 - [models/](models/) — local ignored model cache; never commit it.

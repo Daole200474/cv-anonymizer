@@ -246,7 +246,7 @@ def test_two_jd_input_modes_normalize_or_block_publish(tmp_path, monkeypatch):
     form = client.post("/jobs", data={"input_mode": "structured", "title": "Manual QA", "skills": "API testing, SQL", "status": "open", "confirm_jd": "on"}, follow_redirects=False)
     form_id = form.headers["location"].rsplit("/", 1)[-1]
     form_jd = ui.parse_json(ui.db().execute("select jd_input from jobs where id=?", (form_id,)).fetchone()[0], {})
-    assert form_jd["normalized"]["must_have"]["skills"] == ["API testing", "SQL"]
+    assert [item["name"] for item in form_jd["normalized"]["requirements"] if item["criterion"] == "skills"] == ["API testing", "SQL"]
     assert form_jd["normalized"]["source"]["parser"] == "structured-form"
 
     def unavailable(_text, **_kwargs):
@@ -263,9 +263,11 @@ def test_two_jd_input_modes_normalize_or_block_publish(tmp_path, monkeypatch):
 
     def parsed(_text, **_kwargs):
         return ui.validate_jd({
-            "jd_id": "synthetic-qa", "title": "QA Engineer", "role": "Manual Tester",
-            "must_have": {"skills": ["API testing"], "tools": ["Postman"]},
-            "nice_to_have": {}, "weights": ui.DEFAULT_WEIGHTS,
+            "jd_id": "synthetic-qa",
+            "job_profile": {"title": "QA Engineer", "role": "Manual Tester", "target_level": None},
+            "requirements": [{"id": "skill-1", "criterion": "skills", "priority": "required", "name": "API testing"}, {"id": "tool-1", "criterion": "tools", "priority": "required", "name": "Postman"}],
+            "responsibilities": [], "weights": ui.DEFAULT_WEIGHTS, "scoring_policy": {},
+            "uncertain_fields": [], "source": {"type": "synthetic", "parser": "test", "confidence": 1.0},
         })
 
     monkeypatch.setattr(ui, "normalize_jd_text", parsed)
@@ -383,7 +385,7 @@ def test_public_posted_date_and_job_edit(tmp_path, monkeypatch):
     assert row["title"] == "Updated QA" and row["max_submissions"] == 15
     assert row["open_at"].startswith("2026-01-01T08:00")
     jd = ui.parse_json(row["jd_input"], {})
-    assert jd["normalized"]["must_have"]["skills"] == ["SQL"]
+    assert [item["name"] for item in jd["normalized"]["requirements"] if item["criterion"] == "skills"] == ["SQL"]
 
 
 def test_job_tabs_archive_and_open_metadata(tmp_path, monkeypatch):

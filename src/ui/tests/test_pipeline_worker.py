@@ -27,9 +27,16 @@ def test_scoring_retry_works_after_raw_upload_retention(tmp_path: Path):
     runtime = tmp_path / "runtime"
     submission_id = "synthetic-submission"
     cv_path = ROOT / "src" / "scoring" / "examples" / "cv" / "candidate-qa.json"
-    jd_path = ROOT / "src" / "extract" / "schemas" / "jd.sample.json"
     extracted_json = cv_path.read_text(encoding="utf-8")
-    jd_json = json.loads(jd_path.read_text(encoding="utf-8"))
+    jd_json = {
+        "jd_id": "synthetic-job",
+        "job_profile": {"title": "QA Engineer", "role": "Manual Tester", "target_level": None},
+        "requirements": [{"id": "skill-1", "criterion": "skills", "priority": "required", "name": "API Testing"}],
+        "responsibilities": [],
+        "weights": {"skills": 0.3, "tools": 0.25, "experience": 0.2, "projects": 0.1, "education_certifications": 0.1, "languages": 0.05},
+        "scoring_policy": {}, "uncertain_fields": [],
+        "source": {"type": "synthetic", "parser": "test", "confidence": 1.0},
+    }
 
     with sqlite3.connect(db_path) as conn:
         conn.execute("create table jobs (id text primary key, jd_input text, jd_version integer)")

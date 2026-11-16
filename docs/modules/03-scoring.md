@@ -11,7 +11,7 @@ Compare extracted CV JSON with a job description using a deterministic, explaina
 
 ## Rubric and labeling
 
-Scoring receives validated CV JSON and validated JD JSON from the extraction module. It contains six weights: skills, tools, experience, projects, education/certifications, and languages. The default profile is 30%, 25%, 20%, 10%, 10%, and 5%; a canonical JD may override these values only when they sum to `1.0`. Keep ranking separate from the recruiter’s final decision. Scoring itself is deterministic and does not parse raw TXT/Markdown JDs.
+Scoring receives validated CV JSON and validated JD JSON from the extraction module. A JD stores every item in `requirements[]`; each item has a criterion and a priority of `required` or `preferred`. It contains six weights: skills, tools, experience, projects, education/certifications, and languages. The default profile is 30%, 25%, 20%, 10%, 10%, and 5%; a canonical JD may override these values only when they sum to `1.0`. Keep ranking separate from the recruiter’s final decision. Scoring itself is deterministic and does not parse raw TXT/Markdown JDs.
 
 An omitted JD criterion is `not_specified` (`score: null`) rather than a perfect score. Final totals renormalize weights across criteria that the JD actually specifies, so an incomplete JD does not award points for requirements it never stated.
 

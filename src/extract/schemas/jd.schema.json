@@ -1,77 +1,41 @@
 {
-    "schema_version": "string",
-    "jd_id": "string",
+  "jd_id": "uuid",
+  "job_profile": {
     "title": "string",
-    "role": "string",
-    "must_have": {
-        "skills": [
-            "string"
-        ],
-        "tools": [
-            "string"
-        ],
-        "min_years_experience": "number | null",
-        "education": [
-            "string"
-        ],
-        "certifications": [
-            "string"
-        ],
-        "languages": [
-            "string"
-        ],
-        "project_domains": [
-            "string"
-        ]
-    },
-    "nice_to_have": {
-        "skills": [
-            "string"
-        ],
-        "tools": [
-            "string"
-        ],
-        "education": [
-            "string"
-        ],
-        "certifications": [
-            "string"
-        ],
-        "languages": [
-            "string"
-        ],
-        "project_domains": [
-            "string"
-        ]
-    },
-    "responsibilities": [
-        "string"
-    ],
-    "weights": {
-        "skills": "number",
-        "tools": "number",
-        "experience": "number",
-        "projects": "number",
-        "education_certifications": "number",
-        "languages": "number"
-    },
-    "scoring_rules": {
-        "must_have_mode": "string",
-        "experience_scoring": "string",
-        "empty_group_rule": "string",
-        "matching": "string",
-        "evidence_source": "string"
-    },
-    "uncertain_fields": [
-        {
-            "field": "string",
-            "note": "string"
-        }
-    ],
-    "source": {
-        "type": "string",
-        "parser": "string",
-        "confidence": "number",
-        "note": "string"
-    }
+    "role": "string | null",
+    "target_level": "string | null"
+  },
+  "requirements": [{
+    "id": "string",
+    "criterion": "skills | tools | experience | projects | education | certifications | languages",
+    "priority": "required | preferred",
+    "name": "string | null",
+    "canonical_name": "string | null",
+    "minimum_years": "number | null",
+    "domain": "string | null",
+    "language": "string | null",
+    "minimum_cefr": "string | null",
+    "score_type": "string | null",
+    "minimum_score": "number | null",
+    "degree": "string | null",
+    "major": "string | null"
+  }],
+  "responsibilities": ["string"],
+  "weights": {
+    "skills": "number",
+    "tools": "number",
+    "experience": "number",
+    "projects": "number",
+    "education_certifications": "number",
+    "languages": "number"
+  },
+  "scoring_policy": {
+    "required_multiplier": "number",
+    "preferred_multiplier": "number",
+    "experience_mode": "string",
+    "empty_criterion_rule": "string",
+    "match_mode": "string"
+  },
+  "uncertain_fields": [{"path": "string", "note": "string"}],
+  "source": {"type": "string", "parser": "string", "confidence": "number", "note": "string | null"}
 }

@@ -12,10 +12,18 @@ from src.scoring.rubric import score_cv, score_directory
 
 def jd() -> dict:
     return {
-        "jd_id": "synthetic-qa-001", "title": "QA Engineer", "role": "Manual Tester",
-        "must_have": {"skills": ["API testing"], "tools": ["Postman"], "min_years_experience": 2, "projects": [], "education": [], "certifications": [], "languages": []},
-        "nice_to_have": {"skills": ["Regression testing"], "tools": ["Jira"], "min_years_experience": None, "projects": [], "education": [], "certifications": [], "languages": []},
-        "weights": DEFAULT_WEIGHTS, "uncertain_fields": [], "source": {"type": "json", "parser": "manual", "confidence": 1.0},
+        "jd_id": "synthetic-qa-001",
+        "job_profile": {"title": "QA Engineer", "role": "Manual Tester", "target_level": None},
+        "requirements": [
+            {"id": "skill-api", "criterion": "skills", "priority": "required", "name": "API testing"},
+            {"id": "tool-postman", "criterion": "tools", "priority": "required", "name": "Postman"},
+            {"id": "experience", "criterion": "experience", "priority": "required", "minimum_years": 2},
+            {"id": "skill-regression", "criterion": "skills", "priority": "preferred", "name": "Regression testing"},
+            {"id": "tool-jira", "criterion": "tools", "priority": "preferred", "name": "Jira"},
+        ],
+        "responsibilities": [], "weights": DEFAULT_WEIGHTS,
+        "scoring_policy": {}, "uncertain_fields": [],
+        "source": {"type": "json", "parser": "manual", "confidence": 1.0},
     }
 
 
@@ -79,8 +87,7 @@ def test_score_is_deterministic_and_contains_evidence():
 
 def test_project_domain_and_technology_are_scored_from_root_projects():
     payload = jd()
-    payload["must_have"]["project_domains"] = ["API testing"]
-    payload["must_have"]["tools"] = ["Postman"]
+    payload["requirements"].append({"id": "project-api", "criterion": "projects", "priority": "required", "domain": "API testing"})
     result = score_cv(cv(), payload)
     assert result["criteria"]["projects"]["score"] == 100.0
     assert result["criteria"]["tools"]["score"] == 100.0
@@ -105,11 +112,7 @@ def test_directory_skips_manifest_and_writes_safe_html(tmp_path: Path):
 
 def test_unspecified_jd_criteria_are_not_scored_or_awarded_full_points():
     payload = jd()
-    payload["must_have"]["tools"] = []
-    payload["nice_to_have"]["tools"] = []
-    payload["must_have"]["education"] = []
-    payload["must_have"]["certifications"] = []
-    payload["must_have"]["languages"] = []
+    payload["requirements"] = [item for item in payload["requirements"] if item["criterion"] not in {"tools", "education", "certifications", "languages"}]
     result = score_cv(cv(), payload)
     assert result["criteria"]["tools"]["score"] is None
     assert result["criteria"]["tools"]["status"] == "not_specified"

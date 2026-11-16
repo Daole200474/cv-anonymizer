@@ -2,7 +2,7 @@
 
 Tuân thủ nghiêm ngặt:
 - CV Schema: cv.schema.json (docs/modules/02-extract.md - 7 nhóm trường chuẩn)
-- JD Schema: jd.schema.json (6 tiêu chí: skills, tools, experience, projects/project_domains, education_certifications, languages)
+- JD Schema: jd.schema.json (requirements[] for skills, tools, experience, projects, education, certifications and languages)
 - Level Rubric: Khung cấp bậc chuẩn doanh nghiệp JDO GROUP (Fresher, Junior, Intermediate, Senior, Leader, Manager, Head)
 
 Hỗ trợ 3 nhà cung cấp:
@@ -49,8 +49,8 @@ Nhiệm vụ của bạn là đối chiếu thông tin giữa:
    - certifications (name, issuer, year, score)
    - uncertain_fields (các trường chưa chắc chắn từ bước trích xuất)
 2. Bản mô tả công việc (JD JSON tuân thủ chuẩn jd.schema.json):
-   - must_have (skills, tools, min_years_experience, education, certifications, languages, project_domains)
-   - nice_to_have (skills, tools, education, certifications, languages, project_domains)
+   - job_profile (title, role, target_level)
+   - requirements[] (criterion, priority and type-specific threshold)
    - weights (trọng số 6 tiêu chí cốt lõi)
 3. Khung tiêu chuẩn cấp bậc công ty (Level Rubric JSON):
    - Các cấp bậc: FRESHER (L0), JUNIOR (L1), INTERMEDIATE (L1.3), SENIOR (L2), LEADER (L3), MANAGER (L4), HEAD (L5)
@@ -60,7 +60,7 @@ Nhiệm vụ của bạn là đối chiếu thông tin giữa:
      + Quy mô đội ngũ (team_size): Ưu tiên dự án ứng viên giữ vai trò quản lý/dẫn dắt; nếu thiếu bằng chứng trả về not_evidenced, không trừ điểm hạ cấp.
 
 Lưu ý nghiệp vụ đặc thù:
-- Tiêu chí 'projects' trong đánh giá đối chiếu trực tiếp với 'project_domains' trong JD và `projects[]` của CV.
+- Tiêu chí 'projects' đối chiếu các requirement có criterion=projects với `projects[]` của CV.
 - Chỉ đánh giá dựa trên bằng chứng kỹ thuật có trong CV, không suy đoán dữ liệu thiếu.
 - Bỏ qua các thông tin mềm không có bằng chứng kỹ thuật.
 
@@ -637,25 +637,8 @@ def _build_user_prompt(
 
     # Bóc tách JD theo chuẩn jd.schema.json
     clean_jd = {
-        "title": jd_data.get("title"),
-        "role": jd_data.get("role"),
-        "must_have": {
-            "skills": jd_data.get("must_have", {}).get("skills", []),
-            "tools": jd_data.get("must_have", {}).get("tools", []),
-            "min_years_experience": jd_data.get("must_have", {}).get("min_years_experience"),
-            "education": jd_data.get("must_have", {}).get("education", []),
-            "certifications": jd_data.get("must_have", {}).get("certifications", []),
-            "languages": jd_data.get("must_have", {}).get("languages", []),
-            "project_domains": jd_data.get("must_have", {}).get("project_domains", []),
-        },
-        "nice_to_have": {
-            "skills": jd_data.get("nice_to_have", {}).get("skills", []),
-            "tools": jd_data.get("nice_to_have", {}).get("tools", []),
-            "education": jd_data.get("nice_to_have", {}).get("education", []),
-            "certifications": jd_data.get("nice_to_have", {}).get("certifications", []),
-            "languages": jd_data.get("nice_to_have", {}).get("languages", []),
-            "project_domains": jd_data.get("nice_to_have", {}).get("project_domains", []),
-        },
+        "job_profile": jd_data.get("job_profile", {}),
+        "requirements": jd_data.get("requirements", []),
         "responsibilities": jd_data.get("responsibilities", []),
         "weights": jd_data.get("weights", {
             "skills": 0.3,
@@ -665,6 +648,7 @@ def _build_user_prompt(
             "education_certifications": 0.1,
             "languages": 0.05,
         }),
+        "scoring_policy": jd_data.get("scoring_policy", {}),
     }
 
     payload = {
@@ -885,10 +869,10 @@ def generate_mock_assessment(
         "jd_level": {
             "level": "JUNIOR",
             "confidence": 0.92,
-            "rationale": f"Bản mô tả công việc {jd_role} đòi hỏi tối thiểu {jd_data.get('must_have', {}).get('min_years_experience', 1)} năm kinh nghiệm và kỹ năng làm việc độc lập trên module.",
+            "rationale": f"Bản mô tả công việc {jd_role} có các requirement kỹ năng và kinh nghiệm được chuẩn hóa.",
             "evidence": [
-                f"Yêu cầu kinh nghiệm từ {jd_data.get('must_have', {}).get('min_years_experience', 1)} năm",
-                f"Kỹ năng bắt buộc (must-have): {', '.join(jd_data.get('must_have', {}).get('skills', [])[:3]) or 'Không ghi cụ thể'}",
+                "Yêu cầu kinh nghiệm được lấy từ requirements[]",
+                "Kỹ năng bắt buộc được lấy từ requirements[]",
             ],
         },
         "overall_fit_percent": fit,
@@ -1089,10 +1073,11 @@ def get_local_evaluation_options(
             payload = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
             continue
-        if not isinstance(payload, dict) or not isinstance(payload.get("must_have"), dict):
+        if not isinstance(payload, dict) or not isinstance(payload.get("requirements"), list):
             continue
-        title = str(payload.get("title") or "").strip()
-        role = str(payload.get("role") or title or "Chưa xác định vị trí").strip()
+        profile = payload.get("job_profile") if isinstance(payload.get("job_profile"), dict) else {}
+        title = str(profile.get("title") or "").strip()
+        role = str(profile.get("role") or title or "Chưa xác định vị trí").strip()
         options["jds"].append({
             "id": path.relative_to(jd_dir).as_posix(),
             "label": f"{role} | {title or path.stem}",
@@ -1120,14 +1105,6 @@ def get_available_samples(*, include_local: bool = True) -> Dict[str, Any]:
         try:
             with open(canonical_cv, "r", encoding="utf-8") as f:
                 samples["cvs"]["cv-canonical-qa-sample"] = json.load(f)
-        except Exception:
-            pass
-
-    canonical_jd = base_dir / "src" / "extract" / "schemas" / "jd.sample.json"
-    if canonical_jd.exists():
-        try:
-            with open(canonical_jd, "r", encoding="utf-8") as f:
-                samples["jds"]["jd-canonical-qa-sample"] = json.load(f)
         except Exception:
             pass
 
@@ -1188,6 +1165,23 @@ def get_available_samples(*, include_local: bool = True) -> Dict[str, Any]:
             },
         }
 
+    # Keep the evaluation-lab fallback on the same canonical JD contract as the
+    # parser. This assignment also replaces older cached sample definitions.
+    samples["jds"]["jd-frontend-developer"] = {
+        "jd_id": "jd-canonical-frontend-001",
+        "job_profile": {"title": "Frontend Developer", "role": "Frontend Developer", "target_level": "L1_JUNIOR"},
+        "requirements": [
+            {"id": "skill-frontend", "criterion": "skills", "priority": "required", "name": "Frontend Development"},
+            {"id": "tool-react", "criterion": "tools", "priority": "required", "name": "React"},
+            {"id": "experience-1", "criterion": "experience", "priority": "required", "minimum_years": 1.5},
+            {"id": "language-english", "criterion": "languages", "priority": "preferred", "language": "English"},
+            {"id": "project-web", "criterion": "projects", "priority": "preferred", "domain": "Web Application"},
+        ],
+        "responsibilities": ["Build responsive web interfaces."],
+        "weights": {"skills": 0.3, "tools": 0.25, "experience": 0.2, "projects": 0.1, "education_certifications": 0.1, "languages": 0.05},
+        "scoring_policy": {"required_multiplier": 1.0, "preferred_multiplier": 0.5, "experience_mode": "proportional", "empty_criterion_rule": "exclude_and_renormalize", "match_mode": "case_insensitive_and_normalized"},
+        "uncertain_fields": [], "source": {"type": "synthetic", "parser": "manual", "confidence": 1.0},
+    }
     return samples
 
 

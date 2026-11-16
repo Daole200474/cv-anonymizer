@@ -4,7 +4,7 @@ Runtime outputs belong only in `data/private/`; this directory defines the
 committed contracts used by source code and synthetic tests.
 
 - `cv.schema.json` is the one canonical, privacy-safe CV contract.
-- `jd.schema.json` and `jd.sample.json` remain the normalized JD contract.
+- `jd.schema.json` is the one normalized JD contract.
 
 ## Canonical CV contract
 
@@ -26,5 +26,15 @@ Every scoreable item can reference source evidence through `evidence_ids`.
 Ambiguous or inferred data is recorded in `uncertain_fields`; only entries
 with `scoring_allowed: true` may be used by a future scorer policy.
 
-JD `project_domains` maps to the scoring criterion named `projects`. It is
-matched against root `projects[]`, not against a project name alone.
+JD requirements with `criterion: "projects"` map to the scoring criterion
+named `projects`. They are matched against root `projects[]`, not against a
+project name alone.
+
+## Canonical JD contract
+
+JD also has no schema version. Every requirement is one object in
+`requirements[]`, with a `criterion` and `priority` of `required` or
+`preferred`. This permits any number of skills, tools, languages and
+different thresholds in one job description. The type-specific threshold is
+kept beside that requirement, for example `minimum_years`, `domain`,
+`minimum_cefr` or `minimum_score`.

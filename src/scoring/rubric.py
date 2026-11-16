@@ -15,9 +15,7 @@ if str(_EXTRACT_SRC) not in sys.path:
 from cv_extraction.schema import validate_payload as validate_cv_payload  # noqa: E402
 
 CRITERIA = ("skills", "tools", "experience", "projects", "education_certifications", "languages")
-# The public scoring weight remains named ``projects`` for schema compatibility;
-# JD v1.0 stores the corresponding requirements under ``project_domains``.
-JD_CRITERION_KEYS = {"projects": "project_domains"}
+JD_CRITERION_KEYS = {"education": "education_certifications", "certifications": "education_certifications"}
 
 
 def _norm(value: Any) -> str:
@@ -114,28 +112,51 @@ def _match(requirements: list[str], candidate: list[str]) -> tuple[list[str], li
     return matched, missing
 
 
-def _criterion_score(must: list[str], nice: list[str], candidate: list[str]) -> dict[str, Any]:
-    must_hit, must_missing = _match(must, candidate)
-    nice_hit, nice_missing = _match(nice, candidate)
-    denominator = len(must) + 0.5 * len(nice)
+def _criterion_score(required: list[str], preferred: list[str], candidate: list[str], *, required_multiplier: float, preferred_multiplier: float) -> dict[str, Any]:
+    required_hit, required_missing = _match(required, candidate)
+    preferred_hit, preferred_missing = _match(preferred, candidate)
+    denominator = len(required) * required_multiplier + len(preferred) * preferred_multiplier
     if not denominator:
         return {
             "score": None,
             "status": "not_specified",
-            "must_have": {"matched": [], "missing": []},
-            "nice_to_have": {"matched": [], "missing": []},
+            "required": {"matched": [], "missing": []},
+            "preferred": {"matched": [], "missing": []},
             "evidence": [],
             "missing": [],
         }
-    score = round((len(must_hit) + 0.5 * len(nice_hit)) / denominator * 100, 2)
+    score = round((len(required_hit) * required_multiplier + len(preferred_hit) * preferred_multiplier) / denominator * 100, 2)
     return {
         "score": score,
         "status": "scored",
-        "must_have": {"matched": must_hit, "missing": must_missing},
-        "nice_to_have": {"matched": nice_hit, "missing": nice_missing},
-        "evidence": must_hit + nice_hit,
-        "missing": must_missing + nice_missing,
+        "required": {"matched": required_hit, "missing": required_missing},
+        "preferred": {"matched": preferred_hit, "missing": preferred_missing},
+        "evidence": required_hit + preferred_hit,
+        "missing": required_missing + preferred_missing,
     }
+
+
+def _requirement_value(requirement: dict[str, Any]) -> str | None:
+    criterion = requirement["criterion"]
+    if criterion == "projects":
+        return requirement.get("domain") or requirement.get("canonical_name") or requirement.get("name")
+    if criterion == "languages":
+        return requirement.get("language")
+    if criterion == "education":
+        return requirement.get("degree") or requirement.get("major") or requirement.get("name")
+    return requirement.get("canonical_name") or requirement.get("name")
+
+
+def _jd_groups(jd: dict[str, Any]) -> dict[str, dict[str, list[str]]]:
+    groups = {criterion: {"required": [], "preferred": []} for criterion in CRITERIA}
+    for requirement in jd["requirements"]:
+        if requirement["criterion"] == "experience":
+            continue
+        criterion = JD_CRITERION_KEYS.get(requirement["criterion"], requirement["criterion"])
+        value = _requirement_value(requirement)
+        if value:
+            groups[criterion][requirement["priority"]].append(_norm(value))
+    return groups
 
 
 def score_cv(cv: dict[str, Any], jd: dict[str, Any]) -> dict[str, Any]:
@@ -144,13 +165,18 @@ def score_cv(cv: dict[str, Any], jd: dict[str, Any]) -> dict[str, Any]:
         raise ValueError("CV_CONTRACT_INVALID: " + "; ".join(cv_errors))
     jd = validate_jd(jd)
     candidates = _candidate_groups(cv)
+    groups = _jd_groups(jd)
+    policy = jd["scoring_policy"]
     criteria: dict[str, Any] = {}
     for criterion in CRITERIA:
-        jd_key = JD_CRITERION_KEYS.get(criterion, criterion)
-        must = [*_values(jd["must_have"].get(jd_key))]
-        nice = [*_values(jd["nice_to_have"].get(jd_key))]
-        criteria[criterion] = _criterion_score(must, nice, candidates[criterion])
-    min_years = jd["must_have"].get("min_years_experience")
+        criteria[criterion] = _criterion_score(
+            groups[criterion]["required"], groups[criterion]["preferred"], candidates[criterion],
+            required_multiplier=policy["required_multiplier"],
+            preferred_multiplier=policy["preferred_multiplier"],
+        )
+    experience_requirements = [item for item in jd["requirements"] if item["criterion"] == "experience"]
+    min_years = max((item["minimum_years"] for item in experience_requirements if item["priority"] == "required"), default=None)
+    preferred_years = max((item["minimum_years"] for item in experience_requirements if item["priority"] == "preferred"), default=None)
     years_value = (cv.get("candidate_profile", {}).get("total_years_experience") or {})
     years = years_value.get("value") if isinstance(years_value, dict) else years_value
     if min_years is not None and float(min_years) > 0:
@@ -159,6 +185,10 @@ def score_cv(cv: dict[str, Any], jd: dict[str, Any]) -> dict[str, Any]:
         except (TypeError, ValueError, ZeroDivisionError):
             experience_score = 0.0
         criteria["experience"]["score"] = round(max(0.0, min(100.0, experience_score)), 2)
+        criteria["experience"]["status"] = "scored"
+    elif preferred_years is not None and float(preferred_years) > 0:
+        score = 100.0 if float(years or 0) >= float(preferred_years) else float(years or 0) / float(preferred_years) * 100
+        criteria["experience"]["score"] = round(max(0.0, min(100.0, score)), 2)
         criteria["experience"]["status"] = "scored"
     active = [key for key in CRITERIA if criteria[key]["score"] is not None]
     active_weight = sum(jd["weights"][key] for key in active)
