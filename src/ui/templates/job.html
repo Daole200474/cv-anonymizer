@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>{{ job.title }} · CV Anonymizer</title>
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v=1">
-  <link rel="stylesheet" href="/static/styles.css?v=candidate-mark-inline-20261118">
+  <link rel="stylesheet" href="/static/styles.css?v=candidate-period-custom-20261118">
   <link rel="stylesheet" href="/static/job-form.css?v=no-borders-20261118-2">
   <script src="/static/weight-editor.js?v=jd-weights-i18n-20261118" defer></script>
   <script src="/static/experience-duration.js?v=years-months-20261118" defer></script>
@@ -293,9 +293,41 @@
         </button>
       </div>
       <div class="candidate-sort-controls">
-        <label for="candidate-period-filter" data-i18n="job_period_label">Thời gian nộp</label>
-        <select id="candidate-period-filter" class="candidate-period-select" aria-label="Lọc ứng viên theo thời gian nộp" onchange="filterCandidatePeriod(this.value)">
-          <option value="all" data-i18n="job_period_all">Mọi lúc</option>
+        <label for="custom-period-trigger" data-i18n="job_period_label">Thời gian nộp</label>
+        <div class="custom-period-dropdown" id="custom-period-dropdown">
+          <button type="button"
+                  class="custom-period-trigger"
+                  id="custom-period-trigger"
+                  aria-haspopup="listbox"
+                  aria-expanded="false"
+                  aria-label="Lọc ứng viên theo thời gian nộp">
+            <span class="period-label" id="custom-period-current" data-i18n="job_period_all">Mọi lúc</span>
+            <span class="period-chevron" aria-hidden="true">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="6 9 12 15 18 9"></polyline>
+              </svg>
+            </span>
+          </button>
+          <div class="custom-period-menu" id="custom-period-menu" role="listbox" aria-labelledby="custom-period-trigger">
+            <div class="custom-period-option is-selected" role="option" tabindex="0" data-value="all">
+              <span class="option-text" data-i18n="job_period_all">Mọi lúc</span>
+            </div>
+            <div class="custom-period-option" role="option" tabindex="0" data-value="day">
+              <span class="option-text" data-i18n="job_period_day">Ngày</span>
+            </div>
+            <div class="custom-period-option" role="option" tabindex="0" data-value="week">
+              <span class="option-text" data-i18n="job_period_week">Tuần</span>
+            </div>
+            <div class="custom-period-option" role="option" tabindex="0" data-value="month">
+              <span class="option-text" data-i18n="job_period_month">Tháng</span>
+            </div>
+            <div class="custom-period-option" role="option" tabindex="0" data-value="year">
+              <span class="option-text" data-i18n="job_period_year">Năm</span>
+            </div>
+          </div>
+        </div>
+        <select id="candidate-period-filter" class="candidate-period-select" style="display:none" aria-hidden="true" tabindex="-1" onchange="filterCandidatePeriod(this.value)">
+          <option value="all" data-i18n="job_period_all" selected>Mọi lúc</option>
           <option value="day" data-i18n="job_period_day">Ngày</option>
           <option value="week" data-i18n="job_period_week">Tuần</option>
           <option value="month" data-i18n="job_period_month">Tháng</option>
@@ -748,6 +780,8 @@
       }
 
       function openMenu() {
+        const periodDrop = document.getElementById('custom-period-dropdown');
+        if (periodDrop) periodDrop.classList.remove('is-open');
         dropdown.classList.add('is-open');
         trigger.setAttribute('aria-expanded', 'true');
       }
@@ -795,8 +829,80 @@
       });
     }
 
+    function initCustomPeriodDropdown() {
+      const dropdown = document.getElementById('custom-period-dropdown');
+      if (!dropdown) return;
+      const trigger = document.getElementById('custom-period-trigger');
+      const currentLabel = document.getElementById('custom-period-current');
+      const hiddenSelect = document.getElementById('candidate-period-filter');
+
+      function closeMenu() {
+        dropdown.classList.remove('is-open');
+        trigger.setAttribute('aria-expanded', 'false');
+      }
+
+      function openMenu() {
+        const statusDrop = document.getElementById('custom-status-dropdown');
+        if (statusDrop) statusDrop.classList.remove('is-open');
+        dropdown.classList.add('is-open');
+        trigger.setAttribute('aria-expanded', 'true');
+      }
+
+      trigger.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (dropdown.classList.contains('is-open')) {
+          closeMenu();
+        } else {
+          openMenu();
+        }
+      });
+
+      document.addEventListener('click', (e) => {
+        if (!dropdown.contains(e.target)) {
+          closeMenu();
+        }
+      });
+
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && dropdown.classList.contains('is-open')) {
+          closeMenu();
+          trigger.focus();
+        }
+      });
+
+      dropdown.querySelectorAll('.custom-period-option').forEach(option => {
+        function chooseOption() {
+          const val = option.dataset.value;
+          dropdown.querySelectorAll('.custom-period-option').forEach(opt => {
+            opt.classList.toggle('is-selected', opt === option);
+          });
+          const optionTextEl = option.querySelector('.option-text');
+          if (optionTextEl && currentLabel) {
+            currentLabel.textContent = optionTextEl.textContent;
+            const i18nKey = optionTextEl.getAttribute('data-i18n');
+            if (i18nKey) {
+              currentLabel.setAttribute('data-i18n', i18nKey);
+            }
+          }
+          if (hiddenSelect) {
+            hiddenSelect.value = val;
+          }
+          closeMenu();
+          filterCandidatePeriod(val);
+        }
+        option.addEventListener('click', chooseOption);
+        option.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            chooseOption();
+          }
+        });
+      });
+    }
+
     document.addEventListener('DOMContentLoaded', () => {
       initCustomStatusDropdown();
+      initCustomPeriodDropdown();
       updateCandidateListTitles();
       document.querySelectorAll('.candidate-item').forEach((row) => {
         const scoreText = row.querySelector('.score-pill')?.textContent || '';
