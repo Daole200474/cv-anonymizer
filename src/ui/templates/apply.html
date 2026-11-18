@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Ứng tuyển: {{ job.title }} · CV Anonymizer</title>
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v=1">
-  <link rel="stylesheet" href="/static/styles.css">
+  <link rel="stylesheet" href="/static/styles.css?v=buttons-indigo-20261118">
   <style>
     .req-section {
       display: flex;
@@ -38,34 +38,54 @@
     .req-tags {
       display: flex;
       flex-wrap: wrap;
-      gap: 6px;
+      gap: 8px;
       margin-top: 2px;
     }
     .req-tag {
-      display: inline-block;
-      padding: 3px 10px;
+      display: inline-flex;
+      align-items: center;
+      max-width: 100%;
+      padding: 4px 10px;
       font-size: 12.5px;
       font-weight: 600;
       color: #2563eb;
       background: #eff6ff;
       border: 1px solid #dbeafe;
-      border-radius: 6px;
+      border-radius: 999px;
+      line-height: 1.45;
+      overflow-wrap: anywhere;
     }
     .req-tag-nice {
       color: #059669;
       background: #ecfdf5;
       border: 1px solid #d1fae5;
     }
-    .req-item-text {
-      font-size: 14px;
-      color: #334155;
-      background: #f8fafc;
-      border-left: 3px solid #3b82f6;
-      padding: 6px 12px;
-      border-radius: 0 6px 6px 0;
+    .req-experience-card {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 4px;
+      width: min(100%, 420px);
+      padding: 9px 12px;
+      border: 1px solid #dbeafe;
+      border-radius: 12px;
+      background: #eff6ff;
+      color: #1e40af;
+      line-height: 1.45;
+      overflow-wrap: anywhere;
     }
-    .req-item-text-nice {
-      border-left-color: #10b981;
+    .req-experience-card strong { font-size: 12.5px; }
+    .req-experience-card span { font-size: 12px; }
+    .req-experience-card-nice { border-color: #d1fae5; background: #ecfdf5; color: #047857; }
+    .req-priority-meta {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: -8px 0 18px;
+      color: #475569;
+      font-size: 13px;
+      font-weight: 700;
     }
   </style>
 </head>
@@ -86,7 +106,9 @@
       <div>
         <div class="eyebrow" data-i18n="apply_eyebrow">Chi tiết tin tuyển dụng</div>
         <h1 style="font-size:36px;margin:8px 0 16px">{{ job.title }}</h1>
-        <p style="font-size:15px;line-height:1.7;color:#334155;margin-bottom:24px;white-space:pre-line;word-break:break-word">{{ job.description }}</p>
+        {% if job_display_description %}
+        <p style="font-size:15px;line-height:1.7;color:#334155;margin-bottom:24px;white-space:pre-line;word-break:break-word">{{ job_display_description }}</p>
+        {% endif %}
 
         <div class="card job-config apply-config" style="margin:16px 0 24px">
           <div>
@@ -105,6 +127,9 @@
 
         <div class="card panel" style="padding:28px;margin-bottom:24px">
           <h2 style="font-size:22px;margin-bottom:18px" data-i18n="apply_req_title">Yêu cầu năng lực</h2>
+          {% if jd.normalized and jd.normalized.job_profile.target_level %}
+          <div class="req-priority-meta"><span data-i18n="job_target_level">Cấp bậc mục tiêu</span><span class="req-tag">{{ jd.normalized.job_profile.target_level }}</span></div>
+          {% endif %}
           
           <div class="split-panels" style="gap:24px">
             <div>
@@ -113,23 +138,26 @@
               </h3>
               
               <div class="req-section">
-                {% if jd.normalized and jd.normalized.must_have.min_years_experience %}
+                {% if jd.normalized and jd.normalized.must_have.experience_requirements %}
                 <div class="req-group">
                   <div class="req-group-title" data-i18n="apply_group_exp">Kinh nghiệm yêu cầu</div>
-                  <div class="req-item-text">
-                    <span data-i18n="apply_exp_min">Tối thiểu</span> <strong>{{ jd.normalized.must_have.min_years_experience }}</strong> <span data-i18n="apply_exp_years">năm</span>
+                  {% for item in jd.normalized.must_have.experience_requirements %}
+                  <div class="req-experience-card">
+                    <strong>{{ item.label }}</strong>
+                    <span>{% if item.minimum_years is not none %}<span data-i18n="apply_exp_min">Tối thiểu</span> {{ item.minimum_duration_label }}{% endif %}{% if item.experience_scope == 'overall' %}{% if item.minimum_years is not none %} · {% endif %}<span data-i18n="apply_exp_scope_overall">Tổng kinh nghiệm</span>{% elif item.experience_scope == 'evidence_scoped' %}{% if item.minimum_years is not none %} · {% endif %}<span data-i18n="apply_exp_scope_related">Kinh nghiệm liên quan</span>{% endif %}</span>
                   </div>
+                  {% endfor %}
                 </div>
                 {% endif %}
 
                 {% if jd.normalized and jd.normalized.must_have.skills %}
                 <div class="req-group">
                   <div class="req-group-title" data-i18n="apply_group_skills">Kỹ năng chuyên môn</div>
-                  <ul class="req-list">
+                  <div class="req-tags">
                     {% for item in jd.normalized.must_have.skills %}
-                    <li>{{ item }}</li>
+                    <span class="req-tag">{{ item }}</span>
                     {% endfor %}
-                  </ul>
+                  </div>
                 </div>
                 {% endif %}
 
@@ -147,48 +175,48 @@
                 {% if jd.normalized and jd.normalized.must_have.education %}
                 <div class="req-group">
                   <div class="req-group-title" data-i18n="apply_group_edu">Trình độ học vấn</div>
-                  <ul class="req-list">
+                  <div class="req-tags">
                     {% for item in jd.normalized.must_have.education %}
-                    <li>{{ item }}</li>
+                    <span class="req-tag">{{ item }}</span>
                     {% endfor %}
-                  </ul>
+                  </div>
                 </div>
                 {% endif %}
 
                 {% if jd.normalized and jd.normalized.must_have.certifications %}
                 <div class="req-group">
                   <div class="req-group-title" data-i18n="apply_group_cert">Chứng chỉ nghề nghiệp</div>
-                  <ul class="req-list">
+                  <div class="req-tags">
                     {% for item in jd.normalized.must_have.certifications %}
-                    <li>{{ item }}</li>
+                    <span class="req-tag">{{ item }}</span>
                     {% endfor %}
-                  </ul>
+                  </div>
                 </div>
                 {% endif %}
 
                 {% if jd.normalized and jd.normalized.must_have.languages %}
                 <div class="req-group">
                   <div class="req-group-title" data-i18n="apply_group_lang">Ngoại ngữ</div>
-                  <ul class="req-list">
+                  <div class="req-tags">
                     {% for item in jd.normalized.must_have.languages %}
-                    <li>{{ item }}</li>
+                    <span class="req-tag">{{ item }}</span>
                     {% endfor %}
-                  </ul>
+                  </div>
                 </div>
                 {% endif %}
 
                 {% if jd.normalized and jd.normalized.must_have.project_domains %}
                 <div class="req-group">
                   <div class="req-group-title" data-i18n="apply_group_proj">Lĩnh vực & Dự án</div>
-                  <ul class="req-list">
+                  <div class="req-tags">
                     {% for item in jd.normalized.must_have.project_domains %}
-                    <li>{{ item }}</li>
+                    <span class="req-tag">{{ item }}</span>
                     {% endfor %}
-                  </ul>
+                  </div>
                 </div>
                 {% endif %}
 
-                {% if not (jd.normalized and (jd.normalized.must_have.min_years_experience or jd.normalized.must_have.skills or jd.normalized.must_have.tools or jd.normalized.must_have.education or jd.normalized.must_have.certifications or jd.normalized.must_have.languages or jd.normalized.must_have.project_domains)) %}
+                {% if not (jd.normalized and (jd.normalized.must_have.experience_requirements or jd.normalized.must_have.skills or jd.normalized.must_have.tools or jd.normalized.must_have.education or jd.normalized.must_have.certifications or jd.normalized.must_have.languages or jd.normalized.must_have.project_domains)) %}
                 <p class="muted" style="font-size:14px;margin-top:8px" data-i18n="apply_no_must">Không có yêu cầu bắt buộc cụ thể.</p>
                 {% endif %}
               </div>
@@ -200,23 +228,26 @@
               </h3>
 
               <div class="req-section">
-                {% if jd.normalized and jd.normalized.nice_to_have.min_years_experience %}
+                {% if jd.normalized and jd.normalized.nice_to_have.experience_requirements %}
                 <div class="req-group">
                   <div class="req-group-title" data-i18n="apply_group_exp">Kinh nghiệm yêu cầu</div>
-                  <div class="req-item-text req-item-text-nice">
-                    <span data-i18n="apply_exp_min">Tối thiểu</span> <strong>{{ jd.normalized.nice_to_have.min_years_experience }}</strong> <span data-i18n="apply_exp_years">năm</span>
+                  {% for item in jd.normalized.nice_to_have.experience_requirements %}
+                  <div class="req-experience-card req-experience-card-nice">
+                    <strong>{{ item.label }}</strong>
+                  <span>{% if item.minimum_years is not none %}<span data-i18n="apply_exp_min">Tối thiểu</span> {{ item.minimum_duration_label }}{% endif %}{% if item.experience_scope == 'overall' %}{% if item.minimum_years is not none %} · {% endif %}Tổng kinh nghiệm{% elif item.experience_scope == 'evidence_scoped' %}{% if item.minimum_years is not none %} · {% endif %}Kinh nghiệm liên quan{% endif %}</span>
                   </div>
+                  {% endfor %}
                 </div>
                 {% endif %}
 
                 {% if jd.normalized and jd.normalized.nice_to_have.skills %}
                 <div class="req-group">
                   <div class="req-group-title" data-i18n="apply_group_skills">Kỹ năng chuyên môn</div>
-                  <ul class="req-list">
+                  <div class="req-tags">
                     {% for item in jd.normalized.nice_to_have.skills %}
-                    <li>{{ item }}</li>
+                    <span class="req-tag req-tag-nice">{{ item }}</span>
                     {% endfor %}
-                  </ul>
+                  </div>
                 </div>
                 {% endif %}
 
@@ -234,48 +265,48 @@
                 {% if jd.normalized and jd.normalized.nice_to_have.education %}
                 <div class="req-group">
                   <div class="req-group-title" data-i18n="apply_group_edu">Trình độ học vấn</div>
-                  <ul class="req-list">
+                  <div class="req-tags">
                     {% for item in jd.normalized.nice_to_have.education %}
-                    <li>{{ item }}</li>
+                    <span class="req-tag req-tag-nice">{{ item }}</span>
                     {% endfor %}
-                  </ul>
+                  </div>
                 </div>
                 {% endif %}
 
                 {% if jd.normalized and jd.normalized.nice_to_have.certifications %}
                 <div class="req-group">
                   <div class="req-group-title" data-i18n="apply_group_cert">Chứng chỉ nghề nghiệp</div>
-                  <ul class="req-list">
+                  <div class="req-tags">
                     {% for item in jd.normalized.nice_to_have.certifications %}
-                    <li>{{ item }}</li>
+                    <span class="req-tag req-tag-nice">{{ item }}</span>
                     {% endfor %}
-                  </ul>
+                  </div>
                 </div>
                 {% endif %}
 
                 {% if jd.normalized and jd.normalized.nice_to_have.languages %}
                 <div class="req-group">
                   <div class="req-group-title" data-i18n="apply_group_lang">Ngoại ngữ</div>
-                  <ul class="req-list">
+                  <div class="req-tags">
                     {% for item in jd.normalized.nice_to_have.languages %}
-                    <li>{{ item }}</li>
+                    <span class="req-tag req-tag-nice">{{ item }}</span>
                     {% endfor %}
-                  </ul>
+                  </div>
                 </div>
                 {% endif %}
 
                 {% if jd.normalized and jd.normalized.nice_to_have.project_domains %}
                 <div class="req-group">
                   <div class="req-group-title" data-i18n="apply_group_proj">Lĩnh vực & Dự án</div>
-                  <ul class="req-list">
+                  <div class="req-tags">
                     {% for item in jd.normalized.nice_to_have.project_domains %}
-                    <li>{{ item }}</li>
+                    <span class="req-tag req-tag-nice">{{ item }}</span>
                     {% endfor %}
-                  </ul>
+                  </div>
                 </div>
                 {% endif %}
 
-                {% if not (jd.normalized and (jd.normalized.nice_to_have.min_years_experience or jd.normalized.nice_to_have.skills or jd.normalized.nice_to_have.tools or jd.normalized.nice_to_have.education or jd.normalized.nice_to_have.certifications or jd.normalized.nice_to_have.languages or jd.normalized.nice_to_have.project_domains)) %}
+                {% if not (jd.normalized and (jd.normalized.nice_to_have.experience_requirements or jd.normalized.nice_to_have.skills or jd.normalized.nice_to_have.tools or jd.normalized.nice_to_have.education or jd.normalized.nice_to_have.certifications or jd.normalized.nice_to_have.languages or jd.normalized.nice_to_have.project_domains)) %}
                 <p class="muted" style="font-size:14px;margin-top:8px" data-i18n="apply_no_nice">Không có yêu cầu phụ thêm.</p>
                 {% endif %}
               </div>
@@ -317,6 +348,13 @@
             </label>
 
             <label class="check" style="margin:0 0 24px">
+              <input type="checkbox" name="gemini_consent" id="gemini-consent-check" required>
+              <span style="font-size:13px;line-height:1.5">
+                Tôi đồng ý cho hệ thống gửi nội dung CV đã ẩn danh tới Google Gemini để trích xuất và đánh giá theo JD.
+              </span>
+            </label>
+
+            <label class="check" style="margin:0 0 24px">
               <input type="checkbox" name="contact_consent" id="contact-consent-check">
               <span style="font-size:13px;line-height:1.5">
                 Tôi đồng ý cho nhà tuyển dụng xem tên, email và số điện thoại nếu hồ sơ được chọn vào vòng liên hệ.
@@ -332,7 +370,7 @@
         <!-- CAM KẾT BẢO VỆ QUYỀN RIÊNG TƯ ĐẶT NGAY DƯỚI FORM -->
         <div class="notice" style="background:#eff6ff;border-color:#bfdbfe;color:#1e40af;margin-top:16px;font-size:13px;line-height:1.6">
           <strong data-i18n="apply_privacy_title">Cam kết bảo vệ quyền riêng tư:</strong>
-          <span data-i18n="apply_privacy_desc">CV của bạn sẽ được xử lý qua mô hình che thông tin định danh (PII) chạy 100% offline. Nhà tuyển dụng chỉ đánh giá dựa trên kỹ năng, kinh nghiệm và năng lực thực tế.</span>
+          <span data-i18n="apply_privacy_desc">CV của bạn sẽ được xử lý qua mô hình khử nhận dạng chạy 100% offline. Nhà tuyển dụng chỉ đánh giá dựa trên kỹ năng, kinh nghiệm và năng lực thực tế.</span>
         </div>
       </div>
     </div>
@@ -342,7 +380,7 @@
   <footer class="app-footer">
     <div class="container app-footer-inner">
       <span>© 2026 – 2027 CV Anonymizer · KLTN Khoa học Máy tính – ĐH Công Nghiệp TP.HCM</span>
-      <span class="muted" data-i18n="footer_runtime_status">Mô hình nghiên cứu vận hành cục bộ (Local Offline Prototype)</span>
+      <span class="muted" data-i18n="footer_runtime_status">Mô hình nghiên cứu vận hành cục bộ</span>
     </div>
   </footer>
 
@@ -456,6 +494,6 @@
     </div>
   </aside>
 
-  <script src="/static/i18n.js"></script>
+  <script src="/static/i18n.js?v=20261118-candidate-toggle"></script>
 </body>
 </html>

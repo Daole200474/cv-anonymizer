@@ -7,14 +7,51 @@ doing work, and a failure keeps artifacts from earlier successful stages.
 from __future__ import annotations
 
 import json
+import sqlite3
 import shutil
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
+EXTRACTION_READER = "layout-gemini"
+
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
+
+
+def close_job_if_qualified(conn, job_id: str) -> bool:
+    """Close an open job once enough active submissions reach its score threshold."""
+    try:
+        job = conn.execute(
+            "select status,close_when_qualified,qualified_threshold,qualified_target from jobs where id=?",
+            (job_id,),
+        ).fetchone()
+    except sqlite3.OperationalError:
+        # Minimal legacy/synthetic worker databases may omit job lifecycle fields.
+        return False
+    if (
+        job is None
+        or job["status"] != "open"
+        or not job["close_when_qualified"]
+        or job["qualified_threshold"] is None
+        or not job["qualified_target"]
+    ):
+        return False
+    try:
+        qualified = conn.execute(
+            "select count(*) from submissions where job_id=? and is_superseded=0 and score is not null and score>=?",
+            (job_id, job["qualified_threshold"]),
+        ).fetchone()[0]
+    except sqlite3.OperationalError:
+        return False
+    if qualified < job["qualified_target"]:
+        return False
+    conn.execute(
+        "update jobs set status='closed',updated_at=? where id=? and status='open'",
+        (_now(), job_id),
+    )
+    return conn.execute("select changes()").fetchone()[0] == 1
 
 
 def _set_status(conn, submission_id: str, status: str, *, error: str | None = None) -> None:
@@ -41,6 +78,11 @@ def _submission_exists(conn, submission_id: str) -> bool:
     return conn.execute("select 1 from submissions where id=?", (submission_id,)).fetchone() is not None
 
 
+def _has_outbound_consent(row) -> bool:
+    """Old submissions without an explicit consent record are fail-closed."""
+    return "gemini_consent" in row.keys() and bool(row["gemini_consent"])
+
+
 def _remove_artifacts(*paths: Path) -> None:
     for path in paths:
         try:
@@ -49,7 +91,14 @@ def _remove_artifacts(*paths: Path) -> None:
             pass
 
 
-def process_submission(submission_id: str, *, db_path: Path, runtime: Path, start_at: str = "ANONYMIZING") -> None:
+def process_submission(
+    submission_id: str,
+    *,
+    db_path: Path,
+    runtime: Path,
+    start_at: str = "ANONYMIZING",
+    force_extract: bool = False,
+) -> None:
     """Process one submission synchronously in a background task."""
     import sqlite3
 
@@ -98,8 +147,9 @@ def process_submission(submission_id: str, *, db_path: Path, runtime: Path, star
             anonymized.parent.mkdir(parents=True, exist_ok=True)
             cached = conn.execute(
                 "select anonymized_path,extracted_path from submissions where file_sha256=? "
-                "and id<>? and extracted_path is not null order by updated_at desc limit 1",
-                (row["file_sha256"], submission_id),
+                "and id<>? and extracted_path is not null and extraction_reader=? "
+                "and outbound_processing=1 order by updated_at desc limit 1",
+                (row["file_sha256"], submission_id, EXTRACTION_READER),
             ).fetchone()
             if cached and Path(cached["anonymized_path"] or "").is_file() and Path(cached["extracted_path"] or "").is_file():
                 shutil.copy2(cached["anonymized_path"], anonymized)
@@ -140,33 +190,53 @@ def process_submission(submission_id: str, *, db_path: Path, runtime: Path, star
         extract_src = _repo_root() / "src" / "extract" / "src"
         if str(extract_src) not in sys.path:
             sys.path.insert(0, str(extract_src))
-        from cv_extraction.extractor import SectionClassifier, extract_document_canonical
-        from cv_extraction.schema import normalize_payload, preserve_placeholders, validate_payload
-        from cv_extraction.timeline_v2 import validate_timeline_v2
+        from cv_extraction.extractor import SectionClassifier, extract_blocks, extract_document
+        from cv_extraction.schema import validate_payload
+        from cv_extraction.pipeline_stages import (
+            enrich_payload,
+            extract_coordinate_rules,
+            validate_canonical_payload,
+        )
 
         payload = None
         if start_at in {"ANONYMIZING", "EXTRACTING"}:
-            cached = conn.execute(
+            if not _has_outbound_consent(row):
+                raise RuntimeError("GEMINI_CONSENT_REQUIRED")
+            cached = None if force_extract else conn.execute(
                 "select extracted_path from submissions where file_sha256=? and id<>? "
-                "and extracted_path is not null order by updated_at desc limit 1",
-                (row["file_sha256"], submission_id),
+                "and extracted_path is not null and extraction_reader=? "
+                "and outbound_processing=1 order by updated_at desc limit 1",
+                (row["file_sha256"], submission_id, EXTRACTION_READER),
             ).fetchone()
             if cached and Path(cached["extracted_path"] or "").is_file():
                 payload = json.loads(Path(cached["extracted_path"]).read_text(encoding="utf-8"))
             else:
-                payload = extract_document_canonical(anonymized, SectionClassifier(None), reader="pymupdf")
+                # Stage 01 stays local. Only the already anonymized text and its
+                # coordinate-backed evidence are passed to Gemini in Stage 02.
+                classifier = SectionClassifier(None)
+                payload = extract_document(anonymized, classifier, reader="pymupdf")
+                source_text = "\n".join(extract_blocks(anonymized, reader="pymupdf"))
+                if not source_text.strip():
+                    raise RuntimeError("OCR_REQUIRED")
+                payload = enrich_payload(
+                    payload,
+                    source_text,
+                    deterministic_evidence=extract_coordinate_rules(anonymized),
+                )
+                payload = validate_canonical_payload(
+                    payload,
+                    source_text=source_text,
+                    document_id=submission_id,
+                    reader=EXTRACTION_READER,
+                )
         else:
             stored = conn.execute("select extracted_json from submissions where id=?", (submission_id,)).fetchone()
             payload = json.loads(stored["extracted_json"] or "{}") if stored else {}
             if not isinstance(payload, dict) or not payload:
                 raise RuntimeError("EXTRACTED_JSON_MISSING")
-        if "schema_version" not in payload:
-            errors = validate_timeline_v2(payload)
-        else:
-            # Existing persisted v1 output remains readable for scoring retry;
-            # every newly extracted submission is v2.0.
-            payload = preserve_placeholders(normalize_payload(payload, document_id=submission_id), "")
-            errors = validate_payload(payload, "")
+        # The extractor writes one canonical contract.  Old extracted JSON is
+        # deliberately rejected instead of silently entering scoring.
+        errors = validate_payload(payload, "")
         if errors:
             raise RuntimeError("INVALID_EXTRACTION: " + "; ".join(errors))
         if start_at in {"ANONYMIZING", "EXTRACTING"}:
@@ -176,8 +246,8 @@ def process_submission(submission_id: str, *, db_path: Path, runtime: Path, star
             extracted.parent.mkdir(parents=True, exist_ok=True)
             extracted.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
             conn.execute(
-                "update submissions set extracted_json=?,extracted_path=?,updated_at=? where id=?",
-                (json.dumps(payload, ensure_ascii=False), str(extracted), _now(), submission_id),
+                "update submissions set extracted_json=?,extracted_path=?,extraction_reader=?,outbound_processing=1,updated_at=? where id=?",
+                (json.dumps(payload, ensure_ascii=False), str(extracted), EXTRACTION_READER, _now(), submission_id),
             )
             conn.commit()
             _set_status(conn, submission_id, "EXTRACTED")
@@ -188,8 +258,20 @@ def process_submission(submission_id: str, *, db_path: Path, runtime: Path, star
             sys.path.insert(0, str(scoring_src))
         from scoring.rubric import score_cv
 
-        jd_input = json.loads(row["jd_input"] or "{}")
-        jd = jd_input.get("normalized") if isinstance(jd_input, dict) else None
+        jd = None
+        if "jd_version_id" in row.keys() and row["jd_version_id"]:
+            try:
+                version_row = conn.execute(
+                    "select normalized_json from jd_versions where id=?", (row["jd_version_id"],)
+                ).fetchone()
+                if version_row and version_row["normalized_json"]:
+                    jd = json.loads(version_row["normalized_json"])
+            except sqlite3.OperationalError:
+                # Synthetic legacy test databases may not contain jd_versions.
+                jd = None
+        if not isinstance(jd, dict):
+            jd_input = json.loads(row["jd_input"] or "{}")
+            jd = jd_input.get("normalized") if isinstance(jd_input, dict) else None
         if not isinstance(jd, dict):
             raise RuntimeError("JD_NOT_NORMALIZED")
         score = score_cv(payload, jd)
@@ -200,6 +282,7 @@ def process_submission(submission_id: str, *, db_path: Path, runtime: Path, star
             "update submissions set score=?,score_json=?,status=?,last_error=null,updated_at=? where id=?",
             (score.get("score"), json.dumps(score, ensure_ascii=False), "DONE", _now(), submission_id),
         )
+        close_job_if_qualified(conn, row["job_id"])
         conn.commit()
     except Exception as exc:  # noqa: BLE001 - persisted failure is the contract
         current = conn.execute("select status from submissions where id=?", (submission_id,)).fetchone()

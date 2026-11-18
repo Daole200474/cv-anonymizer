@@ -1,3 +1,4 @@
+{% from "macros/weight_editor.html" import jd_weight_editor %}
 <!doctype html>
 <html lang="vi">
 <head>
@@ -5,13 +6,33 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>{{ job.title }} · CV Anonymizer</title>
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v=1">
-  <link rel="stylesheet" href="/static/styles.css">
+  <link rel="stylesheet" href="/static/styles.css?v=candidate-period-custom-20261118">
+  <link rel="stylesheet" href="/static/job-form.css?v=no-borders-20261118-2">
+  <script src="/static/weight-editor.js?v=jd-weights-i18n-20261118" defer></script>
+  <script src="/static/experience-duration.js?v=years-months-20261118" defer></script>
   <style>
-    .jd-view-tab.active {
-      background: #4f46e5 !important;
-      color: #fff !important;
-      border-color: #4f46e5 !important;
+    .intake-config-panel:before,
+    .intake-settings-grid > .field:before,
+    .intake-field:before {
+      display: none !important;
+      content: none !important;
+      width: 0 !important;
+      height: 0 !important;
     }
+    .jd-requirement-priorities { display: grid; gap: 16px; }
+    .jd-priority-block { border: 1px solid #dbe3ef; border-radius: 12px; padding: 16px; background: #fff; }
+    .jd-priority-block h3 { margin: 0 0 14px; font-size: 15px; color: #172554; }
+    .jd-requirement-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 24px; }
+    .jd-requirement-category { min-width: 0; }
+    .jd-requirement-category strong { display: block; margin-bottom: 5px; color: #475569; font-size: 13px; }
+    .jd-requirement-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+    .jd-requirement-tags span { display: inline-flex; align-items: center; max-width: 100%; padding: 4px 10px; border: 1px solid #bfdbfe; border-radius: 999px; background: #eff6ff; color: #1d4ed8; font-size: 12px; font-weight: 650; line-height: 1.45; overflow-wrap: anywhere; }
+    .jd-profile-meta { display: flex; align-items: center; gap: 8px; margin: 0 0 14px; color: #475569; font-size: 13px; font-weight: 700; }
+    @media (max-width: 600px) { .jd-requirement-groups { grid-template-columns: 1fr; } }
+    .candidate-list { display: grid; gap: 10px; }
+    .candidate-list .candidate-row { margin: 0; padding: 18px 20px; border: 1px solid #dbe3ef; border-radius: 14px; background: #fff; box-shadow: 0 3px 12px rgba(31,51,96,.05); }
+    .candidate-list .candidate-row:last-child { border-bottom: 1px solid #dbe3ef; }
+    .candidate-list .candidate-row:hover { border-color: #a5b4fc; box-shadow: 0 6px 18px rgba(31,51,96,.09); }
   </style>
 </head>
 <body>
@@ -21,7 +42,7 @@
       <span data-i18n="nav_brand_recruiter">Recruiter Workspace</span>
     </a>
     <div class="navlinks">
-      <a class="btn light" href="/jobs" style="padding:8px 14px;font-size:13px" data-i18n="nav_jobs_list">Danh sách Jobs</a>
+      <a class="btn light" href="/jobs" style="padding:8px 14px;font-size:13px" data-i18n="nav_jobs_list">Danh sách việc làm</a>
     </div>
   </nav>
 
@@ -31,35 +52,60 @@
       <div>
         <div class="eyebrow" data-i18n="job_detail_eyebrow">Chi tiết tin tuyển dụng</div>
         <h1 style="font-size:36px;margin:8px 0 10px">{{ job.title }}</h1>
-        <p class="muted" style="max-width:700px;line-height:1.6">{{ job.description }}</p>
+        {% if job_display_description %}
+        <p class="muted" style="max-width:700px;line-height:1.6">{{ job_display_description }}</p>
+        {% endif %}
 
         <!-- ACTION BUTTONS & STATUS SWITCHER -->
         <div class="job-actions-bar">
-          <a class="btn light" href="/jobs/{{ job.id }}/edit" style="font-size:13px;padding:8px 14px" data-i18n="job_btn_edit">
-            Chỉnh sửa cấu hình Job
-          </a>
-
-          <!-- NÚT COPY LINK ỨNG TUYỂN CÔNG KHAI -->
-          <button type="button" class="btn light" id="btn-copy-link" style="font-size:13px;padding:8px 14px" title="Sao chép đường dẫn nộp CV cho ứng viên" data-i18n="job_copy_apply_link">
-            Sao chép link nộp CV
-          </button>
-          <span id="copy-feedback" style="display:none;color:#059669;font-weight:700;font-size:13px" data-i18n="job_copy_success">Đã sao chép link!</span>
+          <a class="btn light candidate-list-shortcut" href="#candidate-list" data-i18n="job_btn_candidates">Danh sách ứng viên</a>
 
           <!-- ĐỔI TRẠNG THÁI NHANH -->
-          <form method="post" action="/jobs/{{ job.id }}/status" class="job-status-form">
-            <span class="status-control-label" data-i18n="job_status_label">Trạng thái:</span>
-            <select name="status" class="select-dropdown" onchange="this.form.submit()" aria-label="Cập nhật trạng thái Job ngay khi chọn">
-              <option value="draft" {% if job.status=='draft' %}selected{% endif %}>Bản nháp (Draft)</option>
-              <option value="open" {% if job.status=='open' %}selected{% endif %}>Đang mở (Open)</option>
-              <option value="closed" {% if job.status=='closed' %}selected{% endif %}>Đã đóng (Closed)</option>
-              <option value="archived" {% if job.status=='archived' %}selected{% endif %}>Lưu trữ (Archived)</option>
+          <form method="post" action="/jobs/{{ job.id }}/status" class="job-status-form" id="job-status-form">
+            <div class="custom-status-dropdown" id="custom-status-dropdown">
+              <button type="button"
+                      class="custom-status-trigger status-pill-{{ job.status }}"
+                      id="custom-status-trigger"
+                      aria-haspopup="listbox"
+                      aria-expanded="false"
+                      aria-label="Cập nhật trạng thái Job ngay khi chọn">
+                <span class="status-label">
+                  {% if job.status == 'open' %}<span data-i18n="job_status_open_val">Đang tuyển</span>
+                  {% elif job.status == 'draft' %}<span data-i18n="job_status_draft">Bản nháp</span>
+                  {% elif job.status == 'closed' %}<span data-i18n="job_status_closed">Đã đóng</span>
+                  {% elif job.status == 'archived' %}<span data-i18n="job_status_archived">Lưu trữ</span>
+                  {% else %}{{ job.status|title }}{% endif %}
+                </span>
+                <span class="status-chevron" aria-hidden="true">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="6 9 12 15 18 9"></polyline>
+                  </svg>
+                </span>
+              </button>
+              <div class="custom-status-menu" id="custom-status-menu" role="listbox" aria-labelledby="custom-status-trigger">
+                <div class="custom-status-option option-open {% if job.status == 'open' %}is-selected{% endif %}" role="option" tabindex="0" data-value="open">
+                  <span class="option-text" data-i18n="job_status_open_val">Đang tuyển</span>
+                </div>
+                <div class="custom-status-option option-draft {% if job.status == 'draft' %}is-selected{% endif %}" role="option" tabindex="0" data-value="draft">
+                  <span class="option-text" data-i18n="job_status_draft">Bản nháp</span>
+                </div>
+                <div class="custom-status-option option-closed {% if job.status == 'closed' %}is-selected{% endif %}" role="option" tabindex="0" data-value="closed">
+                  <span class="option-text" data-i18n="job_status_closed">Đã đóng</span>
+                </div>
+                <div class="custom-status-option option-archived {% if job.status == 'archived' %}is-selected{% endif %}" role="option" tabindex="0" data-value="archived">
+                  <span class="option-text" data-i18n="job_status_archived">Lưu trữ</span>
+                </div>
+              </div>
+            </div>
+            <select name="status" id="job-status-select" style="display:none" aria-hidden="true" tabindex="-1">
+              <option value="draft" data-i18n="job_status_draft" {% if job.status=='draft' %}selected{% endif %}>Bản nháp</option>
+              <option value="open" data-i18n="job_status_open_val" {% if job.status=='open' %}selected{% endif %}>Đang tuyển</option>
+              <option value="closed" data-i18n="job_status_closed" {% if job.status=='closed' %}selected{% endif %}>Đã đóng</option>
+              <option value="archived" data-i18n="job_status_archived" {% if job.status=='archived' %}selected{% endif %}>Lưu trữ</option>
             </select>
           </form>
         </div>
       </div>
-      <span class="tag" style="{% if job.status == 'open' %}background:#ecfdf5;color:#047857{% elif job.status == 'draft' %}background:#f1f5f9;color:#64748b{% elif job.status == 'archived' %}background:#f3e8ff;color:#6b21a8{% else %}background:#fef2f2;color:#b91c1c{% endif %};font-size:13px;padding:8px 14px">
-        {% if job.status == 'archived' %}ARCHIVED{% else %}{{ job.status|upper }}{% endif %}
-      </span>
     </div>
 
     <!-- CẤU HÌNH THỜI HẠN & QUOTA -->
@@ -67,26 +113,31 @@
       <div>
         <strong data-i18n="job_cfg_link">Link nộp CV công khai</strong>
         <div style="display:flex;align-items:center;gap:6px;margin-top:4px">
-          <a href="/apply/{{ job.id }}" target="_blank" class="btn light" style="padding:4px 10px;font-size:12.5px;color:#4f46e5;font-weight:600;text-decoration:none" data-i18n="job_cfg_open_link">
+          <a href="/apply/{{ job.id }}" target="_blank" class="btn light job-action-pill" data-i18n="job_cfg_open_link">
             Mở trang nộp CV
           </a>
         </div>
+      </div>
+      <div>
+        <strong data-i18n="job_copy_apply_link">Sao chép link nộp CV</strong>
+        <div style="display:flex;align-items:center;gap:6px;margin-top:4px;flex-wrap:wrap">
+          <button type="button" class="btn light job-action-pill" id="btn-copy-link" title="Sao chép đường dẫn nộp CV cho ứng viên" data-i18n="job_cfg_copy_link">
+            Sao chép link
+          </button>
+          <span id="copy-feedback" role="status" aria-live="polite" data-i18n="job_copy_success">Đã sao chép link!</span>
+        </div>
+      </div>
+      <div>
+        <strong data-i18n="job_cfg_start">Bắt đầu nhận CV</strong>
+        <span>{% if job.open_at %}{{ display_date(job.open_at) }}{% elif job_created_at %}{{ display_date(job_created_at) }}{% elif job.last_opened_at %}{{ display_date(job.last_opened_at) }}{% else %}<span data-i18n="job_tag_immediate">Nhận ngay khi mở</span>{% endif %}</span>
       </div>
       <div>
         <strong data-i18n="job_cfg_deadline">Hạn nộp hồ sơ</strong>
         <span>{% if job.close_at %}{{ display_date(job.close_at) }}{% else %}<span data-i18n="job_tag_continuous">Tuyển liên tục</span>{% endif %}</span>
       </div>
       <div>
-        <strong data-i18n="job_cfg_quota">Số CV tối đa (Quota)</strong>
-        <span>{% if job.max_submissions %}{{ job.max_submissions }} <span data-i18n="apply_quota_unit">hồ sơ</span>{% else %}<span data-i18n="apply_quota_unlimited">Không giới hạn</span>{% endif %}</span>
-      </div>
-      <div>
-        <strong data-i18n="job_cfg_threshold">Điểm chuẩn đạt</strong>
-        <span>{% if job.qualified_threshold is not none %}{{ job.qualified_threshold }}/100{% else %}<span data-i18n="job_cfg_unset">Chưa đặt</span>{% endif %}</span>
-      </div>
-      <div>
-        <strong data-i18n="job_cfg_autoclose">Tự đóng khi đủ</strong>
-        <span>{% if job.close_when_qualified and job.qualified_target %}{{ job.qualified_target }} <span data-i18n="job_cfg_cv_target">CV đạt</span>{% else %}<span data-i18n="job_cfg_off">Không bật</span>{% endif %}</span>
+        <strong data-i18n="job_cfg_quota">Số CV tối đa</strong>
+        <span>{% if job.max_submissions %}<span class="quota-current">{{ submissions|length }}</span>/{{ job.max_submissions }} <span data-i18n="apply_quota_unit">hồ sơ</span>{% else %}<span class="quota-current">{{ submissions|length }}</span>/<span data-i18n="apply_quota_unlimited">Không giới hạn</span> <span data-i18n="apply_quota_unit">hồ sơ</span>{% endif %}</span>
       </div>
     </div>
 
@@ -94,14 +145,18 @@
     <div class="split-panels split-panels-single" style="margin-bottom:24px">
       <!-- PANEL TRÁI: JD ĐÃ CHUẨN HÓA (HỖ TRỢ VIEW TRỰC QUAN & JSON SCHEMA) -->
       <div class="card panel">
-        <div class="panel-head">
+        <div class="panel-head" style="align-items:center">
           <div>
-            <h2 data-i18n="job_jd_input_title">Cấu hình yêu cầu JD (JD input)</h2>
-            <p class="muted" data-i18n="job_jd_input_desc">Chuẩn hóa cấu trúc theo Schema v1.0 phục vụ so khớp tự động.</p>
+            <h2 data-i18n="job_jd_input_title" style="margin:0">Cấu hình yêu cầu JD</h2>
           </div>
-          <span class="tag" style="{% if jd.validation_status == 'valid' %}background:#ecfdf5;color:#047857{% else %}background:#fef2f2;color:#b91c1c{% endif %}">
-            {{ jd.validation_status or 'pending' }}
-          </span>
+          <div class="segmented-control" role="tablist" aria-label="Chế độ xem JD">
+            <button type="button" class="segmented-btn jd-view-tab active" id="tab-jd-visual" onclick="switchJdView('visual')" role="tab" aria-selected="true" aria-pressed="true" data-i18n="job_tab_visual">
+              Xem tiêu chí
+            </button>
+            <button type="button" class="segmented-btn jd-view-tab" id="tab-jd-advanced" onclick="switchJdView('advanced')" role="tab" aria-selected="false" aria-pressed="false" data-i18n="job_tab_advanced">
+              Chỉnh sửa cấu hình
+            </button>
+          </div>
         </div>
 
         {% if jd.validation_error %}
@@ -112,70 +167,43 @@
 
         {% if jd.validation_status == 'blocked' %}
         <form method="post" action="/jobs/{{ job.id }}/retry-jd" style="margin-bottom:14px">
-          <button class="btn light">Thử chuẩn hóa lại JD (Retry extraction)</button>
+          <button class="btn light" data-i18n="job_retry_jd">Thử chuẩn hóa lại JD</button>
         </form>
         {% endif %}
 
         {% if jd.validation_status == 'valid' and not job.jd_confirmed %}
         <div class="notice" style="margin-bottom:14px">Hãy kiểm tra JSON chuẩn hóa trước khi đăng job.</div>
         <form method="post" action="/jobs/{{ job.id }}/confirm-jd" style="margin-bottom:14px">
-          <button class="btn primary" type="submit">Xác nhận JD đã chuẩn hóa</button>
+          <button class="btn primary" type="submit" data-i18n="job_confirm_jd">Xác nhận JD đã chuẩn hóa</button>
         </form>
         {% endif %}
 
-        <!-- NÚT CHUYỂN CHẾ ĐỘ XEM TRỰC QUAN / JSON -->
-        <div style="display:flex;align-items:center;gap:8px;margin-bottom:12px;border-bottom:1px solid #e2e8f0;padding-bottom:10px">
-          <button type="button" class="btn light jd-view-tab active" id="tab-jd-visual" onclick="switchJdView('visual')" style="padding:4px 12px;font-size:12.5px" data-i18n="job_tab_visual">
-            Trực quan
-          </button>
-          <button type="button" class="btn light jd-view-tab" id="tab-jd-json" onclick="switchJdView('json')" style="padding:4px 12px;font-size:12.5px" data-i18n="job_tab_json">
-            JSON Schema gốc
-          </button>
-        </div>
-
         <!-- CHẾ ĐỘ XEM TRỰC QUAN: TÓM TẮT TIÊU CHÍ NĂNG LỰC -->
-        <div id="jd-view-visual" style="min-height:190px;max-height:270px;overflow-y:auto;padding-right:4px">
-          {% if jd.normalized and (jd.normalized.must_have.skills or jd.normalized.must_have.tools or jd.normalized.must_have.min_years_experience or jd.normalized.must_have.education) %}
-            <div style="display:flex;flex-direction:column;gap:12px;font-size:13px">
-              {% if jd.normalized.must_have.min_years_experience %}
-              <div>
-                <strong style="color:#475569" data-i18n="apply_group_exp">Kinh nghiệm yêu cầu:</strong>
-                <span style="font-weight:600;color:#1e293b;margin-left:6px"><span data-i18n="apply_exp_min">Tối thiểu</span> {{ jd.normalized.must_have.min_years_experience }} <span data-i18n="apply_exp_years">năm</span></span>
-              </div>
-              {% endif %}
-
-              {% if jd.normalized.must_have.skills %}
-              <div>
-                <strong style="color:#475569;display:block;margin-bottom:4px" data-i18n="apply_group_skills">Kỹ năng chuyên môn:</strong>
-                <ul style="margin:0;padding-left:18px;color:#334155;line-height:1.5">
-                  {% for s in jd.normalized.must_have.skills %}
-                  <li>{{ s }}</li>
-                  {% endfor %}
-                </ul>
-              </div>
-              {% endif %}
-
-              {% if jd.normalized.must_have.tools %}
-              <div>
-                <strong style="color:#475569;display:block;margin-bottom:6px" data-i18n="apply_group_tools">Công cụ & Công nghệ:</strong>
-                <div style="display:flex;flex-wrap:wrap;gap:6px">
-                  {% for t in jd.normalized.must_have.tools %}
-                  <span style="background:#eff6ff;color:#2563eb;border:1px solid #bfdbfe;padding:2px 8px;border-radius:6px;font-size:12px;font-weight:600">{{ t }}</span>
-                  {% endfor %}
-                </div>
-              </div>
-              {% endif %}
-
-              {% if jd.normalized.must_have.education %}
-              <div>
-                <strong style="color:#475569;display:block;margin-bottom:4px" data-i18n="apply_group_edu">Học vấn / Bằng cấp:</strong>
-                <ul style="margin:0;padding-left:18px;color:#334155;line-height:1.5">
-                  {% for e in jd.normalized.must_have.education %}
-                  <li>{{ e }}</li>
-                  {% endfor %}
-                </ul>
-              </div>
-              {% endif %}
+        <div id="jd-view-visual" style="padding-right:4px">
+          {% if jd.normalized and jd.normalized.must_have is defined and jd.normalized.nice_to_have is defined %}
+            {% set must_have = jd.normalized.must_have %}
+            {% set nice_to_have = jd.normalized.nice_to_have %}
+            {% if jd.normalized.job_profile.target_level %}
+            <div class="jd-profile-meta"><span data-i18n="job_target_level">Cấp bậc mục tiêu</span><div class="jd-requirement-tags"><span>{{ jd.normalized.job_profile.target_level }}</span></div></div>
+            {% endif %}
+            <div class="jd-requirement-priorities">
+              {% for priority_title, priority_key, group in [('Tiêu chí bắt buộc', 'apply_must_have', must_have), ('Tiêu chí ưu tiên', 'apply_nice_to_have', nice_to_have)] %}
+                {% set has_items = group.experience_requirements or group.skills or group.tools or group.education or group.certifications or group.languages or group.project_domains %}
+                {% if has_items %}
+                <section class="jd-priority-block">
+                  <h3 data-i18n="{{ priority_key }}">{{ priority_title }}</h3>
+                  <div class="jd-requirement-groups">
+                    {% if group.experience_requirements %}<div class="jd-requirement-category"><strong data-i18n="weight_axis_experience">Kinh nghiệm làm việc</strong><div class="jd-requirement-tags">{% for item in group.experience_requirements %}<span>{{ item.label }}{% if item.minimum_years is not none %} · <span data-i18n="apply_exp_min">Tối thiểu</span> {{ item.minimum_duration_label }}{% endif %}{% if item.experience_scope == 'overall' %} · <span data-i18n="apply_exp_scope_overall">Tổng kinh nghiệm</span>{% elif item.experience_scope == 'evidence_scoped' %} · <span data-i18n="apply_exp_scope_related">Kinh nghiệm liên quan</span>{% endif %}</span>{% endfor %}</div></div>{% endif %}
+                    {% if group.skills %}<div class="jd-requirement-category"><strong data-i18n="weight_axis_skills">Kỹ năng chuyên môn</strong><div class="jd-requirement-tags">{% for item in group.skills %}<span>{{ item }}</span>{% endfor %}</div></div>{% endif %}
+                    {% if group.tools %}<div class="jd-requirement-category"><strong data-i18n="weight_axis_tools">Công cụ và công nghệ</strong><div class="jd-requirement-tags">{% for item in group.tools %}<span>{{ item }}</span>{% endfor %}</div></div>{% endif %}
+                    {% if group.education %}<div class="jd-requirement-category"><strong data-i18n="cat_education">Học vấn</strong><div class="jd-requirement-tags">{% for item in group.education %}<span>{{ item }}</span>{% endfor %}</div></div>{% endif %}
+                    {% if group.certifications %}<div class="jd-requirement-category"><strong data-i18n="cat_certifications">Chứng chỉ</strong><div class="jd-requirement-tags">{% for item in group.certifications %}<span>{{ item }}</span>{% endfor %}</div></div>{% endif %}
+                    {% if group.languages %}<div class="jd-requirement-category"><strong data-i18n="weight_axis_languages">Ngoại ngữ</strong><div class="jd-requirement-tags">{% for item in group.languages %}<span>{{ item }}</span>{% endfor %}</div></div>{% endif %}
+                    {% if group.project_domains %}<div class="jd-requirement-category"><strong data-i18n="cat_projects">Lĩnh vực và dự án</strong><div class="jd-requirement-tags">{% for item in group.project_domains %}<span>{{ item }}</span>{% endfor %}</div></div>{% endif %}
+                  </div>
+                </section>
+                {% endif %}
+              {% endfor %}
             </div>
           {% else %}
             <p class="muted" style="font-size:13px;padding:24px 0;text-align:center" data-i18n="job_no_extracted_criteria">
@@ -184,57 +212,156 @@
           {% endif %}
         </div>
 
-        <!-- CHẾ ĐỘ XEM RAW JSON DÀNH CHO KIỂM ĐỊNH SCHEMA -->
-        <div id="jd-view-json" style="display:none">
-          <pre class="json-box" style="max-height:260px;margin:0">{{ jd.normalized|tojson(indent=2) if jd.normalized else 'Chưa có dữ liệu JD JSON hợp lệ.' }}</pre>
+        <!-- CẤU HÌNH JOB NGAY TRÊN TRANG CHI TIẾT -->
+        <div id="jd-view-advanced" style="display:none">
+          <form id="job-advanced-settings" method="post" action="/jobs/{{ job.id }}/edit" class="job-advanced-form">
+            <input type="hidden" name="version" value="{{ job.version or 1 }}">
+            <div class="field"><label for="advanced-job-title">Tên vị trí</label><input id="advanced-job-title" name="title" value="{{ job.title }}" required></div>
+            <div class="field"><label for="advanced-job-description">Mô tả hiển thị cho ứng viên</label><textarea id="advanced-job-description" name="description">{{ job_display_description }}</textarea></div>
+            {% if jd.source_type == 'structured' %}
+            <h3>Yêu cầu theo từng trường</h3>
+            {% set experience_parts = experience_duration_parts(jd.fields.min_years_experience) %}
+            <div class="split">
+              <div class="field"><label for="advanced-job-role">Vị trí chuyên môn</label><input id="advanced-job-role" name="role" value="{{ jd.fields.role or '' }}"></div>
+              <div class="field">
+                <p class="experience-duration-title" data-i18n="f_exp_label">Kinh nghiệm tối thiểu</p>
+                <input type="hidden" name="min_years_experience" data-experience-value>
+                <div class="experience-duration-controls">
+                  <label for="advanced-experience-years" data-i18n="f_exp_year">Năm</label>
+                  <label for="advanced-experience-months" data-i18n="f_exp_month">Tháng</label>
+                  <select id="advanced-experience-years" data-experience-years aria-label="Số năm kinh nghiệm">
+                    {% for year in range(0, 51) %}<option value="{{ year }}" {% if experience_parts.years == year %}selected{% endif %}>{{ year }}</option>{% endfor %}
+                  </select>
+                  <select id="advanced-experience-months" data-experience-months aria-label="Số tháng kinh nghiệm">
+                    {% for month in range(0, 12) %}<option value="{{ month }}" {% if experience_parts.months == month %}selected{% endif %}>{{ month }}</option>{% endfor %}
+                  </select>
+                </div>
+                <small class="muted" data-i18n="f_exp_help">Ví dụ: chọn 2 năm và 5 tháng. Để 0 năm, 0 tháng nếu JD không yêu cầu kinh nghiệm.</small>
+              </div>
+            </div>
+            <div class="split"><div class="field"><label for="advanced-job-skills">Kỹ năng chuyên môn</label><input id="advanced-job-skills" name="skills" value="{{ jd.fields.skills|join(', ') }}"></div><div class="field"><label for="advanced-job-tools">Công cụ và công nghệ</label><input id="advanced-job-tools" name="tools" value="{{ jd.fields.tools|join(', ') }}"></div></div>
+            <div class="split"><div class="field"><label for="advanced-job-education">Học vấn</label><input id="advanced-job-education" name="education" value="{{ jd.fields.education|join(', ') }}"></div><div class="field"><label for="advanced-job-certifications">Chứng chỉ</label><input id="advanced-job-certifications" name="certifications" value="{{ jd.fields.certifications|join(', ') }}"></div></div>
+            <div class="field"><label for="advanced-job-languages">Ngoại ngữ</label><input id="advanced-job-languages" name="languages" value="{{ jd.fields.languages|join(', ') }}"></div>
+            {% else %}
+            <div class="field"><label for="advanced-job-jd-text">Nội dung JD gốc</label><textarea id="advanced-job-jd-text" name="jd_text">{{ jd.raw_text or '' }}</textarea><small class="muted">Khi lưu nội dung JD, hệ thống sẽ chuẩn hóa và kiểm tra lại.</small></div>
+            {% endif %}
+            {% set weights = jd.normalized.weights if jd.normalized and jd.normalized.weights else default_weights %}
+            <p class="muted">Thay đổi tỷ trọng chỉ áp dụng cho CV nộp sau khi lưu. Hồ sơ đã chấm giữ nguyên điểm và phiên bản JD trước đó.</p>
+            {{ jd_weight_editor(weights) }}
+            <section class="intake-config-panel" aria-labelledby="advanced-intake-title">
+              <div class="intake-config-heading">
+                <h3 id="advanced-intake-title">Cài đặt nhận CV</h3>
+                <p>Thiết lập thời gian nhận hồ sơ, giới hạn số lượng và điều kiện tự động dừng tuyển.</p>
+              </div>
+              <div class="intake-settings-grid">
+                <div class="field"><label for="advanced-open-at">Bắt đầu nhận CV</label><input id="advanced-open-at" name="open_at" type="datetime-local" value="{{ datetime_local_value(job.open_at) }}"></div>
+                <div class="field"><label for="advanced-close-at">Hạn nộp CV</label><input id="advanced-close-at" name="close_at" type="datetime-local" value="{{ datetime_local_value(job.close_at) }}"></div>
+                <div class="field"><label for="advanced-max-submissions">Số CV tối đa</label><input id="advanced-max-submissions" name="max_submissions" type="number" min="1" max="100" value="{{ job.max_submissions or '' }}"><small class="muted">Tối đa 100 CV cho mỗi job.</small></div>
+                <div class="field"><label for="advanced-qualified-target">Số CV đạt để tự đóng</label><input id="advanced-qualified-target" name="qualified_target" type="number" min="1" placeholder="Ví dụ: 10 (để trống nếu không giới hạn)" value="{{ job.qualified_target or '' }}"></div>
+              </div>
+            </section>
+            <button class="btn primary intake-save-button" type="submit">Lưu cấu hình Job</button>
+          </form>
         </div>
       </div>
 
     </div>
 
     <!-- DANH SÁCH ỨNG VIÊN ĐÃ NỘP HỒ SƠ -->
-    <div class="card panel" style="padding:28px">
+    <div class="card panel" id="candidate-list" style="padding:28px">
       <div class="panel-head" style="align-items:center">
         <div>
-          <h2 data-i18n="job_candidates_title">Hồ sơ ứng viên ẩn danh (Blind Reviews)</h2>
-          <p class="muted" data-i18n="job_candidates_desc">Danh sách hồ sơ xếp hạng theo mức độ phù hợp năng lực với JD.</p>
+          <h2 data-i18n="job_candidates_title">Hồ sơ ứng viên ẩn danh</h2>
         </div>
-        <span class="status" id="processing-summary" style="font-size:13px;padding:6px 12px" aria-live="polite">
-          {{ qualified_count }} <span data-i18n="job_qualified_badge">CV đạt chuẩn</span> · tự động cập nhật
-        </span>
       </div>
 
       <!-- BỘ LỌC ỨNG VIÊN ĐỒNG BỘ SỐ ĐẾM -->
-      <div class="filter-group">
-        <button type="button" class="filter-btn active" onclick="filterCandidates('all')">
-          <span data-i18n="job_filter_all">Tất cả</span> ({{ submissions|length }})
+      {% if submissions|length > 0 %}
+      <div class="candidate-controls-row">
+      <div class="filter-group" id="candidate-filter-bar" role="group" aria-label="Lọc theo trạng thái">
+        <button type="button" class="filter-btn active" data-filter="all" aria-pressed="true" onclick="filterCandidates('all')">
+          <span data-i18n="job_filter_all">Tất cả</span> <span class="filter-count">{{ submissions|length }}</span>
         </button>
-        <button type="button" class="filter-btn" onclick="filterCandidates('scored')">
-          <span data-i18n="job_filter_scored">Đã chấm điểm</span> ({{ scored_count }})
+        <button type="button" class="filter-btn" data-filter="scored" aria-pressed="false" onclick="filterCandidates('scored')">
+          <span data-i18n="job_filter_scored">Đã chấm xong</span> <span class="filter-count">{{ scored_count }}</span>
         </button>
-        <button type="button" class="filter-btn" onclick="filterCandidates('unscored')">
-          <span data-i18n="job_filter_unscored">Chờ chấm điểm</span> ({{ unscored_count }})
+        <button type="button" class="filter-btn" data-filter="errors" aria-pressed="false" onclick="filterCandidates('errors')">
+          <span data-i18n="job_filter_errors">Lỗi xử lý</span> <span class="filter-count">{{ error_count }}</span>
+        </button>
+        <button type="button" class="filter-btn" data-filter="marked" aria-pressed="false" onclick="filterCandidates('marked')">
+          <span data-i18n="job_filter_marked">Đã đánh dấu</span> <span class="filter-count">{{ marked_count }}</span>
         </button>
       </div>
+      <div class="candidate-sort-controls">
+        <label for="custom-period-trigger" data-i18n="job_period_label">Thời gian nộp</label>
+        <div class="custom-period-dropdown" id="custom-period-dropdown">
+          <button type="button"
+                  class="custom-period-trigger"
+                  id="custom-period-trigger"
+                  aria-haspopup="listbox"
+                  aria-expanded="false"
+                  aria-label="Lọc ứng viên theo thời gian nộp">
+            <span class="period-label" id="custom-period-current" data-i18n="job_period_all">Mọi lúc</span>
+            <span class="period-chevron" aria-hidden="true">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="6 9 12 15 18 9"></polyline>
+              </svg>
+            </span>
+          </button>
+          <div class="custom-period-menu" id="custom-period-menu" role="listbox" aria-labelledby="custom-period-trigger">
+            <div class="custom-period-option is-selected" role="option" tabindex="0" data-value="all">
+              <span class="option-text" data-i18n="job_period_all">Mọi lúc</span>
+            </div>
+            <div class="custom-period-option" role="option" tabindex="0" data-value="day">
+              <span class="option-text" data-i18n="job_period_day">Ngày</span>
+            </div>
+            <div class="custom-period-option" role="option" tabindex="0" data-value="week">
+              <span class="option-text" data-i18n="job_period_week">Tuần</span>
+            </div>
+            <div class="custom-period-option" role="option" tabindex="0" data-value="month">
+              <span class="option-text" data-i18n="job_period_month">Tháng</span>
+            </div>
+            <div class="custom-period-option" role="option" tabindex="0" data-value="year">
+              <span class="option-text" data-i18n="job_period_year">Năm</span>
+            </div>
+          </div>
+        </div>
+        <select id="candidate-period-filter" class="candidate-period-select" style="display:none" aria-hidden="true" tabindex="-1" onchange="filterCandidatePeriod(this.value)">
+          <option value="all" data-i18n="job_period_all" selected>Mọi lúc</option>
+          <option value="day" data-i18n="job_period_day">Ngày</option>
+          <option value="week" data-i18n="job_period_week">Tuần</option>
+          <option value="month" data-i18n="job_period_month">Tháng</option>
+          <option value="year" data-i18n="job_period_year">Năm</option>
+        </select>
+      </div>
+      </div>
+      {% endif %}
 
       <!-- DANH SÁCH ỨNG VIÊN -->
-      <div id="candidate-list-wrapper">
+      <div id="candidate-list-wrapper" class="candidate-list">
         {% for candidate in submissions %}
-        <div class="candidate-row candidate-item" data-application-id="{{ candidate.id }}" data-status="{{ candidate.status }}" data-scored="{{ 'true' if candidate.score is not none else 'false' }}">
+        <div class="candidate-row candidate-item" data-application-id="{{ candidate.id }}" data-status="{{ candidate.status }}" data-score="{{ candidate.score if candidate.score is not none else '' }}" data-created-at="{{ candidate.created_at }}" data-marked="{{ 'true' if candidate.shortlisted else 'false' }}">
           <div>
-            <strong style="font-size:16px;color:#1e293b">Ứng viên #{{ candidate.id[:8] }}</strong>
+            <div class="candidate-name-row">
+              <strong style="font-size:16px;color:#1e293b" data-i18n-candidate-id="{{ candidate.id[:8] }}">Ứng viên #{{ candidate.id[:8] }}</strong>
+              <form method="post" action="/candidates/{{ candidate.id }}/mark" class="candidate-mark-form">
+                <button type="submit" name="marked" value="{{ '0' if candidate.shortlisted else '1' }}" class="candidate-mark-button{% if candidate.shortlisted %} is-marked{% endif %}" aria-label="{{ 'Bỏ đánh dấu' if candidate.shortlisted else 'Đánh dấu' }}" aria-pressed="{{ 'true' if candidate.shortlisted else 'false' }}">
+                  {% if candidate.shortlisted %}<span data-i18n="job_marked_candidate">Đã đánh dấu</span>{% else %}<span data-i18n="job_mark_candidate">Đánh dấu</span>{% endif %}
+                </button>
+              </form>
+            </div>
             <div class="muted" style="margin-top:4px;font-size:13px">
               <span class="tag candidate-status-tag" style="padding:3px 8px;font-size:11px">{{ candidate.status|upper }}</span>
-              {% if candidate.possible_duplicate %}<span class="tag" style="padding:3px 8px;font-size:11px;background:#fff7ed;color:#9a3412">Cần kiểm tra trùng CV</span>{% endif %}
+              {% if candidate.possible_duplicate %}<span class="tag" style="padding:3px 8px;font-size:11px;background:#fff7ed;color:#9a3412" data-i18n="job_duplicate_check">Cần kiểm tra trùng CV</span>{% endif %}
               · <span data-i18n="job_submitted_at">Nộp lúc:</span> {{ display_datetime(candidate.created_at) if display_datetime else candidate.created_at }}
             </div>
             <div class="candidate-processing" aria-label="Tiến trình xử lý CV">
-              <span class="candidate-processing-label">Tiến trình:</span>
+              <span class="candidate-processing-label" data-i18n="job_pipeline_label">Tiến trình:</span>
               <div class="candidate-processing-steps">
-                <span data-stage="1">Tiếp nhận</span>
-                <span data-stage="2">Che PII</span>
-                <span data-stage="3">Trích xuất</span>
-                <span data-stage="4">Chấm điểm</span>
+                <span data-stage="1" data-i18n="cand_step1_title">Tiếp nhận</span>
+                <span data-stage="2" data-i18n="cand_step2_title">Khử nhận dạng</span>
+                <span data-stage="3" data-i18n="cand_step3_title">Trích xuất</span>
+                <span data-stage="4" data-i18n="job_step4_score">Chấm điểm</span>
               </div>
               <span class="candidate-processing-current"></span>
             </div>
@@ -248,7 +375,7 @@
                 <span class="tag" style="background:#f1f5f9;color:#64748b" data-i18n="job_waiting_score">Chờ chấm điểm</span>
               {% endif %}
             </span>
-            <a class="btn light" href="/candidates/{{ candidate.id }}" style="font-size:13px;padding:8px 16px" data-i18n="job_review_btn">
+            <a class="btn review-candidate-button" href="/candidates/{{ candidate.id }}" data-i18n="job_review_btn">
               Đánh giá hồ sơ
             </a>
           </div>
@@ -292,28 +419,30 @@
   <footer class="app-footer">
     <div class="container app-footer-inner">
       <span>© 2026 – 2027 CV Anonymizer · KLTN Khoa học Máy tính – ĐH Công Nghiệp TP.HCM</span>
-      <span class="muted" data-i18n="footer_runtime_status">Mô hình nghiên cứu vận hành cục bộ (Local Offline Prototype)</span>
+      <span class="muted" data-i18n="footer_runtime_status">Mô hình nghiên cứu vận hành cục bộ</span>
     </div>
   </footer>
 
   <script>
-    // Chuyển đổi tab xem JD Trực quan / JSON Schema
+    // Chuyển đổi giữa xem tiêu chí JD và chỉnh sửa cấu hình
     function switchJdView(mode) {
       const visualTab = document.getElementById('tab-jd-visual');
-      const jsonTab = document.getElementById('tab-jd-json');
+      const advancedTab = document.getElementById('tab-jd-advanced');
       const visualView = document.getElementById('jd-view-visual');
-      const jsonView = document.getElementById('jd-view-json');
-      if (mode === 'visual') {
-        visualTab.classList.add('active');
-        jsonTab.classList.remove('active');
-        visualView.style.display = 'block';
-        jsonView.style.display = 'none';
-      } else {
-        visualTab.classList.remove('active');
-        jsonTab.classList.add('active');
-        visualView.style.display = 'none';
-        jsonView.style.display = 'block';
-      }
+      const advancedView = document.getElementById('jd-view-advanced');
+      const showVisual = mode === 'visual';
+      visualTab.classList.toggle('active', showVisual);
+      advancedTab.classList.toggle('active', !showVisual);
+      visualTab.setAttribute('aria-pressed', String(showVisual));
+      advancedTab.setAttribute('aria-pressed', String(!showVisual));
+      visualTab.setAttribute('aria-selected', String(showVisual));
+      advancedTab.setAttribute('aria-selected', String(!showVisual));
+      visualView.style.display = showVisual ? 'block' : 'none';
+      advancedView.style.display = showVisual ? 'none' : 'block';
+    }
+
+    if (new URLSearchParams(window.location.search).get('view') === 'advanced') {
+      switchJdView('advanced');
     }
 
     // Xử lý sao chép link nộp CV
@@ -333,17 +462,48 @@
     const CANDIDATES_PER_PAGE = 8;
     let currentCandFilter = 'all';
     let currentCandPage = 1;
+    let currentCandPeriod = 'all';
+    let currentCandSort = 'score';
+    const CANDIDATE_ERROR_STATES = new Set(['EXTRACT_FAILED', 'SCORING_FAILED', 'REVIEW_REQUIRED']);
+    function candidateScore(row) {
+      const value = Number(row.dataset.score);
+      return row.dataset.score !== '' && Number.isFinite(value) ? value : null;
+    }
+
+    function syncCandidateFilterCounts() {
+      const rows = Array.from(document.querySelectorAll('.candidate-item'));
+      const scores = rows.map(candidateScore);
+      const isComplete = (row, score) => row.dataset.status === 'DONE' && score !== null;
+      const isError = row => CANDIDATE_ERROR_STATES.has(row.dataset.status);
+      const counts = {
+        all: rows.length,
+        scored: rows.filter((row, index) => isComplete(row, scores[index])).length,
+        errors: rows.filter(isError).length,
+        marked: rows.filter(row => row.dataset.marked === 'true').length,
+      };
+      document.querySelectorAll('.filter-btn[data-filter]').forEach(button => {
+        const count = button.querySelector('.filter-count');
+        if (count && counts[button.dataset.filter] !== undefined) count.textContent = counts[button.dataset.filter];
+      });
+    }
 
     function renderCandidatePagination() {
       const allItems = Array.from(document.querySelectorAll('.candidate-item'));
       if (allItems.length === 0) return;
 
+      const periodStart = candidatePeriodStart(currentCandPeriod);
       const filtered = allItems.filter(item => {
-        const isScored = item.getAttribute('data-scored') === 'true';
-        if (currentCandFilter === 'scored') return isScored;
-        if (currentCandFilter === 'unscored') return !isScored;
+        const isComplete = item.dataset.status === 'DONE' && candidateScore(item) !== null;
+        const isError = CANDIDATE_ERROR_STATES.has(item.dataset.status);
+        if (currentCandFilter === 'scored') return isComplete;
+        if (currentCandFilter === 'errors') return isError;
+        if (currentCandFilter === 'marked') return item.dataset.marked === 'true';
         return true;
-      });
+      }).filter(item => {
+        if (!periodStart) return true;
+        const createdAt = Date.parse(item.dataset.createdAt || '');
+        return Number.isFinite(createdAt) && createdAt >= periodStart.getTime();
+      }).sort(compareCandidateRows);
 
       const totalItems = filtered.length;
       const totalPages = Math.max(1, Math.ceil(totalItems / CANDIDATES_PER_PAGE));
@@ -384,10 +544,53 @@
       }
     }
 
+    function candidatePeriodStart(period) {
+      if (period === 'all') return null;
+      const now = new Date();
+      const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      if (period === 'week') {
+        const daysSinceMonday = (start.getDay() + 6) % 7;
+        start.setDate(start.getDate() - daysSinceMonday);
+      } else if (period === 'month') {
+        start.setDate(1);
+      } else if (period === 'year') {
+        start.setMonth(0, 1);
+      }
+      return start;
+    }
+
+    function compareCandidateRows(left, right) {
+      if (currentCandSort === 'date') {
+        const leftDate = Date.parse(left.dataset.createdAt || '') || 0;
+        const rightDate = Date.parse(right.dataset.createdAt || '') || 0;
+        return rightDate - leftDate;
+      }
+      const leftScore = candidateScore(left);
+      const rightScore = candidateScore(right);
+      if (leftScore === null && rightScore !== null) return 1;
+      if (rightScore === null && leftScore !== null) return -1;
+      if (leftScore !== rightScore) {
+        return rightScore - leftScore;
+      }
+      const leftDate = Date.parse(left.dataset.createdAt || '') || 0;
+      const rightDate = Date.parse(right.dataset.createdAt || '') || 0;
+      return rightDate - leftDate;
+    }
+
+    function filterCandidatePeriod(period) {
+      currentCandPeriod = period;
+      currentCandSort = period === 'all' ? 'score' : 'date';
+      renderCandidatePagination();
+    }
+
     function filterCandidates(type) {
       currentCandFilter = type;
       currentCandPage = 1;
-      document.querySelectorAll('.filter-btn').forEach(btn => btn.classList.remove('active'));
+      document.querySelectorAll('.filter-btn[data-filter]').forEach(btn => {
+        const isActive = btn.dataset.filter === type;
+        btn.classList.toggle('active', isActive);
+        btn.setAttribute('aria-pressed', String(isActive));
+      });
       if (window.event && window.event.currentTarget) {
         window.event.currentTarget.classList.add('active');
       }
@@ -408,16 +611,16 @@
 
     // Trạng thái được worker cập nhật trong khi CV đang xử lý.
     const PROCESSING_STATES = {
-      RECEIVED: { step: 1, label: 'Đã tiếp nhận' },
-      ANONYMIZING: { step: 2, label: 'Đang che PII' },
-      ANONYMIZED: { step: 2, label: 'Đã che PII' },
-      EXTRACTING: { step: 3, label: 'Đang trích xuất' },
-      EXTRACTED: { step: 3, label: 'Đã trích xuất' },
-      SCORING: { step: 4, label: 'Đang chấm điểm' },
-      DONE: { step: 4, label: 'Đã hoàn tất' },
-      EXTRACT_FAILED: { step: 3, label: 'Lỗi trích xuất', failed: true },
-      SCORING_FAILED: { step: 4, label: 'Lỗi chấm điểm', failed: true },
-      REVIEW_REQUIRED: { step: 4, label: 'Cần kiểm tra thủ công', failed: true },
+      RECEIVED: { step: 1, label: 'Đã tiếp nhận', i18n: 'cand_step1_status' },
+      ANONYMIZING: { step: 2, label: 'Đang khử nhận dạng', i18n: 'cand_step2_status' },
+      ANONYMIZED: { step: 2, label: 'Đã khử nhận dạng', i18n: 'cand_step2_done' },
+      EXTRACTING: { step: 3, label: 'Đang trích xuất', i18n: 'cand_step3_status' },
+      EXTRACTED: { step: 3, label: 'Đã trích xuất', i18n: 'cand_step3_done' },
+      SCORING: { step: 4, label: 'Đang chấm điểm', i18n: 'cand_step4_status' },
+      DONE: { step: 4, label: 'Đã hoàn tất', i18n: 'cand_step5_status' },
+      EXTRACT_FAILED: { step: 3, label: 'Lỗi trích xuất', failed: true, i18n: 'cand_step3_failed' },
+      SCORING_FAILED: { step: 4, label: 'Lỗi chấm điểm', failed: true, i18n: 'cand_step4_failed' },
+      REVIEW_REQUIRED: { step: 4, label: 'Cần kiểm tra thủ công', failed: true, i18n: 'cand_review_req' },
     };
 
     function createTextElement(tagName, className, text) {
@@ -427,10 +630,27 @@
       return element;
     }
 
+    function syncCandidateMarkButton(row, isMarked) {
+      const button = row.querySelector('.candidate-mark-button');
+      if (!button) return;
+      button.value = isMarked ? '0' : '1';
+      button.setAttribute('aria-pressed', String(isMarked));
+      button.classList.toggle('is-marked', isMarked);
+      const isEnglish = document.documentElement.lang === 'en';
+      button.setAttribute('aria-label', isMarked
+        ? (isEnglish ? 'Remove mark' : 'Bỏ đánh dấu')
+        : (isEnglish ? 'Mark candidate' : 'Đánh dấu'));
+      const label = createTextElement('span', '', isMarked
+        ? (isEnglish ? 'Marked' : 'Đã đánh dấu')
+        : (isEnglish ? 'Mark candidate' : 'Đánh dấu'));
+      label.dataset.i18n = isMarked ? 'job_marked_candidate' : 'job_mark_candidate';
+      button.replaceChildren(label);
+    }
+
     function updateCandidateProcessing(row, status, score) {
       const state = PROCESSING_STATES[status] || { step: 1, label: status || 'Đang xử lý' };
       row.dataset.status = status || 'RECEIVED';
-      row.dataset.scored = score === null || score === undefined ? 'false' : 'true';
+      row.dataset.score = score === null || score === undefined ? '' : String(score);
 
       const statusTag = row.querySelector('.candidate-status-tag');
       if (statusTag) statusTag.textContent = status || 'RECEIVED';
@@ -443,7 +663,17 @@
       });
 
       const currentLabel = row.querySelector('.candidate-processing-current');
-      if (currentLabel) currentLabel.textContent = state.label;
+      if (currentLabel) {
+        if (state.i18n) {
+          currentLabel.setAttribute('data-i18n', state.i18n);
+          const lang = document.documentElement.lang || 'vi';
+          const dict = (typeof I18N_CACHE !== 'undefined' && I18N_CACHE[lang]) || {};
+          currentLabel.textContent = dict[state.i18n] || state.label;
+        } else {
+          currentLabel.textContent = state.label;
+        }
+      }
+      syncCandidateFilterCounts();
 
       const scoreSlot = row.querySelector('.candidate-score');
       if (scoreSlot) {
@@ -451,6 +681,10 @@
         if (score === null || score === undefined) {
           const waiting = createTextElement('span', 'tag', 'Chờ chấm điểm');
           waiting.style.cssText = 'background:#f1f5f9;color:#64748b';
+          waiting.setAttribute('data-i18n', 'job_waiting_score');
+          const lang = document.documentElement.lang || 'vi';
+          const dict = (typeof I18N_CACHE !== 'undefined' && I18N_CACHE[lang]) || {};
+          waiting.textContent = dict['job_waiting_score'] || 'Chờ chấm điểm';
           scoreSlot.appendChild(waiting);
         } else {
           scoreSlot.appendChild(createTextElement('span', 'score-pill', `${score}/100`));
@@ -458,15 +692,34 @@
       }
     }
 
-    function updateProcessingSummary(applications) {
-      const summary = document.getElementById('processing-summary');
-      if (!summary) return;
-      const completed = applications.filter(app => app.status === 'DONE').length;
-      const needAttention = applications.filter(app => PROCESSING_STATES[app.status]?.failed).length;
-      summary.textContent = needAttention
-        ? `${needAttention} hồ sơ cần kiểm tra · tự động cập nhật`
-        : `${completed} hồ sơ đã hoàn tất · tự động cập nhật`;
+    function updateCandidateListTitles(targetLang) {
+      const lang = (typeof targetLang === 'string' && (targetLang === 'vi' || targetLang === 'en'))
+        ? targetLang
+        : (typeof getCurrentLang === 'function' ? getCurrentLang() : (localStorage.getItem('cv_anonymizer_lang') || 'vi'));
+      const isEn = lang === 'en';
+      const prefix = isEn ? 'Candidate #' : 'Ứng viên #';
+
+      document.querySelectorAll('[data-i18n-candidate-id], .candidate-name-row strong').forEach(el => {
+        const cid = el.getAttribute('data-i18n-candidate-id')
+          || (el.textContent.match(/#[a-f0-9]{6,8}/i) ? el.textContent.match(/#[a-f0-9]{6,8}/i)[0].replace('#', '') : '');
+        if (cid) {
+          el.textContent = prefix + cid;
+        }
+      });
     }
+
+    window.addEventListener('languagechange', (e) => {
+      const targetLang = e.detail?.lang;
+      if (typeof applyDynamicElements === 'function') {
+        applyDynamicElements(targetLang || (typeof getCurrentLang === 'function' ? getCurrentLang() : 'vi'));
+      }
+      updateCandidateListTitles(targetLang);
+      document.querySelectorAll('.candidate-item').forEach((row) => {
+        const scoreText = row.querySelector('.score-pill')?.textContent || '';
+        const score = scoreText ? Number(scoreText.replace('/100', '')) : null;
+        updateCandidateProcessing(row, row.dataset.status, Number.isFinite(score) ? score : null);
+      });
+    });
 
     async function refreshCandidateProcessing() {
       try {
@@ -475,6 +728,11 @@
         });
         if (!response.ok) return;
         const payload = await response.json();
+        const statusSelect = document.querySelector('.job-status-form select[name="status"]');
+        if (statusSelect && payload.job_status && payload.job_status !== statusSelect.value) {
+          window.location.reload();
+          return;
+        }
         const applications = payload.applications || [];
         const rows = new Map(Array.from(document.querySelectorAll('.candidate-item')).map(row => [row.dataset.applicationId, row]));
 
@@ -484,16 +742,168 @@
         }
         applications.forEach(app => {
           const row = rows.get(app.application_id);
-          if (row) updateCandidateProcessing(row, app.status, app.score);
+          if (row) {
+            row.dataset.marked = app.marked ? 'true' : 'false';
+            syncCandidateMarkButton(row, Boolean(app.marked));
+            updateCandidateProcessing(row, app.status, app.score);
+          }
         });
-        updateProcessingSummary(applications);
+        syncCandidateFilterCounts();
+        document.querySelectorAll('.quota-current').forEach(el => {
+          el.textContent = applications.length;
+        });
         renderCandidatePagination();
+        updateCandidateListTitles();
       } catch (_) {
         // Giữ giao diện hiện tại khi mạng tạm thời không phản hồi.
       }
     }
 
+    function syncStatusSelectColor(selectEl) {
+      if (!selectEl) return;
+      selectEl.dataset.status = selectEl.value;
+      ['open', 'draft', 'closed', 'archived'].forEach(s => {
+        selectEl.classList.toggle('status-select-' + s, selectEl.value === s);
+      });
+    }
+
+    function initCustomStatusDropdown() {
+      const dropdown = document.getElementById('custom-status-dropdown');
+      if (!dropdown) return;
+      const trigger = document.getElementById('custom-status-trigger');
+      const hiddenSelect = document.getElementById('job-status-select');
+      const form = document.getElementById('job-status-form');
+
+      function closeMenu() {
+        dropdown.classList.remove('is-open');
+        trigger.setAttribute('aria-expanded', 'false');
+      }
+
+      function openMenu() {
+        const periodDrop = document.getElementById('custom-period-dropdown');
+        if (periodDrop) periodDrop.classList.remove('is-open');
+        dropdown.classList.add('is-open');
+        trigger.setAttribute('aria-expanded', 'true');
+      }
+
+      trigger.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (dropdown.classList.contains('is-open')) {
+          closeMenu();
+        } else {
+          openMenu();
+        }
+      });
+
+      document.addEventListener('click', (e) => {
+        if (!dropdown.contains(e.target)) {
+          closeMenu();
+        }
+      });
+
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && dropdown.classList.contains('is-open')) {
+          closeMenu();
+          trigger.focus();
+        }
+      });
+
+      dropdown.querySelectorAll('.custom-status-option').forEach(option => {
+        function chooseOption() {
+          const val = option.dataset.value;
+          if (hiddenSelect) {
+            hiddenSelect.value = val;
+          }
+          closeMenu();
+          if (form) {
+            form.submit();
+          }
+        }
+        option.addEventListener('click', chooseOption);
+        option.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            chooseOption();
+          }
+        });
+      });
+    }
+
+    function initCustomPeriodDropdown() {
+      const dropdown = document.getElementById('custom-period-dropdown');
+      if (!dropdown) return;
+      const trigger = document.getElementById('custom-period-trigger');
+      const currentLabel = document.getElementById('custom-period-current');
+      const hiddenSelect = document.getElementById('candidate-period-filter');
+
+      function closeMenu() {
+        dropdown.classList.remove('is-open');
+        trigger.setAttribute('aria-expanded', 'false');
+      }
+
+      function openMenu() {
+        const statusDrop = document.getElementById('custom-status-dropdown');
+        if (statusDrop) statusDrop.classList.remove('is-open');
+        dropdown.classList.add('is-open');
+        trigger.setAttribute('aria-expanded', 'true');
+      }
+
+      trigger.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (dropdown.classList.contains('is-open')) {
+          closeMenu();
+        } else {
+          openMenu();
+        }
+      });
+
+      document.addEventListener('click', (e) => {
+        if (!dropdown.contains(e.target)) {
+          closeMenu();
+        }
+      });
+
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && dropdown.classList.contains('is-open')) {
+          closeMenu();
+          trigger.focus();
+        }
+      });
+
+      dropdown.querySelectorAll('.custom-period-option').forEach(option => {
+        function chooseOption() {
+          const val = option.dataset.value;
+          dropdown.querySelectorAll('.custom-period-option').forEach(opt => {
+            opt.classList.toggle('is-selected', opt === option);
+          });
+          const optionTextEl = option.querySelector('.option-text');
+          if (optionTextEl && currentLabel) {
+            currentLabel.textContent = optionTextEl.textContent;
+            const i18nKey = optionTextEl.getAttribute('data-i18n');
+            if (i18nKey) {
+              currentLabel.setAttribute('data-i18n', i18nKey);
+            }
+          }
+          if (hiddenSelect) {
+            hiddenSelect.value = val;
+          }
+          closeMenu();
+          filterCandidatePeriod(val);
+        }
+        option.addEventListener('click', chooseOption);
+        option.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            chooseOption();
+          }
+        });
+      });
+    }
+
     document.addEventListener('DOMContentLoaded', () => {
+      initCustomStatusDropdown();
+      initCustomPeriodDropdown();
+      updateCandidateListTitles();
       document.querySelectorAll('.candidate-item').forEach((row) => {
         const scoreText = row.querySelector('.score-pill')?.textContent || '';
         const score = scoreText ? Number(scoreText.replace('/100', '')) : null;
@@ -516,6 +926,6 @@
     </div>
   </aside>
 
-  <script src="/static/i18n.js"></script>
+  <script src="/static/i18n.js?v=20261118-candidate-toggle"></script>
 </body>
 </html>

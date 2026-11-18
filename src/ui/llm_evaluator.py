@@ -2,8 +2,8 @@
 
 Tuân thủ nghiêm ngặt:
 - CV Schema: cv.schema.json (docs/modules/02-extract.md - 7 nhóm trường chuẩn)
-- JD Schema: jd.schema.json (6 tiêu chí: skills, tools, experience, projects/project_domains, education_certifications, languages)
-- Level Rubric: Khung cấp bậc chuẩn doanh nghiệp JDO GROUP (Fresher, Junior, Intermediate, Senior, Leader, Manager, Head)
+- JD Schema: jd.schema.json (requirements[] for skills, tools, experience, projects, education, certifications and languages)
+- Level Rubric: Khung năng lực ứng viên tham khảo (Fresher, Junior, Intermediate, Senior, Leader, Manager, Head)
 
 Hỗ trợ 3 nhà cung cấp:
 - Google Gemini (Gemini 2.0 Flash, Gemini 1.5 Flash, hoặc model tùy chỉnh)
@@ -41,28 +41,30 @@ CORE_CRITERIA = (
 PROMPT_SYSTEM = """Bạn là chuyên gia thẩm định hồ sơ kỹ thuật và tuyển dụng nhân sự cấp cao.
 Nhiệm vụ của bạn là đối chiếu thông tin giữa:
 1. Hồ sơ ứng viên đã ẩn danh (CV JSON tuân thủ chuẩn cv.schema.json):
-   - candidate_profile (target_role, total_years_experience, summary)
-   - education (degree, major, institution [SCHOOL], gpa, years)
-   - work_experience (company [ORGANIZATION], role, project_name, overview, start/end_date, technologies, responsibilities)
-   - personal_projects (name, role, overview, start/end_date, technologies, responsibilities)
+   - candidate_profile (target_role, total_years_experience)
+   - education (degree, major, gpa, years)
+   - work_experience (role, start/end_date, responsibilities)
+   - projects (source_type, role, domain, technologies, responsibilities)
    - skills (technical_skills, tools, languages)
    - certifications (name, issuer, year, score)
    - uncertain_fields (các trường chưa chắc chắn từ bước trích xuất)
 2. Bản mô tả công việc (JD JSON tuân thủ chuẩn jd.schema.json):
-   - must_have (skills, tools, min_years_experience, education, certifications, languages, project_domains)
-   - nice_to_have (skills, tools, education, certifications, languages, project_domains)
+   - job_profile (title, role, target_level)
+   - requirements[] (criterion, priority and type-specific threshold)
    - weights (trọng số 6 tiêu chí cốt lõi)
 3. Khung tiêu chuẩn cấp bậc công ty (Level Rubric JSON):
    - Các cấp bậc: FRESHER (L0), JUNIOR (L1), INTERMEDIATE (L1.3), SENIOR (L2), LEADER (L3), MANAGER (L4), HEAD (L5)
    - Tuân thủ quy tắc ánh xạ và suy luận nghiệp vụ (cv_derivation_rules):
-     + Kinh nghiệm: So khớp total_years_experience với derived_years.
+     + Kinh nghiệm: So khớp total_years_experience với derived_years như bằng chứng hỗ trợ, không xác nhận số giờ công nội bộ.
      + Dự án: Phân loại theo thời lượng (ngắn hạn: dưới 6 tháng, trung hạn: 6 đến 12 tháng, dài hạn: trên 12 tháng). Dự án thiếu ngày chỉ tính vào tổng dự án, không tự gán trung/dài hạn.
-     + Quy mô đội ngũ (team_size): Ưu tiên dự án ứng viên giữ vai trò quản lý/dẫn dắt; nếu thiếu bằng chứng trả về not_evidenced, không trừ điểm hạ cấp.
+     + Quy mô đội ngũ (team_size): Chỉ dùng khi CV nêu vai trò quản lý/dẫn dắt; nếu thiếu bằng chứng trả về not_evidenced, không trừ điểm hạ cấp.
+     + Ngoại ngữ: Chỉ đánh giá IELTS/TOEIC khi CV ghi rõ loại kỳ thi và điểm số; cận trên của band không phải điểm trần.
 
 Lưu ý nghiệp vụ đặc thù:
-- Tiêu chí 'projects' trong đánh giá đối chiếu trực tiếp với 'project_domains' trong JD và các dự án trong 'personal_projects' + 'work_experience' của CV.
+- Tiêu chí 'projects' đối chiếu các requirement có criterion=projects với `projects[]` của CV.
 - Chỉ đánh giá dựa trên bằng chứng kỹ thuật có trong CV, không suy đoán dữ liệu thiếu.
 - Bỏ qua các thông tin mềm không có bằng chứng kỹ thuật.
+- candidate_level chỉ là estimated_level tham khảo, không phải quyết định tuyển dụng hoặc xác nhận cấp bậc nội bộ.
 
 BẮT BUỘC: Chỉ trả về một đối tượng JSON duy nhất theo đúng cấu trúc sau, không kèm bất kỳ giải thích, lời chào hay markdown code fence:
 {
@@ -107,363 +109,200 @@ BẮT BUỘC: Chỉ trả về một đối tượng JSON duy nhất theo đúng
 
 
 def get_default_level_rubric() -> Dict[str, Any]:
-    """Khung cấp bậc chuẩn kỹ thuật doanh nghiệp dựa trên chính sách JDO2025WP001."""
-    rubric_file = Path(__file__).resolve().parents[2] / "data" / "rubrics" / "rubric_jdo_levels.json"
-    if rubric_file.exists():
-        try:
-            with open(rubric_file, "r", encoding="utf-8") as f:
-                data = json.load(f)
-                if "levels" not in data and "ranking_levels" in data:
-                    data["levels"] = data["ranking_levels"]
-                return data
-        except Exception:
-            pass
-
-    fallback = {
-    "schema_version": "1.0",
-    "rubric_id": "JDO_GROUP_LEVEL_RUBRIC_2025",
-    "rubric_metadata": {
-        "rubric_type": "CONDENSED_ENTRY_THRESHOLD",
-        "document_source": {
-            "document_code": "JDO2025WP001",
-            "document_title": "Chính sách Phúc lợi & Khung tiêu chuẩn năng lực nhân sự",
-            "organization": "JDO GROUP",
-            "effective_year": 2025
-        },
-        "rule_of_evaluation": {
-            "entry_threshold_rule": "Mỗi cấp bậc lấy điều kiện của Phân cấp 1 (Sub-level 1) làm ngưỡng tối thiểu để bước vào cấp. Các tiêu chí nâng cao thuộc phân cấp 2 hoặc 3 được coi là định hướng phát triển, không phải điều kiện tiên quyết bắt buộc đồng thời.",
-            "rounding_rule": "Số năm quy đổi từ số giờ làm việc chuẩn (derived_years = min_hours / 2080) được làm tròn nửa lên (Round Half Up) chính xác 2 chữ số thập phân (ví dụ: 6.500h / 2.080 = 3,125 làm tròn thành 3,13 năm; 16.500h / 2.080 = 7,9327 làm tròn thành 7,93 năm)."
-        },
-        "excluded_levels": [
-            {
-                "title": "Principal",
-                "reason": "Xuất hiện tại trang 2, 13, 28 trong văn bản JDO2025WP001 nhưng là lộ trình chuyên gia độc lập (Individual Contributor track), không thuộc khung cấp bậc quản lý / kỹ thuật bậc thang tiêu chuẩn từ Cấp 0 đến Cấp 5 của đợt tuyển dụng này."
-            },
-            {
-                "title": "C Level",
-                "reason": "Văn bản gốc JDO2025WP001 ghi chú 'C Level, tài liệu riêng', thuộc quy chế quản trị và bổ nhiệm riêng của Ban Giám đốc, không nằm trong tài liệu này."
-            }
-        ],
-        "cv_derivation_rules": {
-            "experience_rule": {
-                "cv_source_field": "candidate_profile.total_years_experience.value",
-                "formula": "candidate_profile.total_years_experience.value >= derived_years",
-                "precision_and_tolerance_policy": "Nếu hệ thống trích xuất CV áp dụng bước nhảy làm tròn 0,5 năm (0.5-year step rounding: 1.0, 1.5, 2.0...), áp dụng dung sai một chiều có lợi cho ứng viên: (total_years_experience.value + 0.25) >= derived_years. Nếu hệ thống trích xuất ra số thực chính xác dựa trên mốc thời gian (ví dụ 1.58 năm trong file gold), so sánh trực tiếp không dùng dung sai bước nhảy.",
-                "note": "Dung sai +0.25 là chính sách khoan dung 1 chiều có lợi cho ứng viên nhằm bù trừ độ lệch bước làm tròn 0,5 năm."
-            },
-            "project_count_and_scale_rule": {
-                "cv_source_fields": [
-                    "work_experience[].projects[]",
-                    "personal_projects[]"
-                ],
-                "project_role_source": {
-                    "work_projects": "Lấy từ work_experience[].role tại vị trí làm việc tương ứng",
-                    "personal_projects": "Lấy từ personal_projects[].role"
+    """Load the safe, versioned candidate competency framework."""
+    rubric_file = (
+        Path(__file__).resolve().parents[2]
+        / "data"
+        / "rubrics"
+        / "candidate-level-framework.json"
+    )
+    try:
+        with open(rubric_file, "r", encoding="utf-8") as file:
+            data = json.load(file)
+        if not isinstance(data, dict) or not isinstance(data.get("ranking_levels"), list):
+            raise ValueError("Candidate level framework has an invalid structure.")
+        data["levels"] = data["ranking_levels"]
+        return data
+    except (OSError, ValueError, json.JSONDecodeError):
+        # The built-in fallback contains only generic, non-sensitive criteria.
+        fallback = {
+            "rubric_id": "CANDIDATE_LEVEL_FRAMEWORK",
+            "rubric_metadata": {
+                "rubric_type": "CANDIDATE_COMPETENCY_REFERENCE",
+                "assessment_scope": {
+                    "result_label": "estimated_level",
+                    "advisory_only": True,
                 },
-                "evidence_sufficiency": "Dự án được tính là có bằng chứng hợp lệ khi có tên dự án (name hoặc project_name) và có ít nhất một trong hai trường: technologies (danh sách không rỗng) hoặc responsibilities (danh sách không rỗng).",
-                "duration_calculation": "duration_months = (end_date.year - start_date.year) * 12 + (end_date.month - start_date.month). Nếu is_current: true hoặc end_date: null tại công việc hiện tại, lấy ngày đánh giá hiện tại.",
-                "project_scale_classification": {
-                    "research_group_operational_definition_note": "Định nghĩa quy mô dự án theo thời lượng (ngắn hạn: dưới 6 tháng, trung hạn: từ 6 đến 12 tháng, dài hạn: trên 12 tháng) là định nghĩa nghiệp vụ bổ sung của nhóm nghiên cứu nhằm phục vụ tính toán tự động, không thuộc nội dung văn bản gốc JDO2025WP001.",
-                    "short_term": "duration_months < 6",
-                    "medium_term": "duration_months >= 6 và duration_months <= 12",
-                    "long_term": "duration_months > 12"
+                "rule_of_evaluation": {
+                    "evidence_rule": (
+                        "Missing evidence is not a failure and must not be inferred."
+                    ),
+                    "decision_rule": (
+                        "The job description determines the CV-JD fit score; "
+                        "estimated level is advisory only."
+                    ),
                 },
-                "counting_functions": {
-                    "total_projects_completed": "Đếm toàn bộ các dự án hợp lệ thỏa mãn điều kiện đủ bằng chứng.",
-                    "count_medium_term_projects": "Đếm các dự án hợp lệ có duration_months nằm trong khoảng [6, 12].",
-                    "count_long_term_projects": "Đếm các dự án hợp lệ có duration_months > 12."
+                "cv_derivation_rules": {
+                    "experience_rule": {
+                        "cv_source_field": "candidate_profile.total_years_experience.value",
+                        "comparison": "Compare directly with derived_years.",
+                    },
+                    "project_count_and_scale_rule": {
+                        "cv_source_fields": ["projects[]"],
+                        "missing_date_policy": (
+                            "Do not infer project duration or completion when dates are missing."
+                        ),
+                    },
+                    "team_size_rule": {
+                        "cv_source_fields": ["projects[].team_size", "projects[].role"],
+                        "aggregation": (
+                            "Use team size only when the project role demonstrates leadership."
+                        ),
+                    },
+                    "language_certificate_rule": {
+                        "score_type_requirement": (
+                            "Require an explicit IELTS or TOEIC test type and numeric score."
+                        ),
+                    },
                 },
-                "missing_date_policy": "Nếu dự án thiếu start_date hoặc end_date, chỉ tính vào total_projects_completed, không tự gán vào nhóm trung hạn hoặc dài hạn (chính sách fail-closed, an toàn đóng).",
-                "cross_department_policy": "Từ khóa nhận diện dự án liên phòng ban: ['liên phòng ban', 'liên bộ phận', 'cross-department', 'cross-functional', 'đa bộ phận']. Yêu cầu dự án liên phòng ban không dùng làm bộ lọc cứng (hard filter) loại trừ hồ sơ mà chuyển sang thẩm định định tính trong phỏng vấn."
             },
-            "team_size_rule": {
-                "cv_source_fields": [
-                    "work_experience[].projects[].team_size",
-                    "personal_projects[].team_size"
-                ],
-                "path_correction_note": "team_size nằm ở cấp project (work_experience[].projects[].team_size), không nằm ở cấp work_experience.",
-                "two_step_aggregation_algorithm": [
-                    "Bước 1 (Ưu tiên vai trò quản lý): Lọc các dự án mà vai trò (role) của ứng viên chứa từ khóa dẫn dắt/quản lý: ['lead', 'leader', 'quản lý', 'trưởng nhóm', 'tech lead', 'team lead', 'manager', 'pm', 'project manager']. Nếu có các dự án này với team_size hợp lệ (> 0), lấy giá trị max(team_size) trong nhóm này làm candidate_team_size.",
-                    "Bước 2 (Fallback - Toàn bộ dự án): Nếu không có dự án nào có vai trò quản lý chứa team_size, lấy max(team_size) trên toàn bộ các dự án có khai báo.",
-                    "Bước 3 (Thiếu bằng chứng): Nếu toàn bộ các dự án đều có team_size là null hoặc không khai báo, trả về trạng thái 'not_evidenced', không gán bằng 0, không trừ điểm hạ cấp và đưa vào câu hỏi phỏng vấn cần xác minh."
-                ]
-            }
+            "ranking_levels": [
+                {
+                    "level_id": "L0_FRESHER",
+                    "rank_order": 0,
+                    "sub_level": "Fresher 1",
+                    "title": "Fresher",
+                    "cv_scorable_criteria": {
+                        "min_hours": None,
+                        "derived_years": None,
+                        "min_team_size": None,
+                        "min_projects_completed": None,
+                        "language_certificate": {
+                            "assessment_mode": "minimum_score_only_with_explicit_test_type",
+                            "ielts_min": 3.0,
+                            "ielts_max": 4.0,
+                            "toeic_min": 225,
+                            "toeic_max": 405,
+                        },
+                    },
+                },
+                {
+                    "level_id": "L1_JUNIOR",
+                    "rank_order": 1,
+                    "sub_level": "Junior 1",
+                    "title": "Junior",
+                    "cv_scorable_criteria": {
+                        "min_hours": 5200,
+                        "derived_years": 2.5,
+                        "min_team_size": None,
+                        "min_projects_completed": None,
+                        "language_certificate": {
+                            "assessment_mode": "minimum_score_only_with_explicit_test_type",
+                            "ielts_min": 4.0,
+                            "ielts_max": 5.0,
+                            "toeic_min": 405,
+                            "toeic_max": 600,
+                        },
+                    },
+                },
+                {
+                    "level_id": "L1_INTERMEDIATE",
+                    "rank_order": 2,
+                    "sub_level": "Intermediate 1",
+                    "title": "Intermediate",
+                    "cv_scorable_criteria": {
+                        "min_hours": 6500,
+                        "derived_years": 3.13,
+                        "min_team_size": None,
+                        "min_projects_completed": None,
+                        "minimum_medium_term_project_evidence": 1,
+                        "project_scale": "medium_term",
+                        "language_certificate": {
+                            "assessment_mode": "minimum_score_only_with_explicit_test_type",
+                            "ielts_min": 5.0,
+                            "ielts_max": 6.0,
+                            "toeic_min": 600,
+                            "toeic_max": 750,
+                        },
+                    },
+                },
+                {
+                    "level_id": "L2_SENIOR",
+                    "rank_order": 3,
+                    "sub_level": "Senior 1",
+                    "title": "Senior",
+                    "cv_scorable_criteria": {
+                        "min_hours": 16500,
+                        "derived_years": 7.93,
+                        "min_team_size": 8,
+                        "min_projects_completed": None,
+                        "min_projects_managed": 4,
+                        "project_scale": "medium_term",
+                        "language_certificate": {
+                            "assessment_mode": "minimum_score_only_with_explicit_test_type",
+                            "ielts_min": 6.0,
+                            "ielts_max": 6.5,
+                            "toeic_min": 750,
+                            "toeic_max": 850,
+                        },
+                    },
+                },
+                {
+                    "level_id": "L3_LEADER",
+                    "rank_order": 4,
+                    "sub_level": "Leader 1",
+                    "title": "Leader",
+                    "cv_scorable_criteria": {
+                        "min_hours": None,
+                        "derived_years": None,
+                        "min_team_size": 20,
+                        "min_projects_completed": 0,
+                        "minimum_cross_department_project_evidence": 2,
+                        "language_certificate": {
+                            "assessment_mode": "minimum_score_only_with_explicit_test_type",
+                            "ielts_min": 6.5,
+                            "ielts_max": 7.0,
+                            "toeic_min": None,
+                            "toeic_max": None,
+                        },
+                    },
+                },
+                {
+                    "level_id": "L4_MANAGER",
+                    "rank_order": 5,
+                    "sub_level": "Manager 1",
+                    "title": "Manager",
+                    "cv_scorable_criteria": {
+                        "min_hours": None,
+                        "derived_years": None,
+                        "min_team_size": None,
+                        "min_projects_completed": None,
+                        "language_certificate": {
+                            "assessment_mode": "minimum_score_only_with_explicit_test_type",
+                            "ielts_min": 7.5,
+                            "ielts_max": 8.0,
+                            "toeic_min": None,
+                            "toeic_max": None,
+                        },
+                    },
+                },
+                {
+                    "level_id": "L5_HEAD",
+                    "rank_order": 6,
+                    "sub_level": "Head 1",
+                    "title": "Head of Department",
+                    "cv_scorable_criteria": {
+                        "min_hours": None,
+                        "derived_years": None,
+                        "min_team_size": None,
+                        "min_projects_completed": None,
+                        "language_certificate": None,
+                    },
+                },
+            ],
         }
-    },
-    "ranking_levels": [
-        {
-            "level_id": "L0_FRESHER",
-            "company_rank": "Cấp 0",
-            "sub_level": "Fresher 1",
-            "title": "Fresher",
-            "cv_scorable_criteria": {
-                "min_hours": 0,
-                "derived_years": 0.0,
-                "source_page": 3,
-                "min_team_size": 0,
-                "min_projects_completed": 0,
-                "language_certificate": {
-                    "source_page": 3,
-                    "ielts_min": 3.0,
-                    "ielts_max": 4.0,
-                    "toeic_min": 225,
-                    "toeic_max": 405
-                }
-            },
-            "internal_kpi": {
-                "scorable_from_cv": False,
-                "items": [
-                    {
-                        "criterion": "Tỷ lệ phát sinh lỗi dưới 3%",
-                        "source_page": 5
-                    },
-                    {
-                        "criterion": "Đạt 3 văn hóa lõi và ghi nhớ 5 nguyên tắc công ty",
-                        "source_page": 5
-                    }
-                ]
-            },
-            "qualitative_reference": [
-                "Hiểu yêu cầu công việc và hoàn thành công việc đúng thời hạn (trang 3)"
-            ]
-        },
-        {
-            "level_id": "L1_JUNIOR",
-            "company_rank": "Cấp 1",
-            "sub_level": "Junior 1",
-            "title": "Junior",
-            "cv_scorable_criteria": {
-                "min_hours": 5200,
-                "derived_years": 2.5,
-                "source_page": 5,
-                "min_team_size": 0,
-                "min_projects_completed": 0,
-                "language_certificate": {
-                    "source_page": 5,
-                    "ielts_min": 4.0,
-                    "ielts_max": 5.0,
-                    "toeic_min": 405,
-                    "toeic_max": 600
-                }
-            },
-            "internal_kpi": {
-                "scorable_from_cv": False,
-                "items": [
-                    {
-                        "criterion": "Tỷ lệ hoàn thành trước hạn đạt 35% và không trễ hạn liên tiếp 6 tháng",
-                        "source_page": 6
-                    },
-                    {
-                        "criterion": "Đạt đánh giá văn hóa L1 định kỳ 6 tháng một lần",
-                        "source_page": 6
-                    }
-                ]
-            },
-            "qualitative_reference": [
-                "Có khả năng làm việc độc lập tại các dự án nhỏ (trang 6, trang 23)",
-                "Đủ năng lực tham gia hoàn thành ít nhất 2 dự án trung hạn ở mốc Junior 3 (trang 7)"
-            ]
-        },
-        {
-            "level_id": "L1_INTERMEDIATE",
-            "company_rank": "Cấp 1",
-            "sub_level": "Intermediate 1",
-            "title": "Intermediate",
-            "cv_scorable_criteria": {
-                "min_hours": 6500,
-                "derived_years": 3.13,
-                "source_page": 8,
-                "min_team_size": 0,
-                "min_team_size_advanced": 3,
-                "advanced_team_size_source_page": 8,
-                "min_projects_completed": 1,
-                "project_scale": "medium_term",
-                "project_source_page": 8,
-                "language_certificate": {
-                    "source_page": 7,
-                    "ielts_min": 5.0,
-                    "ielts_max": 6.0,
-                    "toeic_min": 600,
-                    "toeic_max": 750
-                }
-            },
-            "internal_kpi": {
-                "scorable_from_cv": False,
-                "items": [
-                    {
-                        "criterion": "Tỷ lệ phát sinh lỗi dưới 2%",
-                        "source_page": 9
-                    },
-                    {
-                        "criterion": "Giải quyết trên 90% vấn đề chuyên môn phát sinh",
-                        "source_page": 10
-                    },
-                    {
-                        "criterion": "Hiệu suất công việc tối thiểu 100% trong 3 kỳ liên tiếp",
-                        "source_page": 10
-                    }
-                ]
-            },
-            "qualitative_reference": [
-                "Có khả năng hoàn thành độc lập 1 dự án trung hạn hoặc đóng góp hiệu quả vào dự án nhóm (trang 8)",
-                "Đủ năng lực quản lý ít nhất 3 thành viên ở mốc Intermediate 2 (trang 8) hoặc 6 thành viên ở mốc Intermediate 3 (trang 9)"
-            ]
-        },
-        {
-            "level_id": "L2_SENIOR",
-            "company_rank": "Cấp 2",
-            "sub_level": "Senior 1",
-            "title": "Senior",
-            "cv_scorable_criteria": {
-                "min_hours": 16500,
-                "derived_years": 7.93,
-                "source_page": 11,
-                "min_team_size": 8,
-                "team_size_source_page": 11,
-                "min_projects_completed": 4,
-                "project_scale": "medium_term",
-                "project_source_page": 11,
-                "language_certificate": {
-                    "source_page": 11,
-                    "ielts_min": 6.0,
-                    "ielts_max": 6.5,
-                    "toeic_min": 750,
-                    "toeic_max": 850
-                }
-            },
-            "internal_kpi": {
-                "scorable_from_cv": False,
-                "items": [
-                    {
-                        "criterion": "Tỷ lệ phát sinh lỗi trong công việc dưới 1%",
-                        "source_page": 11
-                    },
-                    {
-                        "criterion": "Đạt đánh giá văn hóa L2 định kỳ 6 tháng một lần",
-                        "source_page": 11
-                    }
-                ]
-            },
-            "qualitative_reference": [
-                "Quản lý ít nhất 8 thành viên ở mốc Senior 1 (trang 11), 10 thành viên ở Senior 2 (trang 12), 15 thành viên ở Senior 3 (trang 12)",
-                "Hoàn thành quản lý ít nhất 4 dự án trung hạn ở Senior 1 (trang 11) và 6 dự án ở Senior 2 (trang 12)"
-            ]
-        },
-        {
-            "level_id": "L3_LEADER",
-            "company_rank": "Cấp 3",
-            "sub_level": "Leader 1",
-            "title": "Leader",
-            "cv_scorable_criteria": {
-                "min_hours": None,
-                "derived_years": None,
-                "hours_note": "File gốc không quy định số giờ cho cấp Leader",
-                "min_team_size": 20,
-                "team_size_source_page": 14,
-                "min_projects_completed": 0,
-                "language_certificate": {
-                    "source_page": 14,
-                    "ielts_min": 6.5,
-                    "ielts_max": 7.0,
-                    "toeic_min": None,
-                    "toeic_max": None
-                }
-            },
-            "internal_kpi": {
-                "scorable_from_cv": False,
-                "items": [
-                    {
-                        "criterion": "Nhóm do Leader quản lý vượt hiệu suất 120%",
-                        "source_page": 29
-                    },
-                    {
-                        "criterion": "Đạt đánh giá văn hóa L3 định kỳ 6 tháng một lần",
-                        "source_page": 14
-                    }
-                ]
-            },
-            "qualitative_reference": [
-                "Đạt kết quả xuất sắc trong ít nhất 2 dự án liên phòng ban (trang 14) - thẩm định định tính trong phỏng vấn",
-                "Quản lý nhóm lớn ít nhất 20 thành viên (trang 14) hoặc quản lý cùng lúc nhiều nhóm nhỏ đa chức năng (trang 15)"
-            ]
-        },
-        {
-            "level_id": "L4_MANAGER",
-            "company_rank": "Cấp 4",
-            "sub_level": "Manager 1",
-            "title": "Manager",
-            "cv_scorable_criteria": {
-                "min_hours": None,
-                "derived_years": None,
-                "hours_note": "File gốc không quy định số giờ cho cấp Manager",
-                "min_team_size": None,
-                "team_size_note": "Mốc vào cấp Manager 1 không quy định số lượng nhân sự cứng; mốc 50 thành viên là tiêu chuẩn nâng cao thuộc phân cấp Manager 2 (trang 17)",
-                "min_projects_completed": 0,
-                "language_certificate": {
-                    "source_page": 16,
-                    "ielts_min": 7.5,
-                    "ielts_max": 8.0,
-                    "toeic_min": None,
-                    "toeic_max": None
-                }
-            },
-            "internal_kpi": {
-                "scorable_from_cv": False,
-                "items": [
-                    {
-                        "criterion": "Phòng ban đạt hiệu quả vượt 130% hiệu suất",
-                        "source_page": 31
-                    },
-                    {
-                        "criterion": "Đạt đánh giá văn hóa L4 định kỳ 6 tháng một lần",
-                        "source_page": 16
-                    }
-                ]
-            },
-            "qualitative_reference": [
-                "Quản lý nhóm lớn ít nhất 50 thành viên ở mốc Manager 2 (trang 17)",
-                "Chịu trách nhiệm quản lý các chỉ số con người, vận hành và tài chính (trang 16)"
-            ]
-        },
-        {
-            "level_id": "L5_HEAD",
-            "company_rank": "Cấp 5",
-            "sub_level": "Head 1",
-            "title": "Head of Department",
-            "cv_scorable_criteria": {
-                "min_hours": None,
-                "derived_years": None,
-                "hours_note": "File gốc không quy định số giờ cho cấp Head of Department",
-                "min_team_size": None,
-                "team_size_note": "Mốc vào cấp Head 1 quản lý toàn bộ phòng ban, không quy định số nhân sự cứng; mốc 100 thành viên là tiêu chuẩn nâng cao thuộc phân cấp H2 (trang 18)",
-                "min_projects_completed": 0,
-                "language_certificate": None,
-                "language_note": "File gốc không quy định dải điểm ngoại ngữ tại tiêu đề trang 18"
-            },
-            "internal_kpi": {
-                "scorable_from_cv": False,
-                "items": [
-                    {
-                        "criterion": "Bộ phận đạt xuất sắc trong kỳ báo cáo năm",
-                        "source_page": 33
-                    },
-                    {
-                        "criterion": "Đạt đánh giá văn hóa L5 định kỳ 6 tháng một lần",
-                        "source_page": 18
-                    }
-                ]
-            },
-            "qualitative_reference": [
-                "Quản lý nhóm lớn ít nhất 100 thành viên ở mốc H2 (trang 18)",
-                "Quản lý toàn bộ hoạt động của phòng ban, giám sát kết quả và quản lý ngân sách dài hạn (trang 18)"
-            ]
-        }
-    ]
-    }
-    # Keep the API contract identical whether the private rubric file is
-    # present on a workstation or the safe built-in fallback is used in CI.
-    fallback["levels"] = fallback["ranking_levels"]
-    return fallback
+        fallback["levels"] = fallback["ranking_levels"]
+        return fallback
 
 
 def extract_clean_json(raw_text: str) -> Dict[str, Any]:
@@ -560,13 +399,28 @@ def _filter_rubric_for_model(rubric_data: Dict[str, Any]) -> Dict[str, Any]:
         clean_c_crit = {
             "min_hours": c_crit.get("min_hours"),
             "derived_years": c_crit.get("derived_years"),
+            "experience_assessment": c_crit.get("experience_assessment"),
+            "hours_note": c_crit.get("hours_note"),
             "min_team_size": c_crit.get("min_team_size"),
             "min_projects_completed": c_crit.get("min_projects_completed", 0),
+            "min_projects_managed": c_crit.get("min_projects_managed"),
+            "minimum_medium_term_project_evidence": c_crit.get(
+                "minimum_medium_term_project_evidence"
+            ),
+            "minimum_cross_department_project_evidence": c_crit.get(
+                "minimum_cross_department_project_evidence"
+            ),
+            "project_evidence_note": c_crit.get("project_evidence_note"),
+            "cross_department_assessment": c_crit.get("cross_department_assessment"),
             "project_scale": c_crit.get("project_scale"),
         }
         lang = c_crit.get("language_certificate")
         if isinstance(lang, dict):
             clean_c_crit["language_certificate"] = {
+                "assessment_mode": lang.get("assessment_mode"),
+                "upper_boundary_interpretation": lang.get(
+                    "upper_boundary_interpretation"
+                ),
                 "ielts_min": lang.get("ielts_min"),
                 "ielts_max": lang.get("ielts_max"),
                 "toeic_min": lang.get("toeic_min"),
@@ -583,7 +437,7 @@ def _filter_rubric_for_model(rubric_data: Dict[str, Any]) -> Dict[str, Any]:
         })
 
     return {
-        "rubric_id": rubric_data.get("rubric_id", "JDO_GROUP_LEVEL_RUBRIC_2025"),
+        "rubric_id": rubric_data.get("rubric_id", "CANDIDATE_LEVEL_FRAMEWORK"),
         "rubric_rules": clean_metadata,
         "ranking_levels": clean_levels,
     }
@@ -600,7 +454,6 @@ def _build_user_prompt(
             "total_years_experience": cv_data.get("candidate_profile", {}).get(
                 "total_years_experience"
             ),
-            "summary": cv_data.get("candidate_profile", {}).get("summary"),
         },
         "skills": {
             "technical_skills": cv_data.get("skills", {}).get("technical_skills", []),
@@ -611,23 +464,18 @@ def _build_user_prompt(
         "work_experience": [
             {
                 "role": exp.get("role"),
-                "company": exp.get("company"),
-                "project_name": exp.get("project_name"),
-                "projects": exp.get("projects", []),
-                "team_size": exp.get("team_size"),
-                "overview": exp.get("overview"),
                 "start_date": exp.get("start_date"),
                 "end_date": exp.get("end_date"),
                 "is_current": exp.get("is_current"),
-                "technologies": exp.get("technologies", []),
                 "responsibilities": exp.get("responsibilities", []),
             }
             for exp in cv_data.get("work_experience", [])
             if isinstance(exp, dict)
         ],
-        "personal_projects": [
+        "projects": [
             {
-                "name": proj.get("name"),
+                "source_type": proj.get("source_type"),
+                "label": proj.get("label"),
                 "role": proj.get("role"),
                 "team_size": proj.get("team_size"),
                 "overview": proj.get("overview"),
@@ -636,7 +484,7 @@ def _build_user_prompt(
                 "technologies": proj.get("technologies", []),
                 "responsibilities": proj.get("responsibilities", []),
             }
-            for proj in cv_data.get("personal_projects", [])
+            for proj in cv_data.get("projects", [])
             if isinstance(proj, dict)
         ],
         "certifications": cv_data.get("certifications", []),
@@ -645,25 +493,8 @@ def _build_user_prompt(
 
     # Bóc tách JD theo chuẩn jd.schema.json
     clean_jd = {
-        "title": jd_data.get("title"),
-        "role": jd_data.get("role"),
-        "must_have": {
-            "skills": jd_data.get("must_have", {}).get("skills", []),
-            "tools": jd_data.get("must_have", {}).get("tools", []),
-            "min_years_experience": jd_data.get("must_have", {}).get("min_years_experience"),
-            "education": jd_data.get("must_have", {}).get("education", []),
-            "certifications": jd_data.get("must_have", {}).get("certifications", []),
-            "languages": jd_data.get("must_have", {}).get("languages", []),
-            "project_domains": jd_data.get("must_have", {}).get("project_domains", []),
-        },
-        "nice_to_have": {
-            "skills": jd_data.get("nice_to_have", {}).get("skills", []),
-            "tools": jd_data.get("nice_to_have", {}).get("tools", []),
-            "education": jd_data.get("nice_to_have", {}).get("education", []),
-            "certifications": jd_data.get("nice_to_have", {}).get("certifications", []),
-            "languages": jd_data.get("nice_to_have", {}).get("languages", []),
-            "project_domains": jd_data.get("nice_to_have", {}).get("project_domains", []),
-        },
+        "job_profile": jd_data.get("job_profile", {}),
+        "requirements": jd_data.get("requirements", []),
         "responsibilities": jd_data.get("responsibilities", []),
         "weights": jd_data.get("weights", {
             "skills": 0.3,
@@ -673,6 +504,7 @@ def _build_user_prompt(
             "education_certifications": 0.1,
             "languages": 0.05,
         }),
+        "scoring_policy": jd_data.get("scoring_policy", {}),
     }
 
     payload = {
@@ -893,10 +725,10 @@ def generate_mock_assessment(
         "jd_level": {
             "level": "JUNIOR",
             "confidence": 0.92,
-            "rationale": f"Bản mô tả công việc {jd_role} đòi hỏi tối thiểu {jd_data.get('must_have', {}).get('min_years_experience', 1)} năm kinh nghiệm và kỹ năng làm việc độc lập trên module.",
+            "rationale": f"Bản mô tả công việc {jd_role} có các requirement kỹ năng và kinh nghiệm được chuẩn hóa.",
             "evidence": [
-                f"Yêu cầu kinh nghiệm từ {jd_data.get('must_have', {}).get('min_years_experience', 1)} năm",
-                f"Kỹ năng bắt buộc (must-have): {', '.join(jd_data.get('must_have', {}).get('skills', [])[:3]) or 'Không ghi cụ thể'}",
+                "Yêu cầu kinh nghiệm được lấy từ requirements[]",
+                "Kỹ năng bắt buộc được lấy từ requirements[]",
             ],
         },
         "overall_fit_percent": fit,
@@ -1097,10 +929,11 @@ def get_local_evaluation_options(
             payload = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
             continue
-        if not isinstance(payload, dict) or not isinstance(payload.get("must_have"), dict):
+        if not isinstance(payload, dict) or not isinstance(payload.get("requirements"), list):
             continue
-        title = str(payload.get("title") or "").strip()
-        role = str(payload.get("role") or title or "Chưa xác định vị trí").strip()
+        profile = payload.get("job_profile") if isinstance(payload.get("job_profile"), dict) else {}
+        title = str(profile.get("title") or "").strip()
+        role = str(profile.get("role") or title or "Chưa xác định vị trí").strip()
         options["jds"].append({
             "id": path.relative_to(jd_dir).as_posix(),
             "label": f"{role} | {title or path.stem}",
@@ -1128,14 +961,6 @@ def get_available_samples(*, include_local: bool = True) -> Dict[str, Any]:
         try:
             with open(canonical_cv, "r", encoding="utf-8") as f:
                 samples["cvs"]["cv-canonical-qa-sample"] = json.load(f)
-        except Exception:
-            pass
-
-    canonical_jd = base_dir / "src" / "extract" / "schemas" / "jd.sample.json"
-    if canonical_jd.exists():
-        try:
-            with open(canonical_jd, "r", encoding="utf-8") as f:
-                samples["jds"]["jd-canonical-qa-sample"] = json.load(f)
         except Exception:
             pass
 
@@ -1196,6 +1021,23 @@ def get_available_samples(*, include_local: bool = True) -> Dict[str, Any]:
             },
         }
 
+    # Keep the evaluation-lab fallback on the same canonical JD contract as the
+    # parser. This assignment also replaces older cached sample definitions.
+    samples["jds"]["jd-frontend-developer"] = {
+        "jd_id": "jd-canonical-frontend-001",
+        "job_profile": {"title": "Frontend Developer", "role": "Frontend Developer", "target_level": "L1_JUNIOR"},
+        "requirements": [
+            {"id": "skill-frontend", "criterion": "skills", "priority": "required", "name": "Frontend Development"},
+            {"id": "tool-react", "criterion": "tools", "priority": "required", "name": "React"},
+            {"id": "experience-1", "criterion": "experience", "priority": "required", "minimum_years": 1.5},
+            {"id": "language-english", "criterion": "languages", "priority": "preferred", "language": "English"},
+            {"id": "project-web", "criterion": "projects", "priority": "preferred", "domain": "Web Application"},
+        ],
+        "responsibilities": ["Build responsive web interfaces."],
+        "weights": {"skills": 0.3, "tools": 0.25, "experience": 0.2, "projects": 0.1, "education_certifications": 0.1, "languages": 0.05},
+        "scoring_policy": {"required_multiplier": 1.0, "preferred_multiplier": 0.5, "experience_mode": "proportional", "empty_criterion_rule": "exclude_and_renormalize", "match_mode": "case_insensitive_and_normalized"},
+        "uncertain_fields": [], "source": {"type": "synthetic", "parser": "manual", "confidence": 1.0},
+    }
     return samples
 
 

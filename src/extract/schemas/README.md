@@ -1,35 +1,45 @@
 # Extraction schemas
 
-This directory has exactly four canonical files. Runtime outputs stay in
-`data/private/`, never in this directory.
+Runtime outputs belong only in `data/private/`; this directory defines the
+committed contracts used by source code and synthetic tests.
 
-- `cv.schema.json` — type-only CV template with the same field order as `cv.sample.json`.
-- `cv.sample.json` — one readable example CV JSON following that schema.
-- `jd.schema.json` — type-only JD template with the same field order as `jd.sample.json`.
-- `jd.sample.json` — one readable example JD JSON following that schema.
+- `cv.schema.json` is the one canonical, privacy-safe CV contract.
+- `jd.schema.json` is the one normalized JD contract.
 
-## Two-layer contract
+## Canonical CV contract
 
-The samples keep one extraction output per document, but the fields are separated by use:
+There is no CV schema version and there is no legacy CV shape. A CV JSON must
+contain every top-level field in `cv.schema.json`; use `null` for an unknown
+scalar and `[]` for a verified empty collection. Do not use `0`, `""`, or
+`"Not specified"` to mean unknown.
 
-- **Required for scoring:** CV role/experience, technical skills, tools, languages, work and personal projects, education, certifications, extraction metadata, and uncertainty notes. JD skills, tools, minimum experience, education, certifications, languages, and `project_domains` are the matching inputs.
-- **Optional for display/training:** CV summary, awards, activities, soft skills, domain knowledge, and contact links. The scoring module must ignore these fields.
+The contract excludes `contact`, school/institution, company/client, profile
+links and all anonymization placeholders. These values must never reach the
+scoring JSON.
 
-The required/optional split is a contract for module ownership, not a second extraction pass. `src/scoring/` reads only the six matching criteria it needs.
+`projects[]` is the single project collection:
 
-For JD files, empty categories may be omitted. `project_domains` replaces `projects` because a JD normally asks for domain experience, not a named project.
-The scoring weight key remains `projects` for compatibility; the scoring module explicitly maps `projects` to JD `project_domains`.
+- `source_type: "work"` links to `work_experience_id`.
+- `source_type: "personal"` has `work_experience_id: null`.
 
-## Field order
+Every scoreable item can reference source evidence through `evidence_ids`.
+Ambiguous or inferred data is recorded in `uncertain_fields`; only entries
+with `scoring_allowed: true` may be used by a future scorer policy.
 
-The CV sample is intentionally ordered for human review:
+JD requirements with `criterion: "projects"` map to the scoring criterion
+named `projects`. They are matched against root `projects[]`, not against a
+project name alone.
 
-1. schema and extraction metadata;
-2. candidate profile and anonymized contact;
-3. education, work experience, and projects;
-4. skills, certifications, awards, and activities;
-5. `uncertain_fields` as the final review queue.
+## Canonical JD contract
 
-JSON object order is not used by the parser; this order only makes the contract easier to read.
+JD also has no schema version. Every requirement is one object in
+`requirements[]`, with a `criterion` and `priority` of `required` or
+`preferred`. This permits any number of skills, tools, languages and
+different thresholds in one job description. The type-specific threshold is
+kept beside that requirement, for example `minimum_years`, `domain`,
+`minimum_cefr` or `minimum_score`.
 
-Do not place generated CV JSON or private documents here.
+`minimum_years` is measured in decimal years. Structured UI forms collect whole
+years and months separately, then convert them to this canonical value; for
+example, 2 years and 5 months is stored as approximately `2.416667`. UI views
+format it back into years and months rather than presenting a confusing decimal.

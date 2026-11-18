@@ -4,7 +4,7 @@
 
 This module reads anonymized PDFs and writes canonical structured CV JSON plus optional offline review artifacts.
 
-Module này đọc PDF đã che và ghi JSON có cấu trúc theo schema v1.0, kèm artifact review offline nếu cần.
+Module này đọc PDF đã che và ghi một JSON CV canonical duy nhất, kèm artifact review offline nếu cần.
 
 ## 2. What does this directory contain? / Thư mục này chứa những gì?
 
@@ -23,18 +23,16 @@ The main CV pipeline is organised in importable Python packages under
    deterministic section evidence, including unassigned text and warnings.
 2. `stage_02_gemini_enrichment/` — sends only anonymized text and Stage 01
    evidence to Gemini for source-bounded structure repair.
-3. `stage_03_contract_validation/` — normalizes, preserves placeholders, and
-   validates schema and timeline before scoring JSON is written.
+3. `stage_03_contract_validation/` — normalizes and validates the privacy-safe
+   contract before scoring JSON is written; it excludes redacted identifiers.
 4. `stage_04_grid_zone_review/` — creates independent Grid-zone review
    evidence; it never overwrites the canonical scoring JSON.
 
 `pipeline_stages.py` provides stable import names for the extraction stages.
 - [schemas/cv.schema.json](schemas/cv.schema.json) — type-only canonical CV field template.
-- [schemas/cv.sample.json](schemas/cv.sample.json) — one example CV JSON.
 - [schemas/jd.schema.json](schemas/jd.schema.json) — type-only normalized JD field template.
-- [schemas/jd.sample.json](schemas/jd.sample.json) — one example JD JSON.
 - The CV extractor runs once. Scoring reads only the six required matching groups; optional display fields are never required for scoring.
-- Placeholder chuẩn là `[FULL_NAME]`, `[EMAIL]`, `[+84_PHONE]`, `[SCHOOL]` và `[ORGANIZATION]`. Suffix số như `[ORGANIZATION_1]` chỉ dùng khi cần phân biệt nhiều occurrence và phải được ghi trong `uncertain_fields`.
+- Placeholder từ PDF đã che được dùng để bảo vệ source text, nhưng không được ghi vào canonical CV JSON. `uncertain_fields` chỉ ghi nhận việc loại trừ đó, không sao chép placeholder.
 - [models/](models/) — local ignored model cache; never commit it.
 - `.venv/`, `__pycache__/`, `.pytest_cache/`, `.ruff_cache/` — local generated environment/cache; never commit them.
 - Runtime JSON, manifests, and HTML reviews are written to `data/private/`, not this directory.
@@ -98,7 +96,8 @@ Optional Gemini enrichment for a non-default local reader reads `LLM_API_KEY` an
 The enrichment prompt is provider/model-independent: it requires JSON-only output
 matching [`schemas/cv.schema.json`](schemas/cv.schema.json). The post-processor
 normalizes common model variations (string-or-array fields, `tools_and_frameworks`,
-GPA text, `YYYY/M` dates, nested projects and language objects), then validates the
+GPA text, `YYYY/M` dates, legacy nested projects and language objects) into root
+`projects[]`, then validates the
 contract before writing a file. Values that are inferred, ambiguous or estimated
 must be listed in `uncertain_fields`; they are never silently converted into facts.
 This makes changing `LLM_MODEL` safe without changing the downstream scoring code.

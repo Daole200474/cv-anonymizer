@@ -12,20 +12,37 @@ from src.scoring.rubric import score_cv, score_directory
 
 def jd() -> dict:
     return {
-        "jd_id": "synthetic-qa-001", "title": "QA Engineer", "role": "Manual Tester",
-        "must_have": {"skills": ["API testing"], "tools": ["Postman"], "min_years_experience": 2, "projects": [], "education": [], "certifications": [], "languages": []},
-        "nice_to_have": {"skills": ["Regression testing"], "tools": ["Jira"], "min_years_experience": None, "projects": [], "education": [], "certifications": [], "languages": []},
-        "weights": DEFAULT_WEIGHTS, "uncertain_fields": [], "source": {"type": "json", "parser": "manual", "confidence": 1.0},
+        "jd_id": "synthetic-qa-001",
+        "job_profile": {"title": "QA Engineer", "role": "Manual Tester", "target_level": None},
+        "requirements": [
+            {"id": "skill-api", "criterion": "skills", "priority": "required", "name": "API testing"},
+            {"id": "tool-postman", "criterion": "tools", "priority": "required", "name": "Postman"},
+            {"id": "experience", "criterion": "experience", "priority": "required", "minimum_years": 2},
+            {"id": "skill-regression", "criterion": "skills", "priority": "preferred", "name": "Regression testing"},
+            {"id": "tool-jira", "criterion": "tools", "priority": "preferred", "name": "Jira"},
+        ],
+        "responsibilities": [], "weights": DEFAULT_WEIGHTS,
+        "scoring_policy": {}, "uncertain_fields": [],
+        "source": {"type": "json", "parser": "manual", "confidence": 1.0},
     }
 
 
 def cv() -> dict:
     return {
         "document_id": "candidate-001",
-        "candidate_profile": {"total_years_experience": {"value": 3, "confidence": 0.9}},
-        "skills": {"technical_skills": ["API testing", "Regression testing"], "tools": ["Postman", "Jira"]},
-        "work_experience": [{"role": "Manual Tester", "responsibilities": ["API testing"]}],
-        "education": [], "certifications": [], "uncertain_fields": [],
+        "extraction_metadata": {"anonymized_input": True, "extracted_at": "2026-01-01T00:00:00Z", "reader": "synthetic", "llm_enriched": False},
+        "candidate_profile": {
+            "target_role": {"value": "Manual Tester", "inferred": False, "confidence": 1.0, "evidence_ids": []},
+            "total_years_experience": {"value": 3, "derived": True, "basis": "synthetic", "evidence_ids": []},
+        },
+        "skills": {
+            "technical_skills": [{"name": "API testing", "canonical_name": "API testing"}, {"name": "Regression testing", "canonical_name": "Regression testing"}],
+            "tools": [{"name": "Postman", "canonical_name": "Postman"}, {"name": "Jira", "canonical_name": "Jira"}],
+            "languages": [],
+        },
+        "work_experience": [{"id": "work-1", "role": "Manual Tester", "start_date": None, "end_date": None, "is_current": False, "date_precision": "unknown", "employment_type": None, "responsibilities": [{"text": "API testing", "lang": None, "evidence_ids": []}], "evidence_ids": []}],
+        "projects": [{"id": "project-1", "source_type": "work", "work_experience_id": "work-1", "label": "API quality project", "domains": ["API testing"], "start_date": None, "end_date": None, "is_current": False, "date_precision": "unknown", "technologies": [{"name": "Postman", "canonical_name": "Postman"}], "responsibilities": []}],
+        "education": [], "certifications": [], "awards": [], "publications": [], "evidence": [], "uncertain_fields": [],
     }
 
 
@@ -64,8 +81,23 @@ def test_score_is_deterministic_and_contains_evidence():
     second = score_cv(cv(), jd())
     assert first == second
     assert first["score"] > 0
-    assert "skills: api testing" in first["evidence"]
-    assert "skills: api testing" in first["comment"]["strengths"]
+    assert "skills: API testing" in first["evidence"]
+    assert "skills: API testing" in first["comment"]["strengths"]
+
+
+def test_project_domain_and_technology_are_scored_from_root_projects():
+    payload = jd()
+    payload["requirements"].append({"id": "project-api", "criterion": "projects", "priority": "required", "domain": "API testing"})
+    result = score_cv(cv(), payload)
+    assert result["criteria"]["projects"]["score"] == 100.0
+    assert result["criteria"]["tools"]["score"] == 100.0
+
+
+def test_old_cv_contract_is_rejected_before_scoring():
+    payload = cv()
+    payload["schema_version"] = "1.0"
+    with pytest.raises(ValueError, match="CV_CONTRACT_INVALID"):
+        score_cv(payload, jd())
 
 
 def test_directory_skips_manifest_and_writes_safe_html(tmp_path: Path):
@@ -80,14 +112,105 @@ def test_directory_skips_manifest_and_writes_safe_html(tmp_path: Path):
 
 def test_unspecified_jd_criteria_are_not_scored_or_awarded_full_points():
     payload = jd()
-    payload["must_have"]["tools"] = []
-    payload["nice_to_have"]["tools"] = []
-    payload["must_have"]["education"] = []
-    payload["must_have"]["certifications"] = []
-    payload["must_have"]["languages"] = []
+    payload["requirements"] = [item for item in payload["requirements"] if item["criterion"] not in {"tools", "education", "certifications", "languages"}]
     result = score_cv(cv(), payload)
     assert result["criteria"]["tools"]["score"] is None
     assert result["criteria"]["tools"]["status"] == "not_specified"
     assert "tools" not in result["active_criteria"]
     assert result["active_weight"] < 1.0
     assert abs(sum(result["effective_weights"].values()) - 1.0) < 1e-5
+
+
+def test_requirement_results_keep_semantic_evidence_and_missing_state():
+    payload = cv()
+    payload["skills"]["technical_skills"] = []
+    payload["work_experience"][0]["responsibilities"][0]["text"] = "Tested REST APIs with Postman."
+    scoring_jd = jd()
+    scoring_jd["requirements"].append(
+        {"id": "missing-python", "criterion": "skills", "priority": "required", "name": "Python"}
+    )
+
+    result = score_cv(payload, scoring_jd)
+    by_id = {item["id"]: item for item in result["requirement_results"]}
+    assert by_id["skill-api"]["status"] == "matched"
+    assert by_id["skill-api"]["evidence"][0]["path"].endswith("responsibilities[0]")
+    assert by_id["missing-python"]["status"] == "not_evidenced"
+    assert result["axis_scores"]["skills"] < 100.0
+
+
+def test_language_score_above_band_boundary_is_still_a_match():
+    payload = cv()
+    payload["certifications"] = [{"id": "cert-ielts", "name": "IELTS", "year": 2025, "score": 7.0}]
+    scoring_jd = jd()
+    scoring_jd["requirements"].append(
+        {
+            "id": "english-ielts",
+            "criterion": "languages",
+            "priority": "required",
+            "language": "English",
+            "score_type": "IELTS",
+            "minimum_score": 6.5,
+        }
+    )
+
+    result = score_cv(payload, scoring_jd)
+    language = next(item for item in result["requirement_results"] if item["id"] == "english-ielts")
+    assert language["status"] == "matched"
+    assert result["axis_scores"]["languages"] == 100.0
+
+
+def test_intermediate_proficiency_matches_b1_language_requirement():
+    payload = cv()
+    payload["skills"]["languages"] = [{"language": "English", "proficiency": "Intermediate"}]
+    scoring_jd = jd()
+    scoring_jd["requirements"].append(
+        {
+            "id": "english-b1",
+            "criterion": "languages",
+            "priority": "required",
+            "language": "English",
+            "minimum_cefr": "B1",
+        }
+    )
+
+    result = score_cv(payload, scoring_jd)
+    language = next(item for item in result["requirement_results"] if item["id"] == "english-b1")
+    assert language["status"] == "matched"
+    assert result["axis_scores"]["languages"] == 100.0
+
+
+def test_scoped_experience_never_uses_total_years_as_proof_of_a_specialty():
+    payload = cv()
+    payload["candidate_profile"]["total_years_experience"]["value"] = 5
+    payload["work_experience"][0].update({"start_date": "2020-01", "end_date": "2024-12"})
+    payload["work_experience"][0]["responsibilities"] = [{"text": "Manual exploratory testing", "lang": None, "evidence_ids": []}]
+    scoring_jd = jd()
+    scoring_jd["requirements"].append(
+        {
+            "id": "test-coding-years",
+            "criterion": "experience",
+            "priority": "required",
+            "name": "Automated test coding",
+            "canonical_name": "Automated test coding",
+            "minimum_years": 2,
+            "experience_scope": "evidence_scoped",
+            "domain": "TypeScript, JavaScript, Python or Go",
+        }
+    )
+
+    missing = next(item for item in score_cv(payload, scoring_jd)["requirement_results"] if item["id"] == "test-coding-years")
+    assert missing["status"] == "not_evidenced"
+
+    payload["work_experience"][0]["responsibilities"] = [{"text": "Wrote automated API tests with Python", "lang": None, "evidence_ids": []}]
+    matched = next(item for item in score_cv(payload, scoring_jd)["requirement_results"] if item["id"] == "test-coding-years")
+    assert matched["status"] == "matched"
+    assert matched["evidence"][0]["path"] == "work_experience[0]"
+
+
+def test_team_size_without_leadership_role_does_not_promote_level():
+    payload = cv()
+    payload["projects"][0]["team_size"] = 30
+    payload["projects"][0]["role"] = "QA Tester"
+
+    result = score_cv(payload, jd())
+    assert result["estimated_level"]["level"] == "Junior"

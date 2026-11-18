@@ -15,52 +15,52 @@ from src.common.key_rotator import get_global_rotator
 
 SCHEMA_RULES = """
 Return exactly these top-level keys and no others:
-document_id, schema_version, candidate_profile, contact, skills, work_experience,
-personal_projects, education, certifications, extraction_metadata, uncertain_fields.
+document_id, extraction_metadata, candidate_profile, education, work_experience,
+projects, skills, certifications, awards, publications, evidence, uncertain_fields.
 
 Required JSON shape:
 {
-  "document_id": "string", "schema_version": "1.0",
-  "candidate_profile": {"target_role": {"value": "string", "confidence": 0.0, "inferred": true, "note": "string"}, "total_years_experience": {"value": 0.0, "derived": true}},
-  "contact": {"name": null, "email": null, "phone": null, "location": null},
-  "skills": {"technical_skills": [], "tools": [], "languages": [{"language": "", "proficiency": null, "scale": null, "evidence": null}]},
-  "work_experience": [{"id": "exp-1", "company": null, "role": null, "start_date": null, "end_date": null, "date_granularity": null, "is_current": false, "employment_type": null, "responsibilities": [{"lang": "", "text": ""}], "projects": [{"id": "", "name": "", "role": null, "start_date": null, "end_date": null, "team_size": null, "technologies": [], "responsibilities": [{"lang": "", "text": ""}]}]}],
-  "personal_projects": [{"id": "", "name": "", "role": null, "start_date": null, "end_date": null, "team_size": null, "technologies": [], "responsibilities": [{"lang": "", "text": ""}]}],
-  "education": [{"institution": null, "degree": null, "major": null, "start_year": null, "end_year": null, "gpa": {"value": 0.0, "scale": null}}],
-  "certifications": [{"name": "", "issuer": null, "year": null, "score": null}],
-  "extraction_metadata": {"anonymized_input": true, "source_languages": [], "extracted_at": "", "llm_enriched": true},
-  "uncertain_fields": [{"field": "", "confidence": 0.0, "note": ""}]
+  "document_id": "string",
+  "candidate_profile": {"target_role": {"value": null, "confidence": 0.0, "inferred": false, "evidence_ids": []}, "total_years_experience": {"value": null, "derived": false, "basis": null, "evidence_ids": []}},
+  "education": [{"id": "", "degree": null, "major": null, "start_year": null, "end_year": null, "gpa": null, "evidence_ids": []}],
+  "work_experience": [{"id": "", "role": null, "start_date": null, "end_date": null, "is_current": false, "date_precision": "unknown", "employment_type": null, "responsibilities": [], "evidence_ids": []}],
+  "projects": [{"id": "", "source_type": "work", "work_experience_id": "", "label": null, "role": null, "overview": null, "domains": [], "start_date": null, "end_date": null, "is_current": false, "date_precision": "unknown", "team_size": null, "technologies": [], "responsibilities": [], "evidence_ids": []}],
+  "skills": {"technical_skills": [], "tools": [], "languages": [{"language": "", "proficiency": null, "cefr": null, "score": null, "evidence_ids": []}]},
+  "certifications": [], "awards": [], "publications": [], "evidence": [],
+  "extraction_metadata": {"anonymized_input": true, "extracted_at": "", "reader": "", "llm_enriched": true},
+  "uncertain_fields": [{"path": "", "confidence": 0.0, "reason_code": "", "note": "", "scoring_allowed": false, "evidence_ids": []}]
 }
 
 Extraction rules:
-- The input is already anonymized. Never recover, guess, or replace PII. Preserve tags
-  exactly. Canonical tags are [FULL_NAME], [EMAIL], [+84_PHONE], [SCHOOL], and
-  [ORGANIZATION]. If several occurrences of one entity type must be distinguished,
-  numbered variants such as [ORGANIZATION_1] are allowed and must be documented in
-  uncertain_fields; never invent a real identity.
+- The input is already anonymized. Never recover, guess, copy, or replace PII or
+  anonymization tags. Do not return contact, company, institution, client, profile
+  link, or a placeholder such as [SCHOOL] or [ORGANIZATION] in any field.
 - Extract only evidence present in the CV text. Missing values are null, [] or
   "Not specified"; never invent a company, school, date, language, score, project,
   GPA, certification, or job title.
-- Keep every distinct supported item; do not summarize a list into one item and do
-  not drop projects nested under a work experience.
+- Keep every distinct supported item. Put every project in root projects[]. Use
+  source_type=work and a valid work_experience_id for company-work projects; use
+  source_type=personal and work_experience_id=null for capstones and personal work.
 - candidate_profile.target_role is an object. Set inferred=true and add an uncertain
   field when the role is inferred from skills or responsibilities rather than stated.
   total_years_experience must be calculated only from dated work entries; set derived=true.
 - technical_skills are capabilities and methods; tools are named software, frameworks,
-  databases, platforms, or standards. Never put equipment (laptop), salary, location,
-  benefits, personality, or generic duties in tools.
-- Do not return summary, domain_knowledge, soft_skills, awards, activities, or contact.links;
-  they are outside the scoring contract. languages must be objects and proficiency must be
-  null unless explicitly supported.
+  databases, platforms, or standards. Each item must use name, canonical_name and
+  evidence_ids. Never put equipment, salary, location, benefits, personality, or
+  generic duties in tools.
+- Each languages item must use language, proficiency, cefr, score and evidence_ids.
+  Preserve an explicitly stated proficiency such as "Intermediate" or "Advanced"
+  in proficiency. Set cefr only when the source explicitly gives a CEFR level; do
+  not invent a CEFR conversion or a test score.
+- awards and publications are allowed only when explicit and non-identifying. Do not
+  return summary, domain_knowledge, soft_skills, activities, contact or links.
 - Each work experience and project must preserve dates as YYYY or YYYY-MM. For
   Present/current/ongoing set is_current=true and end_date=null. Never use a year as GPA.
-- Each education item has institution, degree, major, start_year, end_year, and GPA
-  object or null. GPA values must come from an explicit GPA/score statement.
-- Keep certifications and projects as arrays of objects. Do not
-  move a work project into personal_projects unless the CV labels it as personal.
+- Education has degree, major, start_year, end_year, GPA and evidence_ids; never
+  institution. GPA values must come from an explicit GPA/score statement.
 - uncertain_fields is required for inferred role, estimated experience, ambiguous dates,
-  low-confidence OCR, or any value that cannot be directly supported. Use confidence
-  between 0 and 1 and explain the reason.
+  low-confidence OCR, or any value that cannot be directly supported. Use path,
+  confidence, reason_code, note, scoring_allowed and evidence_ids.
 - Before returning JSON, check every non-empty value against the source text or an exact
   deterministic derivation from it. Return JSON only, with no Markdown fences or commentary.
 """.strip()

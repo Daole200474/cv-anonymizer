@@ -80,9 +80,12 @@ def test_local_evaluation_options_use_extracted_cv_and_normalized_jd(tmp_path):
         "candidate_profile": {"target_role": {"value": "QA Engineer"}},
     }), encoding="utf-8")
     (jd_dir / "qa.json").write_text(json.dumps({
-        "title": "Quality Assurance Engineer",
-        "role": "QA Engineer",
-        "must_have": {"skills": ["Testing"]},
+        "jd_id": "jd-qa",
+        "job_profile": {"title": "Quality Assurance Engineer", "role": "QA Engineer", "target_level": None},
+        "requirements": [{"id": "skill-1", "criterion": "skills", "priority": "required", "name": "Testing"}],
+        "responsibilities": [],
+        "weights": {"skills": 0.3, "tools": 0.25, "experience": 0.2, "projects": 0.1, "education_certifications": 0.1, "languages": 0.05},
+        "scoring_policy": {}, "uncertain_fields": [], "source": {"type": "synthetic", "parser": "test", "confidence": 1.0},
     }), encoding="utf-8")
 
     options = get_local_evaluation_options(cv_dir=cv_dir, jd_dir=jd_dir)
@@ -196,9 +199,9 @@ def test_validate_and_normalize_assessment():
     assert normalized["axis_scores"]["projects"] is None
 
 
-def test_jdo_rubric_exact_v5_values():
+def test_candidate_level_framework_values():
     rubric = get_default_level_rubric()
-    assert rubric["rubric_id"] == "JDO_GROUP_LEVEL_RUBRIC_2025"
+    assert rubric["rubric_id"] == "CANDIDATE_LEVEL_FRAMEWORK"
 
     levels_by_id = {lvl["level_id"]: lvl for lvl in rubric["ranking_levels"]}
 
@@ -235,6 +238,8 @@ def test_jdo_rubric_exact_v5_values():
 
     # 4. Kiem tra duong dan team_size va cong thuc thoi gian
     rules = rubric["rubric_metadata"]["cv_derivation_rules"]
-    assert "work_experience[].projects[].team_size" in rules["team_size_rule"]["cv_source_fields"]
-    assert "personal_projects[].team_size" in rules["team_size_rule"]["cv_source_fields"]
+    assert rules["team_size_rule"]["cv_source_fields"] == [
+        "projects[].team_size",
+        "projects[].role",
+    ]
     assert "+ 1" not in rules["project_count_and_scale_rule"]["duration_calculation"]

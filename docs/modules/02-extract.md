@@ -10,7 +10,7 @@ Module chỉ đọc **CV đã che** từ `data/private/cv/anonymized/`; không �
 1. Đọc PDF CV đã che và tái tạo bố cục trang.
 2. Xác định grid zone, lane/cột và heading trong từng lane.
 3. Khoanh vùng theo heading; heading chỉ bao nội dung trong cùng lane, đến heading hợp lệ tiếp theo.
-4. Gán vùng vào một trong sáu trường CV chuẩn. Vùng không đủ chắc chắn luôn là `other`.
+4. Gán vùng vào một trong các trường CV chuẩn. Vùng không đủ chắc chắn luôn là `other`.
 5. Đưa từng vùng `other` đã che sang LLM để phân loại có evidence; LLM chỉ được map vào trường chuẩn hoặc loại bỏ.
 6. Chuẩn hóa, validate theo schema và ghi CV JSON. Không đủ evidence thì ghi `uncertain_fields`, không biến suy luận thành dữ kiện.
 
@@ -47,25 +47,26 @@ Trong thực tế, một bản CV có thể được ứng viên trình bày v�
 
 ---
 
-## 2. Trường BẮT BUỘC XÁC ĐỊNH (Gộp các trường về 7 Nhãn chính)
+## 2. Trường BẮT BUỘC XÁC ĐỊNH
 
-Trong bài toán trích xuất tự động và so khớp hồ sơ CV với mô tả công việc (JD), việc duy trì 16 trường riêng lẻ sẽ làm phân mảnh dữ liệu và gây nhiễu cho mô hình chấm điểm. Do đó, hệ thống chuẩn hóa bằng cách **gộp toàn bộ 16 trường thực tế ở Mục 1 về 7 Trường chính (Nhãn chính)**.
+Trong bài toán trích xuất tự động và so khớp hồ sơ CV với mô tả công việc (JD), hệ thống chuẩn hóa các section thành những collection có mục đích rõ ràng. Chỉ field trong contract mới là dữ liệu đầu vào cho scoring.
 
-Bảng dưới đây gom gộp toàn bộ 16 trường thực tế ở Mục 1 về đúng 7 Nhãn chính của hệ thống:
+Bảng dưới đây mô tả các field nội dung chính của contract:
 
 | Nhãn chính | Nhãn gộp (Merged English Sections) | Link |
 | :--- | :--- | :--- |
 | `candidate_profile` | `Career Objective`, `Summary / About Me` *(Contact & Personal Info is anonymized in prior step)* | [Chi tiết candidate_profile](#candidate_profile) |
 | `education` | `Education & Degrees` | [Chi tiết education](#education) |
 | `work_experience` | `Work Experience` | [Chi tiết work_experience](#work_experience) |
-| `personal_projects` | `Personal Projects & Capstones` | [Chi tiết personal_projects](#personal_projects) |
+| `projects` | `Personal Projects & Capstones`, dự án thực hiện trong công việc | [Chi tiết projects](#projects) |
 | `skills` | `Technical / Hard Skills`, `Tools & Platforms`, `Soft Skills`, `Languages` | [Chi tiết skills](#skills) |
-| `certifications` | `Certifications & Licenses`, `Awards & Honors` | [Chi tiết certifications](#certifications) |
-| `other` | `Publications & Patents`, `Activities & Volunteering`, `Interests & Hobbies`, `References` | [Chi tiết other](#other) |
+| `certifications` | `Certifications & Licenses` | [Chi tiết certifications](#certifications) |
+| `awards`, `publications` | `Awards & Honors`, `Publications & Patents` | Có evidence thì lưu riêng; không phải tiêu chí mặc định |
+| `other` | `Activities & Volunteering`, `Interests & Hobbies`, `References` | [Chi tiết other](#other) |
 
 ### `candidate_profile`
 
-- Chỉ lưu target role và summary có liên quan trực tiếp tới năng lực nghề nghiệp.
+- Chỉ lưu target role và số năm kinh nghiệm có evidence; không lưu summary tự do.
 - `total_years_experience` được tính từ `work_experience`, không lấy từ một câu tự khai nếu chưa đối chiếu mốc thời gian.
 - Header/profile là vùng ngữ nghĩa của field này; tên, liên hệ, ảnh và nhân khẩu học trong vùng đó vẫn bị anonymize và không được ghi thành giá trị JSON.
 - Chức danh nằm trong header vẫn có thể vào field này nếu không chứa PII.
@@ -73,18 +74,19 @@ Bảng dưới đây gom gộp toàn bộ 16 trường thực tế ở Mục 1 v
 ### `education`
 
 - Lưu bậc học, chuyên ngành, khoảng thời gian và GPA khi có.
-- Tên trường đã được anonymize thành `[SCHOOL]`; vẫn giữ placeholder để bảo toàn cấu trúc dữ liệu.
+- Chỉ lưu bằng cấp, chuyên ngành, năm học và GPA. Tên trường đã bị che không được đưa vào JSON scoring.
 
 ### `work_experience`
 
-- Có công ty thuê, khách hàng thật, freelance có trả phí hoặc dự án thực hiện trong thời gian làm việc thì thuộc field này.
-- Dự án nội bộ không tách thành `personal_projects`, nhằm tránh tính trùng kinh nghiệm.
-- Tên công ty/khách hàng đã che vẫn được giữ bằng placeholder như `[ORGANIZATION]` hoặc `[CLIENT]`.
+- Giữ role, mốc thời gian, loại hình làm việc và trách nhiệm có bằng chứng.
+- Không lưu tên công ty/khách hàng hoặc placeholder đã che.
 
-### `personal_projects`
+### `projects`
 
-- Dành cho đồ án môn học, đồ án tốt nghiệp, pet project, side project và dự án tự thực hiện không có quan hệ thuê mướn.
-- Có thể chứa role, thời gian, team size, technology và responsibilities khi có evidence.
+- Dùng một collection duy nhất cho mọi dự án. `source_type: work` liên kết bằng
+  `work_experience_id`; `source_type: personal` dành cho đồ án, capstone, pet
+  project, side project và dự án tự thực hiện.
+- Có thể chứa role, domain, thời gian, team size, technology và responsibilities khi có evidence.
 
 ### `skills`
 
@@ -93,13 +95,14 @@ Bảng dưới đây gom gộp toàn bộ 16 trường thực tế ở Mục 1 v
 
 ### `certifications`
 
-- Dùng chung cho certificate, license, award và achievement có bằng chứng rõ ràng.
-- Khóa học chỉ đưa vào đây khi thể hiện chứng nhận/bằng cấp; nếu là sản phẩm học tập thì đánh giá để đưa vào `personal_projects`.
+- Chỉ dành cho certificate và license có bằng chứng rõ ràng. Award/achievement có
+  collection riêng `awards`; publication có collection riêng `publications`.
+- Khóa học chỉ đưa vào đây khi thể hiện chứng nhận/bằng cấp; nếu là sản phẩm học tập thì đánh giá để đưa vào `projects`.
 
 ### `other`
 
 - Là hàng chờ cục bộ, không phải field của CV JSON chính và không đi thẳng vào scoring hoặc training.
-- Chỉ gửi nội dung **đã che** của vùng này cho LLM cùng danh sách sáu field chuẩn.
+- Chỉ gửi nội dung **đã che** của vùng này cho LLM cùng danh sách field của contract.
 - LLM phải trả về một trong ba kết quả: map vào một field chuẩn kèm evidence, giữ để human review, hoặc `discard`.
 - Nếu không có evidence, hệ thống loại bỏ nội dung; không cho phép LLM tạo field mới hoặc bịa dữ kiện.
 
@@ -111,7 +114,7 @@ Bảng dưới đây gom gộp toàn bộ 16 trường thực tế ở Mục 1 v
 | :--- | :--- |
 | `document_id` | UUID nội bộ, không lấy từ nội dung CV. |
 | `extraction_metadata` | Do pipeline ghi nhận. |
-| `contact` | Luôn giữ giá trị `null` vì PII đã bị che; không khoanh vùng để trích xuất. |
+| `evidence` | Evidence đã che gồm id, trang, text và toạ độ (nếu có); liên kết qua `evidence_ids`. |
 | `uncertain_fields` | Do validator hoặc LLM ghi nhận khi thông tin suy luận/mơ hồ; không phải field nội dung CV. |
 
 ---
@@ -119,7 +122,6 @@ Bảng dưới đây gom gộp toàn bộ 16 trường thực tế ở Mục 1 v
 ## 4. Schema và đầu ra
 
 - CV schema: [`src/extract/schemas/cv.schema.json`](../../src/extract/schemas/cv.schema.json)
-- CV sample: [`src/extract/schemas/cv.sample.json`](../../src/extract/schemas/cv.sample.json)
 - JD schema: [`src/extract/schemas/jd.schema.json`](../../src/extract/schemas/jd.schema.json)
 - JD parser: [`src/extract/src/jd_extraction/`](../../src/extract/src/jd_extraction/)
 

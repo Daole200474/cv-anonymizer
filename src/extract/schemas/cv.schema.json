@@ -1,112 +1,70 @@
 {
-    "document_id": "uuid",
-    "extraction_metadata": {
-        "anonymized_input": "boolean",
-        "extracted_at": "datetime (ISO 8601)",
-        "reader": "string",
-        "llm_enriched": "boolean"
+  "document_id": "uuid",
+  "extraction_metadata": {
+    "anonymized_input": "boolean",
+    "extracted_at": "datetime (ISO 8601)",
+    "reader": "string",
+    "llm_enriched": "boolean"
+  },
+  "candidate_profile": {
+    "target_role": {
+      "value": "string | null",
+      "inferred": "boolean",
+      "confidence": "number (0 to 1)",
+      "evidence_ids": ["string"]
     },
-    "candidate_profile": {
-        "target_role": {
-            "value": "string | null",
-            "inferred": "boolean",
-            "confidence": "number (0 to 1)"
-        },
-        "total_years_experience": {
-            "value": "number | null",
-            "derived": "boolean"
-        }
-    },
-    "contact": {
-        "name": "null",
-        "email": "null",
-        "phone": "null",
-        "location": "null"
-    },
-    "education": [
-        {
-            "id": "string",
-            "institution": "string | null",
-            "degree": "string | null",
-            "major": "string | null",
-            "start_year": "integer | null",
-            "end_year": "integer | null",
-            "gpa": {
-                "value": "number | null",
-                "scale": "number | null"
-            }
-        }
-    ],
-    "work_experience": [
-        {
-            "id": "string",
-            "company": "string | null",
-            "role": "string | null",
-            "project_name": "string | null",
-            "overview": "string | null",
-            "start_date": "string (YYYY or YYYY-MM) | null",
-            "end_date": "string (YYYY or YYYY-MM) | null",
-            "is_current": "boolean",
-            "employment_type": "string | null",
-            "team_size": "integer | null",
-            "technologies": [
-                "string"
-            ],
-            "responsibilities": [
-                {
-                    "text": "string",
-                    "lang": "string"
-                }
-            ]
-        }
-    ],
-    "personal_projects": [
-        {
-            "id": "string",
-            "name": "string | null",
-            "role": "string | null",
-            "overview": "string | null",
-            "start_date": "string (YYYY or YYYY-MM) | null",
-            "end_date": "string (YYYY or YYYY-MM) | null",
-            "team_size": "integer | null",
-            "technologies": [
-                "string"
-            ],
-            "responsibilities": [
-                {
-                    "text": "string",
-                    "lang": "string"
-                }
-            ]
-        }
-    ],
-    "skills": {
-        "technical_skills": [
-            "string"
-        ],
-        "tools": [
-            "string"
-        ],
-        "languages": [
-            {
-                "language": "string",
-                "proficiency": "string | null"
-            }
-        ]
-    },
-    "certifications": [
-        {
-            "name": "string",
-            "issuer": "string | null",
-            "year": "integer | null",
-            "score": "number | null"
-        }
-    ],
-    "uncertain_fields": [
-        {
-            "field": "string",
-            "confidence": "number (0 to 1)",
-            "note": "string"
-        }
-    ]
+    "total_years_experience": {
+      "value": "number | null",
+      "derived": "boolean",
+      "basis": "string | null",
+      "evidence_ids": ["string"]
+    }
+  },
+  "education": [{
+    "id": "string",
+    "degree": "string | null",
+    "major": "string | null",
+    "start_year": "integer | null",
+    "end_year": "integer | null",
+    "gpa": {"value": "number", "scale": "number | null"},
+    "evidence_ids": ["string"]
+  }],
+  "work_experience": [{
+    "id": "string",
+    "role": "string | null",
+    "start_date": "YYYY | YYYY-MM | null",
+    "end_date": "YYYY | YYYY-MM | null",
+    "is_current": "boolean",
+    "date_precision": "year | month | unknown",
+    "employment_type": "string | null",
+    "responsibilities": [{"text": "string", "lang": "string | null", "evidence_ids": ["string"]}],
+    "evidence_ids": ["string"]
+  }],
+  "projects": [{
+    "id": "string",
+    "source_type": "work | personal",
+    "work_experience_id": "string | null",
+    "label": "string | null",
+    "role": "string | null",
+    "overview": "string | null",
+    "domains": ["string"],
+    "start_date": "YYYY | YYYY-MM | null",
+    "end_date": "YYYY | YYYY-MM | null",
+    "is_current": "boolean",
+    "date_precision": "year | month | unknown",
+    "team_size": "number | null",
+    "technologies": [{"name": "string", "canonical_name": "string", "evidence_ids": ["string"]}],
+    "responsibilities": [{"text": "string", "lang": "string | null", "evidence_ids": ["string"]}],
+    "evidence_ids": ["string"]
+  }],
+  "skills": {
+    "technical_skills": [{"name": "string", "canonical_name": "string", "evidence_ids": ["string"]}],
+    "tools": [{"name": "string", "canonical_name": "string", "evidence_ids": ["string"]}],
+    "languages": [{"language": "string", "proficiency": "string | null", "cefr": "string | null", "score": "number | null", "evidence_ids": ["string"]}]
+  },
+  "certifications": [{"id": "string", "name": "string", "year": "integer | null", "score": "number | null", "evidence_ids": ["string"]}],
+  "awards": [{"id": "string", "name": "string", "year": "integer | null", "score": "number | null", "evidence_ids": ["string"]}],
+  "publications": [{"id": "string", "name": "string", "year": "integer | null", "score": "number | null", "evidence_ids": ["string"]}],
+  "evidence": [{"id": "string", "page": "integer | null", "text": "string", "bbox": "[number, number, number, number] | null"}],
+  "uncertain_fields": [{"path": "string", "confidence": "number (0 to 1)", "reason_code": "string", "note": "string", "scoring_allowed": "boolean", "evidence_ids": ["string"]}]
 }

@@ -3,78 +3,214 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Nộp hồ sơ thành công · CV Anonymizer</title>
+  <title>{% if candidate %}Trạng thái hồ sơ{% else %}Nộp hồ sơ thành công{% endif %} · CV Anonymizer</title>
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v=1">
-  <link rel="stylesheet" href="/static/styles.css">
+  <link rel="stylesheet" href="/static/styles.css?v=combined-candidate-status-20261118">
 </head>
 <body>
   <nav class="nav">
-    <a class="brand" href="/">
-      <span class="mark">CV</span>
-      <span>CV Anonymizer</span>
-    </a>
+    <a class="brand" href="/"><span class="mark">CV</span><span>CV Anonymizer</span></a>
+    {% if not candidate %}
     <div class="navlinks">
       <a href="/jobs/open">Cổng Ứng viên</a>
       <a class="btn light" href="/recruiter/login">Cổng Nhà tuyển dụng</a>
     </div>
+    {% endif %}
   </nav>
 
-  <main class="container page">
-    <div class="card form-card" style="margin:40px auto;max-width:620px;text-align:center;padding:48px 36px">
-      <div style="display:inline-block;padding:6px 16px;border-radius:999px;background:#ecfdf5;color:#059669;font-weight:700;font-size:14px;margin-bottom:16px;letter-spacing:0.5px">
-        TIẾP NHẬN THÀNH CÔNG
-      </div>
-
-      <h1 style="font-size:30px;margin-bottom:10px">Hồ sơ đã được tiếp nhận an toàn!</h1>
-      <p class="muted" style="font-size:16px;line-height:1.6;margin-bottom:28px">
-        Cảm ơn bạn đã nộp hồ sơ ứng tuyển vị trí <strong>{{ job.title }}</strong>.<br>
-        Hệ thống CV Anonymizer cam kết bảo vệ toàn diện dữ liệu cá nhân của bạn trong toàn bộ quy trình xét duyệt.
-      </p>
-
-      <!-- QUY TRÌNH TIẾP THEO -->
-      <div style="background:#f8fafc;border:1px solid var(--line);border-radius:18px;padding:24px;text-align:left;margin-bottom:30px">
-        <h3 style="font-size:15px;margin-bottom:14px;color:#1e293b">Quy trình xử lý hồ sơ ẩn danh tiếp theo:</h3>
-        
-        <div style="display:grid;gap:12px;font-size:13px;line-height:1.5">
-          <div style="display:flex;gap:12px;align-items:start">
-            <span style="background:#eef2ff;color:#4f46e5;font-weight:800;border-radius:50%;width:22px;height:22px;display:grid;place-items:center;flex-shrink:0">1</span>
-            <div>
-              <strong>Tiếp nhận & Lưu trữ mã hóa:</strong> File CV gốc được lưu trữ bảo mật trong vùng runtime local cách ly.
-            </div>
-          </div>
-          <div style="display:flex;gap:12px;align-items:start">
-            <span style="background:#eef2ff;color:#4f46e5;font-weight:800;border-radius:50%;width:22px;height:22px;display:grid;place-items:center;flex-shrink:0">2</span>
-            <div>
-              <strong>Che thông tin định danh (PII):</strong> Mô hình NER + Regex offline tự động che toàn bộ Họ tên, SĐT, Email, Địa chỉ và tạo bản sao ẩn danh.
-            </div>
-          </div>
-          <div style="display:flex;gap:12px;align-items:start">
-            <span style="background:#eef2ff;color:#4f46e5;font-weight:800;border-radius:50%;width:22px;height:22px;display:grid;place-items:center;flex-shrink:0">3</span>
-            <div>
-              <strong>Đánh giá năng lực công bằng:</strong> Nhà tuyển dụng chỉ đọc các tiêu chí kỹ năng, kinh nghiệm và bằng chứng phù hợp với JD.
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap">
-        <a class="btn primary" href="/jobs/open" style="padding:12px 24px">
-          Xem các vị trí khác
-        </a>
-        <a class="btn light" href="/" style="padding:12px 24px">
-          Về trang chủ KLTN
-        </a>
-      </div>
-      {% if candidate_links %}
-      <div class="notice" style="margin-top:24px;text-align:left">
-        <strong>Liên kết xem trạng thái riêng</strong>
-        <p class="muted" style="margin:8px 0 0">Lưu lại liên kết bên dưới để xem trạng thái từng hồ sơ. Liên kết không chứa thông tin ứng viên và hết hạn sau 30 ngày.</p>
-        {% for item in candidate_links %}
-        <div style="margin-top:10px"><strong>{{ item.filename }}</strong><br><a href="/candidate/status/{{ item.token }}">Xem trạng thái hồ sơ</a></div>
-        {% endfor %}
-      </div>
+  <main class="container page application-status-page">
+    <header class="application-status-intro">
+      {% if candidate %}
+      <p class="eyebrow">CỔNG THÔNG TIN ỨNG VIÊN</p>
+      <h1>Trạng thái hồ sơ của bạn</h1>
+      <p class="muted">Vị trí ứng tuyển: <strong>{{ candidate.title }}</strong></p>
+      {% else %}
+      <p class="eyebrow">TIẾP NHẬN THÀNH CÔNG</p>
+      <h1>Hồ sơ đã được tiếp nhận</h1>
+      <p class="muted">Cảm ơn bạn đã nộp hồ sơ cho vị trí <strong>{{ job.title }}</strong>. Bạn có thể theo dõi tiến trình xử lý ngay tại đây.</p>
       {% endif %}
-    </div>
+    </header>
+
+    <section class="application-status-list" aria-labelledby="application-status-heading">
+      <div class="application-status-list-heading">
+        <div>
+          <h2 id="application-status-heading">Trạng thái xử lý</h2>
+          <p class="muted">Kết quả đánh giá chỉ hiển thị cho chính hồ sơ này.</p>
+        </div>
+        {% if not candidate %}
+        <a class="btn light application-more-jobs" href="/jobs/open">Xem các vị trí khác</a>
+        {% endif %}
+      </div>
+
+      {% for item in candidate_links or [] %}
+      <article class="application-status-card" data-application-id="{{ item.submission_id }}" data-token="{{ item.token }}" data-status="RECEIVED">
+        <div class="application-status-card-heading">
+          <div>
+            <h3>Hồ sơ #{{ item.submission_id[:8] }}</h3>
+            <p class="muted">{{ job.title }}</p>
+          </div>
+          <span class="application-status-badge" data-status-label>Đã tiếp nhận</span>
+        </div>
+        <div class="application-status-steps" aria-label="Tiến trình xử lý hồ sơ">
+          <span data-stage="1">Tiếp nhận</span>
+          <span data-stage="2">Khử nhận dạng</span>
+          <span data-stage="3">Trích xuất</span>
+          <span data-stage="4">Chấm điểm</span>
+          <span data-stage="5">Hoàn tất</span>
+        </div>
+        <p class="application-status-message" data-status-message role="status">Hồ sơ đang chờ xử lý.</p>
+        <div class="application-result" data-result hidden></div>
+      </article>
+      {% endfor %}
+
+      {% if candidate %}
+      <article class="application-status-card" data-application-id="{{ candidate.submission_id }}" data-token="{{ status_token }}" data-status="{{ candidate.status }}">
+        <div class="application-status-card-heading">
+          <div>
+            <h3>Trạng thái hồ sơ</h3>
+            <p class="muted">{{ candidate.title }}</p>
+          </div>
+          <span class="application-status-badge" data-status-label>{{ {'RECEIVED': 'Đã tiếp nhận', 'ANONYMIZING': 'Đang khử nhận dạng', 'ANONYMIZED': 'Đã khử nhận dạng', 'EXTRACTING': 'Đang trích xuất', 'EXTRACTED': 'Đã trích xuất', 'SCORING': 'Đang chấm điểm', 'DONE': 'Đã hoàn tất', 'EXTRACT_FAILED': 'Chưa thể hoàn tất xử lý', 'SCORING_FAILED': 'Chưa thể hoàn tất xử lý', 'REVIEW_REQUIRED': 'Cần được kiểm tra thêm'}.get(candidate.status, 'Đang xử lý') }}</span>
+        </div>
+        <div class="application-status-steps" aria-label="Tiến trình xử lý hồ sơ">
+          <span data-stage="1">Tiếp nhận</span>
+          <span data-stage="2">Khử nhận dạng</span>
+          <span data-stage="3">Trích xuất</span>
+          <span data-stage="4">Chấm điểm</span>
+          <span data-stage="5">Hoàn tất</span>
+        </div>
+        <p class="application-status-message" data-status-message role="status">Đang cập nhật trạng thái hồ sơ.</p>
+        <div class="application-result" data-result {% if not score or not score.criteria %}hidden{% endif %}>
+          {% if score and score.criteria %}
+          {% if score.get('overall_fit_percent') is not none %}<p class="application-result-score">Mức độ phù hợp: <strong>{{ '%.2f'|format(score.get('overall_fit_percent')) }}%</strong></p>{% elif candidate.score is not none %}<p class="application-result-score">Mức độ phù hợp: <strong>{{ '%.2f'|format(candidate.score) }}%</strong></p>{% endif %}
+          <h4>Chi tiết theo tiêu chí</h4>
+          <div class="application-criteria-list">
+            {% for name, criterion in score.criteria.items() %}
+            <div class="application-criterion">
+              <div class="application-criterion-heading"><strong>{{ name|replace('_', ' ')|capitalize }}</strong>{% if criterion.get('score') is not none %}<span>{{ criterion.get('score') }}%</span>{% endif %}</div>
+              <p class="muted">Bằng chứng đã khớp: {{ criterion.get('evidence', [])|join(', ') or 'Chưa ghi nhận' }}</p>
+              <p class="muted">Chưa tìm thấy: {{ criterion.get('missing', [])|join(', ') or 'Không có' }}</p>
+            </div>
+            {% endfor %}
+          </div>
+          {% endif %}
+        </div>
+      </article>
+      {% endif %}
+    </section>
+
+    <p class="application-privacy-note">Thông tin liên hệ, CV gốc và nội dung đánh giá nội bộ của nhà tuyển dụng không hiển thị trên trang này.</p>
   </main>
+
+  <script>
+    (() => {
+      const labels = {
+        RECEIVED: 'Đã tiếp nhận',
+        ANONYMIZING: 'Đang khử nhận dạng',
+        ANONYMIZED: 'Đã khử nhận dạng',
+        EXTRACTING: 'Đang trích xuất',
+        EXTRACTED: 'Đã trích xuất',
+        SCORING: 'Đang chấm điểm',
+        DONE: 'Đã hoàn tất',
+        EXTRACT_FAILED: 'Chưa thể hoàn tất xử lý',
+        SCORING_FAILED: 'Chưa thể hoàn tất xử lý',
+        REVIEW_REQUIRED: 'Cần được kiểm tra thêm'
+      };
+      const activeStages = { RECEIVED: 1, ANONYMIZING: 2, ANONYMIZED: 2, EXTRACTING: 3, EXTRACTED: 3, SCORING: 4 };
+      const errorStages = { EXTRACT_FAILED: 3, SCORING_FAILED: 4, REVIEW_REQUIRED: 4 };
+      const terminal = new Set(['DONE', 'EXTRACT_FAILED', 'SCORING_FAILED', 'REVIEW_REQUIRED']);
+
+      function addText(parent, tag, className, text) {
+        const node = document.createElement(tag);
+        if (className) node.className = className;
+        node.textContent = text;
+        parent.append(node);
+        return node;
+      }
+
+      function renderResult(card, result) {
+        const container = card.querySelector('[data-result]');
+        container.replaceChildren();
+        container.hidden = false;
+        const score = Number(result.overall_fit_percent ?? result.score);
+        if (Number.isFinite(score)) {
+          const scoreLine = addText(container, 'p', 'application-result-score', '');
+          scoreLine.append(document.createTextNode('Mức độ phù hợp: '));
+          addText(scoreLine, 'strong', '', `${score.toFixed(2)}%`);
+        }
+
+        const criteria = result.criteria && typeof result.criteria === 'object' ? Object.entries(result.criteria) : [];
+        if (criteria.length) {
+          addText(container, 'h4', '', 'Chi tiết theo tiêu chí');
+          const list = addText(container, 'div', 'application-criteria-list', '');
+          criteria.forEach(([name, criterion]) => {
+            const item = addText(list, 'div', 'application-criterion', '');
+            const heading = addText(item, 'div', 'application-criterion-heading', '');
+            addText(heading, 'strong', '', name.replaceAll('_', ' '));
+            if (criterion && criterion.score !== null && criterion.score !== undefined) {
+              addText(heading, 'span', '', `${criterion.score}%`);
+            }
+            const evidence = Array.isArray(criterion?.evidence) ? criterion.evidence : [];
+            const missing = Array.isArray(criterion?.missing) ? criterion.missing : [];
+            addText(item, 'p', 'muted', `Bằng chứng đã khớp: ${evidence.join(', ') || 'Chưa ghi nhận'}`);
+            addText(item, 'p', 'muted', `Chưa tìm thấy: ${missing.join(', ') || 'Không có'}`);
+          });
+        }
+      }
+
+      function updateCard(card, status) {
+        card.dataset.status = status;
+        const label = card.querySelector('[data-status-label]');
+        label.textContent = labels[status] || 'Đang xử lý';
+        label.classList.toggle('is-complete', status === 'DONE');
+        label.classList.toggle('is-error', status.endsWith('_FAILED') || status === 'REVIEW_REQUIRED');
+        const active = activeStages[status] || (status === 'DONE' ? 5 : 0);
+        card.querySelectorAll('[data-stage]').forEach((step) => {
+          const number = Number(step.dataset.stage);
+          step.classList.toggle('is-complete', status === 'DONE' || (active > 0 && number < active));
+          step.classList.toggle('is-current', !terminal.has(status) && number === active);
+          step.classList.toggle('is-error', terminal.has(status) && status !== 'DONE' && number === errorStages[status]);
+        });
+        const message = card.querySelector('[data-status-message]');
+        message.textContent = status === 'DONE'
+          ? 'Đã có kết quả đánh giá theo các tiêu chí của vị trí.'
+          : (terminal.has(status) ? 'Hồ sơ chưa xử lý hoàn tất. Vui lòng liên hệ đơn vị tuyển dụng để được hỗ trợ.' : 'Hồ sơ đang được xử lý. Trạng thái sẽ tự cập nhật.');
+      }
+
+      async function refreshCard(card) {
+        const query = new URLSearchParams({ token: card.dataset.token });
+        const statusResponse = await fetch(`/applications/${encodeURIComponent(card.dataset.applicationId)}/status?${query}`, { cache: 'no-store' });
+        if (!statusResponse.ok) return;
+        const statusData = await statusResponse.json();
+        updateCard(card, statusData.status);
+        if (statusData.status === 'DONE' && card.querySelector('[data-result]').hidden) {
+          const resultResponse = await fetch(`/applications/${encodeURIComponent(card.dataset.applicationId)}/result?${query}`, { cache: 'no-store' });
+          if (resultResponse.ok) renderResult(card, await resultResponse.json());
+        }
+      }
+
+      const cards = Array.from(document.querySelectorAll('.application-status-card'));
+      cards.forEach((card) => updateCard(card, card.dataset.status));
+      let polling = false;
+      const refreshPending = async () => {
+        if (polling) return;
+        polling = true;
+        try {
+          const pending = cards.filter((card) => !terminal.has(card.dataset.status));
+          for (let index = 0; index < pending.length; index += 8) {
+            await Promise.all(pending.slice(index, index + 8).map((card) => refreshCard(card).catch(() => {})));
+          }
+          const doneWithoutResult = cards.filter((card) => card.dataset.status === 'DONE' && card.querySelector('[data-result]').hidden);
+          for (let index = 0; index < doneWithoutResult.length; index += 8) {
+            await Promise.all(doneWithoutResult.slice(index, index + 8).map((card) => refreshCard(card).catch(() => {})));
+          }
+        } finally {
+          polling = false;
+        }
+      };
+      refreshPending();
+      window.setInterval(refreshPending, 3000);
+    })();
+  </script>
 </body>
 </html>

@@ -1,25 +1,11 @@
 {
-  "schema_version": "1.0",
   "document_id": "demo-data-003",
-  "contact": {"name": "[NAME_003]", "email": null, "phone": null, "location": null, "links": {"github": null, "linkedin": null, "portfolio": null}},
-  "candidate_profile": {
-    "summary": "Ứng viên tổng hợp phân tích dữ liệu, xây dựng báo cáo và hỗ trợ quyết định kinh doanh từ dữ liệu vận hành.",
-    "target_role": {"value": "Data Analyst", "confidence": 0.79, "inferred": true, "note": "Suy từ công cụ, project và nội dung công việc"},
-    "total_years_experience": {"value": 1, "derived": true}
-  },
-  "education": [{"degree": "Bachelor", "major": "Business Information Systems", "institution": "[SCHOOL_003]", "start_year": 2022, "end_year": 2026, "gpa": {"value": null, "scale": 4.0}}],
-  "skills": {
-    "technical_skills": ["Data Analysis", "Data Visualization", "Reporting", "Descriptive Statistics"],
-    "tools": ["SQL", "Python", "Excel", "Power BI"],
-    "domain_knowledge": ["Sales Operations", "Customer Analytics"],
-    "soft_skills": ["Analytical Thinking", "Presentation", "Communication"],
-    "languages": [{"language": "English", "proficiency": "Intermediate", "scale": "self-reported", "evidence": null}, {"language": "Vietnamese", "proficiency": "Native", "scale": "self-reported", "evidence": null}]
-  },
-  "work_experience": [{"id": "exp-demo-data", "company": "[ORGANIZATION_003]", "role": "Reporting Assistant", "start_date": "2025-01", "end_date": null, "is_current": true, "date_granularity": "month", "responsibilities": [{"lang": "en", "text": "Prepared weekly sales reports using SQL and Excel."}, {"lang": "en", "text": "Created Power BI dashboards for customer operations."}], "projects": []}],
-  "certifications": [{"name": "Microsoft Power BI Data Analyst", "issuer": "Microsoft", "year": 2025, "score": null}],
-  "personal_projects": [],
-  "activities": [],
-  "awards": [],
-  "uncertain_fields": [{"field": "education[0].gpa", "confidence": 0.4, "note": "GPA không xuất hiện trong CV anonymized."}],
-  "extraction_metadata": {"anonymized_input": true, "source_languages": ["en"], "extracted_at": "2026-10-31T00:00:00Z"}
+  "extraction_metadata": {"anonymized_input": true, "extracted_at": "2026-10-31T00:00:00Z", "reader": "synthetic", "llm_enriched": false},
+  "candidate_profile": {"target_role": {"value": "Data Analyst", "inferred": true, "confidence": 0.79, "evidence_ids": []}, "total_years_experience": {"value": 1, "derived": true, "basis": "dated work experience", "evidence_ids": []}},
+  "education": [{"id": "education-1", "degree": "Bachelor", "major": "Business Information Systems", "start_year": 2022, "end_year": 2026, "gpa": null, "evidence_ids": []}],
+  "work_experience": [{"id": "work-1", "role": "Reporting Assistant", "start_date": "2025-01", "end_date": null, "is_current": true, "date_precision": "month", "employment_type": null, "responsibilities": [{"text": "Prepared sales reports using SQL and Excel.", "lang": "en", "evidence_ids": []}], "evidence_ids": []}],
+  "projects": [],
+  "skills": {"technical_skills": [{"name": "Data Analysis", "canonical_name": "Data Analysis", "evidence_ids": []}, {"name": "Data Visualization", "canonical_name": "Data Visualization", "evidence_ids": []}], "tools": [{"name": "SQL", "canonical_name": "SQL", "evidence_ids": []}, {"name": "Python", "canonical_name": "Python", "evidence_ids": []}, {"name": "Power BI", "canonical_name": "Power BI", "evidence_ids": []}], "languages": [{"language": "English", "proficiency": "Intermediate", "cefr": null, "score": null, "evidence_ids": []}]},
+  "certifications": [{"id": "certification-1", "name": "Microsoft Power BI Data Analyst", "year": 2025, "score": null, "evidence_ids": []}],
+  "awards": [], "publications": [], "evidence": [], "uncertain_fields": []
 }

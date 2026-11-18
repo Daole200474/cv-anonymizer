@@ -1,0 +1,216 @@
+{
+  "rubric_id": "CANDIDATE_LEVEL_FRAMEWORK",
+  "rubric_metadata": {
+    "rubric_type": "CANDIDATE_COMPETENCY_REFERENCE",
+    "assessment_scope": {
+      "purpose": "Diễn giải mức năng lực mà CV đã thể hiện sau khi đối chiếu với JD.",
+      "result_label": "estimated_level",
+      "advisory_only": true,
+      "must_not_be_used_for": [
+        "Tự động loại ứng viên",
+        "Xác nhận cấp bậc nội bộ",
+        "Suy đoán năng lực hoặc thành tích không có bằng chứng trong CV"
+      ]
+    },
+    "rule_of_evaluation": {
+      "entry_threshold_rule": "Mỗi level là mốc tham khảo đầu vào; không phải điều kiện tuyển dụng bắt buộc đồng thời.",
+      "evidence_rule": "Mỗi tiêu chí chỉ có các trạng thái evidenced, not_evidenced hoặc not_assessable_from_cv. Thiếu bằng chứng không đồng nghĩa không đạt.",
+      "decision_rule": "JD quyết định requirement, priority và điểm phù hợp CV-JD. estimated_level chỉ được hiển thị như nhận định tham khảo."
+    },
+    "research_assumptions": {
+      "hours_to_years": {
+        "formula": "minimum_hours / 2080",
+        "rounding": "round half up to 2 decimal places",
+        "use": "Chỉ dùng để diễn giải gần đúng kinh nghiệm khai báo trong CV; không xác nhận số giờ công thực tế."
+      },
+      "project_duration_scale": {
+        "short_term": "duration_months < 6",
+        "medium_term": "duration_months >= 6 and duration_months <= 12",
+        "long_term": "duration_months > 12"
+      }
+    },
+    "cv_derivation_rules": {
+      "experience_rule": {
+        "cv_source_field": "candidate_profile.total_years_experience.value",
+        "required_evidence": "total_years_experience.evidence_ids không rỗng và không bị uncertain_fields chặn scoring_allowed.",
+        "comparison": "So sánh trực tiếp với derived_years; không áp dụng dung sai mặc định.",
+        "result_meaning": "Đủ mốc năm chỉ là bằng chứng hỗ trợ cho estimated_level."
+      },
+      "project_count_and_scale_rule": {
+        "cv_source_fields": ["projects[]"],
+        "project_role_source": {
+          "work_projects": "Lấy từ projects[].role khi source_type=work; nếu role rỗng có thể đối chiếu work_experience[].role qua work_experience_id.",
+          "personal_projects": "Lấy từ projects[].role khi source_type=personal."
+        },
+        "evidence_sufficiency": "Dự án có bằng chứng hợp lệ khi có label và ít nhất một trong technologies hoặc responsibilities có evidence_ids. Không được suy ra ứng viên đã quản lý dự án chỉ từ team_size.",
+        "completion_evidence": "Chỉ coi là completed khi is_current=false và end_date có giá trị.",
+        "duration_calculation": "duration_months = (end_date.year - start_date.year) * 12 + (end_date.month - start_date.month). Nếu is_current=true, lấy ngày đánh giá hiện tại; nếu end_date thiếu và không current thì not_evidenced cho duration.",
+        "missing_date_policy": "Nếu dự án thiếu start_date hoặc end_date, không tính vào nhóm trung hạn/dài hạn và không tự coi là completed.",
+        "cross_department_policy": "Từ khóa nhận diện: ['liên phòng ban', 'liên bộ phận', 'cross-department', 'cross-functional', 'đa bộ phận']. Kết quả chỉ là tín hiệu để phỏng vấn, không phải bộ lọc cứng."
+      },
+      "team_size_rule": {
+        "cv_source_fields": ["projects[].team_size", "projects[].role"],
+        "leadership_role_keywords": ["lead", "leader", "quản lý", "trưởng nhóm", "tech lead", "team lead", "manager", "pm", "project manager"],
+        "aggregation": "Chỉ lấy max(team_size) trên dự án có bằng chứng role quản lý/dẫn dắt. Team_size ở dự án không có role quản lý là not_evidenced cho tiêu chí quản lý."
+      },
+      "language_certificate_rule": {
+        "cv_source_fields": ["skills.languages[]", "certifications[]"],
+        "score_type_requirement": "Chỉ đánh giá khi CV ghi rõ IELTS hoặc TOEIC và có score số. Score không có loại kỳ thi là not_evidenced.",
+        "range_interpretation": "Giá trị *_max là ranh giới band kế tiếp, không phải điểm trần loại ứng viên có điểm cao hơn."
+      }
+    }
+  },
+  "ranking_levels": [
+    {
+      "level_id": "L0_FRESHER",
+      "rank_order": 0,
+      "sub_level": "Fresher 1",
+      "title": "Fresher",
+      "cv_scorable_criteria": {
+        "min_hours": null,
+        "derived_years": null,
+        "min_team_size": null,
+        "min_projects_completed": null,
+        "language_certificate": {
+          "assessment_mode": "minimum_score_only_with_explicit_test_type",
+          "upper_boundary_interpretation": "ielts_max và toeic_max là ranh giới band kế tiếp, không phải điểm trần.",
+          "ielts_min": 3.0,
+          "ielts_max": 4.0,
+          "toeic_min": 225,
+          "toeic_max": 405
+        }
+      },
+      "qualitative_reference": ["Hiểu yêu cầu công việc và hoàn thành công việc được giao đúng thời hạn."]
+    },
+    {
+      "level_id": "L1_JUNIOR",
+      "rank_order": 1,
+      "sub_level": "Junior 1",
+      "title": "Junior",
+      "cv_scorable_criteria": {
+        "min_hours": 5200,
+        "derived_years": 2.5,
+        "experience_assessment": "supporting_evidence_only",
+        "min_team_size": null,
+        "min_projects_completed": null,
+        "language_certificate": {
+          "assessment_mode": "minimum_score_only_with_explicit_test_type",
+          "upper_boundary_interpretation": "ielts_max và toeic_max là ranh giới band kế tiếp, không phải điểm trần.",
+          "ielts_min": 4.0,
+          "ielts_max": 5.0,
+          "toeic_min": 405,
+          "toeic_max": 600
+        }
+      },
+      "qualitative_reference": ["Có thể làm việc độc lập trong phạm vi nhiệm vụ hoặc dự án nhỏ."]
+    },
+    {
+      "level_id": "L1_INTERMEDIATE",
+      "rank_order": 2,
+      "sub_level": "Intermediate 1",
+      "title": "Intermediate",
+      "cv_scorable_criteria": {
+        "min_hours": 6500,
+        "derived_years": 3.13,
+        "experience_assessment": "supporting_evidence_only",
+        "min_team_size": null,
+        "min_projects_completed": null,
+        "minimum_medium_term_project_evidence": 1,
+        "project_scale": "medium_term",
+        "project_evidence_note": "Có bằng chứng hoàn thành độc lập một dự án trung hạn hoặc đóng góp hiệu quả trong dự án nhóm.",
+        "language_certificate": {
+          "assessment_mode": "minimum_score_only_with_explicit_test_type",
+          "upper_boundary_interpretation": "ielts_max và toeic_max là ranh giới band kế tiếp, không phải điểm trần.",
+          "ielts_min": 5.0,
+          "ielts_max": 6.0,
+          "toeic_min": 600,
+          "toeic_max": 750
+        }
+      },
+      "qualitative_reference": ["Có thể giải quyết vấn đề chuyên môn và trình bày ý tưởng cải tiến trong phạm vi dự án."]
+    },
+    {
+      "level_id": "L2_SENIOR",
+      "rank_order": 3,
+      "sub_level": "Senior 1",
+      "title": "Senior",
+      "cv_scorable_criteria": {
+        "min_hours": 16500,
+        "derived_years": 7.93,
+        "experience_assessment": "supporting_evidence_only",
+        "min_team_size": 8,
+        "min_projects_completed": null,
+        "min_projects_managed": 4,
+        "project_scale": "medium_term",
+        "project_evidence_note": "Cần bằng chứng quản lý dự án trung hạn, không chỉ tham gia hoặc hoàn thành dự án.",
+        "language_certificate": {
+          "assessment_mode": "minimum_score_only_with_explicit_test_type",
+          "upper_boundary_interpretation": "ielts_max và toeic_max là ranh giới band kế tiếp, không phải điểm trần.",
+          "ielts_min": 6.0,
+          "ielts_max": 6.5,
+          "toeic_min": 750,
+          "toeic_max": 850
+        }
+      },
+      "qualitative_reference": ["Có bằng chứng dẫn dắt kỹ thuật, phát triển đội ngũ hoặc phân chia công việc trong dự án."]
+    },
+    {
+      "level_id": "L3_LEADER",
+      "rank_order": 4,
+      "sub_level": "Leader 1",
+      "title": "Leader",
+      "cv_scorable_criteria": {
+        "min_hours": null,
+        "derived_years": null,
+        "min_team_size": 20,
+        "min_projects_completed": 0,
+        "minimum_cross_department_project_evidence": 2,
+        "cross_department_assessment": "interview_verification_required",
+        "language_certificate": {
+          "assessment_mode": "minimum_score_only_with_explicit_test_type",
+          "upper_boundary_interpretation": "ielts_max là ranh giới band kế tiếp, không phải điểm trần.",
+          "ielts_min": 6.5,
+          "ielts_max": 7.0,
+          "toeic_min": null,
+          "toeic_max": null
+        }
+      },
+      "qualitative_reference": ["Có bằng chứng lãnh đạo đội ngũ lớn, phối hợp đa chức năng và giải quyết vấn đề phức tạp."]
+    },
+    {
+      "level_id": "L4_MANAGER",
+      "rank_order": 5,
+      "sub_level": "Manager 1",
+      "title": "Manager",
+      "cv_scorable_criteria": {
+        "min_hours": null,
+        "derived_years": null,
+        "min_team_size": null,
+        "min_projects_completed": null,
+        "language_certificate": {
+          "assessment_mode": "minimum_score_only_with_explicit_test_type",
+          "upper_boundary_interpretation": "ielts_max là ranh giới band kế tiếp, không phải điểm trần.",
+          "ielts_min": 7.5,
+          "ielts_max": 8.0,
+          "toeic_min": null,
+          "toeic_max": null
+        }
+      },
+      "qualitative_reference": ["Có bằng chứng điều phối chiến lược, quản trị con người và vận hành ở phạm vi đơn vị."]
+    },
+    {
+      "level_id": "L5_HEAD",
+      "rank_order": 6,
+      "sub_level": "Head 1",
+      "title": "Head of Department",
+      "cv_scorable_criteria": {
+        "min_hours": null,
+        "derived_years": null,
+        "min_team_size": null,
+        "min_projects_completed": null,
+        "language_certificate": null
+      },
+      "qualitative_reference": ["Có bằng chứng quản lý hoạt động đơn vị, kết quả dài hạn và nguồn lực ở phạm vi bộ phận."]
+    }
+  ]
+}

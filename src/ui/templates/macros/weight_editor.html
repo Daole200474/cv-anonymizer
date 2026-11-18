@@ -1,0 +1,39 @@
+{% macro jd_weight_editor(weights) %}
+{% set labels = {
+  'skills': 'Kỹ năng chuyên môn',
+  'tools': 'Công cụ và công nghệ',
+  'experience': 'Kinh nghiệm làm việc',
+  'projects': 'Dự án',
+  'education_certifications': 'Học vấn và chứng chỉ',
+  'languages': 'Ngoại ngữ'
+} %}
+<section class="candidate-weight-editor jd-weight-editor" data-weight-editor aria-labelledby="jd-weight-editor-title">
+  <div class="candidate-weight-editor-head">
+    <div>
+      <h3 id="jd-weight-editor-title" data-i18n="weight_jd_title">Tỷ trọng áp dụng cho JD</h3>
+      <p class="muted" data-i18n="weight_jd_desc">Kéo các vạch phân chia trên thanh để điều chỉnh. Tổng tỷ trọng luôn bằng 100%.</p>
+    </div>
+  </div>
+  <div class="weight-allocation-wrapper">
+    <div class="weight-allocation-bar interactive" data-weight-bar role="group" aria-label="Thanh phân bổ tỷ trọng JD">
+      <div class="weight-allocation-track">
+        {% for key, label in labels.items() %}
+          {% set value = ((weights.get(key, 0) * 100)|round|int) %}
+          <span class="weight-allocation-segment" data-weight-segment="{{ key }}" style="width:{{ value }}%" title="{{ label }}: {{ value }}%">
+            <span class="weight-segment-label" data-weight-text="{{ key }}"{% if value < 6 %} style="display:none"{% endif %}>{{ value }}%</span>
+          </span>
+        {% endfor %}
+      </div>
+    </div>
+    <div class="weight-handle-tooltip" data-weight-tooltip style="display:none" aria-hidden="true"></div>
+  </div>
+  <div class="jd-weight-labels">
+    {% for key, label in labels.items() %}
+      <span><i class="dot-{{ key }}" aria-hidden="true"></i><span data-i18n="weight_axis_{{ key }}">{{ label }}</span> <strong data-weight-output="{{ key }}">{{ ((weights.get(key, 0) * 100)|round|int) }}%</strong></span>
+    {% endfor %}
+  </div>
+  {% for key in labels %}
+    <input type="hidden" name="weight_{{ key }}" value="{{ ((weights.get(key, 0) * 100)|round|int) }}" data-weight-input="{{ key }}" data-weight-label="{{ label }}">
+  {% endfor %}
+</section>
+{% endmacro %}

@@ -9,7 +9,7 @@ From the repository root:
 ```powershell
 .\src\scoring\scripts\run-scoring.ps1 `
   -CvDir .\src\scoring\examples\cv `
-  -Jd .\src\extract\schemas\jd.sample.json
+  -Jd .\data\private\jd\normalized\<job-id>.json
 ```
 
 Runtime output is written to `data/private/results/scoring/<run-id>/` unless `-OutputDir` is provided. It contains `normalized-jd.json`, `results.json`, `manifest.json`, and `ranking.html`.
@@ -47,5 +47,13 @@ The validated JSON is written to `data/private/jd/normalized/Manual_Tester/norma
 The six scoring criteria are `skills`, `tools`, `experience`, `projects`, `education_certifications`, and `languages`. Default weights are 30%, 25%, 20%, 10%, 10%, and 5%. A JD must contain all six weights and their sum must equal `1.0`.
 
 Scores are derived review signals. They are not hiring decisions. Missing evidence is reported as “Không thấy trong CV”, and uncertain fields from the CV are carried into the result.
+
+For a JD language requirement expressed in CEFR, an explicit CV CEFR is used first. The named levels `Beginner`, `Elementary`, `Pre-intermediate`, `Intermediate`, `Upper intermediate`, `Advanced`, `Fluent`, and `Native` are mapped conservatively to A1, A2, A2, B1, B2, C1, C1, and C2 respectively. A language name without a stated level or score is not enough to satisfy a CEFR threshold.
+
+## Score result contract
+
+Each candidate result contains `overall_fit_percent` (and the legacy-compatible `score`), six `axis_scores`, and `requirement_results`. Every JD requirement is reported as `matched`, `not_matched`, or `not_evidenced`, together with field-level evidence (`path`, `evidence_ids`) or an explainable gap.
+
+The result also includes `estimated_level`, an advisory level derived from `data/rubrics/candidate-level-framework.json`. It never changes the deterministic CV-JD score and must not be used as an automatic rejection decision. Team size is level evidence only when the project role demonstrates leadership; a missing field remains `not_evidenced`.
 
 If a JD does not mention a criterion, that criterion is returned as `score: null` with `status: "not_specified"`; it is not treated as 100%. The final score is normalized over the active criteria only, and the report records `active_criteria`, `active_weight`, and `effective_weights`.

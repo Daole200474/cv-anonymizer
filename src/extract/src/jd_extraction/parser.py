@@ -1,9 +1,10 @@
-"""JD normalization and validation for the extraction module."""
+"""Canonical job-description normalization and validation."""
 
 from __future__ import annotations
 
 import json
 import os
+import re
 import time
 import urllib.error
 import urllib.request
@@ -13,16 +14,21 @@ from typing import Any, Protocol
 
 from src.common.key_rotator import KeyRotator, get_global_rotator
 
-
 DEFAULT_WEIGHTS = {
-    "skills": 0.30,
-    "tools": 0.25,
-    "experience": 0.20,
-    "projects": 0.10,
-    "education_certifications": 0.10,
-    "languages": 0.05,
+    "skills": 0.30, "tools": 0.25, "experience": 0.20,
+    "projects": 0.10, "education_certifications": 0.10, "languages": 0.05,
 }
-LIST_FIELDS = ("skills", "tools", "education", "certifications", "languages", "project_domains")
+CRITERIA = {"skills", "tools", "experience", "projects", "education", "certifications", "languages"}
+PRIORITIES = {"required", "preferred"}
+EXPERIENCE_SCOPES = {"overall", "evidence_scoped"}
+TOP_LEVEL = {
+    "jd_id", "job_profile", "requirements", "responsibilities", "weights",
+    "scoring_policy", "uncertain_fields", "source",
+}
+TOOL_ALIASES = {
+    "jira software": "Jira", "jira tool": "Jira", "postman api": "Postman",
+    "microsoft sql server": "SQL Server",
+}
 
 
 class JDValidationError(ValueError):
@@ -39,8 +45,6 @@ class JDParser(Protocol):
 
 @dataclass
 class MockJDParser:
-    """Deterministic parser used by tests; it never invents a production result."""
-
     payload: dict[str, Any]
 
     def parse(self, text: str) -> dict[str, Any]:
@@ -49,63 +53,178 @@ class MockJDParser:
         return result
 
 
+def _text(value: Any) -> str | None:
+    text = str(value or "").strip()
+    return text or None
+
+
+def _number(value: Any, *, field: str) -> float | None:
+    if value in (None, "", "unknown"):
+        return None
+    try:
+        return float(value)
+    except (TypeError, ValueError) as exc:
+        raise JDValidationError(f"{field} must be numeric or null") from exc
+
+
+def _canonical_tool(value: str) -> str:
+    return TOOL_ALIASES.get(value.casefold(), value)
+
+
+def _title_from_filename(path: Path) -> str | None:
+    """Use a meaningful source filename only as a transparent fallback title."""
+    stem = re.sub(r"[_-]+", " ", path.stem).strip()
+    normalized = " ".join(stem.casefold().split())
+    if (
+        not re.search(r"[a-zA-ZÀ-ỹ]", stem)
+        or re.fullmatch(r"[0-9a-f]{8}(?: [0-9a-f]{4}){3} [0-9a-f]{12}", normalized)
+        or normalized in {"jd", "job", "description", "job description", "document", "file", "untitled"}
+    ):
+        return None
+    return " ".join(part.capitalize() if part.isupper() else part for part in stem.split())
+
+
+def _requirement(raw: Any, index: int) -> dict[str, Any]:
+    if not isinstance(raw, dict):
+        raise JDValidationError("each requirement must be an object")
+    criterion, priority = _text(raw.get("criterion")), _text(raw.get("priority"))
+    if criterion not in CRITERIA:
+        raise JDValidationError(f"requirement {index} has an invalid criterion")
+    if priority not in PRIORITIES:
+        raise JDValidationError(f"requirement {index} priority must be required or preferred")
+    name = _text(raw.get("name"))
+    canonical_name = _text(raw.get("canonical_name")) or name
+    language, domain = _text(raw.get("language")), _text(raw.get("domain"))
+    degree, major = _text(raw.get("degree")), _text(raw.get("major"))
+    minimum_years = _number(raw.get("minimum_years"), field="minimum_years")
+    minimum_score = _number(raw.get("minimum_score"), field="minimum_score")
+    experience_scope = _text(raw.get("experience_scope"))
+    if criterion in {"skills", "tools", "certifications"} and not name:
+        raise JDValidationError(f"requirement {index} needs name")
+    if criterion == "projects" and not (domain or name):
+        raise JDValidationError(f"requirement {index} needs domain or name")
+    if criterion == "experience" and minimum_years is None:
+        raise JDValidationError(f"requirement {index} needs minimum_years")
+    if experience_scope and experience_scope not in EXPERIENCE_SCOPES:
+        raise JDValidationError(f"requirement {index} has an invalid experience_scope")
+    if criterion != "experience" and experience_scope:
+        raise JDValidationError(f"requirement {index} experience_scope is only valid for experience")
+    if criterion == "languages" and not language:
+        raise JDValidationError(f"requirement {index} needs language")
+    if criterion == "education" and not (degree or major or name):
+        raise JDValidationError(f"requirement {index} needs degree, major or name")
+    if criterion == "tools" and canonical_name:
+        canonical_name = _canonical_tool(canonical_name)
+    return {
+        "id": _text(raw.get("id")) or f"requirement-{index}",
+        "criterion": criterion, "priority": priority,
+        "name": name, "canonical_name": canonical_name,
+        "minimum_years": minimum_years,
+        "experience_scope": experience_scope or ("overall" if criterion == "experience" else None),
+        "domain": domain,
+        "language": language, "minimum_cefr": _text(raw.get("minimum_cefr")),
+        "score_type": _text(raw.get("score_type")), "minimum_score": minimum_score,
+        "degree": degree, "major": major,
+    }
+
+
+def _policy(value: Any) -> dict[str, Any]:
+    raw = value if isinstance(value, dict) else {}
+    required = _number(raw.get("required_multiplier", 1.0), field="required_multiplier")
+    preferred = _number(raw.get("preferred_multiplier", 0.5), field="preferred_multiplier")
+    if required is None or preferred is None or required <= 0 or preferred < 0:
+        raise JDValidationError("priority multipliers are invalid")
+    return {
+        "required_multiplier": required, "preferred_multiplier": preferred,
+        "experience_mode": _text(raw.get("experience_mode")) or "proportional",
+        "empty_criterion_rule": _text(raw.get("empty_criterion_rule")) or "exclude_and_renormalize",
+        "match_mode": _text(raw.get("match_mode")) or "case_insensitive_and_normalized",
+    }
+
+
+def validate_jd(payload: dict[str, Any]) -> dict[str, Any]:
+    """Validate exactly one canonical JD contract; legacy JD JSON is rejected."""
+    if not isinstance(payload, dict):
+        raise JDValidationError("JD must be a JSON object")
+    missing, extra = TOP_LEVEL - set(payload), set(payload) - TOP_LEVEL
+    if missing:
+        raise JDValidationError(f"missing_top_level={','.join(sorted(missing))}")
+    if extra:
+        raise JDValidationError(f"unexpected_top_level={','.join(sorted(extra))}")
+    profile = payload.get("job_profile")
+    if not isinstance(profile, dict) or not _text(profile.get("title")):
+        raise JDValidationError("job_profile.title is required")
+    if not isinstance(payload.get("requirements"), list):
+        raise JDValidationError("requirements must be an array")
+    requirements = [_requirement(item, index) for index, item in enumerate(payload["requirements"], start=1)]
+    if len({item["id"] for item in requirements}) != len(requirements):
+        raise JDValidationError("requirement ids must be unique")
+    weights = payload.get("weights")
+    if not isinstance(weights, dict) or set(weights) != set(DEFAULT_WEIGHTS):
+        raise JDValidationError(f"weights must contain exactly: {', '.join(DEFAULT_WEIGHTS)}")
+    normalized_weights = {key: _number(value, field=f"weight {key}") for key, value in weights.items()}
+    if any(value is None or value < 0 for value in normalized_weights.values()):
+        raise JDValidationError("weights must be non-negative")
+    if abs(sum(normalized_weights.values()) - 1.0) > 1e-6:
+        raise JDValidationError("weights must sum to 1.0")
+    if not isinstance(payload.get("responsibilities"), list):
+        raise JDValidationError("responsibilities must be an array")
+    if not isinstance(payload.get("uncertain_fields"), list):
+        raise JDValidationError("uncertain_fields must be an array")
+    if not isinstance(payload.get("source"), dict):
+        raise JDValidationError("source must be an object")
+    return {
+        "jd_id": _text(payload.get("jd_id")) or "jd-unnamed",
+        "job_profile": {
+            "title": _text(profile.get("title")), "role": _text(profile.get("role")),
+            "target_level": _text(profile.get("target_level")),
+        },
+        "requirements": requirements,
+        "responsibilities": [text for text in (_text(item) for item in payload["responsibilities"]) if text],
+        "weights": normalized_weights, "scoring_policy": _policy(payload.get("scoring_policy")),
+        "uncertain_fields": [item for item in payload["uncertain_fields"] if isinstance(item, dict)],
+        "source": payload["source"],
+    }
+
+
 @dataclass
 class GeminiJDParser:
     api_key: str | None = None
-    model: str = "gemini-3.6-flash"
+    model: str = "gemini-2.0-flash"
     base_url: str = "https://generativelanguage.googleapis.com/v1beta"
     timeout: float = 120.0
 
     def parse(self, text: str) -> dict[str, Any]:
         prompt = (
-            "You are a deterministic job-description extraction engine. Return ONLY one valid JSON object; "
-            "never return Markdown or commentary.\n\n"
-            "SCHEMA: schema_version, jd_id, title, role, must_have, nice_to_have, responsibilities, weights, scoring_rules, uncertain_fields, source.\n"
-            "Each must_have/nice_to_have object contains exactly: skills, tools, min_years_experience, "
-            "education, certifications, languages, project_domains. Omit categories not mentioned.\n\n"
-            "RULES:\n"
-            "- Extract only requirements explicitly supported by the JD. Do not invent a tool, degree, year, "
-            "language, certificate, project, or role.\n"
-            "- Required/Must have/Bắt buộc goes to must_have. Preferred/Nice to have/Lợi thế goes to nice_to_have.\n"
-            "- tools contains named software, frameworks, databases, platforms, or standards such as Postman, "
-            "Jira, Selenium, SQL, Git, or OWASP Top 10. Do not put laptop, salary, location, benefits, or personality in tools.\n"
-            "- skills contains capabilities and methods. project_domains contains domains such as E-commerce, CRM, or ERP; "
-            "do not invent named projects. education/certifications/languages are separate.\n"
-            "- Extract an explicit number of years into min_years_experience. If the JD does not state years, use null; "
-            "do not infer 0 from a junior title.\n"
-            "- If title or role is inferred from context, keep the value but add an uncertain_fields entry with a reason.\n"
-            "- Omit categories not mentioned instead of creating meaningless empty arrays. Preserve the source language.\n"
-            "- weights must be exactly skills 0.30, tools 0.25, experience 0.20, projects 0.10, "
-            "education_certifications 0.10, languages 0.05 unless a user-supplied override is provided.\n\n"
+            "Return one JSON object with exactly: jd_id, job_profile, requirements, "
+            "responsibilities, weights, scoring_policy, uncertain_fields, source. "
+            "job_profile MUST be an object with title, role and target_level. "
+            "job_profile.title is REQUIRED: copy the explicit job/position title from the "
+            "source, never leave it null or empty. Use null only for unknown role or "
+            "target_level. "
+            "Each requirement has criterion (skills|tools|experience|projects|education|"
+            "certifications|languages), priority (required|preferred), name, canonical_name, "
+            "minimum_years, experience_scope, domain, language, minimum_cefr, score_type, minimum_score, degree "
+            "and major. Extract only explicit requirements. Create one requirement for every "
+            "skill, tool, language, certificate and project domain. minimum_years is decimal "
+            "years: explicit '2 years 5 months' equals 2 + 5/12; a decimal such as 2.5 years "
+            "(or 2,5 years) means 2.5 years, not 2 years 5 months. Do not infer from a title "
+            "or include salary, location, benefits, personality or contact data. JSON only.\n\n"
             f"JOB DESCRIPTION:\n{text}"
         )
         body = json.dumps({
             "contents": [{"role": "user", "parts": [{"text": prompt}]}],
             "generationConfig": {"temperature": 0, "responseMimeType": "application/json"},
         }).encode("utf-8")
-        fallback_models = [
-            item.strip() for item in (
-                os.getenv("LLM_FALLBACK_MODELS") or "gemini-2.0-flash-lite,gemini-1.5-flash"
-            ).split(",") if item.strip() and item.strip() != self.model
-        ]
+        rotator = KeyRotator([key.strip() for key in self.api_key.split(",") if key.strip()]) if self.api_key else get_global_rotator()
+        attempts = max(int(os.getenv("LLM_RETRY_ATTEMPTS", "4")), rotator.total_keys)
+        models = [self.model, *[item.strip() for item in (os.getenv("LLM_FALLBACK_MODELS") or "gemini-2.0-flash-lite,gemini-1.5-flash").split(",") if item.strip() and item.strip() != self.model]]
         data: dict[str, Any] | None = None
         last_error: Exception | None = None
-        rotator = (
-            KeyRotator([k.strip() for k in self.api_key.split(",") if k.strip()])
-            if self.api_key
-            else get_global_rotator()
-        )
-        attempts = max(int(os.getenv("LLM_RETRY_ATTEMPTS", "4")), rotator.total_keys)
-        for model in [self.model, *fallback_models]:
-            model_name = model.strip().lower()
+        for model in models:
             for attempt in range(attempts):
-                active_key = rotator.get_current_key()
-                request = urllib.request.Request(
-                    f"{self.base_url.rstrip('/')}/models/{model_name}:generateContent?key={active_key}",
-                    data=body,
-                    headers={"Content-Type": "application/json"},
-                    method="POST",
-                )
+                key = rotator.get_current_key()
+                request = urllib.request.Request(f"{self.base_url.rstrip('/')}/models/{model.strip().lower()}:generateContent?key={key}", data=body, headers={"Content-Type": "application/json"}, method="POST")
                 try:
                     with urllib.request.urlopen(request, timeout=self.timeout) as response:
                         data = json.loads(response.read().decode("utf-8"))
@@ -114,32 +233,25 @@ class GeminiJDParser:
                     details = exc.read().decode("utf-8", errors="replace")[:1000]
                     last_error = JDValidationError(f"Gemini HTTP {exc.code}: {details}")
                     if exc.code == 429 or (exc.code == 403 and "quota" in details.lower()):
-                        rotator.rotate_on_quota_exceeded(active_key)
+                        rotator.rotate_on_quota_exceeded(key)
                     elif exc.code not in {500, 503}:
                         raise last_error from exc
-                    if attempt < attempts - 1:
-                        time.sleep(min(8, 2 ** attempt))
                 except (urllib.error.URLError, TimeoutError) as exc:
                     last_error = JDValidationError(f"Gemini request failed: {exc}")
-                    if attempt < attempts - 1:
-                        time.sleep(min(8, 2 ** attempt))
+                if attempt < attempts - 1:
+                    time.sleep(min(8, 2 ** attempt))
             if data is not None:
                 break
         if data is None:
             raise last_error or JDValidationError("Gemini request failed")
-        content = "\n".join(
-            str(part.get("text", ""))
-            for part in data["candidates"][0]["content"]["parts"]
-        ).strip()
-        if content.startswith("```"):
-            content = content.split("\n", 1)[1].rsplit("```", 1)[0].strip()
+        content = "\n".join(str(part.get("text", "")) for part in data["candidates"][0]["content"]["parts"]).strip()
         try:
             value = json.loads(content)
         except json.JSONDecodeError:
             start, end = content.find("{"), content.rfind("}")
             if start < 0 or end <= start:
                 raise
-            value = json.loads(content[start : end + 1])
+            value = json.loads(content[start:end + 1])
         if not isinstance(value, dict):
             raise JDValidationError("LLM response must be a JSON object")
         return value
@@ -157,118 +269,54 @@ def provider_from_environment() -> JDParser:
     )
 
 
-def _as_list(value: Any) -> list[str]:
-    if value is None:
-        return []
-    if isinstance(value, str):
-        return [value.strip()] if value.strip() else []
-    if not isinstance(value, list):
-        raise JDValidationError("list fields must be arrays or strings")
-    result = []
-    for item in value:
-        if isinstance(item, dict):
-            item = item.get("name") or item.get("value") or item.get("label")
-        if item is not None and str(item).strip():
-            result.append(str(item).strip())
-    return list(dict.fromkeys(result))
-
-
-def _canonical_tool(value: str) -> str:
-    aliases = {
-        "jira software": "Jira",
-        "jira tool": "Jira",
-        "postman api": "Postman",
-        "microsoft sql server": "SQL Server",
-    }
-    return aliases.get(value.casefold(), value)
-
-
-def _bucket(value: Any) -> dict[str, Any]:
-    value = value if isinstance(value, dict) else {}
-    output = {
-        field: _as_list(value.get(field))
-        for field in LIST_FIELDS
-        if value.get(field) not in (None, "", [])
-    }
-    if "tools" in output:
-        output["tools"] = list(dict.fromkeys(_canonical_tool(item) for item in output["tools"]))
-    if "projects" in value and "project_domains" not in output:
-        domains = _as_list(value.get("projects"))
-        if domains:
-            output["project_domains"] = domains
-    if "min_years_experience" in value:
-        years = value.get("min_years_experience")
-        if years in (None, "", "unknown"):
-            output["min_years_experience"] = None
-        else:
-            try:
-                output["min_years_experience"] = float(years)
-            except (TypeError, ValueError) as exc:
-                raise JDValidationError("min_years_experience must be numeric or null") from exc
-    return output
-
-
-def validate_jd(payload: dict[str, Any]) -> dict[str, Any]:
-    if not isinstance(payload, dict):
-        raise JDValidationError("JD must be a JSON object")
-    weights = payload.get("weights")
-    if not isinstance(weights, dict) or set(weights) != set(DEFAULT_WEIGHTS):
-        raise JDValidationError(f"weights must contain exactly: {', '.join(DEFAULT_WEIGHTS)}")
-    normalized_weights = {}
-    for key, value in weights.items():
-        try:
-            number = float(value)
-        except (TypeError, ValueError) as exc:
-            raise JDValidationError(f"weight {key} must be numeric") from exc
-        if number < 0:
-            raise JDValidationError(f"weight {key} cannot be negative")
-        normalized_weights[key] = number
-    if abs(sum(normalized_weights.values()) - 1.0) > 1e-6:
-        raise JDValidationError("weights must sum to 1.0")
-    output = {
-        "schema_version": str(payload.get("schema_version") or "1.0"),
-        "jd_id": str(payload.get("jd_id") or "jd-unnamed"),
-        "title": str(payload.get("title") or "Untitled job"),
-        "role": str(payload.get("role") or ""),
-        "must_have": _bucket(payload.get("must_have")),
-        "nice_to_have": _bucket(payload.get("nice_to_have")),
-        "responsibilities": _as_list(payload.get("responsibilities")),
-        "weights": normalized_weights,
-        "scoring_rules": payload.get("scoring_rules") if isinstance(payload.get("scoring_rules"), dict) else {
-            "must_have_mode": "soft",
-            "experience_scoring": "proportional",
-            "empty_group_rule": "exclude_and_renormalize",
-            "matching": "case_insensitive_and_normalized",
-            "evidence_source": "skills_and_responsibilities",
-        },
-        "uncertain_fields": payload.get("uncertain_fields") if isinstance(payload.get("uncertain_fields"), list) else [],
-        "source": payload.get("source") if isinstance(payload.get("source"), dict) else {"type": "json", "parser": "manual"},
-    }
-    return output
-
-
 def normalize_jd_json(payload: dict[str, Any]) -> dict[str, Any]:
     return validate_jd(payload)
 
 
-def normalize_jd_text(text: str, *, parser: JDParser | None = None, weights: dict[str, float] | None = None) -> dict[str, Any]:
+def normalize_jd_text(
+    text: str,
+    *,
+    parser: JDParser | None = None,
+    weights: dict[str, float] | None = None,
+    fallback_title: str | None = None,
+    source_type: str = "text",
+) -> dict[str, Any]:
     if not text.strip():
         raise JDValidationError("JD text is empty")
     parsed = (parser or provider_from_environment()).parse(text)
     parsed["weights"] = weights or dict(DEFAULT_WEIGHTS)
-    raw_source = parsed.get("source")
-    if isinstance(raw_source, dict):
-        source_details = dict(raw_source)
-    elif raw_source in (None, ""):
-        source_details = {}
-    else:
-        # Some providers return ``source`` as a label/string. Keep it as a
-        # note instead of attempting ``dict(string)`` and crashing.
-        source_details = {"note": str(raw_source)}
-    source = {"type": "txt", "parser": "llm", "confidence": 0.0, **source_details}
-    source.setdefault("weights_source", "override" if weights else "default")
-    parsed["source"] = source
-    return validate_jd(parsed)
+    source = parsed.get("source")
+    parsed["source"] = source if isinstance(source, dict) else {"note": str(source or "")}
+    # The caller knows the actual file format; do not trust a model's guessed type.
+    parsed["source"]["type"] = source_type
+    parsed["source"].setdefault("parser", "llm")
+    parsed["source"].setdefault("confidence", 0.0)
+    parsed["source"].setdefault("weights_source", "override" if weights else "default")
+    profile = parsed.get("job_profile")
+    if fallback_title and (not isinstance(profile, dict) or not _text(profile.get("title"))):
+        parsed["job_profile"] = {
+            "title": fallback_title,
+            "role": _text(profile.get("role")) if isinstance(profile, dict) else None,
+            "target_level": _text(profile.get("target_level")) if isinstance(profile, dict) else None,
+        }
+        parsed["source"]["title_source"] = "filename_fallback"
+        uncertain = parsed.get("uncertain_fields")
+        if not isinstance(uncertain, list):
+            uncertain = []
+            parsed["uncertain_fields"] = uncertain
+        uncertain.append({
+            "path": "job_profile.title",
+            "note": "Title derived from the source filename because the LLM response omitted it.",
+        })
+    try:
+        return validate_jd(parsed)
+    except JDValidationError as exc:
+        if "job_profile.title" in str(exc):
+            raise JDValidationError(
+                "JD_LLM_OUTPUT_INVALID: job_profile.title is missing. "
+                "Use a JD with an explicit position title or a meaningful source filename."
+            ) from exc
+        raise
 
 
 def load_and_normalize(path: Path, *, parser: JDParser | None = None, weights: dict[str, float] | None = None) -> dict[str, Any]:
@@ -276,4 +324,10 @@ def load_and_normalize(path: Path, *, parser: JDParser | None = None, weights: d
     text = path.read_text(encoding="utf-8")
     if path.suffix.lower() == ".json":
         return normalize_jd_json(json.loads(text))
-    return normalize_jd_text(text, parser=parser, weights=weights)
+    return normalize_jd_text(
+        text,
+        parser=parser,
+        weights=weights,
+        fallback_title=_title_from_filename(path),
+        source_type=path.suffix.lower().lstrip(".") or "text",
+    )
