@@ -602,8 +602,8 @@
                   <div class="weight-allocation-track">
                     {% for key, label in axis_labels.items() %}
                       {% set val = ((displayed_weights.get(key, 0) * 100)|round|int) %}
-                      <span class="weight-allocation-segment segment-{{ key }}" data-weight-segment="{{ key }}" style="width:{{ val }}%" title="{{ label }}: {{ val }}%">
-                        <span class="weight-segment-label" data-weight-text="{{ key }}"{% if val < 6 %} style="display:none"{% endif %}>{{ val }}%</span>
+                      <span class="weight-allocation-segment segment-{{ key }}" data-weight-segment="{{ key }}" title="{{ label }}: {{ val }}%">
+                        <span class="weight-segment-label" data-weight-text="{{ key }}">{{ val }}%</span>
                       </span>
                     {% endfor %}
                   </div>

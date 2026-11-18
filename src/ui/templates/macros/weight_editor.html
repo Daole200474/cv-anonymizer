@@ -19,8 +19,8 @@
       <div class="weight-allocation-track">
         {% for key, label in labels.items() %}
           {% set value = ((weights.get(key, 0) * 100)|round|int) %}
-          <span class="weight-allocation-segment" data-weight-segment="{{ key }}" style="width:{{ value }}%" title="{{ label }}: {{ value }}%">
-            <span class="weight-segment-label" data-weight-text="{{ key }}"{% if value < 6 %} style="display:none"{% endif %}>{{ value }}%</span>
+          <span class="weight-allocation-segment" data-weight-segment="{{ key }}" title="{{ label }}: {{ value }}%">
+            <span class="weight-segment-label" data-weight-text="{{ key }}">{{ value }}%</span>
           </span>
         {% endfor %}
       </div>

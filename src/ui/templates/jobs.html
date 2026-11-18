@@ -85,7 +85,7 @@
            style="display:flex;flex-direction:column;justify-content:space-between;cursor:pointer">
         <div>
           <div class="job-card-top">
-            <span class="tag" style="{% if job.status == 'open' %}background:#ecfdf5;color:#047857{% elif job.status == 'draft' %}background:#f1f5f9;color:#64748b{% elif job.status == 'archived' %}background:#f3e8ff;color:#6b21a8{% else %}background:#fef2f2;color:#b91c1c{% endif %}">
+            <span class="tag job-status-tag job-status-tag-{{ job.status }}">
               {% if job.status == 'archived' %}ARCHIVED{% else %}{{ job.status|upper }}{% endif %}
             </span>
             <time class="posted-date" title="Ngày đăng tuyển">
