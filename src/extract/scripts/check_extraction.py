@@ -8,6 +8,15 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from cv_extraction.schema import validate_payload
+from cv_extraction.timeline_v2 import validate_timeline_v2
+
+
+def validate_cv_json(payload: dict[str, object]) -> list[str]:
+    if not isinstance(payload, dict):
+        return ["payload_must_be_object"]
+    if "schema_version" not in payload:
+        return validate_timeline_v2(payload)
+    return validate_payload(payload)
 
 
 def check_directory(input_dir: Path) -> dict[str, object]:
@@ -19,7 +28,7 @@ def check_directory(input_dir: Path) -> dict[str, object]:
             continue
         try:
             payload = json.loads(path.read_text(encoding="utf-8"))
-            errors = validate_payload(payload)
+            errors = validate_cv_json(payload)
             uncertain = len(payload.get("uncertain_fields", []))
             status = "FAIL" if errors else ("REVIEW" if uncertain else "PASS")
         except (OSError, json.JSONDecodeError) as exc:

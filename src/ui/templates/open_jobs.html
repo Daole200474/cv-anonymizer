@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Cổng Ứng viên · Cơ hội việc làm ẩn danh</title>
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v=1">
-  <link rel="stylesheet" href="/static/styles.css">
+  <link rel="stylesheet" href="/static/styles.css?v=buttons-indigo-20261118">
   <link rel="stylesheet" href="/static/open-jobs.css">
   <style>
     #jobs-container {
@@ -110,14 +110,14 @@
 
     <!-- BỘ LỌC NHÓM & THANH TÌM KIẾM THEO TÊN, ROLE, KỸ NĂNG -->
     <div class="toolbar-row" style="margin-bottom:28px">
-      <div class="tab-group" role="tablist" id="job-filter-tabs">
-        <button type="button" class="tab-btn active" data-filter="all">
+      <div class="tab-group" role="tablist" id="job-filter-tabs" aria-label="Lọc nhóm tin tuyển dụng">
+        <button type="button" class="tab-btn active" data-filter="all" role="tab" aria-selected="true">
           <span data-i18n="filter_all">Tất cả</span> <span class="tab-badge" id="count-all">0</span>
         </button>
-        <button type="button" class="tab-btn" data-filter="new">
+        <button type="button" class="tab-btn" data-filter="new" role="tab" aria-selected="false">
           <span data-i18n="filter_new">Mới đăng</span> <span class="tab-badge" id="count-new">0</span>
         </button>
-        <button type="button" class="tab-btn" data-filter="expiring">
+        <button type="button" class="tab-btn" data-filter="expiring" role="tab" aria-selected="false">
           <span data-i18n="filter_expiring">Sắp hết hạn</span> <span class="tab-badge" id="count-expiring">0</span>
         </button>
       </div>
@@ -208,7 +208,7 @@
   <footer class="app-footer">
     <div class="container app-footer-inner">
       <span>© 2026 – 2027 CV Anonymizer · KLTN Khoa học Máy tính – ĐH Công Nghiệp TP.HCM</span>
-      <span class="muted" data-i18n="footer_runtime_status">Mô hình nghiên cứu vận hành cục bộ (Local Offline Prototype)</span>
+      <span class="muted" data-i18n="footer_runtime_status">Mô hình nghiên cứu vận hành cục bộ</span>
     </div>
   </footer>
 
@@ -310,8 +310,12 @@
     // Sự kiện chuyển tab bộ lọc nhóm
     filterTabs.forEach(tab => {
       tab.addEventListener('click', function() {
-        filterTabs.forEach(t => t.classList.remove('active'));
+        filterTabs.forEach(t => {
+          t.classList.remove('active');
+          t.setAttribute('aria-selected', 'false');
+        });
         this.classList.add('active');
+        this.setAttribute('aria-selected', 'true');
         currentFilter = this.getAttribute('data-filter') || 'all';
         currentPage = 1;
         renderJobs();
@@ -360,6 +364,6 @@
     </div>
   </aside>
 
-  <script src="/static/i18n.js"></script>
+  <script src="/static/i18n.js?v=20261118-candidate-toggle"></script>
 </body>
 </html>

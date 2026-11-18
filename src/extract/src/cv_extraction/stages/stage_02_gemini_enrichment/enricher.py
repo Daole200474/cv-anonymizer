@@ -25,7 +25,7 @@ Required JSON shape:
   "education": [{"id": "", "degree": null, "major": null, "start_year": null, "end_year": null, "gpa": null, "evidence_ids": []}],
   "work_experience": [{"id": "", "role": null, "start_date": null, "end_date": null, "is_current": false, "date_precision": "unknown", "employment_type": null, "responsibilities": [], "evidence_ids": []}],
   "projects": [{"id": "", "source_type": "work", "work_experience_id": "", "label": null, "role": null, "overview": null, "domains": [], "start_date": null, "end_date": null, "is_current": false, "date_precision": "unknown", "team_size": null, "technologies": [], "responsibilities": [], "evidence_ids": []}],
-  "skills": {"technical_skills": [], "tools": [], "languages": []},
+  "skills": {"technical_skills": [], "tools": [], "languages": [{"language": "", "proficiency": null, "cefr": null, "score": null, "evidence_ids": []}]},
   "certifications": [], "awards": [], "publications": [], "evidence": [],
   "extraction_metadata": {"anonymized_input": true, "extracted_at": "", "reader": "", "llm_enriched": true},
   "uncertain_fields": [{"path": "", "confidence": 0.0, "reason_code": "", "note": "", "scoring_allowed": false, "evidence_ids": []}]
@@ -48,6 +48,10 @@ Extraction rules:
   databases, platforms, or standards. Each item must use name, canonical_name and
   evidence_ids. Never put equipment, salary, location, benefits, personality, or
   generic duties in tools.
+- Each languages item must use language, proficiency, cefr, score and evidence_ids.
+  Preserve an explicitly stated proficiency such as "Intermediate" or "Advanced"
+  in proficiency. Set cefr only when the source explicitly gives a CEFR level; do
+  not invent a CEFR conversion or a test score.
 - awards and publications are allowed only when explicit and non-identifying. Do not
   return summary, domain_knowledge, soft_skills, activities, contact or links.
 - Each work experience and project must preserve dates as YYYY or YYYY-MM. For

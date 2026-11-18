@@ -15,6 +15,10 @@ Scoring receives validated CV JSON and validated JD JSON from the extraction mod
 
 An omitted JD criterion is `not_specified` (`score: null`) rather than a perfect score. Final totals renormalize weights across criteria that the JD actually specifies, so an incomplete JD does not award points for requirements it never stated.
 
+Experience requirements normally use `experience_scope: "overall"` and compare the CV's derived total experience. Use `experience_scope: "evidence_scoped"` only when the JD explicitly requires a duration in a narrower specialty, such as years writing automated tests. In that mode, scoring requires dated work-experience evidence whose role or responsibilities mention both the specialty and the JD domain; it never awards the requirement from total years alone.
+
+`minimum_years` uses decimal years for all JD sources. Explicit durations in years and months are normalized as `years + months / 12` (2 years 5 months is approximately `2.416667` years); a decimal `2.5` means 2.5 years, or 2 years 6 months.
+
 `projects` is matched only against root `projects[]` in the CV contract. Work
 projects use `source_type: "work"`; capstone/personal projects use
 `source_type: "personal"`. Company, school and contact values are not scoring

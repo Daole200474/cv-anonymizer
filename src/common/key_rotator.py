@@ -19,7 +19,7 @@ def _auto_load_env() -> None:
         for parent in [cur, *cur.parents]:
             candidate = parent / ".env"
             if candidate.is_file():
-                load_dotenv(candidate, override=False)
+                load_dotenv(candidate, override=True)
                 return
     except Exception:
         pass
@@ -36,7 +36,7 @@ def _auto_load_env() -> None:
                         continue
                     k, v = line.split("=", 1)
                     k, v = k.strip(), v.strip().strip("'\"")
-                    if k and k not in os.environ:
+                    if k:
                         os.environ[k] = v
                 return
             except Exception:

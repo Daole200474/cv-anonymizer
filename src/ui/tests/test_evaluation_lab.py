@@ -199,9 +199,9 @@ def test_validate_and_normalize_assessment():
     assert normalized["axis_scores"]["projects"] is None
 
 
-def test_jdo_rubric_exact_v5_values():
+def test_candidate_level_framework_values():
     rubric = get_default_level_rubric()
-    assert rubric["rubric_id"] == "JDO_GROUP_LEVEL_RUBRIC_2025"
+    assert rubric["rubric_id"] == "CANDIDATE_LEVEL_FRAMEWORK"
 
     levels_by_id = {lvl["level_id"]: lvl for lvl in rubric["ranking_levels"]}
 
@@ -238,5 +238,8 @@ def test_jdo_rubric_exact_v5_values():
 
     # 4. Kiem tra duong dan team_size va cong thuc thoi gian
     rules = rubric["rubric_metadata"]["cv_derivation_rules"]
-    assert rules["team_size_rule"]["cv_source_fields"] == ["projects[].team_size"]
+    assert rules["team_size_rule"]["cv_source_fields"] == [
+        "projects[].team_size",
+        "projects[].role",
+    ]
     assert "+ 1" not in rules["project_count_and_scale_rule"]["duration_calculation"]

@@ -13,6 +13,14 @@ from fastapi.testclient import TestClient
 from src.ui import app as ui
 
 
+@pytest.fixture(autouse=True)
+def disable_external_pipeline_for_ui_regression_tests(monkeypatch):
+    """UI route tests must never call Gemini or process a real uploaded CV."""
+    from src.ui import pipeline_worker
+
+    monkeypatch.setattr(pipeline_worker, "process_submission", lambda *_args, **_kwargs: None)
+
+
 def test_contact_cipher_requires_explicit_key_in_production(monkeypatch):
     monkeypatch.delenv("CONTACT_ENCRYPTION_KEY", raising=False)
     with pytest.raises(RuntimeError, match="CONTACT_ENCRYPTION_KEY is required"):
@@ -46,10 +54,25 @@ def test_upload_rejects_non_cv(tmp_path, monkeypatch):
     job = client.post("/jobs", data={"title": "Synthetic", "description": "QA", "confirm_jd": "on"}, follow_redirects=False).headers["location"].rsplit("/", 1)[-1]
     response = client.post(
         f"/submit/{job}",
-        data={"consent": "on", "contact_name": "QA Tester", "contact_email": "qa@example.test", "contact_phone": "0912345678"},
+        data={"consent": "on", "gemini_consent": "on", "contact_name": "QA Tester", "contact_email": "qa@example.test", "contact_phone": "0912345678"},
         files={"files": ("bad.exe", b"no", "application/octet-stream")},
     )
     assert response.status_code == 400
+
+
+def test_upload_requires_explicit_gemini_consent(tmp_path, monkeypatch):
+    monkeypatch.setattr(ui, "DB_PATH", tmp_path / "test.sqlite3")
+    monkeypatch.setattr(ui, "UPLOAD_ROOT", tmp_path / "uploads")
+    client = TestClient(ui.app)
+    client.post("/login", data={"username": "demo", "password": "demo-local-only"})
+    job = client.post("/jobs", data={"title": "Consent test", "confirm_jd": "on"}, follow_redirects=False).headers["location"].rsplit("/", 1)[-1]
+    response = client.post(
+        f"/submit/{job}",
+        data={"consent": "on", "contact_name": "QA Tester", "contact_email": "qa@example.test", "contact_phone": "0912345678"},
+        files={"files": ("candidate.pdf", make_valid_pdf_bytes("Synthetic Candidate"), "application/pdf")},
+    )
+    assert response.status_code == 400
+    assert "Gemini consent is required" in response.text
 
 
 def test_docx_signature_verification_rejects_fake_zip_and_accepts_real_docx(tmp_path, monkeypatch):
@@ -59,7 +82,7 @@ def test_docx_signature_verification_rejects_fake_zip_and_accepts_real_docx(tmp_
     client.post("/login", data={"username": "demo", "password": "demo-local-only"})
     job = client.post("/jobs", data={"title": "Docx Test", "confirm_jd": "on"}, follow_redirects=False).headers["location"].rsplit("/", 1)[-1]
 
-    contact = {"consent": "on", "contact_name": "QA Tester", "contact_email": "qa@example.test", "contact_phone": "0912345678"}
+    contact = {"consent": "on", "gemini_consent": "on", "contact_name": "QA Tester", "contact_email": "qa@example.test", "contact_phone": "0912345678"}
 
     # Fake zip (does not contain word/document.xml)
     fake_zip = BytesIO()
@@ -85,7 +108,7 @@ def test_pdf_signature_verification_rejects_fake_pdf_and_accepts_real_pdf(tmp_pa
     client.post("/login", data={"username": "demo", "password": "demo-local-only"})
     job = client.post("/jobs", data={"title": "PDF Test", "confirm_jd": "on"}, follow_redirects=False).headers["location"].rsplit("/", 1)[-1]
 
-    contact = {"consent": "on", "contact_name": "QA Tester", "contact_email": "qa@example.test", "contact_phone": "0912345678"}
+    contact = {"consent": "on", "gemini_consent": "on", "contact_name": "QA Tester", "contact_email": "qa@example.test", "contact_phone": "0912345678"}
 
     # Fake PDF: starts with %PDF- but is not a valid PDF document
     res_fake = client.post(
@@ -124,7 +147,7 @@ def test_submit_requires_name_email_phone_and_valid_email(tmp_path, monkeypatch)
     # Missing contact info entirely
     res_no_contact = client.post(
         f"/submit/{job}",
-        data={"consent": "on"},
+        data={"consent": "on", "gemini_consent": "on"},
         files={"files": ("cv.pdf", valid_pdf, "application/pdf")},
     )
     assert res_no_contact.status_code == 400
@@ -133,7 +156,7 @@ def test_submit_requires_name_email_phone_and_valid_email(tmp_path, monkeypatch)
     # Invalid email format (missing @)
     res_bad_email = client.post(
         f"/submit/{job}",
-        data={"consent": "on", "contact_name": "Test", "contact_email": "invalidemail", "contact_phone": "0900000000"},
+        data={"consent": "on", "gemini_consent": "on", "contact_name": "Test", "contact_email": "invalidemail", "contact_phone": "0900000000"},
         files={"files": ("cv.pdf", valid_pdf, "application/pdf")},
     )
     assert res_bad_email.status_code == 400
@@ -141,7 +164,7 @@ def test_submit_requires_name_email_phone_and_valid_email(tmp_path, monkeypatch)
     # REST endpoint also rejects missing contact info
     res_api_missing = client.post(
         f"/jobs/{job}/applications",
-        data={"consent": "on"},
+        data={"consent": "on", "gemini_consent": "on"},
         files={"files": ("cv.pdf", valid_pdf, "application/pdf")},
         headers={"Accept": "application/json"},
     )
@@ -171,7 +194,7 @@ def test_job_accepts_structured_jd_fields_and_markdown_file(tmp_path, monkeypatc
     job_id = response.headers["location"].rsplit("/", 1)[-1]
     page = client.get(f"/jobs/{job_id}")
     assert page.status_code == 200
-    assert b"JD input" in page.content
+    assert "Cấu hình yêu cầu JD" in page.text
 
 
 def test_apply_page_renders_role_fallback_as_html_not_literal_markup(tmp_path, monkeypatch):
@@ -214,28 +237,37 @@ def test_public_listing_hides_closed_jobs_and_closed_apply_is_rejected(tmp_path,
     assert b"Job n\xc3\xa0y \xc4\x91\xc3\xa3 \xc4\x91\xc3\xb3ng" in client.get(f"/apply/{closed_job}").content
 
 
-def test_submission_quota_and_recruiter_trust_reveal_audit(tmp_path, monkeypatch):
+def test_submission_quota_and_recruiter_contact_reveal_audit(tmp_path, monkeypatch):
     monkeypatch.setattr(ui, "DB_PATH", tmp_path / "test.sqlite3")
     monkeypatch.setattr(ui, "UPLOAD_ROOT", tmp_path / "uploads")
     client = TestClient(ui.app)
     client.post("/login", data={"username": "demo", "password": "demo-local-only"})
     response = client.post("/jobs", data={"title": "Quota QA", "description": "Synthetic", "max_submissions": "1", "confirm_jd": "on"}, follow_redirects=False)
     job_id = response.headers["location"].rsplit("/", 1)[-1]
-    uploaded = client.post(f"/submit/{job_id}", data={"consent": "on", "contact_consent": "on", "contact_name": "Candidate", "contact_email": "candidate@example.test", "contact_phone": "0900000000"}, files={"files": ("candidate.pdf", make_valid_pdf_bytes("Candidate 1"), "application/pdf")})
+    uploaded = client.post(f"/submit/{job_id}", data={"consent": "on", "gemini_consent": "on", "contact_consent": "on", "contact_name": "Candidate", "contact_email": "candidate@example.test", "contact_phone": "0900000000"}, files={"files": ("candidate.pdf", make_valid_pdf_bytes("Candidate 1"), "application/pdf")})
     assert uploaded.status_code == 200
-    second = client.post(f"/submit/{job_id}", data={"consent": "on", "contact_consent": "on", "contact_name": "Candidate 2", "contact_email": "candidate2@example.test", "contact_phone": "0900000001"}, files={"files": ("candidate-2.pdf", make_valid_pdf_bytes("Candidate 2"), "application/pdf")})
+    second = client.post(f"/submit/{job_id}", data={"consent": "on", "gemini_consent": "on", "contact_consent": "on", "contact_name": "Candidate 2", "contact_email": "candidate2@example.test", "contact_phone": "0900000001"}, files={"files": ("candidate-2.pdf", make_valid_pdf_bytes("Candidate 2"), "application/pdf")})
     assert second.status_code == 409
     submission = ui.db().execute("select id from submissions where job_id=?", (job_id,)).fetchone()[0]
     trust = client.post(f"/candidates/{submission}/trust", data={"field": "skills.technical_skills[0]", "value": "API Testing", "confidence": "0.9", "review_status": "accepted"}, follow_redirects=False)
     assert trust.status_code == 303
     hidden = client.get(f"/candidates/{submission}")
-    assert b"Contact" in hidden.content and b"shortlist" in hidden.content.lower()
-    shortlist = client.post(f"/candidates/{submission}/shortlist", follow_redirects=False)
-    assert shortlist.status_code == 303
-    reveal = client.post(f"/candidates/{submission}/reveal", data={"reason": "Synthetic review test"}, follow_redirects=False)
+    assert "Thông tin liên hệ" in hidden.text and "Shortlist ứng viên" not in hidden.text
+    reveal = client.post(f"/candidates/{submission}/reveal", follow_redirects=False)
     assert reveal.status_code == 303
+    assert reveal.headers["location"].endswith("#contact-panel")
+    assert client.get(f"/candidates/{submission}").status_code == 200
+    assert "Ẩn thông tin liên hệ" in client.get(f"/candidates/{submission}").text
     assert ui.db().execute("select count(*) from contact_reveal_audits where submission_id=?", (submission,)).fetchone()[0] == 1
+    assert ui.db().execute("select reason from contact_reveal_audits where submission_id=?", (submission,)).fetchone()[0] == "Không yêu cầu lý do"
     assert ui.db().execute("select count(*) from field_reviews where submission_id=?", (submission,)).fetchone()[0] == 1
+    hidden_again = client.post(f"/candidates/{submission}/hide-contact", follow_redirects=False)
+    assert hidden_again.status_code == 303
+    assert hidden_again.headers["location"].endswith("#contact-panel")
+    page_hidden_again = client.get(f"/candidates/{submission}").text
+    assert "Mở thông tin liên hệ" in page_hidden_again
+    assert "candidate@example.test" not in page_hidden_again
+    assert ui.db().execute("select count(*) from contact_reveal_audits where submission_id=?", (submission,)).fetchone()[0] == 1
 
 
 def test_two_jd_input_modes_normalize_or_block_publish(tmp_path, monkeypatch):
@@ -261,6 +293,7 @@ def test_two_jd_input_modes_normalize_or_block_publish(tmp_path, monkeypatch):
     assert client.post(f"/jobs/{text_id}/status", data={"status": "open"}, follow_redirects=False).status_code == 409
     assert b"JD \xc4\x91ang ch\xe1\xbb\x9d chu\xe1\xba\xa9n h\xc3\xb3a" not in client.get("/jobs/open").content
 
+
     def parsed(_text, **_kwargs):
         return ui.validate_jd({
             "jd_id": "synthetic-qa",
@@ -276,6 +309,33 @@ def test_two_jd_input_modes_normalize_or_block_publish(tmp_path, monkeypatch):
     assert client.post(f"/jobs/{text_id}/status", data={"status": "open"}, follow_redirects=False).status_code == 303
     assert b"QA Engineer" in client.get("/jobs/open").content
 
+
+def test_jd_source_display_preserves_markdown_and_json_sources():
+    markdown = "# QA Engineer\n\n- API testing"
+    markdown_view = ui.jd_source_for_display(
+        {"source_type": "text", "file_name": "qa.md", "raw_text": markdown},
+        "QA Engineer",
+        "",
+    )
+    assert markdown_view["content"] == markdown
+    assert markdown_view["label"] == "Văn bản hoặc Markdown"
+    assert markdown_view["file_name"] == "qa.md"
+
+    raw_json = '{"job_profile":{"title":"QA Engineer"}}'
+    json_view = ui.jd_source_for_display(
+        {"source_type": "json", "file_name": "qa.json", "raw_text": raw_json},
+        "QA Engineer",
+        "",
+    )
+    assert json_view["content"] == raw_json
+    assert json_view["label"] == "JSON"
+
+    structured_view = ui.jd_source_for_display(
+        {"source_type": "structured", "fields": {"skills": ["API testing"]}},
+        "QA Engineer",
+        "Structured input",
+    )
+    assert ui.parse_json(structured_view["content"], {})["fields"]["skills"] == ["API testing"]
 
 def test_fr02_unconfirmed_jd_cannot_be_opened_without_confirmation(tmp_path, monkeypatch):
     monkeypatch.setattr(ui, "DB_PATH", tmp_path / "test.sqlite3")
@@ -308,7 +368,7 @@ def test_candidate_filename_hidden_before_reveal(tmp_path, monkeypatch):
     jid = client.post("/jobs", data={"title": "Privacy QA", "confirm_jd": "on"}, follow_redirects=False).headers["location"].rsplit("/", 1)[-1]
     client.post(
         f"/submit/{jid}",
-        data={"consent": "on", "contact_consent": "on", "contact_name": "Nguyen Van A", "contact_email": "a@example.test", "contact_phone": "0912345678"},
+        data={"consent": "on", "gemini_consent": "on", "contact_consent": "on", "contact_name": "Nguyen Van A", "contact_email": "a@example.test", "contact_phone": "0912345678"},
         files={"files": ("Nguyen_Van_A_Secret_CV.pdf", make_valid_pdf_bytes("Nguyen Van A Secret CV"), "application/pdf")},
     )
     sub_id = ui.db().execute("select id from submissions where job_id=?", (jid,)).fetchone()[0]
@@ -318,9 +378,9 @@ def test_candidate_filename_hidden_before_reveal(tmp_path, monkeypatch):
     assert "Nguyen_Van_A_Secret_CV.pdf" not in page_before
     assert f"Ứng viên #{sub_id[:8]}" in page_before
 
-    # Shortlist and reveal
-    client.post(f"/candidates/{sub_id}/shortlist", follow_redirects=False)
-    client.post(f"/candidates/{sub_id}/reveal", data={"reason": "Audit test reveal"}, follow_redirects=False)
+    # Reveal is allowed directly when candidate consented.
+    reveal = client.post(f"/candidates/{sub_id}/reveal", follow_redirects=False)
+    assert reveal.status_code == 303
 
     # After reveal, filename and contact are displayed
     page_after = client.get(f"/candidates/{sub_id}").text
@@ -343,6 +403,40 @@ def test_qualified_target_closes_only_after_enough_scored_cvs(tmp_path, monkeypa
     conn.execute("update submissions set score=90 where id='70'")
     conn.commit()
     assert b"QA" not in client.get("/jobs/open").content
+
+
+def test_qualified_target_auto_enables_close_when_set_or_leaves_disabled(tmp_path, monkeypatch):
+    monkeypatch.setattr(ui, "DB_PATH", tmp_path / "test.sqlite3")
+    client = TestClient(ui.app)
+    client.post("/login", data={"username": "demo", "password": "demo-local-only"})
+
+    # 1. Job with qualified_target set without close_when_qualified checkbox
+    res1 = client.post("/jobs", data={"title": "Target Set", "status": "open", "qualified_target": "5", "confirm_jd": "on"}, follow_redirects=False)
+    jid1 = res1.headers["location"].rsplit("/", 1)[-1]
+    row1 = ui.db().execute("select close_when_qualified, qualified_target, qualified_threshold from jobs where id=?", (jid1,)).fetchone()
+    assert row1["close_when_qualified"] == 1
+    assert row1["qualified_target"] == 5
+    assert row1["qualified_threshold"] == 70.0
+
+    # 2. Job with qualified_target left blank
+    res2 = client.post("/jobs", data={"title": "Target Blank", "status": "open", "confirm_jd": "on"}, follow_redirects=False)
+    jid2 = res2.headers["location"].rsplit("/", 1)[-1]
+    row2 = ui.db().execute("select close_when_qualified, qualified_target, qualified_threshold from jobs where id=?", (jid2,)).fetchone()
+    assert row2["close_when_qualified"] == 0
+    assert row2["qualified_target"] is None
+
+    # 3. Edit job: setting qualified_target enables auto-close
+    client.post(f"/jobs/{jid2}/edit", data={"title": "Target Set On Edit", "qualified_target": "8", "version": "1"}, follow_redirects=False)
+    row2_edited = ui.db().execute("select close_when_qualified, qualified_target, qualified_threshold from jobs where id=?", (jid2,)).fetchone()
+    assert row2_edited["close_when_qualified"] == 1
+    assert row2_edited["qualified_target"] == 8
+    assert row2_edited["qualified_threshold"] == 70.0
+
+    # 4. Edit job: clearing qualified_target disables auto-close
+    client.post(f"/jobs/{jid1}/edit", data={"title": "Target Cleared On Edit", "qualified_target": "", "version": "1"}, follow_redirects=False)
+    row1_edited = ui.db().execute("select close_when_qualified, qualified_target, qualified_threshold from jobs where id=?", (jid1,)).fetchone()
+    assert row1_edited["close_when_qualified"] == 0
+    assert row1_edited["qualified_target"] is None
 
 
 def test_job_posted_time_tracks_latest_open_transition(tmp_path, monkeypatch):
@@ -377,8 +471,9 @@ def test_public_posted_date_and_job_edit(tmp_path, monkeypatch):
     assert 'class="posted-date"' in listing
     assert ui.display_date(initial) in listing
     assert ui.display_datetime(initial) not in listing
-    edit = client.get(f"/jobs/{jid}/edit")
-    assert edit.status_code == 200
+    edit = client.get(f"/jobs/{jid}/edit", follow_redirects=False)
+    assert edit.status_code == 303
+    assert edit.headers["location"] == f"/jobs/{jid}?view=advanced#job-advanced-settings"
     updated = client.post(f"/jobs/{jid}/edit", data={"title": "Updated QA", "description": "New summary", "role": "Manual Tester", "skills": "SQL", "max_submissions": "15", "open_at": "2026-01-01T08:00"}, follow_redirects=False)
     assert updated.status_code == 303
     row = ui.db().execute("select * from jobs where id=?", (jid,)).fetchone()
@@ -432,7 +527,7 @@ def test_contact_hash_and_duplicate_submission(tmp_path, monkeypatch):
     client = TestClient(ui.app)
     client.post("/login", data={"username": "demo", "password": "demo-local-only"})
     jid = client.post("/jobs", data={"title": "Contact QA", "status": "open", "confirm_jd": "on"}, follow_redirects=False).headers["location"].rsplit("/", 1)[-1]
-    form = {"consent": "on", "contact_name": "Synthetic Candidate", "contact_email": "candidate@example.test", "contact_phone": "0900000000"}
+    form = {"consent": "on", "gemini_consent": "on", "contact_name": "Synthetic Candidate", "contact_email": "candidate@example.test", "contact_phone": "0900000000"}
     pdf_bytes = make_valid_pdf_bytes("Synthetic Candidate")
     first = client.post(f"/submit/{jid}", data=form, files={"files": ("candidate.pdf", pdf_bytes, "application/pdf")})
     assert first.status_code == 200
@@ -448,7 +543,7 @@ def test_contact_reveal_requires_candidate_permission(tmp_path, monkeypatch):
     client = TestClient(ui.app)
     client.post("/login", data={"username": "demo", "password": "demo-local-only"})
     jid = client.post("/jobs", data={"title": "Consent QA", "status": "open", "confirm_jd": "on"}, follow_redirects=False).headers["location"].rsplit("/", 1)[-1]
-    response = client.post(f"/submit/{jid}", data={"consent": "on", "contact_name": "Candidate", "contact_email": "c@example.test", "contact_phone": "0900000000"}, files={"files": ("candidate.pdf", make_valid_pdf_bytes("Consent Candidate"), "application/pdf")})
+    response = client.post(f"/submit/{jid}", data={"consent": "on", "gemini_consent": "on", "contact_name": "Candidate", "contact_email": "c@example.test", "contact_phone": "0900000000"}, files={"files": ("candidate.pdf", make_valid_pdf_bytes("Consent Candidate"), "application/pdf")})
     assert response.status_code == 200
     submission = ui.db().execute("select id from submissions where job_id=?", (jid,)).fetchone()[0]
     blocked = client.post(f"/candidates/{submission}/reveal", data={"reason": "Synthetic test"}, follow_redirects=False)
@@ -461,14 +556,14 @@ def test_candidate_status_and_result_api(tmp_path, monkeypatch):
     client = TestClient(ui.app)
     client.post("/login", data={"username": "demo", "password": "demo-local-only"})
     jid = client.post("/jobs", data={"title": "Status QA", "status": "open", "confirm_jd": "on"}, follow_redirects=False).headers["location"].rsplit("/", 1)[-1]
-    response = client.post(f"/submit/{jid}", data={"consent": "on", "contact_name": "Candidate", "contact_email": "c@example.test", "contact_phone": "0900000000"}, files={"files": ("candidate.pdf", make_valid_pdf_bytes("Status Candidate"), "application/pdf")})
+    response = client.post(f"/submit/{jid}", data={"consent": "on", "gemini_consent": "on", "contact_name": "Candidate", "contact_email": "c@example.test", "contact_phone": "0900000000"}, files={"files": ("candidate.pdf", make_valid_pdf_bytes("Status Candidate"), "application/pdf")})
     assert response.status_code == 200
     token_row = ui.db().execute("select submission_id, token_hash from candidate_access_tokens").fetchone()
     sub_id = token_row[0]
 
     # Find the raw token from the response page
     import re
-    m = re.search(r"/candidate/status/([A-Za-z0-9_-]+)", response.text)
+    m = re.search(r'data-token="([A-Za-z0-9_-]+)"', response.text)
     assert m is not None
     raw_token = m.group(1)
 
@@ -481,11 +576,25 @@ def test_candidate_status_and_result_api(tmp_path, monkeypatch):
     result_not_done = client.get(f"/applications/{sub_id}/result?token={raw_token}")
     assert result_not_done.status_code == 409
 
-    # Set DONE with criteria
+    # Set DONE with the canonical deterministic scoring result.
     conn = ui.db()
     conn.execute(
-        "update submissions set status='DONE', score=85.0, score_json=? where id=?",
-        ('{"criteria":{"skills":{"score":90,"evidence":["API testing"],"missing":[],"status":"matched"}}}', sub_id),
+        "update submissions set status='DONE', score=85.0, extracted_json=?, score_json=? where id=?",
+        (
+            '{"candidate_profile":{"target_role":{"value":"QA Engineer"},"total_years_experience":{"value":3.5}},'
+            '"skills":{"technical_skills":["API testing"],"tools":["Postman"],"languages":[{"language":"English","proficiency":"B2"}]},'
+            '"work_experience":[{"role":"QA Engineer","start_date":"2023-01","end_date":"2025-12","responsibilities":[{"text":"Executed API regression testing."}]}],'
+            '"personal_projects":[{"name":"Test automation suite","role":"QA Engineer"}]}' ,
+            '{"overall_fit_percent":85.0,"axis_scores":{"skills":90.0,"tools":80.0},'
+            '"criteria":{"skills":{"score":90,"evidence":["API testing"],"missing":[],"status":"scored"}},'
+            '"requirement_results":[{"id":"api-testing","requirement":"API testing","priority":"required",'
+            '"status":"matched","evidence":[{"value":"API testing","path":"skills.technical_skills[0]","evidence_ids":["e-1"]}],"gap":null},'
+            '{"id":"sql","requirement":"SQL","priority":"required","status":"not_evidenced","evidence":[],"gap":"No CV evidence for SQL."}],'
+            '"gaps":[{"id":"sql","status":"not_evidenced","message":"No CV evidence for SQL."}],'
+            '"estimated_level":{"status":"advisory","level":"Junior","confidence":0.8},'
+            '"comment":{"interview_questions":["Hãy xác minh: SQL."]}}',
+            sub_id,
+        ),
     )
     conn.commit()
 
@@ -493,6 +602,10 @@ def test_candidate_status_and_result_api(tmp_path, monkeypatch):
     result_done = client.get(f"/applications/{sub_id}/result?token={raw_token}")
     assert result_done.status_code == 200
     assert result_done.json()["score"] == 85.0
+    assert result_done.json()["overall_fit_percent"] == 85.0
+    assert result_done.json()["axis_scores"]["skills"] == 90.0
+    assert result_done.json()["requirement_results"][1]["status"] == "not_evidenced"
+    assert result_done.json()["gaps"][0]["id"] == "sql"
     assert "skills" in result_done.json()["criteria"]
     # Ensure no ranking or other candidate's data is returned to candidate
     assert "rank" not in result_done.json()
@@ -501,6 +614,69 @@ def test_candidate_status_and_result_api(tmp_path, monkeypatch):
     cand_html = client.get(f"/candidate/status/{raw_token}").text
     assert "API testing" in cand_html
     assert "Thứ hạng" not in cand_html
+
+    # Recruiter view consumes the same score object and displays the explainable contract.
+    recruiter_html = client.get(f"/candidates/{sub_id}").text
+    assert "85.0%" in recruiter_html
+    assert "Đối chiếu yêu cầu JD" in recruiter_html
+    assert "Hồ sơ trích xuất" in recruiter_html
+    assert "Hồ sơ năng lực đã trích xuất" not in recruiter_html
+    assert "QA Engineer" in recruiter_html
+    assert "Test automation suite" in recruiter_html
+    assert "Thông tin JD" in recruiter_html
+    assert "Thông tin trích xuất" in recruiter_html
+    assert "JD gốc" in recruiter_html
+    assert "Chưa có bằng chứng" in recruiter_html
+    assert "Cấp bậc ước lượng" in recruiter_html
+
+
+def test_reprocess_completed_submission_uses_current_extraction_rules(tmp_path, monkeypatch):
+    monkeypatch.setattr(ui, "DB_PATH", tmp_path / "test.sqlite3")
+    monkeypatch.setattr(ui, "UPLOAD_ROOT", tmp_path / "uploads")
+    client = TestClient(ui.app)
+    client.post("/login", data={"username": "demo", "password": "demo-local-only"})
+    job_id = client.post("/jobs", data={"title": "Reprocess QA", "status": "open", "confirm_jd": "on"}, follow_redirects=False).headers["location"].rsplit("/", 1)[-1]
+    response = client.post(
+        f"/submit/{job_id}",
+        data={"consent": "on", "gemini_consent": "on", "contact_name": "Candidate", "contact_email": "c@example.test", "contact_phone": "0900000000"},
+        files={"files": ("candidate.pdf", make_valid_pdf_bytes("Reprocess Candidate"), "application/pdf")},
+    )
+    assert response.status_code == 200
+    submission_id = ui.db().execute("select id from submissions where job_id=?", (job_id,)).fetchone()[0]
+    anonymized = tmp_path / "anonymized.pdf"
+    anonymized.write_bytes(make_valid_pdf_bytes("Anonymized Candidate"))
+    conn = ui.db()
+    conn.execute(
+        "update submissions set status='DONE',score=84.92,score_json='{}',anonymized_path=? where id=?",
+        (str(anonymized), submission_id),
+    )
+    conn.commit()
+
+    candidate_html = client.get(f"/candidates/{submission_id}").text
+    assert 'href="/static/styles.css?v=candidate-mark-header-20261118"' in candidate_html
+    assert f'href="/jobs/{job_id}"' in candidate_html and "Quay lại trang JD" in candidate_html
+    assert 'id="ho-so-trich-xuat"' in candidate_html
+    assert "Thông tin CV" in candidate_html
+    assert 'Hồ sơ trích xuất' in candidate_html
+    assert 'role="tablist"' in candidate_html
+    assert 'id="anonymized-cv-tab"' in candidate_html
+    assert 'id="anonymized-cv-panel"' in candidate_html
+    assert 'hidden' in candidate_html
+    assert 'id="jd-extracted-tab"' in candidate_html
+    assert 'id="jd-original-tab"' in candidate_html
+    assert 'id="jd-original-panel"' in candidate_html
+    assert 'id="anonymized-cv-dialog"' not in candidate_html
+    assert f'src="/candidates/{submission_id}/anonymized#view=FitH"' in candidate_html
+
+    reprocess = client.post(f"/candidates/{submission_id}/reprocess", follow_redirects=False)
+    assert reprocess.status_code == 303
+    row = ui.db().execute("select status,score,score_json from submissions where id=?", (submission_id,)).fetchone()
+    assert row["status"] == "EXTRACTING"
+    assert row["score"] is None
+    assert row["score_json"] is None
+    assert ui.db().execute(
+        "select 1 from audit_events where action='submission_reprocess' and object_id=?", (submission_id,)
+    ).fetchone() is not None
 
 
 def test_recruiter_can_permanently_delete_candidate_data(tmp_path, monkeypatch):
@@ -567,7 +743,7 @@ def test_recruiter_rest_api_contract_and_audits(tmp_path, monkeypatch):
     # REST: POST /jobs/{job_id}/applications requires name, email, phone
     missing_res = client.post(
         f"/jobs/{job_id}/applications",
-        data={"consent": "on"},
+        data={"consent": "on", "gemini_consent": "on"},
         files={"files": ("cand.pdf", make_valid_pdf_bytes("REST cand"), "application/pdf")},
         headers={"Accept": "application/json"},
     )
@@ -577,7 +753,7 @@ def test_recruiter_rest_api_contract_and_audits(tmp_path, monkeypatch):
     # Submit application via REST: POST /jobs/{job_id}/applications with full contact
     submit_res = client.post(
         f"/jobs/{job_id}/applications",
-        data={"consent": "on", "contact_consent": "on", "contact_name": "REST Candidate", "contact_email": "rest_candidate@example.test", "contact_phone": "0987654321"},
+        data={"consent": "on", "gemini_consent": "on", "contact_consent": "on", "contact_name": "REST Candidate", "contact_email": "rest_candidate@example.test", "contact_phone": "0987654321"},
         files={"files": ("cand.pdf", make_valid_pdf_bytes("REST Candidate"), "application/pdf")},
         headers={"Accept": "application/json"},
     )
@@ -591,7 +767,7 @@ def test_recruiter_rest_api_contract_and_audits(tmp_path, monkeypatch):
     # Verify that a second REST upload only returns its own newly created submission, NOT previous ones
     second_sub_res = client.post(
         f"/jobs/{job_id}/applications",
-        data={"consent": "on", "contact_consent": "on", "contact_name": "Second REST Candidate", "contact_email": "second_rest@example.test", "contact_phone": "0911223344"},
+        data={"consent": "on", "gemini_consent": "on", "contact_consent": "on", "contact_name": "Second REST Candidate", "contact_email": "second_rest@example.test", "contact_phone": "0911223344"},
         files={"files": ("second.pdf", make_valid_pdf_bytes("Second REST Candidate"), "application/pdf")},
         headers={"Accept": "application/json"},
     )
@@ -645,7 +821,7 @@ def test_concurrent_submissions_strictly_respect_quota(tmp_path, monkeypatch):
         return cand_client.post(
             f"/submit/{jid}",
             data={
-                "consent": "on",
+                "consent": "on", "gemini_consent": "on",
                 "contact_consent": "on",
                 "contact_name": f"Candidate {idx}",
                 "contact_email": f"cand{idx}@example.test",
@@ -681,7 +857,7 @@ def test_concurrent_duplicate_submissions_rejected(tmp_path, monkeypatch):
         return cand_client.post(
             f"/submit/{jid}",
             data={
-                "consent": "on",
+                "consent": "on", "gemini_consent": "on",
                 "contact_consent": "on",
                 "contact_name": "Nguyen Van Same",
                 "contact_email": "same@example.test",
@@ -746,7 +922,7 @@ def test_submit_rollback_cleans_up_written_raw_files(tmp_path, monkeypatch):
     pdf_b = make_valid_pdf_bytes("CV Beta")
     first_res = client.post(
         f"/submit/{jid}",
-        data={"consent": "on", "contact_consent": "on", "contact_name": "A", "contact_email": "dup@example.test", "contact_phone": "0900000000"},
+        data={"consent": "on", "gemini_consent": "on", "contact_consent": "on", "contact_name": "A", "contact_email": "dup@example.test", "contact_phone": "0900000000"},
         files={"files": ("a.pdf", pdf_a, "application/pdf")},
     )
     assert first_res.status_code == 200
@@ -758,7 +934,7 @@ def test_submit_rollback_cleans_up_written_raw_files(tmp_path, monkeypatch):
     # Now attempt a multi-file upload where file 1 is new (pdf_b), but file 2 is a duplicate (pdf_a)
     multi_res = client.post(
         f"/submit/{jid}",
-        data={"consent": "on", "contact_consent": "on", "contact_name": "A", "contact_email": "dup@example.test", "contact_phone": "0900000000"},
+        data={"consent": "on", "gemini_consent": "on", "contact_consent": "on", "contact_name": "A", "contact_email": "dup@example.test", "contact_phone": "0900000000"},
         files=[
             ("files", ("b.pdf", pdf_b, "application/pdf")),
             ("files", ("a.pdf", pdf_a, "application/pdf")),
@@ -786,15 +962,16 @@ def test_job_edit_with_existing_applications_creates_new_jd_version(tmp_path, mo
     conn = ui.db()
     v1_row = conn.execute("select jd_version from jobs where id=?", (jid,)).fetchone()
     assert v1_row["jd_version"] == 1
-    v1_record = conn.execute("select id from jd_versions where job_id=?", (jid,)).fetchall()
+    v1_record = conn.execute("select id,source_json from jd_versions where job_id=?", (jid,)).fetchall()
     assert len(v1_record) == 1
     assert v1_record[0][0] == f"{jid}:v1"
+    assert ui.parse_json(v1_record[0][1], {})["title"] == "Developer v1"
 
     # 2. Submit candidate application to version 1
     cv1_bytes = make_valid_pdf_bytes("Candidate 1 CV")
     cand1_res = client.post(
         f"/submit/{jid}",
-        data={"consent": "on", "contact_consent": "on", "contact_name": "C1", "contact_email": "c1@test.com", "contact_phone": "0911111111"},
+        data={"consent": "on", "gemini_consent": "on", "contact_consent": "on", "contact_name": "C1", "contact_email": "c1@test.com", "contact_phone": "0911111111"},
         files={"files": ("c1.pdf", cv1_bytes, "application/pdf")},
     )
     assert cand1_res.status_code == 200
@@ -807,6 +984,8 @@ def test_job_edit_with_existing_applications_creates_new_jd_version(tmp_path, mo
         data={
             "title": "Developer v2", "description": "Updated description",
             "skills": "Python, FastApi, Docker", "role": "Senior Backend",
+            "weight_skills": "40", "weight_tools": "20", "weight_experience": "20",
+            "weight_projects": "10", "weight_education_certifications": "5", "weight_languages": "5",
             "confirm_jd": "on",
         },
         follow_redirects=False,
@@ -820,6 +999,10 @@ def test_job_edit_with_existing_applications_creates_new_jd_version(tmp_path, mo
 
     all_versions = sorted([r[0] for r in conn.execute("select id from jd_versions where job_id=?", (jid,)).fetchall()])
     assert all_versions == [f"{jid}:v1", f"{jid}:v2"]
+    v2_snapshot = conn.execute("select source_json from jd_versions where id=?", (f"{jid}:v2",)).fetchone()[0]
+    assert ui.parse_json(v2_snapshot, {})["title"] == "Developer v2"
+    assert ui.parse_json(conn.execute("select normalized_json from jd_versions where id=?", (f"{jid}:v1",)).fetchone()[0], {})["weights"]["skills"] == 0.30
+    assert ui.parse_json(conn.execute("select normalized_json from jd_versions where id=?", (f"{jid}:v2",)).fetchone()[0], {})["weights"]["skills"] == 0.40
 
     # 5. Old submission still points to v1
     sub1_check = conn.execute("select jd_version_id from submissions where job_id=? and email_hash=?", (jid, hashlib.sha256(b"c1@test.com").hexdigest())).fetchone()
@@ -829,9 +1012,81 @@ def test_job_edit_with_existing_applications_creates_new_jd_version(tmp_path, mo
     cv2_bytes = make_valid_pdf_bytes("Candidate 2 CV")
     cand2_res = client.post(
         f"/submit/{jid}",
-        data={"consent": "on", "contact_consent": "on", "contact_name": "C2", "contact_email": "c2@test.com", "contact_phone": "0922222222"},
+        data={"consent": "on", "gemini_consent": "on", "contact_consent": "on", "contact_name": "C2", "contact_email": "c2@test.com", "contact_phone": "0922222222"},
         files={"files": ("c2.pdf", cv2_bytes, "application/pdf")},
     )
     assert cand2_res.status_code == 200
     sub2 = conn.execute("select jd_version_id from submissions where job_id=? and email_hash=?", (jid, hashlib.sha256(b"c2@test.com").hexdigest())).fetchone()
     assert sub2["jd_version_id"] == f"{jid}:v2"
+
+
+def test_candidate_weight_override_is_isolated_and_resettable(tmp_path, monkeypatch):
+    monkeypatch.setattr(ui, "DB_PATH", tmp_path / "test.sqlite3")
+    monkeypatch.setattr(ui, "UPLOAD_ROOT", tmp_path / "uploads")
+    client = TestClient(ui.app)
+    client.post("/login", data={"username": "demo", "password": "demo-local-only"})
+    jid = client.post(
+        "/jobs", data={"input_mode": "structured", "title": "Weight test", "skills": "Python", "status": "open", "confirm_jd": "on"}, follow_redirects=False,
+    ).headers["location"].rsplit("/", 1)[-1]
+    submitted = client.post(
+        f"/submit/{jid}",
+        data={"consent": "on", "gemini_consent": "on", "contact_consent": "on", "contact_name": "Candidate", "contact_email": "candidate@test.com", "contact_phone": "0900000000"},
+        files={"files": ("candidate.pdf", make_valid_pdf_bytes("Synthetic Candidate"), "application/pdf")},
+    )
+    assert submitted.status_code == 200
+    conn = ui.db()
+    submission_id = conn.execute("select id from submissions where job_id=?", (jid,)).fetchone()[0]
+    score = {
+        "axis_scores": {"skills": 50.0, "tools": 100.0, "experience": None, "projects": None, "education_certifications": None, "languages": None},
+        "weights": dict(ui.DEFAULT_WEIGHTS),
+        "overall_fit_percent": 72.73,
+        "score": 72.73,
+    }
+    conn.execute("update submissions set status='DONE',score=?,score_json=? where id=?", (72.73, ui.json.dumps(score), submission_id))
+    conn.commit()
+
+    review = client.get(f"/candidates/{submission_id}")
+    assert review.status_code == 200
+    assert "Tỷ trọng áp dụng cho hồ sơ này" in review.text
+    assert 'action="/candidates/' in review.text
+
+    changed = client.post(
+        f"/candidates/{submission_id}/weights",
+        data={"weight_skills": "60", "weight_tools": "40", "weight_experience": "0", "weight_projects": "0", "weight_education_certifications": "0", "weight_languages": "0"},
+        follow_redirects=False,
+    )
+    assert changed.status_code == 303
+    stored = conn.execute("select score_json,custom_weights_json from submissions where id=?", (submission_id,)).fetchone()
+    changed_score = ui.parse_json(stored["score_json"], {})
+    assert changed_score["weight_override"] is True
+    assert changed_score["candidate_weights"] == {"skills": 0.6, "tools": 0.4, "experience": 0.0, "projects": 0.0, "education_certifications": 0.0, "languages": 0.0}
+    assert changed_score["overall_fit_percent"] == 70.0
+    assert stored["custom_weights_json"]
+
+    reset = client.post(f"/candidates/{submission_id}/weights", data={"reset_weights": "1"}, follow_redirects=False)
+    assert reset.status_code == 303
+    restored = conn.execute("select score_json,custom_weights_json from submissions where id=?", (submission_id,)).fetchone()
+    assert "weight_override" not in ui.parse_json(restored["score_json"], {})
+    assert restored["custom_weights_json"] is None
+
+
+def test_jd_weights_edited_before_first_submission_update_current_snapshot(tmp_path, monkeypatch):
+    monkeypatch.setattr(ui, "DB_PATH", tmp_path / "test.sqlite3")
+    monkeypatch.setattr(ui, "UPLOAD_ROOT", tmp_path / "uploads")
+    client = TestClient(ui.app)
+    client.post("/login", data={"username": "demo", "password": "demo-local-only"})
+    jid = client.post(
+        "/jobs", data={"input_mode": "structured", "title": "Before submission", "skills": "Python", "confirm_jd": "on"}, follow_redirects=False,
+    ).headers["location"].rsplit("/", 1)[-1]
+    updated = client.post(
+        f"/jobs/{jid}/edit",
+        data={
+            "title": "Before submission", "skills": "Python", "confirm_jd": "on",
+            "weight_skills": "40", "weight_tools": "20", "weight_experience": "20",
+            "weight_projects": "10", "weight_education_certifications": "5", "weight_languages": "5",
+        },
+        follow_redirects=False,
+    )
+    assert updated.status_code == 303
+    snapshot = ui.db().execute("select normalized_json from jd_versions where id=?", (f"{jid}:v1",)).fetchone()[0]
+    assert ui.parse_json(snapshot, {})["weights"]["skills"] == 0.4

@@ -1,3 +1,4 @@
+{% from "macros/weight_editor.html" import jd_weight_editor %}
 <!doctype html>
 <html lang="vi">
 <head>
@@ -5,9 +6,11 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Quản lý tin tuyển dụng · Recruiter Workspace</title>
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v=1">
-  <link rel="stylesheet" href="/static/styles.css">
-  <link rel="stylesheet" href="/static/job-form.css">
+  <link rel="stylesheet" href="/static/styles.css?v=job-status-tab-colors-20261118">
+  <link rel="stylesheet" href="/static/job-form.css?v=experience-education-align-20261118">
   <link rel="stylesheet" href="/static/open-jobs.css">
+  <script src="/static/weight-editor.js?v=jd-weights-i18n-20261118" defer></script>
+  <script src="/static/experience-duration.js?v=years-months-20261118" defer></script>
 </head>
 <body>
   <nav class="nav">
@@ -16,7 +19,7 @@
       <span data-i18n="nav_brand_recruiter">Recruiter Workspace</span>
     </a>
     <div class="navlinks" style="display:flex;align-items:center;gap:12px">
-      <a href="/evaluation-lab" style="font-size:13.5px;font-weight:700;color:#4f46e5;text-decoration:none;margin-right:6px">Phòng Đánh giá LLM</a>
+      <a href="/evaluation-lab" style="font-size:13.5px;font-weight:700;color:#4f46e5;text-decoration:none;margin-right:6px" data-i18n="nav_eval_lab">Phòng Đánh giá LLM</a>
       <div class="nav-user-badge" style="display:inline-flex;align-items:center;gap:8px;background:#f8fafc;border:1px solid #e2e8f0;padding:4px 12px 4px 6px;border-radius:999px;font-size:13px">
         <span style="width:26px;height:26px;border-radius:50%;background:#4f46e5;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:700;font-size:12px">R</span>
         <span class="nav-user-text" style="font-weight:600;color:#1e293b" data-i18n="nav_recruiter_profile">Nhà tuyển dụng</span>
@@ -26,12 +29,8 @@
   </nav>
 
   <main class="container page">
-    <div class="page-head">
-      <div>
-        <div class="eyebrow" data-i18n="jobs_dash_eyebrow">Bảng điều khiển tuyển dụng</div>
-        <h1 data-i18n="jobs_dash_title">Danh sách vị trí tuyển dụng</h1>
-        <p class="muted" data-i18n="jobs_dash_desc">Tạo mới tin tuyển dụng, chuẩn hóa JD theo cấu trúc JSON và giám sát hồ sơ ứng tuyển ẩn danh.</p>
-      </div>
+    <div class="page-head" style="align-items:center">
+      <h1 data-i18n="jobs_dash_title" style="margin:0">Danh sách vị trí tuyển dụng</h1>
       <a class="btn primary" href="#create-job-section" style="padding:10px 18px" data-i18n="jobs_dash_btn_create">
         Tạo tin tuyển dụng mới
       </a>
@@ -55,17 +54,17 @@
 
     <!-- BỘ TABS TRẠNG THÁI & TÌM KIẾM CHO RECRUITER -->
     <div class="toolbar-row" style="margin:28px 0 20px">
-      <div class="tab-group" role="tablist" id="recruiter-status-tabs">
-        <button type="button" class="tab-btn active" data-tab="open">
+      <div class="tab-group" role="tablist" id="recruiter-status-tabs" aria-label="Lọc trạng thái tuyển dụng">
+        <button type="button" class="tab-btn active" data-tab="open" role="tab" aria-selected="true">
           <span data-i18n="tab_open">Đang tuyển</span> <span class="tab-badge" id="badge-open">{{ counts.active }}</span>
         </button>
-        <button type="button" class="tab-btn" data-tab="draft">
+        <button type="button" class="tab-btn" data-tab="draft" role="tab" aria-selected="false">
           <span data-i18n="tab_draft">Bản nháp</span> <span class="tab-badge" id="badge-draft">{{ counts.draft }}</span>
         </button>
-        <button type="button" class="tab-btn" data-tab="closed">
+        <button type="button" class="tab-btn" data-tab="closed" role="tab" aria-selected="false">
           <span data-i18n="tab_closed">Đã đóng</span> <span class="tab-badge" id="badge-closed">{{ counts.closed }}</span>
         </button>
-        <button type="button" class="tab-btn" data-tab="archived">
+        <button type="button" class="tab-btn" data-tab="archived" role="tab" aria-selected="false">
           <span data-i18n="tab_archived">Lưu trữ</span> <span class="tab-badge" id="badge-archived">{{ counts.archived }}</span>
         </button>
       </div>
@@ -105,25 +104,53 @@
           </div>
 
           <div style="display:flex;align-items:center;gap:8px" onclick="event.stopPropagation();">
-            {% if job.status != 'archived' %}
-            <form method="post" action="/jobs/{{ job.id }}/status" style="margin:0" id="archive-form-{{ job.id }}">
-              <input type="hidden" name="status" value="archived">
-              <input type="hidden" name="return_to" value="/jobs">
-              <button type="button" class="btn light" style="padding:5px 10px;font-size:12px;box-shadow:none" title="Chuyển vào mục Lưu trữ" onclick="confirmArchiveJob('{{ job.id }}', '{{ job.title|replace('\'', '\\\'') }}')">
-                <span data-i18n="btn_archive">Lưu trữ</span>
-              </button>
+            <form method="post" action="/jobs/{{ job.id }}/status" style="margin:0" id="status-form-{{ job.id }}">
+              <input type="hidden" name="return_to" value="/jobs?tab={{ job.status }}">
+              <div class="custom-status-dropdown compact" id="card-status-dropdown-{{ job.id }}">
+                <button type="button"
+                        class="custom-status-trigger status-pill-{{ job.status }}"
+                        id="card-status-trigger-{{ job.id }}"
+                        aria-haspopup="listbox"
+                        aria-expanded="false"
+                        aria-label="Đổi trạng thái tin tuyển dụng"
+                        onclick="event.stopPropagation(); toggleCardStatusDropdown('{{ job.id }}');">
+                  <span class="status-label">
+                    {% if job.status == 'open' %}<span data-i18n="job_status_open_val">Đang tuyển</span>
+                    {% elif job.status == 'draft' %}<span data-i18n="job_status_draft">Bản nháp</span>
+                    {% elif job.status == 'closed' %}<span data-i18n="job_status_closed">Đã đóng</span>
+                    {% elif job.status == 'archived' %}<span data-i18n="job_status_archived">Lưu trữ</span>
+                    {% else %}{{ job.status|title }}{% endif %}
+                  </span>
+                  <span class="status-chevron" aria-hidden="true">
+                    <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                      <polyline points="6 9 12 15 18 9"></polyline>
+                    </svg>
+                  </span>
+                </button>
+                <div class="custom-status-menu" id="card-status-menu-{{ job.id }}" role="listbox" onclick="event.stopPropagation();">
+                  <div class="custom-status-option option-open {% if job.status == 'open' %}is-selected{% endif %}" role="option" tabindex="0" onclick="selectCardStatus('{{ job.id }}', 'open')">
+                    <span class="option-text" data-i18n="job_status_open_val">Đang tuyển</span>
+                  </div>
+                  <div class="custom-status-option option-draft {% if job.status == 'draft' %}is-selected{% endif %}" role="option" tabindex="0" onclick="selectCardStatus('{{ job.id }}', 'draft')">
+                    <span class="option-text" data-i18n="job_status_draft">Bản nháp</span>
+                  </div>
+                  <div class="custom-status-option option-closed {% if job.status == 'closed' %}is-selected{% endif %}" role="option" tabindex="0" onclick="selectCardStatus('{{ job.id }}', 'closed')">
+                    <span class="option-text" data-i18n="job_status_closed">Đã đóng</span>
+                  </div>
+                  <div class="custom-status-option option-archived {% if job.status == 'archived' %}is-selected{% endif %}" role="option" tabindex="0" onclick="selectCardStatus('{{ job.id }}', 'archived')">
+                    <span class="option-text" data-i18n="job_status_archived">Lưu trữ</span>
+                  </div>
+                </div>
+              </div>
+              <select name="status" id="card-status-select-{{ job.id }}" style="display:none" aria-hidden="true" tabindex="-1">
+                <option value="open" data-i18n="job_status_open_val" {% if job.status == 'open' %}selected{% endif %}>Đang tuyển</option>
+                <option value="draft" data-i18n="job_status_draft" {% if job.status == 'draft' %}selected{% endif %}>Bản nháp</option>
+                <option value="closed" data-i18n="job_status_closed" {% if job.status == 'closed' %}selected{% endif %}>Đã đóng</option>
+                <option value="archived" data-i18n="job_status_archived" {% if job.status == 'archived' %}selected{% endif %}>Lưu trữ</option>
+              </select>
             </form>
-            {% else %}
-            <form method="post" action="/jobs/{{ job.id }}/status" style="margin:0" id="restore-form-{{ job.id }}">
-              <input type="hidden" name="status" value="closed">
-              <input type="hidden" name="return_to" value="/jobs">
-              <button type="button" class="btn light" style="padding:5px 10px;font-size:12px;box-shadow:none" title="Khôi phục tin tuyển dụng" onclick="confirmRestoreJob('{{ job.id }}', '{{ job.title|replace('\'', '\\\'') }}')">
-                <span data-i18n="btn_restore">Khôi phục</span>
-              </button>
-            </form>
-            {% endif %}
 
-            <a class="badge-tag" href="/jobs/{{ job.id }}" style="background:#eef2ff;color:#4f46e5;font-weight:700;padding:6px 12px;text-decoration:none" data-i18n="job_card_badge">
+            <a class="badge-tag job-card-action-btn" href="/jobs/{{ job.id }}" data-i18n="job_card_badge">
               Chi tiết
             </a>
           </div>
@@ -153,8 +180,7 @@
 
     <!-- FORM TẠO TIN TUYỂN DỤNG MỚI -->
     <div class="card form-card create-job" id="create-job-section" style="max-width:100%;padding:36px">
-      <div class="eyebrow" data-i18n="form_eyebrow">Khởi tạo đợt tuyển dụng</div>
-      <h2 style="font-size:26px;margin:8px 0" data-i18n="form_title">Tạo tin tuyển dụng mới</h2>
+      <h2 style="font-size:26px;margin:0 0 8px" data-i18n="form_title">Tạo tin tuyển dụng mới</h2>
       <p class="muted" style="margin-bottom:24px" data-i18n="form_desc">
         Chọn 1 trong 2 cách nhập JD. Cả hai đều được chuẩn hóa thành cấu trúc JSON thống nhất phục vụ so khớp tự động.
       </p>
@@ -165,12 +191,12 @@
           <label class="mode-card">
             <input type="radio" name="input_mode" value="structured" checked>
             <strong data-i18n="mode_structured_title">Nhập từng trường (Khuyên dùng)</strong>
-            <span data-i18n="mode_structured_desc">Điền các trường yêu cầu; hệ thống chuẩn hóa trực tiếp, không phụ thuộc API LLM ngoài.</span>
+            <span data-i18n="mode_structured_desc">Điền các trường yêu cầu, hệ thống sẽ tự động chuẩn hóa trực tiếp.</span>
           </label>
           <label class="mode-card">
             <input type="radio" name="input_mode" value="text">
             <strong data-i18n="mode_text_title">Dán JD đầy đủ hoặc Tải file</strong>
-            <span data-i18n="mode_text_desc">Dán nội dung tuyển dụng hoặc tải file TXT/Markdown/JSON; parser tự động phân loại trường.</span>
+            <span data-i18n="mode_text_desc">Dán nội dung tuyển dụng, hệ thống sẽ tự động phân loại trường.</span>
           </label>
         </div>
 
@@ -178,11 +204,11 @@
         <div class="mode-panel" id="structured-fields">
           <div class="split">
             <div class="field">
-              <label data-i18n="f_title_label">Tên tin tuyển dụng (Job title) <span style="color:#ef4444">*</span></label>
+              <label data-i18n="f_title_label">Tên tin tuyển dụng <span style="color:#ef4444">*</span></label>
               <input name="title" placeholder="Ví dụ: Senior QA Automation Engineer" data-i18n-placeholder="f_title_ph">
             </div>
             <div class="field">
-              <label data-i18n="f_role_label">Vị trí chuyên môn cần tìm (Role)</label>
+              <label data-i18n="f_role_label">Vị trí chuyên môn cần tìm</label>
               <input name="role" placeholder="Ví dụ: QA Engineer, Backend Dev..." data-i18n-placeholder="f_role_ph">
             </div>
           </div>
@@ -194,33 +220,44 @@
 
           <div class="split">
             <div class="field">
-              <label data-i18n="f_skills_label">Kỹ năng bắt buộc (Skills - cách nhau bằng dấu phẩy)</label>
+              <label data-i18n="f_skills_label">Kỹ năng bắt buộc (cách nhau bằng dấu phẩy)</label>
               <input name="skills" placeholder="Python, Selenium, API Testing, SQL" data-i18n-placeholder="f_skills_ph">
             </div>
             <div class="field">
-              <label data-i18n="f_tools_label">Công cụ / Framework (Tools)</label>
+              <label data-i18n="f_tools_label">Công cụ / Framework</label>
               <input name="tools" placeholder="Postman, Jira, Git, Docker" data-i18n-placeholder="f_tools_ph">
             </div>
           </div>
 
-          <div class="split">
+          <div class="split experience-education-row">
             <div class="field">
-              <label data-i18n="f_exp_label">Kinh nghiệm tối thiểu (Số năm)</label>
-              <input name="min_years_experience" type="number" min="0" step="0.5" placeholder="Ví dụ: 2" data-i18n-placeholder="f_exp_ph">
+              <p class="experience-duration-title" data-i18n="f_exp_label">Kinh nghiệm tối thiểu</p>
+              <input type="hidden" name="min_years_experience" data-experience-value>
+              <div class="experience-duration-controls">
+                <label for="create-experience-years" data-i18n="f_exp_year">Năm</label>
+                <label for="create-experience-months" data-i18n="f_exp_month">Tháng</label>
+                <select id="create-experience-years" data-experience-years aria-label="Số năm kinh nghiệm">
+                  {% for year in range(0, 51) %}<option value="{{ year }}">{{ year }}</option>{% endfor %}
+                </select>
+                <select id="create-experience-months" data-experience-months aria-label="Số tháng kinh nghiệm">
+                  {% for month in range(0, 12) %}<option value="{{ month }}">{{ month }}</option>{% endfor %}
+                </select>
+              </div>
+              <small class="muted" data-i18n="f_exp_help">Ví dụ: chọn 2 năm và 5 tháng. Để 0 năm, 0 tháng nếu JD không yêu cầu kinh nghiệm.</small>
             </div>
-            <div class="field">
-              <label data-i18n="f_edu_label">Yêu cầu học vấn (Education)</label>
+            <div class="field education-field-align">
+              <label data-i18n="f_edu_label">Yêu cầu học vấn</label>
               <input name="education" placeholder="Đại học ngành CNTT, Kỹ thuật phần mềm" data-i18n-placeholder="f_edu_ph">
             </div>
           </div>
 
           <div class="split">
             <div class="field">
-              <label data-i18n="f_cert_label">Chứng chỉ ưu tiên (Certifications)</label>
+              <label data-i18n="f_cert_label">Chứng chỉ ưu tiên</label>
               <input name="certifications" placeholder="ISTQB, AWS Certified, Scrum Master" data-i18n-placeholder="f_cert_ph">
             </div>
             <div class="field">
-              <label data-i18n="f_lang_label">Ngoại ngữ (Languages)</label>
+              <label data-i18n="f_lang_label">Ngoại ngữ</label>
               <input name="languages" placeholder="Tiếng Anh (Giao tiếp tốt), Tiếng Nhật N3" data-i18n-placeholder="f_lang_ph">
             </div>
           </div>
@@ -239,20 +276,21 @@
           </div>
         </div>
 
+        {{ jd_weight_editor(default_weights) }}
+
         <!-- CẤU HÌNH THỜI HẠN & QUY TẮC NHẬN CV -->
-        <h3 style="margin-top:32px;font-size:18px" data-i18n="f_rules_title">Cài đặt quy tắc nhận hồ sơ</h3>
-        <p class="muted" style="margin-bottom:18px" data-i18n="f_rules_desc">Thiết lập thời gian, hạn ngạch tiếp nhận và điều kiện tự động đóng đợt tuyển.</p>
+        <h3 style="margin:32px 0 18px;font-size:18px" data-i18n="f_rules_title">Cài đặt quy tắc nhận hồ sơ</h3>
 
         <div class="split">
           <div class="field">
             <label data-i18n="f_status_label">Trạng thái ban đầu</label>
             <select name="status" class="select-dropdown">
-              <option value="draft" data-i18n="f_status_draft">Bản nháp (Draft) — Chưa hiển thị công khai</option>
-              <option value="open" data-i18n="f_status_open">Đang tuyển (Open) — Mở nhận CV ngay</option>
+              <option value="draft" data-i18n="f_status_draft">Bản nháp — Chưa hiển thị công khai</option>
+              <option value="open" data-i18n="f_status_open">Đang tuyển — Mở nhận CV ngay</option>
             </select>
           </div>
           <div class="field">
-            <label data-i18n="f_quota_label">Số lượng CV tối đa tiếp nhận (Quota)</label>
+            <label data-i18n="f_quota_label">Số lượng CV tối đa tiếp nhận</label>
             <input name="max_submissions" type="number" min="1" max="100" placeholder="Ví dụ: 50 (tối đa 100 CV; để trống nếu không giới hạn)" data-i18n-placeholder="f_quota_ph">
           </div>
         </div>
@@ -264,7 +302,7 @@
             <small class="muted" data-i18n="f_open_hint">Để trống để nhận ngay khi mở tin.</small>
           </div>
           <div class="field">
-            <label data-i18n="f_close_label">Hạn chót nhận CV (Deadline)</label>
+            <label data-i18n="f_close_label">Hạn chót nhận CV</label>
             <input name="close_at" type="datetime-local">
             <small class="muted" data-i18n="f_close_hint">Để trống nếu tuyển liên tục.</small>
           </div>
@@ -272,25 +310,14 @@
 
         <div class="split">
           <div class="field">
-            <label data-i18n="f_thresh_label">Điểm tối thiểu để tính là CV đạt (Threshold 0-100)</label>
-            <input name="qualified_threshold" type="number" min="0" max="100" step="0.1" placeholder="Ví dụ: 75">
-            <small class="muted" data-i18n="f_thresh_hint">CV có điểm so khớp JD từ mức này trở lên sẽ được tính là đạt yêu cầu sơ tuyển.</small>
-          </div>
-          <div class="field">
             <label data-i18n="f_target_label">Số lượng CV đạt cần có để tự động đóng job</label>
-            <input name="qualified_target" type="number" min="1" placeholder="Ví dụ: 10">
-            <small class="muted" data-i18n="f_target_hint">Chỉ có hiệu lực khi tích chọn ô tự động đóng bên dưới.</small>
+            <input name="qualified_target" type="number" min="1" placeholder="Ví dụ: 10 (để trống nếu không giới hạn)" data-i18n-placeholder="f_target_ph">
           </div>
         </div>
 
-        <label class="check" style="margin:16px 0 8px">
-          <input type="checkbox" name="close_when_qualified">
-          <span data-i18n="f_autoclose_label">Tự động ngừng nhận CV khi đã thu thập đủ số lượng CV đạt chuẩn (Auto-close).</span>
-        </label>
-
         <label class="check" style="margin:8px 0 24px">
           <input type="checkbox" name="confirm_jd" value="on">
-          <span>Xác nhận đã xem và đồng ý với JD chuẩn hóa (Bắt buộc để chuyển trạng thái Đang tuyển).</span>
+          <span data-i18n="f_confirm_jd_label">Xác nhận đã xem và đồng ý với JD chuẩn hóa.</span>
         </label>
 
         <button class="btn primary" style="padding:14px 28px;font-size:15px" data-i18n="f_submit_btn">
@@ -304,7 +331,7 @@
   <footer class="app-footer">
     <div class="container app-footer-inner">
       <span>© 2026 – 2027 CV Anonymizer · KLTN Khoa học Máy tính – ĐH Công Nghiệp TP.HCM</span>
-      <span class="muted" data-i18n="footer_runtime_status">Mô hình nghiên cứu vận hành cục bộ (Local Offline Prototype)</span>
+      <span class="muted" data-i18n="footer_runtime_status">Mô hình nghiên cứu vận hành cục bộ</span>
     </div>
   </footer>
 
@@ -319,7 +346,7 @@
     </div>
   </aside>
 
-  <script src="/static/i18n.js"></script>
+  <script src="/static/i18n.js?v=20261118-candidate-toggle"></script>
 
   <script>
     const modes = document.querySelectorAll('input[name="input_mode"]');
@@ -373,6 +400,9 @@
     }
 
     function renderRecruiterJobs() {
+      if (typeof closeAllCardStatusDropdowns === 'function') {
+        closeAllCardStatusDropdowns();
+      }
       const filtered = getRecFilteredJobs();
       const totalItems = filtered.length;
       const totalPages = Math.max(1, Math.ceil(totalItems / REC_PAGE_SIZE));
@@ -416,16 +446,90 @@
       }
     }
 
+    function syncStatusSelectColor(selectEl) {
+      if (!selectEl) return;
+      selectEl.dataset.status = selectEl.value;
+      ['open', 'draft', 'closed', 'archived'].forEach(s => {
+        selectEl.classList.toggle('status-select-' + s, selectEl.value === s);
+      });
+    }
+
+    function closeAllCardStatusDropdowns() {
+      document.querySelectorAll('.custom-status-dropdown.compact.is-open').forEach(el => {
+        el.classList.remove('is-open');
+        const tr = el.querySelector('.custom-status-trigger');
+        if (tr) tr.setAttribute('aria-expanded', 'false');
+      });
+      document.querySelectorAll('.job-card.is-dropdown-open').forEach(c => {
+        c.classList.remove('is-dropdown-open');
+      });
+    }
+
+    function toggleCardStatusDropdown(jobId) {
+      const dropdown = document.getElementById('card-status-dropdown-' + jobId);
+      if (!dropdown) return;
+      const wasOpen = dropdown.classList.contains('is-open');
+      closeAllCardStatusDropdowns();
+      if (!wasOpen) {
+        dropdown.classList.add('is-open');
+        const tr = dropdown.querySelector('.custom-status-trigger');
+        if (tr) tr.setAttribute('aria-expanded', 'true');
+        const card = dropdown.closest('.job-card');
+        if (card) card.classList.add('is-dropdown-open');
+      }
+    }
+
+    function selectCardStatus(jobId, newStatus) {
+      const form = document.getElementById('status-form-' + jobId);
+      const select = document.getElementById('card-status-select-' + jobId);
+      if (form && select) {
+        select.value = newStatus;
+        if (form.return_to) {
+          form.return_to.value = '/jobs?tab=' + newStatus;
+        }
+        closeAllCardStatusDropdowns();
+        form.submit();
+      }
+    }
+
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('.custom-status-dropdown.compact')) {
+        closeAllCardStatusDropdowns();
+      }
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        closeAllCardStatusDropdowns();
+      }
+    });
+
     // Sự kiện chuyển Tab
     recTabs.forEach(tab => {
       tab.addEventListener('click', function() {
-        recTabs.forEach(t => t.classList.remove('active'));
+        recTabs.forEach(t => {
+          t.classList.remove('active');
+          t.setAttribute('aria-selected', 'false');
+        });
         this.classList.add('active');
+        this.setAttribute('aria-selected', 'true');
         recCurrentTab = this.getAttribute('data-tab') || 'open';
         recCurrentPage = 1;
         renderRecruiterJobs();
       });
     });
+
+    // Khởi tạo tab từ URL query parameter (ví dụ sau khi đổi trạng thái nhanh)
+    const urlParams = new URLSearchParams(window.location.search);
+    const initialTab = urlParams.get('tab');
+    if (initialTab && ['open', 'draft', 'closed', 'archived'].includes(initialTab)) {
+      recCurrentTab = initialTab;
+      recTabs.forEach(t => {
+        const isTarget = t.getAttribute('data-tab') === initialTab;
+        t.classList.toggle('active', isTarget);
+        t.setAttribute('aria-selected', isTarget ? 'true' : 'false');
+      });
+    }
 
     // Sự kiện tìm kiếm
     if (recSearchInput) {

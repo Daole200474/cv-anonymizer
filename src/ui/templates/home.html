@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>CV Anonymizer · Hệ thống hỗ trợ tuyển dụng công bằng bằng phương pháp ẩn danh và so khớp CV–JD</title>
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v=1">
-  <link rel="stylesheet" href="/static/styles.css?v=20261106_v5">
+  <link rel="stylesheet" href="/static/styles.css?v=buttons-indigo-20261118">
   <style>
     html {
       scroll-behavior: smooth;
@@ -104,10 +104,12 @@
     .nav-dropdown-trigger {
       all: unset;
       box-sizing: border-box;
+      border: 1px solid #c7d2fe;
       font-family: inherit;
       font-size: 14px;
       font-weight: 600;
-      color: #475569;
+      color: #3730a3;
+      background: #ffffff;
       padding: 8px 14px;
       border-radius: 8px;
       cursor: pointer;
@@ -121,12 +123,15 @@
     .nav-dropdown-trigger:hover,
     .nav-dropdown:hover .nav-dropdown-trigger {
       color: #4338ca;
-      background: #f1f5f9;
+      border-color: #818cf8;
+      background: #eef2ff;
     }
+    .nav-dropdown-trigger:focus-visible { outline: 3px solid rgba(14,165,233,.5); outline-offset: 2px; }
 
     .nav-dropdown-trigger.active {
       color: #4338ca;
       background: #eef2ff;
+      border-color: #4f46e5;
       font-weight: 750;
     }
 
@@ -176,9 +181,11 @@
       font-family: inherit;
       font-size: 14px;
       font-weight: 600;
-      color: #475569;
+      color: #3730a3;
       text-decoration: none;
       padding: 8px 14px;
+      border: 1px solid #c7d2fe;
+      background: #ffffff;
       border-radius: 8px;
       transition: all 0.15s ease;
       display: inline-flex;
@@ -188,12 +195,15 @@
 
     .nav-link-btn:hover {
       color: #4338ca;
-      background: #f1f5f9;
+      border-color: #818cf8;
+      background: #eef2ff;
     }
+    .nav-link-btn:focus-visible { outline: 3px solid rgba(14,165,233,.5); outline-offset: 2px; }
 
     .nav-link-btn.active {
       color: #4338ca;
       background: #eef2ff;
+      border-color: #4f46e5;
       font-weight: 750;
     }
 
@@ -219,6 +229,7 @@
     .subslide-tab-btn {
       all: unset;
       box-sizing: border-box;
+      border: 1px solid #c7d2fe;
       background: transparent;
       padding: 6px 14px;
       border-radius: 7px;
@@ -235,8 +246,10 @@
     .subslide-tab-btn.active {
       background: #ffffff;
       color: #4338ca;
+      border-color: #4f46e5;
       box-shadow: 0 2px 6px rgba(67, 56, 202, 0.15);
     }
+    .subslide-tab-btn:focus-visible { outline: 3px solid rgba(14,165,233,.5); outline-offset: 2px; }
     .subslide-outer-wrap {
       position: relative;
       width: 100%;
@@ -262,8 +275,8 @@
       height: 44px;
       border-radius: 50%;
       background: #ffffff;
-      border: 1.5px solid #cbd5e1;
-      color: #1e293b;
+      border: 1.5px solid #818cf8;
+      color: #3730a3;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -280,6 +293,7 @@
       transform: translateY(-50%) scale(1.08);
       box-shadow: 0 8px 24px rgba(67, 56, 202, 0.32);
     }
+    .subslide-arrow-btn:focus-visible { outline: 3px solid rgba(14,165,233,.5); outline-offset: 3px; }
     .subslide-arrow-btn.hidden {
       opacity: 0;
       pointer-events: none;
@@ -387,7 +401,7 @@
       height: 50px;
       border-radius: 50%;
       background: #ffffff;
-      border: 3px solid #94a3b8;
+      border: 3px solid #818cf8;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -1105,7 +1119,7 @@
     }
 
     /* ========================================================
-       SUB-SLIDE 4.2: MÔ PHỎNG TỜ CV ĐÃ CHE PII BẰNG CODE (HTML/CSS)
+       SUB-SLIDE 4.2: MÔ PHỎNG TỜ CV ĐÃ KHỬ NHẬN DẠNG BẰNG CODE (HTML/CSS)
        ======================================================== */
     .cv-view-page-card {
       background: #ffffff;
@@ -2150,7 +2164,7 @@
         </button>
         <div class="nav-dropdown-menu">
           <a class="nav-dropdown-item" href="#system" onclick="goToSubSlide('system', 0)">Sơ đồ</a>
-          <a class="nav-dropdown-item" href="#system" onclick="goToSubSlide('system', 1)">Che CV</a>
+          <a class="nav-dropdown-item" href="#system" onclick="goToSubSlide('system', 1)">Khử nhận dạng CV</a>
           <a class="nav-dropdown-item" href="#system" onclick="goToSubSlide('system', 2)">Trích xuất</a>
           <a class="nav-dropdown-item" href="#system" onclick="goToSubSlide('system', 3)">So sánh</a>
           <a class="nav-dropdown-item" href="#system" onclick="goToSubSlide('system', 4)">Công nghệ</a>
@@ -2377,7 +2391,7 @@
                 <span class="agenda-point-num">3</span>
                 <div>
                   <strong class="agenda-point-title">Cặp 03 - Bảo vệ quyền riêng tư:</strong>
-                  <p class="agenda-point-desc">Từ rủi ro rò rỉ dữ liệu cá nhân đến mục tiêu che PII cục bộ và lưu vết kiểm toán theo quy định bảo vệ dữ liệu cá nhân hiện hành.</p>
+                  <p class="agenda-point-desc">Từ rủi ro rò rỉ dữ liệu cá nhân đến mục tiêu khử nhận dạng cục bộ và lưu vết kiểm toán theo quy định bảo vệ dữ liệu cá nhân hiện hành.</p>
                 </div>
               </div>
             </div>
@@ -2487,7 +2501,7 @@
                 <strong class="pair-title">Bảo vệ dữ liệu theo quy định hiện hành</strong>
               </div>
               <p class="pair-desc">
-                Che PII tại máy cục bộ trước khi xử lý, tuyệt đối không gửi CV gốc lên Cloud; lưu vết kiểm toán khi mở thông tin liên hệ.
+                Khử nhận dạng tại máy cục bộ trước khi xử lý, tuyệt đối không gửi CV gốc lên Cloud; lưu vết kiểm toán khi mở thông tin liên hệ.
               </p>
             </div>
           </div>
@@ -2535,7 +2549,7 @@
                 <td>
                   <strong style="color:var(--navy);font-size:12.5px;display:block;margin-bottom:3px">Đã làm được:</strong>
                   <p class="muted" style="margin:0 0 10px;font-size:12px;line-height:1.5">
-                    Che trên tiếng Anh lâm sàng / pháp lý <span class="cite-tag">[TAB 2022]</span> <span class="cite-tag">[Philter 2020]</span> <span class="cite-tag">[Liu 2017]</span>; NER tiếng Việt trên báo chí <span class="cite-tag">[Le-Hong 2016]</span> <span class="cite-tag">[PhoBERT 2020]</span>; chấm CV sau khi che trên tiểu sử tổng hợp <span class="cite-tag">[PBa-LLM 2025]</span>.
+                    Khử nhận dạng trên tiếng Anh lâm sàng / pháp lý <span class="cite-tag">[TAB 2022]</span> <span class="cite-tag">[Philter 2020]</span> <span class="cite-tag">[Liu 2017]</span>; NER tiếng Việt trên báo chí <span class="cite-tag">[Le-Hong 2016]</span> <span class="cite-tag">[PhoBERT 2020]</span>; chấm CV sau khi khử nhận dạng trên tiểu sử tổng hợp <span class="cite-tag">[PBa-LLM 2025]</span>.
                   </p>
                   <strong style="color:var(--navy);font-size:12.5px;display:block;margin-bottom:3px">Điểm còn thiếu:</strong>
                   <p class="muted" style="margin:0;font-size:12px;line-height:1.5">
@@ -2560,12 +2574,12 @@
                   <strong style="color:#4338ca;font-size:13px;display:block;margin-bottom:8px">Chốt 3 điểm thiếu cốt lõi đề tài giải quyết:</strong>
                   <div style="display:grid;gap:9px;font-size:12px;line-height:1.55">
                     <div>
-                      <strong style="color:var(--navy)">1. Chưa có hệ thống che CV tiếng Việt được công bố và kiểm chứng</strong>
+                      <strong style="color:var(--navy)">1. Chưa có hệ thống khử nhận dạng CV tiếng Việt được công bố và kiểm chứng</strong>
                       <span class="ref-badge">[1][2][3]</span>:<br>
                       <span style="color:#334155">Xây dựng bộ luật (Rule-based) kết hợp từ điển họ tên và quy tắc bối cảnh đặc thù cho ngôn ngữ tiếng Việt.</span>
                     </div>
                     <div>
-                      <strong style="color:var(--navy)">2. Chưa kết hợp Che + Trích + Chấm trong 1 luồng</strong>
+                      <strong style="color:var(--navy)">2. Chưa kết hợp Khử nhận dạng + Trích xuất + Chấm điểm trong 1 luồng</strong>
                       <span class="ref-badge">[4][5]</span>:<br>
                       <span style="color:#334155">Tích hợp khép kín từ ẩn danh PII cục bộ, chuẩn hóa JSON Schema đến so khớp bằng chứng và kiểm toán mở liên hệ.</span>
                     </div>
@@ -2591,7 +2605,7 @@
     <!-- ==========================================
          CHẶNG 03: TỔNG QUAN HỆ THỐNG (5 slide lướt trái phải)
          NỀN: TRẮNG (#ffffff)
-         3.1 Sơ đồ | 3.2 Che CV | 3.3 Trích xuất | 3.4 So sánh | 3.5 Công nghệ
+         3.1 Sơ đồ | 3.2 Khử nhận dạng CV | 3.3 Trích xuất | 3.4 So sánh | 3.5 Công nghệ
          ========================================== -->
     <section id="system" class="slide-section slide-bg-white" data-current-slide="0">
       <div class="container">
@@ -2649,7 +2663,7 @@
                     </p>
                     <div class="arch-card-specs">
                       <div class="arch-spec-item">
-                        <strong>Che PII cục bộ tuyệt đối</strong>
+                        <strong>Khử nhận dạng cục bộ tuyệt đối</strong>
                         <span>Rule-based Regex kết hợp VN Name Detector</span>
                       </div>
                       <div class="arch-spec-item">
@@ -2658,11 +2672,11 @@
                       </div>
                       <div class="arch-spec-item">
                         <strong>Kiểm tra SHA-256 Checksum</strong>
-                        <span>Xác thực tính toàn vẹn của tệp đã che</span>
+                        <span>Xác thực tính toàn vẹn của tệp đã khử nhận dạng</span>
                       </div>
                     </div>
                     <div class="arch-channel-pill">
-                      Chỉ chuyển tệp đã che; CV gốc không rời khỏi mạng nội bộ
+                      Chỉ chuyển tệp đã khử nhận dạng; CV gốc không rời khỏi mạng nội bộ
                     </div>
                   </div>
 
@@ -2710,11 +2724,11 @@
                         <span class="arch-app-stack">FastAPI + Jinja2 + Tailwind CSS</span>
                       </div>
                       <div class="arch-app-item">
-                        <strong class="arch-app-name">API Che CV & Chấm Điểm</strong>
+                        <strong class="arch-app-name">API Khử Nhận Dạng CV & Chấm Điểm</strong>
                         <span class="arch-app-stack">FastAPI Backend Engine</span>
                       </div>
                       <div class="arch-app-item">
-                        <strong class="arch-app-name">Viewer Xem File Đã Che</strong>
+                        <strong class="arch-app-name">Viewer Xem File Đã Khử Nhận Dạng</strong>
                         <span class="arch-app-stack">Cổng kiểm toán nội bộ (Đăng nhập riêng)</span>
                       </div>
                     </div>
@@ -2747,18 +2761,18 @@
                       </div>
 
                       <!-- BƯỚC 02 (CLICKABLE -> 3.2) -->
-                      <div class="arch-pipe-node clickable" onclick="goToSubSlide('system', 1)" title="Bấm để xem chi tiết Khối 2: Che CV (Slide 3.2)">
+                      <div class="arch-pipe-node clickable" onclick="goToSubSlide('system', 1)" title="Bấm để xem chi tiết Khối 2: Khử nhận dạng CV (Slide 3.2)">
                         <div class="arch-pipe-top">
                           <span class="arch-pipe-num">02</span>
                           <span class="arch-pipe-slide-pill">Slide 3.2</span>
                         </div>
-                        <strong class="arch-pipe-name">Che CV</strong>
-                        <p class="arch-pipe-desc">Che PII bằng rules và VN Name Detector.</p>
+                        <strong class="arch-pipe-name">Khử Nhận Dạng CV</strong>
+                        <p class="arch-pipe-desc">Khử nhận dạng bằng rules và VN Name Detector.</p>
                       </div>
 
                       <!-- MŨI TÊN 02 -> 03 -->
                       <div class="arch-pipe-arrow">
-                        <span class="arch-arrow-data">CV đã che [NAME]</span>
+                        <span class="arch-arrow-data">CV đã khử nhận dạng [NAME]</span>
                         <div class="arch-arrow-svg" aria-hidden="true">
                           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><line x1="2" y1="12" x2="22" y2="12"></line><polyline points="14 6 22 12 14 18"></polyline></svg>
                         </div>
@@ -2832,7 +2846,7 @@
                     <div class="arch-data-card ext-ai-card">
                       <span class="arch-data-label">DỊCH VỤ NGOÀI (EXTERNAL)</span>
                       <strong class="arch-data-title">Google Gemini Flash Lite</strong>
-                      <span class="arch-data-detail">Tùy chọn: enrich text đã che và baseline JSON</span>
+                      <span class="arch-data-detail">Tùy chọn: enrich văn bản đã khử nhận dạng và baseline JSON</span>
                     </div>
                   </div>
 
@@ -2853,15 +2867,15 @@
               </div>
             </div>
 
-<!-- SUB-SLIDE 3.2: CHE CV -->
-            <!-- SUB-SLIDE 3.2: KHỐI CHE CV (ANONYMIZATION ENGINE) -->
+<!-- SUB-SLIDE 3.2: KHỬ NHẬN DẠNG CV -->
+            <!-- SUB-SLIDE 3.2: KHỐI KHỬ NHẬN DẠNG CV (ANONYMIZATION ENGINE) -->
             <div class="subslide-pane" id="subslide-3-2">
               <div class="card" style="padding:18px 22px;margin-top:4px">
 
                 <!-- HEADER PHÂN MỤC 3.2 -->
                 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px">
                   <div style="font-size:15px;font-weight:850;color:var(--navy)">
-                    Khối 2: Che CV (Anonymization Engine) · Cơ Chế Hybrid Rule-Based Cục Bộ
+                    Khối 2: Khử Nhận Dạng CV (Anonymization Engine) · Cơ Chế Hybrid Rule-Based Cục Bộ
                   </div>
                   <span style="font-size:11.5px;color:#047857;background:#ecfdf5;border:1px solid #a7f3d0;padding:4px 12px;border-radius:6px;font-weight:800">
                     100% Cục Bộ · Không Dùng AI Ngoại Vi
@@ -2915,20 +2929,20 @@
                           <td style="padding:6px 10px;color:#475569">Nhận dạng văn bản từ ảnh scan, kiểm tra ngưỡng tin cậy (confidence) trước khi tiến hành che</td>
                         </tr>
                         <tr style="border-bottom:1px solid #f1f5f9;background:#fafbfc">
-                          <td style="padding:6px 10px;font-weight:750;color:#0f172a">Che trên file PDF</td>
+                          <td style="padding:6px 10px;font-weight:750;color:#0f172a">Khử nhận dạng trên file PDF</td>
                           <td style="padding:6px 10px;color:#2563eb;font-weight:700">PyMuPDF theo Bounding Box</td>
                           <td style="padding:6px 10px;color:#475569">Xóa triệt để text và pixel bên dưới (redact), sau đó chèn thẻ gán [FULL_NAME], [+84_PHONE]</td>
                         </tr>
                         <tr>
                           <td style="padding:6px 10px;font-weight:750;color:#0f172a">Ảnh chân dung</td>
                           <td style="padding:6px 10px;color:#2563eb;font-weight:700">Heuristic vùng header + OpenCV fallback</td>
-                          <td style="padding:6px 10px;color:#475569">Tự động phát hiện và che khuôn mặt / ảnh thẻ đại diện của ứng viên nếu có</td>
+                          <td style="padding:6px 10px;color:#475569">Tự động phát hiện và khử nhận dạng khuôn mặt / ảnh thẻ đại diện của ứng viên nếu có</td>
                         </tr>
                       </tbody>
                     </table>
                   </div>
 
-                  <!-- CỘT PHẢI: MINH HỌA TRƯỚC VÀ SAU KHI CHE -->
+                  <!-- CỘT PHẢI: MINH HỌA TRƯỚC VÀ SAU KHI KHỬ NHẬN DẠNG -->
                   <div style="display:flex;flex-direction:column;gap:10px">
 
                     <!-- THẺ 1: CV GỐC (UNSAFE) -->
@@ -2947,10 +2961,10 @@
                       </div>
                     </div>
 
-                    <!-- THẺ 2: CV ĐÃ CHE (PRIVACY-SAFE) -->
+                    <!-- THẺ 2: CV ĐÃ KHỬ NHẬN DẠNG (PRIVACY-SAFE) -->
                     <div style="background:#ffffff;border:1.5px solid #bbf7d0;border-radius:8px;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,0.04)">
                       <div style="background:#f0fdf4;padding:6px 12px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #bbf7d0">
-                        <strong style="font-size:11px;color:#166534">CV ĐÃ CHE (BẢO TOÀN NĂNG LỰC CHUYÊN MÔN)</strong>
+                        <strong style="font-size:11px;color:#166534">CV ĐÃ KHỬ NHẬN DẠNG (BẢO TOÀN NĂNG LỰC CHUYÊN MÔN)</strong>
                         <span style="font-size:9.5px;font-weight:800;background:#dcfce7;color:#166534;padding:1px 6px;border-radius:3px">PRIVACY-SAFE</span>
                       </div>
                       <div style="padding:8px 12px;font-size:10px;font-family:monospace;color:#334155;line-height:1.35;background:#ffffff">
@@ -2975,12 +2989,12 @@
               <div class="card" style="padding:24px;margin-top:10px">
                 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px">
                   <div style="font-size:15px;font-weight:750;color:var(--navy)">
-                    Khối 2: Trích xuất CV đã che · PyMuPDF, Rule-based &amp; Gemini tùy chọn
+                    Khối 2: Trích xuất CV đã khử nhận dạng · PyMuPDF, Rule-based &amp; Gemini tùy chọn
                   </div>
                   <span style="font-size:12px;color:#4338ca;background:#eef2ff;padding:4px 10px;border-radius:6px;font-weight:700">JSON Schema v1.0</span>
                 </div>
                 <p class="muted" style="font-size:13px;margin:0 0 14px">
-                  <strong>Cách làm:</strong> PyMuPDF đọc text và tọa độ để khôi phục thứ tự đọc theo cột. Bộ luật tạo JSON nháp từ section, Regex và từ điển kỹ năng; khi bật <code>-Llm</code>, Gemini chỉ nhận text đã che cùng JSON nháp để enrich. Kết quả luôn được chuẩn hóa, bảo toàn placeholder và validate theo Schema v1.0 trước khi lưu.
+                  <strong>Cách làm:</strong> PyMuPDF đọc text và tọa độ để khôi phục thứ tự đọc theo cột. Bộ luật tạo JSON nháp từ section, Regex và từ điển kỹ năng; khi bật <code>-Llm</code>, Gemini chỉ nhận văn bản đã khử nhận dạng cùng JSON nháp để enrich. Kết quả luôn được chuẩn hóa, bảo toàn placeholder và validate theo Schema v1.0 trước khi lưu.
                 </p>
 
                 <div class="slide-grid-2" style="margin-top:0">
@@ -3116,7 +3130,7 @@
          SLIDE 4: MỤC 04 · DỮ LIỆU
          NỀN: TRẮNG (#ffffff)
          Quy trình dự kiến khi doanh nghiệp chính thức cung cấp dữ liệu
-         Thông điệp: CV gốc không bao giờ rời khỏi server công ty khi chưa được che.
+         Thông điệp: CV gốc không bao giờ rời khỏi server công ty khi chưa được khử nhận dạng.
          ========================================== -->
         <!-- ==========================================
          SLIDE 4: MỤC 04 · DỮ LIỆU (2 SUB-SLIDES: 4.1 QUY TRÌNH & 4.2 XEM MẪU CV)
@@ -3133,7 +3147,7 @@
           <!-- TAB ĐIỀU HƯỚNG 2 TRANG SUB-SLIDE -->
           <div class="subslide-tabs">
             <button type="button" class="subslide-tab-btn active" onclick="goToSubSlide('dataset', 0)">4.1 Quy trình tiếp nhận</button>
-            <button type="button" class="subslide-tab-btn" onclick="goToSubSlide('dataset', 1)">4.2 Mẫu CV đã che</button>
+            <button type="button" class="subslide-tab-btn" onclick="goToSubSlide('dataset', 1)">4.2 Mẫu CV đã khử nhận dạng</button>
           </div>
         </div>
 
@@ -3177,11 +3191,11 @@
                         </div>
                         <!-- BƯỚC 2 -->
                         <div class="data-step-card">
-                          <strong class="data-step-title">Bước 2 — Che tại chỗ</strong>
+                          <strong class="data-step-title">Bước 2 — Khử nhận dạng tại chỗ</strong>
                           <p class="data-step-desc">Nhóm xây giao diện nội bộ, gửi yêu cầu qua API đến server riêng của công ty. Trên server công ty, CV gốc được:</p>
                           <ul class="data-step-bullets">
-                            <li>Che PII: tên, email, số điện thoại, địa chỉ</li>
-                            <li>Kiểm tra chất lượng kết quả che (dùng Vault + MinIO để lưu trữ an toàn)</li>
+                            <li>Khử nhận dạng: tên, email, số điện thoại, địa chỉ</li>
+                            <li>Kiểm tra chất lượng kết quả khử nhận dạng (dùng Vault + MinIO để lưu trữ an toàn)</li>
                             <li>Không chuyển CV gốc hoặc file mapping ra ngoài server công ty</li>
                           </ul>
                         </div>
@@ -3202,7 +3216,7 @@
                     <div class="data-zone-team">
                       <div class="data-zone-header-team">
                         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="#1e3a8a" stroke-width="2.2" style="width:16px;height:16px;flex-shrink:0" aria-hidden="true"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"></path></svg>
-                        <span class="data-zone-title-team">SERVER CỦA NHÓM — CHỈ NHẬN DỮ LIỆU ĐÃ CHE</span>
+                        <span class="data-zone-title-team">SERVER CỦA NHÓM — CHỈ NHẬN DỮ LIỆU ĐÃ KHỬ NHẬN DẠNG</span>
                       </div>
                       <div class="data-steps-row">
                         <!-- BƯỚC 3 -->
@@ -3218,7 +3232,7 @@
                         <!-- BƯỚC 4 -->
                         <div class="data-step-card">
                           <strong class="data-step-title">Bước 4 — Lưu trữ và sử dụng</strong>
-                          <p class="data-step-desc">Server nhóm lưu tách biệt dữ liệu đã che, hiển thị qua viewer, trích xuất thông tin cấu trúc và đối sánh CV–JD.</p>
+                          <p class="data-step-desc">Server nhóm lưu tách biệt dữ liệu đã khử nhận dạng, hiển thị qua viewer, trích xuất thông tin cấu trúc và đối sánh CV–JD.</p>
                           <ul class="data-step-bullets">
                             <li>Tách biệt môi trường dữ liệu gốc</li>
                             <li>Trích xuất cấu trúc và so khớp CV–JD</li>
@@ -3254,9 +3268,9 @@
                     <!-- 2. HIỂN THỊ SỐ LƯỢNG CV, JD, THANG CHẤM Ở DƯỚI CĂN CỨ PHÁP LÝ -->
                     <div class="data-stats-row-full">
                       <!-- Ô 15 CV: BẤM TRỰC TIẾP CHUYỂN SANG TRANG 4.2 BÊN PHẢI -->
-                      <div class="data-stat-card stat-interactive" id="btn-view-cv-sample" onclick="goToSubSlide('dataset', 1)" role="button" tabindex="0" title="Bấm để xem trực tiếp tờ CV mẫu đã che ở trang bên phải">
+                      <div class="data-stat-card stat-interactive" id="btn-view-cv-sample" onclick="goToSubSlide('dataset', 1)" role="button" tabindex="0" title="Bấm để xem trực tiếp tờ CV mẫu đã khử nhận dạng ở trang bên phải">
                         <span class="data-stat-card-num">15</span>
-                        <span class="data-stat-card-label">CV đã che (Tạm thời)</span>
+                        <span class="data-stat-card-label">CV đã khử nhận dạng (Tạm thời)</span>
                         <span class="data-stat-card-badge">Bấm xem tờ CV mẫu</span>
                       </div>
                       <!-- Ô 03 JD -->
@@ -3283,7 +3297,7 @@
               </div>
             </div>
 
-            <!-- SUB-SLIDE 4.2: MÔ PHỎNG TỜ CV ĐÃ CHE PII BẰNG GIAO DIỆN (TRANG BÊN PHẢI) -->
+            <!-- SUB-SLIDE 4.2: MÔ PHỎNG TỜ CV ĐÃ KHỬ NHẬN DẠNG BẰNG GIAO DIỆN (TRANG BÊN PHẢI) -->
             <div class="subslide-pane" id="subslide-4-2">
               <div class="cv-view-page-card">
 
@@ -3294,8 +3308,8 @@
                   </button>
 
                   <div class="cv-view-title-group">
-                    <strong class="cv-view-main-title">Mô Phỏng Hồ Sơ Ứng Viên Đã Che PII</strong>
-                    <span class="cv-view-sub-meta">Dữ liệu mẫu nghiên cứu vị trí Manual QA / Tester sau khi qua Module Che</span>
+                    <strong class="cv-view-main-title">Mô Phỏng Hồ Sơ Ứng Viên Đã Khử Nhận Dạng</strong>
+                    <span class="cv-view-sub-meta">Dữ liệu mẫu nghiên cứu vị trí Manual QA / Tester sau khi qua Module Khử nhận dạng</span>
                   </div>
 
                   <span class="cv-view-badge-meta">Độc Lập · Không Đọc CV Gốc</span>
@@ -3308,12 +3322,12 @@
                   <div class="cv-paper-container">
                     <div class="cv-paper-sheet">
 
-                      <!-- HEADER CV: ẢNH ĐÃ CHE + TÊN ĐÃ CHE + LIÊN HỆ ĐÃ CHE -->
+                      <!-- HEADER CV: ẢNH ĐÃ KHỬ NHẬN DẠNG + TÊN ĐÃ KHỬ NHẬN DẠNG + LIÊN HỆ ĐÃ KHỬ NHẬN DẠNG -->
                       <div class="cv-paper-header">
                         <div class="cv-paper-avatar-box">
                           <div class="cv-paper-avatar-placeholder">
                             <span>ẢNH CHÂN DUNG</span>
-                            <strong>[ĐÃ CHE]</strong>
+                            <strong>[ĐÃ KHỬ NHẬN DẠNG]</strong>
                           </div>
                         </div>
 
@@ -3422,7 +3436,7 @@
                   <!-- CỘT PHẢI: CHÚ GIẢI THỰC THỂ & CAM KẾT BẢO TOÀN -->
                   <div class="cv-view-sidebar-info">
                     <div class="cv-view-info-box">
-                      <span class="cv-view-info-title">Thực thể định danh đã che (PII)</span>
+                      <span class="cv-view-info-title">Thực thể định danh đã khử nhận dạng</span>
                       <p class="cv-view-info-desc">Các trường thông tin nhạy cảm đã được chuyển đổi thành mã chuẩn hóa trước khi rời khỏi máy chủ nội bộ:</p>
                       <div class="cv-entities-list">
                         <div class="cv-entity-chip"><span>Họ và tên:</span><strong>[FULL_NAME]</strong></div>
@@ -3432,7 +3446,7 @@
                         <div class="cv-entity-chip"><span>Ngày sinh:</span><strong>[DOB]</strong></div>
                         <div class="cv-entity-chip"><span>Địa chỉ:</span><strong>[ADDRESS]</strong></div>
                         <div class="cv-entity-chip"><span>Tổ chức cũ:</span><strong>[ORGANIZATION_1]</strong></div>
-                        <div class="cv-entity-chip"><span>Ảnh chân dung:</span><strong>[ĐÃ CHE]</strong></div>
+                        <div class="cv-entity-chip"><span>Ảnh chân dung:</span><strong>[ĐÃ KHỬ NHẬN DẠNG]</strong></div>
                       </div>
                     </div>
 
@@ -3465,7 +3479,7 @@
     <!-- ==========================================
          CHẶNG 05: THỰC NGHIỆM VÀ ĐÁNH GIÁ (2 slide lướt trái phải)
          NỀN: TRẮNG (#ffffff)
-         Slide 1: Che với Recall, Precision, F1 theo từng loại định danh.
+         Slide 1: Khử nhận dạng với Recall, Precision, F1 theo từng loại định danh.
          Slide 2: Trích với F1 theo từng trường, exact & normalized, và Chấm với độ đồng thuận với chấm tay.
          Chỉ báo số đo được, không ghi 100%.
          ========================================== -->
@@ -3476,7 +3490,7 @@
             <span class="slide-badge">05 · THỰC NGHIỆM & ĐÁNH GIÁ</span>
           </div>
           <div class="subslide-tabs">
-            <button type="button" class="subslide-tab-btn active" onclick="goToSubSlide('evaluation', 0)">5.1 Đánh giá Khối Che</button>
+            <button type="button" class="subslide-tab-btn active" onclick="goToSubSlide('evaluation', 0)">5.1 Đánh giá Khối Khử nhận dạng</button>
             <button type="button" class="subslide-tab-btn" onclick="goToSubSlide('evaluation', 1)">5.2 Trích xuất & Chấm điểm</button>
           </div>
         </div>
@@ -3494,7 +3508,7 @@
           <div class="subslide-viewport" id="viewport-evaluation">
             <div class="subslide-track" id="track-evaluation">
 
-            <!-- SUB-SLIDE 5.1: KHUNG ĐÁNH GIÁ KHỐI CHE -->
+            <!-- SUB-SLIDE 5.1: KHUNG ĐÁNH GIÁ KHỐI KHỬ NHẬN DẠNG -->
             <div class="subslide-pane" id="subslide-5-1">
               <div class="card" style="padding:24px;margin-top:10px">
                 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px">
@@ -3543,7 +3557,7 @@
                         <td><strong>Bảo toàn Trường / Kỹ năng / Công ty</strong></td>
                         <td>Danh mục trường ĐH/CĐ + Guard rules bảo vệ năng lực</td>
                         <td>False Positive Rate</td>
-                        <td><strong style="color:#4338ca">FPR Thấp</strong> (Tránh che nhầm chuyên môn)</td>
+                        <td><strong style="color:#4338ca">FPR Thấp</strong> (Tránh khử nhận dạng nhầm chuyên môn)</td>
                       </tr>
                     </tbody>
                   </table>
@@ -3725,7 +3739,7 @@
             <span style="display:inline-block;padding:2px 8px;font-size:11px;font-weight:800;background:#eef2ff;color:#4338ca;border-radius:4px;margin-bottom:8px">KẾT QUẢ ĐẠT ĐƯỢC</span>
             <strong style="font-size:14.5px;display:block;margin-bottom:6px;color:var(--navy)">Hệ thống làm được gì</strong>
             <p class="muted" style="font-size:12.5px;line-height:1.6;margin:0">
-              Hoàn thiện luồng khép kín: Nhận CV, che PII cục bộ trước khi xử lý, bóc tách cấu trúc theo Schema JSON v1.0, so khớp 6 nhóm tiêu chí với JD có trích dẫn bằng chứng và lưu vết kiểm toán Audit Trail.
+              Hoàn thiện luồng khép kín: Nhận CV, khử nhận dạng cục bộ trước khi xử lý, bóc tách cấu trúc theo Schema JSON v1.0, so khớp 6 nhóm tiêu chí với JD có trích dẫn bằng chứng và lưu vết kiểm toán Audit Trail.
             </p>
           </div>
 
@@ -3795,7 +3809,7 @@
 
       <div class="landing-footer-block">
         <span class="landing-footer-label">Tiêu chuẩn bảo mật</span>
-        <p>Bảo vệ dữ liệu: Che PII cục bộ trước khi xử lý</p>
+        <p>Bảo vệ dữ liệu: Khử nhận dạng cục bộ trước khi xử lý</p>
         <p>Audit log lưu vết mở liên hệ</p>
         <p>So khớp kỹ năng theo bằng chứng</p>
         <p style="margin-top:10px;font-size:12px">
@@ -3883,8 +3897,8 @@
         meta: "Quy mô: 1 slide đối ứng · Thời lượng dự kiến: 2 phút",
         points: [
           { title: "Cặp 01 - Tối ưu công sức:", desc: "Từ thực trạng xử lý thủ công tốn thời gian, chi phí đến mục tiêu tự động hóa bóc tách và sơ lọc theo JD." },
-          { title: "Cặp 02 - Giảm định kiến vô thức:", desc: "Từ nguy cơ thiên vị vô thức đến mục tiêu ẩn danh PII, đánh giá năng lực thực chất theo minh chứng." },
-          { title: "Cặp 03 - Bảo vệ quyền riêng tư:", desc: "Từ rủi ro rò rỉ dữ liệu cá nhân đến mục tiêu che PII cục bộ và lưu vết kiểm toán theo quy định bảo vệ dữ liệu cá nhân hiện hành." }
+          { title: "Cặp 02 - Giảm định kiến vô thức:", desc: "Từ nguy cơ thiên vị vô thức đến mục tiêu ẩn danh dữ liệu cá nhân, đánh giá năng lực thực chất theo minh chứng." },
+          { title: "Cặp 03 - Bảo vệ quyền riêng tư:", desc: "Từ rủi ro rò rỉ dữ liệu cá nhân đến mục tiêu khử nhận dạng cục bộ và lưu vết kiểm toán theo quy định bảo vệ dữ liệu cá nhân hiện hành." }
         ]
       },
       2: {
@@ -3897,7 +3911,7 @@
         points: [
           { title: "Đối sánh nghiên cứu khoa học vs ATS thương mại:", desc: "Phân tích ưu nhược điểm của các nghiên cứu NLP quốc tế và các giải pháp tuyển dụng hiện hành." },
           { title: "Tồn tại hiện hữu trên thị trường:", desc: "Một số ATS thương mại chấm dạng hộp đen, không cho xem bằng chứng, và yêu cầu tải CV thật lên Cloud." },
-          { title: "Chốt 3 khoảng trống then chốt đề tài giải quyết:", desc: "Chưa có hệ thống che CV tiếng Việt được công bố và kiểm chứng; chưa kết hợp Che-Trích-Chấm khép kín; chưa xử lý bố cục phức tạp." }
+          { title: "Chốt 3 khoảng trống then chốt đề tài giải quyết:", desc: "Chưa có hệ thống khử nhận dạng CV tiếng Việt được công bố và kiểm chứng; chưa kết hợp Khử nhận dạng-Trích xuất-Chấm điểm khép kín; chưa xử lý bố cục phức tạp." }
         ]
       },
       3: {
@@ -3908,8 +3922,8 @@
         subslide: 0,
         meta: "Quy mô: 5 slide con · Thời lượng dự kiến: 5 phút",
         points: [
-          { title: "Sơ đồ 4 khối tuần tự + Audit Trail song song:", desc: "Tiếp nhận, Che CV, Trích xuất JSON, So sánh & Xếp hạng; lớp Audit Trail ghi log minh chứng song song." },
-          { title: "Kỹ thuật chuyên sâu từng module:", desc: "Rule-based + Vietnamese Name Detector che PII; PyMuPDF khôi phục thứ tự đọc, rules tạo JSON nháp, Gemini enrich tùy chọn và Schema v1.0 kiểm tra đầu ra; so khớp bằng chứng (1.58/2 = 0.79)." },
+          { title: "Sơ đồ 4 khối tuần tự + Audit Trail song song:", desc: "Tiếp nhận, Khử nhận dạng CV, Trích xuất JSON, So sánh & Xếp hạng; lớp Audit Trail ghi log minh chứng song song." },
+          { title: "Kỹ thuật chuyên sâu từng module:", desc: "Rule-based + Vietnamese Name Detector khử nhận dạng; PyMuPDF khôi phục thứ tự đọc, rules tạo JSON nháp, Gemini enrich tùy chọn và Schema v1.0 kiểm tra đầu ra; so khớp bằng chứng (1.58/2 = 0.79)." },
           { title: "Ngăn xếp công nghệ & Triển khai:", desc: "FastAPI, Jinja2, SQLite/PostgreSQL, Docker Compose, AWS EC2 Sydney; dự kiến sao lưu S3 và hoàn thiện CI/CD." }
         ]
       },
@@ -3922,8 +3936,8 @@
         meta: "Quy mô: 1 slide · Thời lượng dự kiến: 1.5 phút",
         points: [
           { title: "Trạng thái hiện tại:", desc: "Doanh nghiệp chưa bàn giao dữ liệu; phần số lượng trên slide là mô phỏng giao diện, không phải kết quả thực nghiệm." },
-          { title: "Luồng từ server công ty đến server nhóm:", desc: "Thống nhất phạm vi và xin dữ liệu; giao diện nội bộ gọi API tại server công ty để che PII và kiểm tra; chỉ CV đã che, JD và thang phân loại được chuyển đi." },
-          { title: "Khai thác dữ liệu đã che:", desc: "Server nhóm lưu tách biệt CV đã che, hiển thị qua viewer và dùng cho trích xuất, đối sánh CV–JD cùng báo cáo tổng hợp không chứa PII." }
+          { title: "Luồng từ server công ty đến server nhóm:", desc: "Thống nhất phạm vi và xin dữ liệu; giao diện nội bộ gọi API tại server công ty để khử nhận dạng và kiểm tra; chỉ CV đã khử nhận dạng, JD và thang phân loại được chuyển đi." },
+          { title: "Khai thác dữ liệu đã khử nhận dạng:", desc: "Server nhóm lưu tách biệt CV đã khử nhận dạng, hiển thị qua viewer và dùng cho trích xuất, đối sánh CV–JD cùng báo cáo tổng hợp không chứa PII." }
         ]
       },
       5: {
@@ -3934,7 +3948,7 @@
         subslide: 0,
         meta: "Quy mô: 1-2 slide · Thời lượng dự kiến: 2 phút",
         points: [
-          { title: "Khung đo kiểm Module Che (Mục tiêu Recall, Precision):", desc: "Sẽ đo lường theo từng loại định danh (Họ tên, SĐT, Email, Địa chỉ). Mục tiêu: Recall >= 0.95 để không sót PII." },
+          { title: "Khung đo kiểm Module Khử nhận dạng (Mục tiêu Recall, Precision):", desc: "Sẽ đo lường theo từng loại định danh (Họ tên, SĐT, Email, Địa chỉ). Mục tiêu: Recall >= 0.95 để không sót PII." },
           { title: "Khung đo kiểm Module Trích xuất (Exact vs Normalized):", desc: "Sẽ đánh giá F1-score theo từng nhóm trường (Kỹ năng, Kinh nghiệm, Học vấn) trên cả khớp chính xác và chuẩn hóa." },
           { title: "Phương pháp đánh giá Module Chấm điểm (Human Agreement):", desc: "Sẽ đối sánh điểm số tính toán tự động với kết quả chấm tay của người đánh giá để đo độ đồng thuận và tính minh bạch." }
         ]
@@ -3960,7 +3974,7 @@
         subslide: null,
         meta: "Quy mô: 1 slide · Thời lượng dự kiến: 1 phút",
         points: [
-          { title: "Hệ thống đã làm được gì:", desc: "Quy trình khép kín: Che PII cục bộ, trích xuất Schema v1.0, so khớp bằng chứng với JD và lưu vết kiểm toán Audit Trail." },
+          { title: "Hệ thống đã làm được gì:", desc: "Quy trình khép kín: Khử nhận dạng cục bộ, trích xuất Schema v1.0, so khớp bằng chứng với JD và lưu vết kiểm toán Audit Trail." },
           { title: "Ý nghĩa học thuật & thực tiễn:", desc: "Giảm thiểu định kiến vô thức, thúc đẩy tuyển dụng công bằng và tuân thủ quy định bảo vệ dữ liệu cá nhân hiện hành." },
           { title: "Trải nghiệm Demo & Tri ân:", desc: "Liên kết trực tiếp tới Cổng Ứng viên (/jobs/open) & Cổng Tuyển dụng (/recruiter/login); lời cảm ơn và mở phiên Q&A." }
         ]
@@ -4109,7 +4123,7 @@
         return idx;
       }
 
-            // Tương tác bấm vào ô 15 CV đã che để chuyển sang trang 4.2
+            // Tương tác bấm vào ô 15 CV đã khử nhận dạng để chuyển sang trang 4.2
       const cvSampleCard = document.getElementById('btn-view-cv-sample');
       if (cvSampleCard) {
         cvSampleCard.addEventListener('click', function(e) {

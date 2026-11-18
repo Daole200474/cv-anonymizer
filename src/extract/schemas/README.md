@@ -38,3 +38,8 @@ JD also has no schema version. Every requirement is one object in
 different thresholds in one job description. The type-specific threshold is
 kept beside that requirement, for example `minimum_years`, `domain`,
 `minimum_cefr` or `minimum_score`.
+
+`minimum_years` is measured in decimal years. Structured UI forms collect whole
+years and months separately, then convert them to this canonical value; for
+example, 2 years and 5 months is stored as approximately `2.416667`. UI views
+format it back into years and months rather than presenting a confusing decimal.

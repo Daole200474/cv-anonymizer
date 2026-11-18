@@ -5,200 +5,778 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Đánh giá ứng viên · CV Anonymizer</title>
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v=1">
-  <link rel="stylesheet" href="/static/styles.css">
+  <link rel="stylesheet" href="/static/styles.css?v=candidate-mark-header-20261118">
+  <style>
+    /* === THANH TIẾN TRÌNH NGANG CHO HỒ SƠ (HORIZONTAL PIPELINE STEPPER) === */
+    .pipeline-stepper-wrap {
+      position: relative;
+      margin: 34px 0 24px;
+      padding: 0 12px;
+    }
+    .pipeline-stepper-track {
+      position: absolute;
+      top: 21px;
+      left: 10.5%;
+      right: 10.5%;
+      display: flex;
+      gap: 0;
+      z-index: 1;
+    }
+    .pipeline-step-connector {
+      flex: 1;
+      height: 5px;
+      background: #e2e8f0;
+      border-radius: 999px;
+      transition: background-color 0.25s ease;
+    }
+    .pipeline-step-connector.is-complete { background: #08784e; }
+    .candidate-page-head {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 24px;
+    }
+    .candidate-heading { min-width: 0; }
+    .candidate-heading h1 { margin: 0 0 12px; }
+    .candidate-meta {
+      display: flex;
+      align-items: center;
+      gap: 8px 12px;
+      flex-wrap: wrap;
+      color: var(--muted);
+      font-size: 13px;
+    }
+    .candidate-record-id { display: inline-flex; align-items: baseline; gap: 6px; min-width: 0; }
+    .candidate-record-id code { color: #52627d; font-size: 12px; overflow-wrap: anywhere; }
+    .candidate-state {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 10px;
+      border: 1px solid #cfeedd;
+      border-radius: 999px;
+      background: #f0fbf5;
+      color: #08784e;
+      white-space: nowrap;
+    }
+    .candidate-state strong { font-size: 11px; letter-spacing: .03em; }
+    .candidate-page-actions {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .candidate-page-actions form { margin: 0 !important; }
+    .candidate-rank { gap: 8px; white-space: nowrap; padding: 10px 14px !important; }
+    .candidate-rank strong { font-size: 15px; }
+    .candidate-page-actions .btn { min-height: 44px; }
+    @media (max-width: 900px) {
+      .candidate-page-head { grid-template-columns: 1fr; gap: 16px; align-items: start; }
+      .candidate-page-actions { justify-content: flex-start; }
+    }
+    @media (max-width: 520px) {
+      .candidate-page-actions { display: flex; flex-direction: column; align-items: stretch; width: 100%; }
+      .candidate-page-actions .candidate-rank { align-self: flex-start; }
+      .candidate-page-actions form, .candidate-page-actions .btn, .candidate-page-actions .candidate-mark-button { width: 100%; }
+    }
+    .pipeline-stepper-steps {
+      position: relative;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      z-index: 2;
+    }
+    .pipeline-step-node {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      flex: 1;
+      min-width: 0;
+      padding: 0 6px;
+    }
+    .pipeline-step-badge {
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      background: #fff;
+      border: 2px solid #cbd5e1;
+      color: #94a3b8;
+      font-size: 16px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 12px;
+      box-shadow: 0 0 0 6px #fff;
+      transition: all 0.2s ease;
+    }
+    .pipeline-step-title {
+      font-size: 14px;
+      font-weight: 750;
+      color: var(--ink);
+      line-height: 1.3;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 100%;
+    }
+    .pipeline-step-sub {
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.2;
+      margin-top: 4px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 100%;
+    }
+
+    /* Trạng thái bước hoàn tất */
+    .pipeline-step-node.is-done .pipeline-step-badge {
+      background: #e4f8ef;
+      border-color: #08784e;
+      color: #08784e;
+    }
+    .pipeline-step-node.is-done .pipeline-step-title {
+      color: #08784e;
+    }
+
+    /* Trạng thái bước đang thực hiện */
+    .pipeline-step-node.is-active .pipeline-step-badge {
+      position: relative;
+      background: #ecfdf5;
+      border-color: #16a34a;
+      color: transparent;
+      box-shadow: 0 0 0 7px #dcfce7;
+    }
+    .pipeline-step-node.is-active .pipeline-step-title {
+      color: #15803d;
+      font-weight: 800;
+    }
+    .pipeline-step-node.is-active .pipeline-step-badge::after {
+      content: "";
+      position: absolute;
+      inset: -5px;
+      border: 3px solid transparent;
+      border-top-color: #16a34a;
+      border-right-color: #16a34a;
+      border-radius: 50%;
+      animation: pipeline-spin 0.85s linear infinite;
+    }
+    @keyframes pipeline-spin { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) {
+      .pipeline-step-node.is-active .pipeline-step-badge::after { animation-duration: 2.5s; }
+    }
+
+    /* Trạng thái bước lỗi */
+    .pipeline-step-node.is-failed .pipeline-step-badge {
+      background: #fee2e2;
+      border-color: #b91c1c;
+      color: #b91c1c;
+    }
+    .pipeline-step-node.is-failed .pipeline-step-title {
+      color: #b91c1c;
+    }
+
+
+    @media (max-width: 600px) {
+      .pipeline-stepper-wrap { margin: 26px 0 18px; padding: 0; }
+      .pipeline-step-sub {
+        display: none;
+      }
+      .pipeline-step-title {
+        font-size: 12px;
+      }
+      .pipeline-step-badge {
+        width: 36px;
+        height: 36px;
+        font-size: 14px;
+      }
+      .pipeline-stepper-track {
+        top: 17px;
+        left: 10%;
+        right: 10%;
+      }
+    }
+
+    /* === ĐỐI CHIẾU 2 PHẦN: CV BÊN TRÁI & JD BÊN PHẢI === */
+    .compare-two-cols {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+      margin-top: 18px;
+    }
+    .compare-col {
+      background: #f8fafc;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+    }
+    .compare-col-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-bottom: 14px;
+      margin-bottom: 14px;
+      border-bottom: 1px solid var(--line);
+    }
+    .compare-col-title {
+      font-size: 15px;
+      font-weight: 800;
+      color: var(--ink);
+      letter-spacing: -0.01em;
+    }
+    .compare-col-badge {
+      font-size: 11px;
+      font-weight: 750;
+      padding: 4px 10px;
+      border-radius: 999px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    .compare-col-badge.cv {
+      background: #e0e7ff;
+      color: #3730a3;
+    }
+    .compare-col-badge.jd {
+      background: #fef3c7;
+      color: #92400e;
+    }
+    .compare-col-list {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      flex: 1;
+    }
+    .jd-requirement-grid {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: stretch;
+      gap: 8px;
+    }
+    .jd-result-priority { display: grid; gap: 8px; }
+    .jd-result-priority h3 { margin: 0; color: #334155; font-size: 13px; }
+    .jd-result-category { display: grid; gap: 7px; min-width: 0; }
+    .jd-result-category > strong { color: #334155; font-size: 12px; }
+    .jd-requirement-tile {
+      display: inline-flex;
+      flex: 0 0 auto;
+      align-items: center;
+      min-width: 0;
+      max-width: 100%;
+      padding: 5px 11px;
+      border: 1px solid #c7d2fe;
+      border-radius: 999px;
+      background: #eef2ff;
+      color: #3730a3;
+    }
+    .jd-requirement-tile strong {
+      color: inherit;
+      font-size: 11.5px;
+      line-height: 1.35;
+      overflow-wrap: anywhere;
+    }
+    .jd-requirement-tile.is-matched {
+      background: #ecfdf5;
+      border-color: #86efac;
+      color: #065f46;
+    }
+    .jd-requirement-tile.is-unmatched {
+      background: #fffafa;
+      border-color: #fca5a5;
+      color: #991b1b;
+    }
+    .compare-card {
+      background: #fff;
+      border-radius: 12px;
+      padding: 14px 16px;
+      transition: all 0.2s ease;
+    }
+    /* Khớp: Hiện màu xanh */
+    .compare-card.is-matched {
+      background: #ecfdf5;
+      border: 1.5px solid #10b981;
+      color: #065f46;
+    }
+    .compare-card.is-matched .compare-card-title {
+      color: #065f46;
+    }
+    /* Không khớp: Hiện viền màu đỏ */
+    .compare-card.is-unmatched {
+      background: #fff;
+      border: 1.5px solid #ef4444;
+      color: #991b1b;
+    }
+    .compare-card.is-unmatched .compare-card-title {
+      color: #b91c1c;
+    }
+    .compare-card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .compare-card-title {
+      font-size: 13.5px;
+      font-weight: 750;
+    }
+    .compare-card-body {
+      font-size: 12.5px;
+      line-height: 1.5;
+    }
+    .compare-legend-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .legend-pill-matched {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: #ecfdf5;
+      border: 1.5px solid #10b981;
+      color: #065f46;
+      font-size: 11px;
+      font-weight: 750;
+    }
+    .legend-pill-unmatched {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: #fff;
+      border: 1.5px solid #ef4444;
+      color: #b91c1c;
+      font-size: 11px;
+      font-weight: 750;
+    }
+    @media (max-width: 850px) {
+      .compare-two-cols {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
 </head>
-<body>
+<body data-submission-id="{{ candidate.id }}" data-pipeline-status="{{ candidate.status }}">
   <nav class="nav">
     <a class="brand" href="/jobs">
       <span class="mark">CV</span>
-      <span>Recruiter Workspace</span>
+      <span data-i18n="nav_brand_recruiter">Recruiter Workspace</span>
     </a>
     <div class="navlinks">
-      <a class="btn light" href="/jobs/{{ candidate.job_id }}" style="padding:8px 14px;font-size:13px">Trở lại danh sách ứng viên</a>
+      <a class="btn light" href="/jobs/{{ candidate.job_id }}" style="padding:8px 14px;font-size:13px" data-i18n="nav_back_to_job">Quay lại trang JD</a>
     </div>
   </nav>
 
   <main class="container page">
     <!-- PAGE HEAD -->
-    <div class="page-head">
-      <div>
-        <div class="eyebrow" data-i18n="cand_page_eyebrow">Đánh giá hồ sơ ứng viên · {{ candidate.title }}</div>
+    <div class="page-head candidate-page-head">
+      <div class="candidate-heading">
         <h1 style="font-size:36px;margin:8px 0 6px">
           {% if revealed and contact %}
             {{ candidate.filename }} 
             <span class="tag" style="background:#dbeafe;color:#1e40af;font-size:12px;vertical-align:middle" data-i18n="cand_revealed_badge">ĐÃ MỞ LIÊN HỆ</span>
           {% else %}
-            Ứng viên #{{ candidate.id[:8] }}
+            <span class="candidate-header-title" data-i18n-candidate-id="{{ candidate.id[:8] }}">Ứng viên #{{ candidate.id[:8] }}</span>
           {% endif %}
         </h1>
-        <p class="muted" style="margin:0">
-          Mã định danh hồ sơ: <code>{{ candidate.id }}</code> · Trạng thái xử lý: <strong style="text-transform:uppercase;color:var(--ink)">{{ candidate.status }}</strong>
-        </p>
+        <div class="candidate-meta">
+          <span class="candidate-record-id"><span data-i18n="cand_meta_id">Mã hồ sơ</span><code>{{ candidate.id }}</code></span>
+          <span class="candidate-state"><span data-i18n="cand_meta_status">Trạng thái</span><strong id="candidate-status-inline">{{ candidate.status }}</strong></span>
+        </div>
       </div>
 
+      <div class="candidate-page-actions">
       {% if rank %}
-        <span class="score-pill" style="font-size:15px;padding:10px 18px">
-          <span data-i18n="cand_rank_label">Thứ hạng</span>: #{{ rank }} / {{ total }}
+        <span class="score-pill candidate-rank">
+          <span data-i18n="cand_rank_label">Thứ hạng</span>
+          <strong>#{{ rank }} / {{ total }}</strong>
         </span>
       {% else %}
-        <span class="tag" style="font-size:13px;padding:8px 14px" data-i18n="cand_waiting_badge">CHỜ XỬ LÝ</span>
+        <span class="tag candidate-rank" data-i18n="cand_waiting_badge">CHỜ XỬ LÝ</span>
       {% endif %}
-      <form method="post" action="/candidates/{{ candidate.id }}/shortlist" style="margin-top:12px">
-        {% if candidate.shortlisted %}
-          <input type="hidden" name="shortlisted" value="off">
-          <button class="btn light" type="submit">Bỏ shortlist</button>
-        {% else %}
-          <button class="btn primary" type="submit">Shortlist ứng viên</button>
-        {% endif %}
+      {% if candidate.status == 'DONE' %}
+      <form method="post" action="/candidates/{{ candidate.id }}/reprocess">
+        <button class="btn light" type="submit" data-i18n="cand_btn_reprocess">Chạy lại trích xuất và chấm điểm</button>
       </form>
-      <form method="post" action="/candidates/{{ candidate.id }}/delete" id="delete-candidate-form" style="margin-top:8px" onsubmit="return handleCandidateDelete(event);">
-        <button class="btn light" type="submit" style="color:#b91c1c;border-color:#fecaca">Xóa dữ liệu hồ sơ</button>
+      {% endif %}
+      <form method="post" action="/candidates/{{ candidate.id }}/delete" id="delete-candidate-form" onsubmit="return handleCandidateDelete(event);">
+        <button class="btn light" type="submit" style="color:#b91c1c" data-i18n="cand_btn_delete">Xóa dữ liệu hồ sơ</button>
       </form>
+      <form method="post" action="/candidates/{{ candidate.id }}/mark">
+        <input type="hidden" name="return_to" value="candidate">
+        <button type="submit" name="marked" value="{{ '0' if candidate.shortlisted else '1' }}" class="candidate-mark-button{% if candidate.shortlisted %} is-marked{% endif %}" aria-pressed="{{ 'true' if candidate.shortlisted else 'false' }}" data-i18n="{{ 'job_unmark_candidate' if candidate.shortlisted else 'job_mark_candidate' }}">{% if candidate.shortlisted %}Bỏ đánh dấu{% else %}Đánh dấu{% endif %}</button>
+      </form>
+      </div>
     </div>
 
-    <!-- HÀNG 1: TIẾN TRÌNH PIPELINE & ĐIỂM SO KHỚP JD -->
-    <div class="review-grid" style="margin-bottom:24px">
-      <!-- PANEL TIẾN TRÌNH PIPELINE -->
-      <section class="card panel">
-        <div class="panel-head">
-          <div>
-            <h2 data-i18n="cand_pipeline_title">Tiến trình xử lý hồ sơ</h2>
-            <p class="muted" data-i18n="cand_pipeline_desc">Theo dõi quy trình che PII và chấm điểm tự động.</p>
-          </div>
-          <span class="status">{{ candidate.status }}</span>
+    <!-- TIẾN TRÌNH PIPELINE TOÀN CHIỀU NGANG (FULL WIDTH) -->
+    <section class="card panel" style="margin-bottom:24px" aria-labelledby="pipeline-progress-title">
+      <div class="panel-head">
+        <div>
+          <h2 id="pipeline-progress-title" data-i18n="cand_pipeline_title">Tiến trình xử lý hồ sơ</h2>
+        </div>
+        <span class="status" id="pipeline-status" role="status" aria-live="polite">{{ candidate.status }}</span>
+      </div>
+
+      <!-- THANH TIẾN TRÌNH NGANG CHO HỒ SƠ -->
+      <div class="pipeline-stepper-wrap" role="region" aria-label="Tiến trình xử lý hồ sơ">
+        <div class="pipeline-stepper-track" aria-hidden="true">
+          <span class="pipeline-step-connector {% if candidate.status != 'RECEIVED' %}is-complete{% endif %}" data-after-step="1"></span>
+          <span class="pipeline-step-connector {% if candidate.status in ['ANONYMIZED','EXTRACTING','EXTRACTED','SCORING','DONE','EXTRACT_FAILED','SCORING_FAILED','REVIEW_REQUIRED'] %}is-complete{% endif %}" data-after-step="2"></span>
+          <span class="pipeline-step-connector {% if candidate.status in ['EXTRACTED','SCORING','DONE','SCORING_FAILED','REVIEW_REQUIRED'] %}is-complete{% endif %}" data-after-step="3"></span>
+          <span class="pipeline-step-connector {% if candidate.status == 'DONE' %}is-complete{% endif %}" data-after-step="4"></span>
         </div>
 
-        <div class="pipeline vertical">
-          <span class="done">1. Tiếp nhận hồ sơ (CV received)</span>
-          <span class="{% if candidate.status in ['ANONYMIZED','EXTRACTING','EXTRACTED','SCORING','DONE'] %}done{% endif %}">
-            2. Che dữ liệu PII offline (Anonymized)
-          </span>
-          <span class="{% if candidate.status in ['EXTRACTED','SCORING','DONE'] %}done{% endif %}">
-            3. Trích xuất cấu trúc Schema v1.0 (Extracted)
-          </span>
-          <span class="{% if candidate.status in ['SCORING','DONE'] %}done{% endif %}">
-            4. So khớp & chấm điểm theo JD (Scored)
-          </span>
-          <span class="{% if candidate.status in ['DONE'] %}done{% endif %}">
-            5. Recruiter thẩm định & hoàn tất (Reviewed)
-          </span>
-          {% if candidate.status in ['EXTRACT_FAILED','SCORING_FAILED','REVIEW_REQUIRED'] %}
-          <span class="failed" style="background:#fee2e2;border-color:#fca5a5;color:#b91c1c;font-weight:750">
-            Thất bại (Lỗi định dạng / Scan không hợp lệ)
-          </span>
+        <div class="pipeline-stepper-steps">
+          <!-- Bước 1 -->
+          <div class="pipeline-step-node {% if candidate.status == 'RECEIVED' %}is-active{% elif candidate.status in ['ANONYMIZING','ANONYMIZED','EXTRACTING','EXTRACTED','SCORING','DONE','EXTRACT_FAILED','SCORING_FAILED','REVIEW_REQUIRED'] %}is-done{% endif %}" data-step="1">
+            <span class="pipeline-step-badge">1</span>
+            <span class="pipeline-step-title" data-i18n="cand_step1_title">Tiếp nhận</span>
+            <span class="pipeline-step-sub" data-i18n="cand_step1_sub">Bước 1</span>
+          </div>
+
+          <!-- Bước 2 -->
+          <div class="pipeline-step-node {% if candidate.status == 'ANONYMIZING' %}is-active{% elif candidate.status in ['ANONYMIZED','EXTRACTING','EXTRACTED','SCORING','DONE','EXTRACT_FAILED','SCORING_FAILED','REVIEW_REQUIRED'] %}is-done{% endif %}" data-step="2">
+            <span class="pipeline-step-badge">2</span>
+            <span class="pipeline-step-title" data-i18n="cand_step2_title">Khử nhận dạng</span>
+            <span class="pipeline-step-sub" data-i18n="cand_step2_sub">Bước 2</span>
+          </div>
+
+          <!-- Bước 3 -->
+          <div class="pipeline-step-node {% if candidate.status in ['ANONYMIZED','EXTRACTING'] %}is-active{% elif candidate.status in ['EXTRACTED','SCORING','DONE','SCORING_FAILED','REVIEW_REQUIRED'] %}is-done{% elif candidate.status == 'EXTRACT_FAILED' %}is-failed{% endif %}" data-step="3">
+            <span class="pipeline-step-badge">3</span>
+            <span class="pipeline-step-title" data-i18n="cand_step3_title">Trích xuất</span>
+            <span class="pipeline-step-sub" data-i18n="cand_step3_sub">Bước 3</span>
+          </div>
+
+          <!-- Bước 4 -->
+          <div class="pipeline-step-node {% if candidate.status in ['EXTRACTED','SCORING'] %}is-active{% elif candidate.status == 'DONE' %}is-done{% elif candidate.status in ['SCORING_FAILED','REVIEW_REQUIRED'] %}is-failed{% endif %}" data-step="4">
+            <span class="pipeline-step-badge">4</span>
+            <span class="pipeline-step-title" data-i18n="cand_step4_title">So khớp</span>
+            <span class="pipeline-step-sub" data-i18n="cand_step4_sub">Bước 4</span>
+          </div>
+
+          <!-- Bước 5 -->
+          <div class="pipeline-step-node {% if candidate.status == 'DONE' %}is-done{% elif candidate.status == 'REVIEW_REQUIRED' %}is-failed{% endif %}" data-step="5">
+            <span class="pipeline-step-badge">5</span>
+            <span class="pipeline-step-title" data-i18n="cand_step5_title">Hoàn tất</span>
+            <span class="pipeline-step-sub" data-i18n="cand_step5_sub">Bước 5</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- HỘP TÓM TẮT TRẠNG THÁI HIỆN TẠI VÀ HÀNH ĐỘNG -->
+      {% if candidate.status in ['EXTRACT_FAILED','SCORING_FAILED'] or (not candidate.anonymized_path and candidate.status in ['RECEIVED','ANONYMIZING']) %}
+        <div style="display:flex;justify-content:flex-end;align-items:center;gap:10px;flex-wrap:wrap;margin-top:14px">
           {% if candidate.status in ['EXTRACT_FAILED','SCORING_FAILED'] %}
-          <form method="post" action="/candidates/{{ candidate.id }}/retry" style="margin-top:12px">
-            <button class="btn light" type="submit">Thử lại đúng bước lỗi</button>
+          <form method="post" action="/candidates/{{ candidate.id }}/retry">
+            <button class="btn light" type="submit" style="font-size:12px;padding:7px 14px" data-i18n="cand_btn_retry_step">Thử lại đúng bước lỗi</button>
           </form>
           {% endif %}
+
+          {% if not candidate.anonymized_path and candidate.status in ['RECEIVED','ANONYMIZING'] %}
+          <p class="muted" style="margin:0;font-size:13px" data-i18n="cand_anon_pending_hint">CV đã khử nhận dạng sẽ xuất hiện tại đây sau khi hoàn tất bước Khử nhận dạng.</p>
           {% endif %}
         </div>
-        {% if candidate.anonymized_path %}
-        <div style="margin-top:16px">
-          <a class="btn light" href="/candidates/{{ candidate.id }}/anonymized" target="_blank" rel="noopener">Xem CV đã che PII</a>
+      {% endif %}
+    </section>
+
+    <!-- HÀNG 1: KHU VỰC THÔNG TIN & ĐIỂM SO KHỚP JD -->
+    <div class="review-grid" style="margin-bottom:24px">
+      <!-- CỘT TRÁI: BIỂU ĐỒ RADAR NĂNG LỰC -->
+      <section class="card panel candidate-radar-panel" aria-labelledby="candidate-radar-title">
+        <div class="panel-head">
+          <div>
+            <h2 id="candidate-radar-title" data-i18n="cand_radar_title">Biểu đồ năng lực đối chiếu</h2>
+            <p class="muted" data-i18n="cand_radar_desc">Tương quan điểm đánh giá ứng viên theo 6 nhóm tiêu chí JD.</p>
+          </div>
         </div>
-        {% elif candidate.status in ['RECEIVED','ANONYMIZING'] %}
-        <p class="muted" style="margin:16px 0 0;font-size:13px">CV đã che sẽ xuất hiện tại đây sau khi hoàn tất bước Che PII.</p>
+
+        {% if score.axis_scores or score.criteria %}
+          <div class="candidate-radar-wrap" id="candidate-radar-wrap"
+               data-radar-scores='{{ {
+                 "skills": score.axis_scores.get("skills") if score.axis_scores else (score.criteria.get("skills", {}).get("score") if score.criteria else none),
+                 "tools": score.axis_scores.get("tools") if score.axis_scores else (score.criteria.get("tools", {}).get("score") if score.criteria else none),
+                 "experience": score.axis_scores.get("experience") if score.axis_scores else (score.criteria.get("experience", {}).get("score") if score.criteria else none),
+                 "projects": score.axis_scores.get("projects") if score.axis_scores else (score.criteria.get("projects", {}).get("score") if score.criteria else none),
+                 "education_certifications": score.axis_scores.get("education_certifications") if score.axis_scores else (score.criteria.get("education_certifications", {}).get("score") if score.criteria else none),
+                 "languages": score.axis_scores.get("languages") if score.axis_scores else (score.criteria.get("languages", {}).get("score") if score.criteria else none)
+               }|tojson }}'>
+          </div>
+
+          <div class="radar-card-footer">
+            <div class="radar-stat-box">
+              <span class="radar-stat-val">{% if score.overall_fit_percent is defined and score.overall_fit_percent is not none %}{{ score.overall_fit_percent }}%{% elif score.score is defined and score.score is not none %}{{ score.score }}%{% else %}--{% endif %}</span>
+              <span class="radar-stat-lbl" data-i18n="cand_radar_overall_fit">Độ phù hợp tổng thể</span>
+            </div>
+            <div class="radar-stat-box">
+              <span class="radar-stat-val" id="radar-stat-matched-count">--</span>
+              <span class="radar-stat-lbl" data-i18n="cand_radar_criteria_100">Tiêu chí đạt 100%</span>
+            </div>
+            <div class="radar-legend-col">
+              <div class="radar-legend-item">
+                <span class="radar-swatch-score" aria-hidden="true"></span>
+                <span data-i18n="cand_radar_cand_score">Điểm ứng viên</span>
+              </div>
+              <div class="radar-legend-item">
+                <span class="radar-swatch-benchmark" aria-hidden="true"></span>
+                <span data-i18n="cand_radar_benchmark">Mức trần chuẩn (100%)</span>
+              </div>
+            </div>
+          </div>
+        {% else %}
+          <div class="empty-state" style="text-align:center;padding:48px 20px">
+            <h3 data-i18n="cand_radar_empty_title">Chưa có dữ liệu biểu đồ</h3>
+            <p class="muted" data-i18n="cand_radar_empty_desc">Biểu đồ radar sẽ hiển thị khi hồ sơ hoàn tất bước chấm điểm đối chiếu với JD.</p>
+          </div>
         {% endif %}
       </section>
 
-      <!-- PANEL ĐIỂM SO KHỚP JD -->
+      <!-- CỘT PHẢI: PANEL ĐIỂM SO KHỚP JD -->
       <section class="card panel">
         <div class="panel-head">
           <div>
-            <h2 data-i18n="cand_score_title">Điểm so khớp năng lực (JD Score)</h2>
+            <h2 data-i18n="cand_score_title">Điểm so khớp năng lực</h2>
             <p class="muted" data-i18n="cand_score_desc">Điểm đối chiếu với tiêu chí JD, không phải năng lực tuyệt đối.</p>
           </div>
-          {% if score.score is defined and score.score is not none %}
-            <span class="score-pill" style="font-size:18px">{{ score.score }}/100</span>
+          {% if score.overall_fit_percent is defined and score.overall_fit_percent is not none %}
+            <span class="score-pill" style="font-size:18px">{{ score.overall_fit_percent }}%</span>
+          {% elif score.score is defined and score.score is not none %}
+            <span class="score-pill" style="font-size:18px">{{ score.score }}%</span>
           {% elif score.criteria %}
-            <span class="tag" style="background:#fff8df;color:#854d0e">Chưa đủ tiêu chí JD</span>
+            <span class="tag" style="background:#fff8df;color:#854d0e" data-i18n="cand_tag_insufficient_jd">Chưa đủ tiêu chí JD</span>
           {% endif %}
         </div>
 
-        {% if score.criteria %}
-          {% if score.score is not defined or score.score is none %}
-          <div class="notice" style="background:#fff8df;border-color:#f7e6a5;color:#854d0e;margin-bottom:14px;font-size:13px;line-height:1.5">
+        {% if score.axis_scores or score.criteria %}
+          {% if score.overall_fit_percent is not defined and (score.score is not defined or score.score is none) %}
+          <div class="notice" style="background:#fff8df;border-color:#f7e6a5;color:#854d0e;margin-bottom:14px;font-size:13px;line-height:1.5" data-i18n="cand_notice_insufficient_jd">
             Chưa thể tính điểm tổng vì JD chưa có tiêu chí đủ điều kiện chấm. Hãy bổ sung Skills, Tools, Experience hoặc các tiêu chí tương ứng trong JD.
           </div>
           {% endif %}
-          <div class="criteria">
-            {% for name, criterion in score.criteria.items() %}
-            <div class="criterion">
-              <div>
-                <strong>{{ name|capitalize }}</strong>
-                <small class="tag" style="padding:2px 8px;font-size:10px">{{ criterion.status }}</small>
+          {% set axis_labels = {
+            'skills': 'Kỹ năng chuyên môn',
+            'tools': 'Công cụ và công nghệ',
+            'experience': 'Kinh nghiệm làm việc',
+            'projects': 'Dự án',
+            'education_certifications': 'Học vấn và chứng chỉ',
+            'languages': 'Ngoại ngữ'
+          } %}
+          {% set jd_weights = score.jd_weights if score.jd_weights else (score.weights if score.weights else {}) %}
+          {% set displayed_weights = score.candidate_weights if score.candidate_weights else jd_weights %}
+          <dl class="score-axis-list" aria-label="Điểm theo nhóm tiêu chí">
+            {% for key, label in axis_labels.items() %}
+              {% set axis_score = score.axis_scores.get(key) if score.axis_scores else (score.criteria.get(key, {}).get('score') if score.criteria else none) %}
+              <div class="score-axis-row" data-axis-row="{{ key }}">
+                <dt class="score-axis-label text-{{ key }}"><span data-i18n="weight_axis_{{ key }}">{{ label }}</span></dt>
+                <dd>
+                  {% if axis_score is not none %}
+                    <progress class="score-axis-progress progress-{{ key }}" max="100" value="{{ axis_score }}">{{ axis_score }}%</progress>
+                    <strong>{{ axis_score }}%</strong>
+                  {% else %}
+                    <span class="muted score-not-applicable" data-i18n="score_axis_not_applicable">JD chưa có tiêu chí</span>
+                  {% endif %}
+                </dd>
               </div>
-              <b>{{ criterion.score if criterion.score is not none else '—' }}</b>
-              <progress max="100" value="{{ criterion.score or 0 }}"></progress>
-              <div class="muted" style="font-size:12px;margin-top:4px">
-                Đã khớp: <strong>{{ criterion.evidence|join(', ') or '—' }}</strong>
-              </div>
-              <div class="muted" style="font-size:12px">
-                Chưa thấy: <span style="color:#b91c1c">{{ criterion.missing|join(', ') or '—' }}</span>
-              </div>
-            </div>
             {% endfor %}
-          </div>
+          </dl>
+
+          <section class="candidate-weight-editor" aria-labelledby="candidate-weights-title">
+            <div class="candidate-weight-editor-head">
+              <div>
+                <h3 id="candidate-weights-title" data-i18n="candidate_weight_title">Tỷ trọng áp dụng cho hồ sơ này</h3>
+                <p class="muted" data-i18n="candidate_weight_desc">Kéo các vạch phân chia trực tiếp trên thanh màu để phân bổ tỷ trọng giữa các nhóm tiêu chí.</p>
+              </div>
+              {% if score.weight_override %}<span class="tag" data-i18n="weight_tag_custom">Đã tùy chỉnh</span>{% else %}<span class="tag" data-i18n="weight_tag_jd">Theo JD</span>{% endif %}
+            </div>
+
+            <form method="post" action="/candidates/{{ candidate.id }}/weights" class="candidate-weight-form" data-candidate-weight-form>
+              <div class="weight-allocation-wrapper">
+                <div class="weight-allocation-bar interactive" id="weight-allocation-bar" aria-label="Thanh điều chỉnh tỷ trọng đa tiêu chí 100%">
+                  <div class="weight-allocation-track">
+                    {% for key, label in axis_labels.items() %}
+                      {% set val = ((displayed_weights.get(key, 0) * 100)|round|int) %}
+                      <span class="weight-allocation-segment segment-{{ key }}" data-weight-segment="{{ key }}" style="width:{{ val }}%" title="{{ label }}: {{ val }}%">
+                        <span class="weight-segment-label" data-weight-text="{{ key }}"{% if val < 6 %} style="display:none"{% endif %}>{{ val }}%</span>
+                      </span>
+                    {% endfor %}
+                  </div>
+                </div>
+                <div class="weight-handle-tooltip" id="weight-handle-tooltip" style="display:none" aria-hidden="true"></div>
+              </div>
+
+              {% for key in axis_labels %}
+                {% set val = ((displayed_weights.get(key, 0) * 100)|round|int) %}
+                <input type="hidden" id="candidate-weight-{{ key }}" name="weight_{{ key }}" value="{{ val }}" data-candidate-weight="{{ key }}">
+              {% endfor %}
+
+              <div class="candidate-weight-footer">
+                <p class="weight-total" data-weight-total><span data-i18n="weight_total_prefix">Tổng tỷ trọng:</span> 100%</p>
+                <div class="candidate-weight-actions">
+                  <button class="btn light" type="submit" data-i18n="weight_btn_save">Lưu tỷ trọng riêng</button>
+                  {% if score.weight_override %}<button class="btn text-button" type="submit" name="reset_weights" value="1" data-i18n="weight_btn_reset">Khôi phục theo JD</button>{% endif %}
+                </div>
+              </div>
+            </form>
+          </section>
+
+          {% if score.estimated_level and score.estimated_level.status == 'advisory' and score.estimated_level.level %}
+          <section class="advisory-level" aria-labelledby="estimated-level-title">
+            <h3 id="estimated-level-title" data-i18n="cand_advisory_title">Cấp bậc ước lượng</h3>
+            <p><strong>{{ score.estimated_level.level }}</strong>{% if score.estimated_level.confidence is not none %} · <span data-i18n="cand_advisory_conf_prefix">Độ đầy đủ bằng chứng:</span> {{ (score.estimated_level.confidence * 100)|round|int }}%{% endif %}</p>
+            <small data-i18n="cand_advisory_disclaimer">Chỉ dùng để tham khảo từ bằng chứng trong CV; không phải quyết định tuyển dụng.</small>
+          </section>
+          {% elif score.estimated_level and score.estimated_level.status == 'not_determined' %}
+          <p class="muted" style="font-size:13px;margin:14px 0 0" data-i18n="cand_advisory_insufficient">Chưa đủ bằng chứng để ước lượng cấp bậc.</p>
+          {% endif %}
         {% else %}
           <div class="empty-state" style="text-align:center;padding:36px 20px">
-            <h3>Chưa có kết quả chấm điểm</h3>
-            <p class="muted">Hồ sơ đang chờ worker chấm điểm phân tích so khớp với JD.</p>
+            <h3 data-i18n="cand_score_empty_title">Chưa có kết quả chấm điểm</h3>
+            <p class="muted" data-i18n="cand_score_empty_desc">Hồ sơ đang chờ worker chấm điểm phân tích so khớp với JD.</p>
           </div>
         {% endif %}
       </section>
     </div>
 
-    <!-- HÀNG 2: HỒ SƠ NĂNG LỰC ĐÃ TRÍCH XUẤT & MỞ THÔNG TIN LIÊN HỆ -->
-    <div class="review-grid" style="margin-bottom:24px">
-      <!-- PANEL HỒ SƠ NĂNG LỰC ĐÃ ẨN DANH -->
-      <section class="card panel">
-        <div class="panel-head">
-          <div>
-            <h2>Hồ sơ năng lực đã trích xuất</h2>
-            <p class="muted">Tóm tắt tự động từ CV đã che PII, phục vụ sàng lọc ban đầu.</p>
+    {% if candidate.extracted_json or score.requirement_results or candidate.anonymized_path %}
+    <section class="card panel" style="margin-bottom:24px" aria-labelledby="requirement-review-title">
+      <div class="panel-head">
+        <div>
+          <h2 id="requirement-review-title" data-i18n="cand_req_review_title">Đối chiếu yêu cầu JD</h2>
+        </div>
+        <div class="compare-legend-wrap">
+          <span class="legend-pill-matched" data-i18n="cand_legend_matched">Khớp tiêu chí (Màu xanh)</span>
+          <span class="legend-pill-unmatched" data-i18n="cand_legend_unmatched">Không khớp (Viền đỏ)</span>
+        </div>
+      </div>
+
+      <div class="compare-two-cols">
+        <!-- PHẦN BÊN TRÁI: THÔNG TIN CV ĐƯỢC TRÍCH RA -->
+        <div class="compare-col" id="ho-so-trich-xuat">
+          <div class="compare-col-header">
+            <span class="compare-col-title" data-i18n="cand_col_cv_info">Thông tin CV</span>
+            <div class="profile-content-tabs" role="tablist" aria-label="Nội dung hồ sơ ứng viên">
+              <button class="profile-content-tab is-active" id="extracted-profile-tab" type="button" role="tab" aria-selected="true" aria-controls="extracted-profile-panel" data-tab-group="candidate-profile" data-tab-target="extracted-profile-panel" data-i18n="cand_tab_extracted_profile">Hồ sơ trích xuất</button>
+              {% if candidate.anonymized_path %}
+              <button class="profile-content-tab" id="anonymized-cv-tab" type="button" role="tab" aria-selected="false" aria-controls="anonymized-cv-panel" data-tab-group="candidate-profile" data-tab-target="anonymized-cv-panel" data-i18n="cand_tab_anonymized_cv">CV đã khử nhận dạng</button>
+              {% endif %}
+            </div>
+          </div>
+
+          <div id="extracted-profile-panel" role="tabpanel" aria-labelledby="extracted-profile-tab" data-profile-panel tabindex="-1">
+          {% if candidate.extracted_json and extracted %}
+          <div class="extracted-profile-grid">
+            <div><small data-i18n="cand_field_target_role">Vị trí mục tiêu</small><strong>{% if extracted.target_role %}{{ extracted.target_role }}{% else %}<span data-i18n="cand_val_unspecified">Chưa xác định</span>{% endif %}</strong></div>
+            <div><small data-i18n="cand_field_est_exp">Kinh nghiệm ước tính</small><strong>{% if extracted.years %}{{ extracted.years }} <span data-i18n="cand_years_unit">năm</span>{% else %}<span data-i18n="cand_val_unspecified">Chưa xác định</span>{% endif %}</strong></div>
+          </div>
+          {% if extracted.skills %}<div class="extracted-section"><strong data-i18n="cand_sec_skills">Kỹ năng chuyên môn</strong><div class="extracted-tags">{% for item in extracted.skills %}<span class="{% if item|trim|lower in matched_cv_values %}is-jd-matched{% endif %}">{{ item }}</span>{% endfor %}</div></div>{% endif %}
+          {% if extracted.tools %}<div class="extracted-section"><strong data-i18n="cand_sec_tools">Công cụ và công nghệ</strong><div class="extracted-tags">{% for item in extracted.tools %}<span class="{% if item|trim|lower in matched_cv_values %}is-jd-matched{% endif %}">{{ item }}</span>{% endfor %}</div></div>{% endif %}
+          {% if extracted.work %}<div class="extracted-section"><strong data-i18n="cand_sec_work">Kinh nghiệm làm việc</strong>{% for item in extracted.work %}<div class="extracted-entry {% if item.title|trim|lower in matched_cv_values %}is-jd-matched{% endif %}"><b>{{ item.title }}</b>{% if item.subtitle %}<small>{{ item.subtitle }}</small>{% endif %}{% for evidence in item.evidence %}<p class="{% if evidence|trim|lower in matched_cv_values %}is-jd-matched-text{% endif %}">{{ evidence }}</p>{% endfor %}</div>{% endfor %}</div>{% endif %}
+          {% if extracted.projects %}<div class="extracted-section"><strong data-i18n="cand_sec_projects">Dự án</strong>{% for item in extracted.projects %}<div class="extracted-entry {% if item.title|trim|lower in matched_cv_values %}is-jd-matched{% endif %}"><b>{{ item.title }}</b>{% if item.subtitle %}<small>{{ item.subtitle }}</small>{% endif %}{% for evidence in item.evidence %}<p class="{% if evidence|trim|lower in matched_cv_values %}is-jd-matched-text{% endif %}">{{ evidence }}</p>{% endfor %}</div>{% endfor %}</div>{% endif %}
+          {% if extracted.education or extracted.certifications or extracted.languages %}
+          <div class="extracted-section extracted-compact-list">
+            {% if extracted.education %}<p><strong data-i18n="cand_sec_education">Học vấn:</strong> {% for item in extracted.education %}{{ item.title }}{% if not loop.last %}; {% endif %}{% endfor %}</p>{% endif %}
+            {% if extracted.certifications %}<p><strong data-i18n="cand_sec_certifications">Chứng chỉ:</strong> {{ extracted.certifications|join('; ') }}</p>{% endif %}
+            {% if extracted.languages %}<p><strong data-i18n="cand_sec_languages">Ngoại ngữ:</strong> {{ extracted.languages|join('; ') }}</p>{% endif %}
+          </div>
+          {% endif %}
+          <details class="extracted-json-details"><summary data-i18n="cand_summary_json">Xem JSON kỹ thuật</summary><pre class="json-box" style="max-height:260px">{{ candidate.extracted_json }}</pre></details>
+          {% else %}
+          <div class="empty-state" style="text-align:center;padding:36px 20px">
+            <h3 data-i18n="cand_extracted_empty_title">Chưa có dữ liệu trích xuất</h3>
+            <p class="muted" data-i18n="cand_extracted_empty_desc">Worker sẽ tự động chuyển đổi CV đã khử nhận dạng sang hồ sơ có cấu trúc.</p>
+          </div>
+          {% endif %}
           </div>
           {% if candidate.anonymized_path %}
-            <a class="btn light" href="/candidates/{{ candidate.id }}/anonymized" target="_blank" rel="noopener" style="font-size:12px;padding:7px 12px">Xem CV đã che</a>
-          {% else %}
-            <span class="badge-tag" style="background:#f1f5f9;color:#475569">ĐANG XỬ LÝ</span>
+          <section class="embedded-anonymized-cv" id="anonymized-cv-panel" role="tabpanel" aria-labelledby="anonymized-cv-tab" data-profile-panel tabindex="-1" hidden>
+            <iframe src="/candidates/{{ candidate.id }}/anonymized#view=FitH" title="Bản CV đã khử nhận dạng"></iframe>
+          </section>
           {% endif %}
         </div>
 
-        {% if candidate.extracted_json and extracted %}
-          <div class="extracted-profile-grid">
-            <div><small>Vị trí mục tiêu</small><strong>{{ extracted.target_role or 'Chưa xác định' }}</strong></div>
-            <div><small>Kinh nghiệm ước tính</small><strong>{% if extracted.years %}{{ extracted.years }} năm{% else %}Chưa xác định{% endif %}</strong></div>
+        <!-- PHẦN BÊN PHẢI: THÔNG TIN JD ĐƯỢC TRÍCH RA -->
+        <div class="compare-col">
+          <div class="compare-col-header">
+            <span class="compare-col-title" data-i18n="cand_col_jd_info">Thông tin JD</span>
+            <div class="profile-content-tabs" role="tablist" aria-label="Nội dung JD">
+              <button class="profile-content-tab is-active" id="jd-extracted-tab" type="button" role="tab" aria-selected="true" aria-controls="jd-extracted-panel" data-tab-group="jd-content" data-tab-target="jd-extracted-panel" data-i18n="cand_tab_jd_extracted">Thông tin trích xuất</button>
+              <button class="profile-content-tab" id="jd-original-tab" type="button" role="tab" aria-selected="false" aria-controls="jd-original-panel" data-tab-group="jd-content" data-tab-target="jd-original-panel" data-i18n="cand_tab_jd_original">JD gốc</button>
+            </div>
           </div>
 
-          {% if extracted.skills %}<div class="extracted-section"><strong>Kỹ năng chuyên môn</strong><div class="extracted-tags">{% for item in extracted.skills %}<span>{{ item }}</span>{% endfor %}</div></div>{% endif %}
-          {% if extracted.tools %}<div class="extracted-section"><strong>Công cụ và công nghệ</strong><div class="extracted-tags">{% for item in extracted.tools %}<span>{{ item }}</span>{% endfor %}</div></div>{% endif %}
-          {% if extracted.work %}
-          <div class="extracted-section"><strong>Kinh nghiệm làm việc</strong>{% for item in extracted.work %}<div class="extracted-entry"><b>{{ item.title }}</b>{% if item.subtitle %}<small>{{ item.subtitle }}</small>{% endif %}{% for evidence in item.evidence %}<p>{{ evidence }}</p>{% endfor %}</div>{% endfor %}</div>
-          {% endif %}
-          {% if extracted.projects %}<div class="extracted-section"><strong>Dự án</strong>{% for item in extracted.projects %}<div class="extracted-entry"><b>{{ item.title }}</b>{% if item.subtitle %}<small>{{ item.subtitle }}</small>{% endif %}</div>{% endfor %}</div>{% endif %}
-          {% if extracted.education or extracted.certifications or extracted.languages %}
-          <div class="extracted-section extracted-compact-list">
-            {% if extracted.education %}<p><strong>Học vấn:</strong> {% for item in extracted.education %}{{ item.title }}{% if not loop.last %}; {% endif %}{% endfor %}</p>{% endif %}
-            {% if extracted.certifications %}<p><strong>Chứng chỉ:</strong> {{ extracted.certifications|join('; ') }}</p>{% endif %}
-            {% if extracted.languages %}<p><strong>Ngoại ngữ:</strong> {{ extracted.languages|join('; ') }}</p>{% endif %}
+          <div class="compare-col-list" id="jd-extracted-panel" role="tabpanel" aria-labelledby="jd-extracted-tab" tabindex="-1">
+            {% if not score.requirement_results %}
+            <div class="empty-state" style="text-align:center;padding:36px 20px">
+              <h3 data-i18n="cand_jd_empty_title">Chưa có yêu cầu JD để đối chiếu</h3>
+              <p class="muted" data-i18n="cand_jd_empty_desc">Hãy chuẩn hóa và xác nhận JD trước khi chấm điểm hồ sơ.</p>
+            </div>
+            {% endif %}
+            {% set criterion_labels = {'experience': 'Kinh nghiệm làm việc', 'skills': 'Kỹ năng chuyên môn', 'tools': 'Công cụ và công nghệ', 'education': 'Học vấn', 'certifications': 'Chứng chỉ', 'languages': 'Ngoại ngữ', 'projects': 'Lĩnh vực và dự án'} %}
+            <div class="jd-result-priorities" aria-label="Các yêu cầu đã trích xuất từ JD">
+              {% for priority, priority_title, priority_i18n in [('required', 'Tiêu chí bắt buộc', 'job_crit_required'), ('preferred', 'Tiêu chí ưu tiên', 'job_crit_preferred')] %}
+                {% set priority_items = score.requirement_results|selectattr('priority', 'equalto', priority)|list %}
+                {% if priority_items %}
+                <section class="jd-result-priority">
+                  <h3 data-i18n="{{ priority_i18n }}">{{ priority_title }}</h3>
+                  {% for criterion, items in priority_items|groupby('criterion', default='other') %}
+                  <div class="jd-result-category">
+                    <strong data-i18n="cand_crit_{{ criterion }}">{{ criterion_labels.get(criterion, 'Yêu cầu khác') }}</strong>
+                    <div class="jd-requirement-grid">
+                      {% for item in items %}
+                      <div class="jd-requirement-tile {% if item.status == 'matched' %}is-matched{% else %}is-unmatched{% endif %}" title="{{ 'Bắt buộc' if item.priority == 'required' else 'Ưu tiên' }} · {% if item.status == 'matched' %}Đã đáp ứng{% elif item.status == 'not_matched' %}Chưa đạt ngưỡng{% else %}Chưa có bằng chứng{% endif %}">
+                        <strong>{{ item.requirement }}</strong>
+                      </div>
+                      {% endfor %}
+                    </div>
+                  </div>
+                  {% endfor %}
+                </section>
+                {% endif %}
+              {% endfor %}
+            </div>
           </div>
-          {% endif %}
-          <details class="extracted-json-details"><summary>Xem JSON kỹ thuật</summary><pre class="json-box" style="max-height:260px">{{ candidate.extracted_json }}</pre></details>
-        {% else %}
-          <div class="empty-state" style="text-align:center;padding:36px 20px">
-            <h3>Chưa có dữ liệu trích xuất</h3>
-            <p class="muted">Worker extract sẽ tự động chuyển đổi CV sang định dạng có cấu trúc Schema v1.0.</p>
-          </div>
-        {% endif %}
+          <section class="jd-source-panel" id="jd-original-panel" role="tabpanel" aria-labelledby="jd-original-tab" tabindex="-1" hidden>
+            <p class="jd-source-meta"><span data-i18n="cand_jd_source_meta_prefix">Nguồn:</span> {{ jd_source.label }}{% if jd_source.file_name %} · {{ jd_source.file_name }}{% endif %} · {% if jd_source.is_version_snapshot %}<span data-i18n="cand_jd_source_snapshot">Bản dùng để chấm hồ sơ</span>{% else %}<span data-i18n="cand_jd_source_current">Bản hiện tại do chưa có snapshot JD nguồn</span>{% endif %}</p>
+            {% if jd_source.content %}
+            <pre class="jd-source-content">{{ jd_source.content }}</pre>
+            {% else %}
+            <div class="empty-state" style="text-align:center;padding:36px 20px">
+              <h3 data-i18n="cand_jd_source_empty_title">Chưa có nội dung JD gốc</h3>
+              <p class="muted" data-i18n="cand_jd_source_empty_desc">JD này chưa lưu nội dung nguồn để hiển thị.</p>
+            </div>
+            {% endif %}
+          </section>
+        </div>
+      </div>
+
+      {% if score.comment and score.comment.interview_questions %}
+      <section class="interview-summary" aria-labelledby="interview-summary-title" style="margin-top:18px">
+        <h3 id="interview-summary-title" style="font-size:14px;margin-bottom:8px" data-i18n="cand_interview_questions_title">Gợi ý câu hỏi phỏng vấn bổ trợ</h3>
+        <ol style="margin:0;padding-left:20px;font-size:13px;line-height:1.6">
+          {% for question in score.comment.interview_questions %}
+          <li class="interview-question-item" data-raw-question="{{ question }}">{{ question }}</li>
+          {% endfor %}
+        </ol>
       </section>
+      {% endif %}
+    </section>
+    {% endif %}
 
+    <!-- HÀNG 2: MỞ THÔNG TIN LIÊN HỆ SAU KHI ĐÃ ĐỐI CHIẾU CV VỚI JD -->
+    <div class="review-grid split-panels-single" style="margin-bottom:24px">
       <!-- PANEL MỞ THÔNG TIN LIÊN HỆ (REVEAL CONTACT CÓ AUDIT) -->
-      <section class="card panel">
+      <section class="card panel" id="contact-panel">
         <div class="panel-head">
           <div>
-            <h2 data-i18n="cand_contact_title">Thông tin liên hệ (Contact)</h2>
-            <p class="muted" data-i18n="cand_contact_desc">Bảo vệ quyền riêng tư: Che thông tin cho đến khi đạt sơ tuyển.</p>
+            <h2 data-i18n="cand_contact_title">Thông tin liên hệ</h2>
+            <p class="muted" data-i18n="cand_contact_desc">Bảo vệ quyền riêng tư: Khử nhận dạng thông tin cho đến khi đạt sơ tuyển.</p>
           </div>
           {% if revealed %}
             <span class="status" style="background:#dbeafe;color:#1e40af">REVEALED</span>
@@ -218,88 +796,38 @@
             </div>
             {% endfor %}
           </div>
-          <div class="notice" style="background:#ecfdf5;border-color:#a7f3d0;color:#047857;margin-top:16px;font-size:13px">
-            Đã xác thực mở liên hệ. Thao tác này đã được ghi vào nhật ký kiểm toán (Audit Trail).
+          <div class="notice" style="background:#ecfdf5;border-color:#a7f3d0;color:#047857;margin-top:16px;font-size:13px" data-i18n="cand_contact_revealed_notice">
+            Thông tin liên hệ đã được mở. Thao tác được ghi nhận trong nhật ký hệ thống.
           </div>
+          <form method="post" action="/candidates/{{ candidate.id }}/hide-contact" style="margin-top:12px">
+            <button type="submit" class="btn light" data-i18n="cand_btn_hide_contact">Ẩn thông tin liên hệ</button>
+          </form>
         {% else %}
           <div class="notice" style="background:#fff8df;border-color:#f7e6a5;color:#854d0e;margin-bottom:18px;font-size:13px;line-height:1.5">
-            <strong>Dữ liệu định danh cá nhân đang được bảo vệ an toàn.</strong><br>
+            <strong data-i18n="cand_pii_protected_title">Dữ liệu định danh cá nhân đang được bảo vệ an toàn.</strong><br>
             {% if candidate.contact_consent %}
-              Ứng viên đã đồng ý cho phép xem contact khi được chọn vào vòng liên hệ. Chỉ thực hiện mở sau khi có lý do tuyển dụng cụ thể.
+              <span data-i18n="cand_consent_given">Ứng viên đã đồng ý cho phép nhà tuyển dụng xem thông tin liên hệ.</span>
             {% else %}
-              Ứng viên chưa đồng ý cho phép xem contact; hệ thống sẽ không mở thông tin này.
+              <span data-i18n="cand_consent_not_given">Ứng viên chưa đồng ý cho phép xem contact; hệ thống sẽ không mở thông tin này.</span>
             {% endif %}
           </div>
 
-            {% if candidate.contact_consent and candidate.shortlisted %}
+            {% if candidate.contact_consent %}
           <form method="post" action="/candidates/{{ candidate.id }}/reveal" id="reveal-contact-form" onsubmit="return handleRevealSubmit(event);">
-            <div class="field">
-              <label data-i18n="cand_reveal_reason_label">Lý do mở liên hệ (Bắt buộc phục vụ Audit Log)</label>
-              <input name="reason" id="reveal-reason-input" placeholder="Ví dụ: Đạt yêu cầu sơ tuyển vòng 1, cần liên hệ phỏng vấn kỹ thuật" data-i18n-placeholder="cand_reveal_reason_ph" required>
-            </div>
-            <button type="submit" class="btn primary full" style="padding:12px;margin-top:8px" data-i18n="cand_reveal_btn">Mở thông tin liên hệ (Reveal contact)</button>
+            <button type="submit" class="btn primary full" style="padding:12px;margin-top:8px" data-i18n="cand_reveal_btn">Mở thông tin liên hệ</button>
           </form>
-          {% elif candidate.contact_consent %}
-            <p class="muted">Hãy shortlist ứng viên trước khi yêu cầu xem thông tin liên hệ.</p>
           {% endif %}
         {% endif %}
       </section>
     </div>
 
-    <!-- HÀNG 3: ĐÁNH GIÁ ĐỘ TIN CẬY (TRUST / CONFIDENCE REVIEW) -->
-    <section class="card panel">
-      <div class="panel-head">
-        <div>
-          <h2>Đánh giá độ tin cậy trích xuất (Trust Review)</h2>
-          <p class="muted">Nhà tuyển dụng có thể ghi nhận hoặc điều chỉnh độ tin cậy ở từng trường thông tin (Lưu vết audit người sửa).</p>
-        </div>
-        <span class="tag">AUDITABLE</span>
-      </div>
-
-      <form method="post" action="/candidates/{{ candidate.id }}/trust" class="trust-form">
-        <div>
-          <input name="field" list="common-fields" placeholder="Chọn hoặc nhập trường dữ liệu" required>
-          <datalist id="common-fields">
-            <option value="skills.technical_skills">Kỹ năng chuyên môn (Skills)</option>
-            <option value="skills.tools">Công cụ / Framework (Tools)</option>
-            <option value="experience.years">Số năm kinh nghiệm (Experience)</option>
-            <option value="education.degree">Trình độ học vấn (Education)</option>
-            <option value="certifications">Chứng chỉ nghề nghiệp (Certifications)</option>
-            <option value="languages">Ngoại ngữ (Languages)</option>
-            <option value="projects">Dự án thực tế (Projects)</option>
-          </datalist>
-        </div>
-
-        <input name="value" placeholder="Giá trị xem xét (ví dụ: Selenium, Postman...)">
-        <input name="confidence" type="number" min="0" max="1" step="0.01" placeholder="Confidence (0.00 - 1.00)" required>
-        
-        <select name="review_status" class="select-dropdown">
-          <option value="accepted">Accepted (Xác nhận đúng)</option>
-          <option value="uncertain">Uncertain (Chưa chắc chắn)</option>
-          <option value="rejected">Rejected (Bác bỏ)</option>
-        </select>
-
-        <button class="btn light">Lưu thẩm định</button>
-      </form>
-
-      {% if reviews %}
-        <div class="review-list">
-          {% for review in reviews %}
-          <div>
-            <strong>{{ review.field }} {% if review.value %}({{ review.value }}){% endif %}</strong>
-            <span>Confidence: {{ review.confidence }} · Trạng thái: <strong>{{ review.review_status }}</strong> · {{ review.reviewed_at }}</span>
-          </div>
-          {% endfor %}
-        </div>
-      {% endif %}
-    </section>
   </main>
 
   <!-- FOOTER TỐI GIẢN CHO TRANG NGHIỆP VỤ -->
   <footer class="app-footer">
     <div class="container app-footer-inner">
       <span>© 2026 – 2027 CV Anonymizer · KLTN Khoa học Máy tính – ĐH Công Nghiệp TP.HCM</span>
-      <span class="muted" data-i18n="footer_runtime_status">Mô hình nghiên cứu vận hành cục bộ (Local Offline Prototype)</span>
+      <span class="muted" data-i18n="footer_runtime_status">Mô hình nghiên cứu vận hành cục bộ</span>
     </div>
   </footer>
 
@@ -314,7 +842,538 @@
     </div>
   </aside>
 
-  <script src="/static/i18n.js"></script>
+  <script src="/static/i18n.js?v=20261118-candidate-toggle"></script>
+
+  <script>
+    document.querySelectorAll('[data-tab-target]').forEach((tab) => {
+      tab.addEventListener('click', () => {
+        const group = tab.dataset.tabGroup;
+        document.querySelectorAll(`[data-tab-group="${group}"]`).forEach((item) => {
+          const selected = item === tab;
+          item.classList.toggle('is-active', selected);
+          item.setAttribute('aria-selected', String(selected));
+          const panel = document.getElementById(item.dataset.tabTarget);
+          if (panel) panel.hidden = !selected;
+        });
+      });
+      tab.addEventListener('keydown', (event) => {
+        if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+        event.preventDefault();
+        const tabs = [...document.querySelectorAll(`[data-tab-group="${tab.dataset.tabGroup}"]`)];
+        const currentIndex = tabs.indexOf(tab);
+        const nextIndex = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : (currentIndex + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+        tabs[nextIndex].focus();
+        tabs[nextIndex].click();
+      });
+    });
+
+    const candidateWeightForm = document.querySelector('[data-candidate-weight-form]');
+    if (candidateWeightForm) {
+      const bar = candidateWeightForm.querySelector('#weight-allocation-bar');
+      const tooltip = candidateWeightForm.querySelector('#weight-handle-tooltip');
+      const total = candidateWeightForm.querySelector('[data-weight-total]');
+      const inputs = [...candidateWeightForm.querySelectorAll('[data-candidate-weight]')];
+      const keys = inputs.map((input) => input.dataset.candidateWeight);
+      const getLabel = (key) => {
+        const row = document.querySelector(`[data-axis-row="${key}"]`);
+        const labelEl = row ? row.querySelector('dt') : null;
+        return labelEl ? labelEl.textContent.trim() : key;
+      };
+
+      let weights = keys.map((key) => {
+        const input = candidateWeightForm.querySelector(`[data-candidate-weight="${key}"]`);
+        return Math.max(0, Math.min(100, Math.round(Number(input ? input.value : 0))));
+      });
+
+      let initialSum = weights.reduce((sum, val) => sum + val, 0);
+      if (initialSum !== 100 && initialSum > 0) {
+        weights[0] = Math.max(0, weights[0] + (100 - initialSum));
+      }
+
+      let positions = [];
+      let cumulative = 0;
+      for (let i = 0; i < keys.length - 1; i++) {
+        cumulative += weights[i];
+        positions.push(cumulative);
+      }
+
+      const handles = [];
+      for (let i = 0; i < positions.length; i++) {
+        const handle = document.createElement('div');
+        handle.className = 'weight-bar-handle';
+        handle.role = 'slider';
+        handle.tabIndex = 0;
+        handle.dataset.handleIndex = String(i);
+        handle.setAttribute('aria-label', `Vạch phân chia giữa ${getLabel(keys[i])} và ${getLabel(keys[i + 1])}`);
+        handle.innerHTML = '<div class="weight-handle-grip" aria-hidden="true"></div>';
+        bar.appendChild(handle);
+        handles.push(handle);
+      }
+
+      const updateUI = (activeIdx = null) => {
+        const currentWeights = [];
+        let prev = 0;
+        for (let i = 0; i < positions.length; i++) {
+          currentWeights.push(positions[i] - prev);
+          prev = positions[i];
+        }
+        currentWeights.push(100 - prev);
+
+        let sum = 0;
+        keys.forEach((key, idx) => {
+          const w = currentWeights[idx];
+          sum += w;
+          const input = candidateWeightForm.querySelector(`[data-candidate-weight="${key}"]`);
+          const output = candidateWeightForm.querySelector(`[data-weight-output="${key}"]`);
+          const segment = bar.querySelector(`[data-weight-segment="${key}"]`);
+          const segText = segment ? segment.querySelector('[data-weight-text]') : null;
+
+          if (input) input.value = w;
+          if (output) output.textContent = `${w}%`;
+          if (segment) {
+            segment.style.width = `${w}%`;
+            segment.title = `${getLabel(key)}: ${w}%`;
+          }
+          if (segText) {
+            segText.textContent = `${w}%`;
+            segText.style.display = w >= 6 ? 'inline' : 'none';
+          }
+        });
+
+        if (total) {
+          const totalPrefix = document.querySelector('[data-i18n="weight_total_prefix"]')?.textContent.trim() || 'Tổng tỷ trọng:';
+          total.textContent = `${totalPrefix} ${sum}%`;
+        }
+
+        handles.forEach((handle, i) => {
+          handle.style.left = `${positions[i]}%`;
+          handle.setAttribute('aria-valuenow', String(positions[i]));
+          handle.setAttribute('aria-valuemin', String(i === 0 ? 0 : positions[i - 1]));
+          handle.setAttribute('aria-valuemax', String(i === positions.length - 1 ? 100 : positions[i + 1]));
+          handle.setAttribute(
+            'aria-valuetext',
+            `${getLabel(keys[i])}: ${currentWeights[i]}%, ${getLabel(keys[i + 1])}: ${currentWeights[i + 1]}%`
+          );
+        });
+
+        if (activeIdx !== null && tooltip) {
+          const pos = positions[activeIdx];
+          tooltip.style.left = `${pos}%`;
+          tooltip.style.display = 'block';
+          tooltip.textContent = `${getLabel(keys[activeIdx])}: ${currentWeights[activeIdx]}% | ${getLabel(keys[activeIdx + 1])}: ${currentWeights[activeIdx + 1]}%`;
+        }
+
+        document.querySelectorAll('[data-axis-row]').forEach((row, idx) => {
+          if (activeIdx !== null && (idx === activeIdx || idx === activeIdx + 1)) {
+            row.classList.add('is-highlighted');
+          } else {
+            row.classList.remove('is-highlighted');
+          }
+        });
+      };
+
+      let activeHandleIndex = null;
+
+      const getPercentFromEvent = (e) => {
+        const rect = bar.getBoundingClientRect();
+        const x = e.clientX - rect.left;
+        const p = (x / rect.width) * 100;
+        return Math.max(0, Math.min(100, Math.round(p)));
+      };
+
+      const startDrag = (handleIndex, e) => {
+        activeHandleIndex = handleIndex;
+        bar.classList.add('is-dragging');
+        handles[handleIndex].classList.add('is-active');
+        if (e.pointerId && handles[handleIndex].setPointerCapture) {
+          try {
+            handles[handleIndex].setPointerCapture(e.pointerId);
+          } catch (_) {}
+        }
+        updateUI(activeHandleIndex);
+      };
+
+      const moveDrag = (e) => {
+        if (activeHandleIndex === null) return;
+        const targetPercent = getPercentFromEvent(e);
+        let idx = activeHandleIndex;
+
+        if (e.movementX > 0 && positions[idx] === positions[idx + 1] && idx < positions.length - 1) {
+          handles[idx].classList.remove('is-active');
+          idx = idx + 1;
+          activeHandleIndex = idx;
+          handles[idx].classList.add('is-active');
+        } else if (e.movementX < 0 && positions[idx] === positions[idx - 1] && idx > 0) {
+          handles[idx].classList.remove('is-active');
+          idx = idx - 1;
+          activeHandleIndex = idx;
+          handles[idx].classList.add('is-active');
+        }
+
+        const min = idx === 0 ? 0 : positions[idx - 1];
+        const max = idx === positions.length - 1 ? 100 : positions[idx + 1];
+        const newPos = Math.max(min, Math.min(max, targetPercent));
+
+        if (positions[idx] !== newPos) {
+          positions[idx] = newPos;
+          updateUI(idx);
+        }
+      };
+
+      const endDrag = (e) => {
+        if (activeHandleIndex !== null) {
+          const handle = handles[activeHandleIndex];
+          handle.classList.remove('is-active');
+          if (e.pointerId && handle.hasPointerCapture && handle.hasPointerCapture(e.pointerId)) {
+            try {
+              handle.releasePointerCapture(e.pointerId);
+            } catch (_) {}
+          }
+          activeHandleIndex = null;
+          bar.classList.remove('is-dragging');
+          if (tooltip) tooltip.style.display = 'none';
+          updateUI(null);
+        }
+      };
+
+      handles.forEach((handle, i) => {
+        handle.addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          startDrag(i, e);
+        });
+
+        handle.addEventListener('keydown', (e) => {
+          const min = i === 0 ? 0 : positions[i - 1];
+          const max = i === positions.length - 1 ? 100 : positions[i + 1];
+          const step = e.shiftKey ? 5 : 1;
+          let newPos = positions[i];
+
+          if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
+            e.preventDefault();
+            newPos = Math.min(max, positions[i] + step);
+          } else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
+            e.preventDefault();
+            newPos = Math.max(min, positions[i] - step);
+          } else if (e.key === 'Home') {
+            e.preventDefault();
+            newPos = min;
+          } else if (e.key === 'End') {
+            e.preventDefault();
+            newPos = max;
+          } else {
+            return;
+          }
+
+          if (newPos !== positions[i]) {
+            positions[i] = newPos;
+            updateUI(i);
+          }
+        });
+
+        handle.addEventListener('focus', () => {
+          updateUI(i);
+          if (tooltip) tooltip.style.display = 'block';
+        });
+        handle.addEventListener('blur', () => {
+          if (tooltip && activeHandleIndex === null) tooltip.style.display = 'none';
+          updateUI(null);
+        });
+      });
+
+      bar.addEventListener('pointerdown', (e) => {
+        if (e.target.closest('.weight-bar-handle')) return;
+        e.preventDefault();
+        const percent = getPercentFromEvent(e);
+        let closestIdx = 0;
+        let minDiff = Infinity;
+        positions.forEach((pos, idx) => {
+          const diff = Math.abs(pos - percent);
+          if (diff < minDiff) {
+            minDiff = diff;
+            closestIdx = idx;
+          }
+        });
+        startDrag(closestIdx, e);
+        moveDrag(e);
+      });
+
+      window.addEventListener('pointermove', (e) => {
+        if (activeHandleIndex !== null) moveDrag(e);
+      });
+      window.addEventListener('pointerup', (e) => {
+        if (activeHandleIndex !== null) endDrag(e);
+      });
+      window.addEventListener('pointercancel', (e) => {
+        if (activeHandleIndex !== null) endDrag(e);
+      });
+
+      window.addEventListener('languagechange', () => {
+        handles.forEach((handle, i) => {
+          handle.setAttribute('aria-label', `Vạch phân chia giữa ${getLabel(keys[i])} và ${getLabel(keys[i + 1])}`);
+        });
+        updateUI(null);
+      });
+
+      updateUI(null);
+    }
+
+    function renderCandidateRadar(event) {
+      const wrap = document.getElementById('candidate-radar-wrap');
+      if (!wrap || !wrap.dataset.radarScores) return;
+
+      let scores = {};
+      try {
+        scores = JSON.parse(wrap.dataset.radarScores);
+      } catch (_) {
+        return;
+      }
+
+      // Check current language and dictionary
+      const lang = (event && event.detail && event.detail.lang) ? event.detail.lang : (typeof getCurrentLang === 'function' ? getCurrentLang() : 'vi');
+      const isEn = lang === 'en';
+      const dict = (event && event.detail && event.detail.dict) ? event.detail.dict : (typeof I18N_CACHE !== 'undefined' && I18N_CACHE[lang] ? I18N_CACHE[lang] : {});
+
+      // Tính số tiêu chí đạt 100%
+      const validScores = Object.values(scores).filter((v) => v !== null && v !== undefined);
+      const matched100 = validScores.filter((v) => Number(v) >= 99.9).length;
+      const countEl = document.getElementById('radar-stat-matched-count');
+      if (countEl) {
+        const unit = isEn ? 'groups' : 'nhóm';
+        countEl.textContent = validScores.length ? `${matched100} / ${validScores.length} ${unit}` : '--';
+      }
+
+      const getAxisLabel = (key, defaultLabelVi, defaultLabelEn) => {
+        if (dict && dict['weight_axis_' + key]) {
+          return dict['weight_axis_' + key];
+        }
+        return isEn ? defaultLabelEn : defaultLabelVi;
+      };
+
+      const axes = [
+        { key: 'skills', label: getAxisLabel('skills', 'Kỹ năng chuyên môn', 'Technical Skills'), color: '#4f46e5', badgePos: 'top' },
+        { key: 'tools', label: getAxisLabel('tools', 'Công cụ và công nghệ', 'Tools & Tech'), color: '#0e7490', badgePos: 'top-right' },
+        { key: 'experience', label: getAxisLabel('experience', 'Kinh nghiệm làm việc', 'Experience'), color: '#16a34a', badgePos: 'bottom-right' },
+        { key: 'projects', label: getAxisLabel('projects', 'Dự án', 'Projects'), color: '#d97706', badgePos: 'bottom' },
+        { key: 'education_certifications', label: getAxisLabel('education_certifications', 'Học vấn và chứng chỉ', 'Education & Certs'), color: '#db2777', badgePos: 'bottom-left' },
+        { key: 'languages', label: getAxisLabel('languages', 'Ngoại ngữ', 'Languages'), color: '#64748b', badgePos: 'top-left' }
+      ];
+
+      const cx = 270;
+      const cy = 215;
+      const R = 108;
+      const numAxes = axes.length;
+
+      const defsSvg = `
+        <defs>
+          <radialGradient id="candidateAreaGradient" cx="50%" cy="50%" r="65%">
+            <stop offset="0%" stop-color="#6366f1" stop-opacity="0.38"/>
+            <stop offset="60%" stop-color="#4f46e5" stop-opacity="0.22"/>
+            <stop offset="100%" stop-color="#4338ca" stop-opacity="0.08"/>
+          </radialGradient>
+          <filter id="polygonShadow" x="-20%" y="-20%" width="140%" height="140%">
+            <feDropShadow dx="0" dy="4" stdDeviation="5" flood-color="#4f46e5" flood-opacity="0.25"/>
+          </filter>
+          <filter id="badgeCardShadow" x="-15%" y="-20%" width="130%" height="140%">
+            <feDropShadow dx="0" dy="1.5" stdDeviation="2.5" flood-color="#0f172a" flood-opacity="0.08"/>
+          </filter>
+        </defs>
+      `;
+
+      // Concentric rings with subtle alternating fills
+      let ringsSvg = '';
+      for (let level = 5; level >= 1; level--) {
+        const r = (R * level) / 5;
+        const pts = axes.map((_, i) => {
+          const angle = -Math.PI / 2 + (i * Math.PI * 2) / numAxes;
+          return `${(cx + r * Math.cos(angle)).toFixed(1)},${(cy + r * Math.sin(angle)).toFixed(1)}`;
+        }).join(' ');
+
+        let fill = '#ffffff';
+        let stroke = '#e2e8f0';
+        let strokeWidth = '1';
+        let strokeDash = '';
+
+        if (level === 5) {
+          fill = '#f8fafc';
+          stroke = '#94a3b8';
+          strokeWidth = '1.5';
+          strokeDash = 'stroke-dasharray="4 3"';
+        } else if (level === 3 || level === 1) {
+          fill = '#f8fafc';
+        }
+
+        ringsSvg += `<polygon points="${pts}" fill="${fill}" stroke="${stroke}" stroke-width="${strokeWidth}" ${strokeDash} />`;
+      }
+
+      // Center anchor node
+      const centerNodeSvg = `<circle cx="${cx}" cy="${cy}" r="3.5" fill="#94a3b8" />`;
+
+      // Vertical percentage markers on top axis
+      let gridTextsSvg = '';
+      [20, 40, 60, 80, 100].forEach((pct) => {
+        const y = cy - (R * pct) / 100;
+        gridTextsSvg += `
+          <g transform="translate(272, ${y.toFixed(1)})">
+            <rect x="0" y="-7" width="25" height="13" rx="3" fill="#ffffff" fill-opacity="0.85" stroke="#e2e8f0" stroke-width="0.5"/>
+            <text x="3" y="3" font-size="8.5" fill="#64748b" font-weight="700" font-family="system-ui, sans-serif">${pct}%</text>
+          </g>
+        `;
+      });
+
+      // Axis spokes
+      let spokesSvg = '';
+      axes.forEach((_, i) => {
+        const angle = -Math.PI / 2 + (i * Math.PI * 2) / numAxes;
+        const xOuter = cx + R * Math.cos(angle);
+        const yOuter = cy + R * Math.sin(angle);
+        spokesSvg += `<line x1="${cx}" y1="${cy}" x2="${xOuter.toFixed(1)}" y2="${yOuter.toFixed(1)}" stroke="#cbd5e1" stroke-width="1" />`;
+      });
+
+      // Candidate Polygon & Double-ring Vertices
+      const polyPoints = [];
+      const verticesSvg = [];
+      axes.forEach((axis, i) => {
+        const angle = -Math.PI / 2 + (i * Math.PI * 2) / numAxes;
+        const raw = scores[axis.key];
+        const val = raw !== null && raw !== undefined ? Math.max(0, Math.min(100, Number(raw))) : 0;
+        const r = (R * val) / 100;
+        const px = cx + r * Math.cos(angle);
+        const py = cy + r * Math.sin(angle);
+        polyPoints.push(`${px.toFixed(1)},${py.toFixed(1)}`);
+
+        if (raw !== null && raw !== undefined) {
+          verticesSvg.push(`
+            <g class="radar-vertex-group" data-axis-key="${axis.key}" style="cursor:pointer">
+              <circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="5.5" fill="#ffffff" stroke="${axis.color}" stroke-width="2.5" />
+              <circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="2.2" fill="${axis.color}" />
+              <title>${axis.label}: ${raw}%</title>
+            </g>
+          `);
+        }
+      });
+
+      const candidatePolygon = `<polygon points="${polyPoints.join(' ')}" fill="url(#candidateAreaGradient)" stroke="#4f46e5" stroke-width="2.5" stroke-linejoin="round" filter="url(#polygonShadow)" />`;
+
+      // Floating Badge Cards on the 6 vertices
+      const bw = 144;
+      const bh = 38;
+      let badgesSvg = '';
+
+      axes.forEach((axis, i) => {
+        const angle = -Math.PI / 2 + (i * Math.PI * 2) / numAxes;
+        const xOuter = cx + R * Math.cos(angle);
+        const yOuter = cy + R * Math.sin(angle);
+        let bx = 0;
+        let by = 0;
+
+        if (axis.badgePos === 'top') {
+          bx = cx - bw / 2;
+          by = yOuter - bh - 14;
+        } else if (axis.badgePos === 'top-right') {
+          bx = xOuter + 16;
+          by = yOuter - bh / 2;
+        } else if (axis.badgePos === 'bottom-right') {
+          bx = xOuter + 16;
+          by = yOuter - bh / 2;
+        } else if (axis.badgePos === 'bottom') {
+          bx = cx - bw / 2;
+          by = yOuter + 14;
+        } else if (axis.badgePos === 'bottom-left') {
+          bx = xOuter - bw - 16;
+          by = yOuter - bh / 2;
+        } else if (axis.badgePos === 'top-left') {
+          bx = xOuter - bw - 16;
+          by = yOuter - bh / 2;
+        }
+
+        const raw = scores[axis.key];
+        const hasScore = raw !== null && raw !== undefined;
+        let valText = isEn ? 'No JD criteria' : 'JD chưa có tiêu chí';
+        let valColor = '#94a3b8';
+        if (hasScore) {
+          const num = Number(raw);
+          const reachedText = isEn ? '100% · Target met' : '100% · Đạt chuẩn';
+          valText = num >= 99.9 ? reachedText : `${num.toFixed(num % 1 === 0 ? 0 : 1)}%`;
+          valColor = num >= 99.9 ? '#059669' : '#1e293b';
+        }
+
+        // Connector line between badge and spoke tip
+        let connX = bx + bw / 2;
+        let connY = by + bh;
+        if (axis.badgePos === 'top') { connX = bx + bw / 2; connY = by + bh; }
+        else if (axis.badgePos === 'bottom') { connX = bx + bw / 2; connY = by; }
+        else if (axis.badgePos.includes('right')) { connX = bx; connY = by + bh / 2; }
+        else if (axis.badgePos.includes('left')) { connX = bx + bw; connY = by + bh / 2; }
+
+        badgesSvg += `
+          <g class="radar-axis-card" data-axis-key="${axis.key}" style="cursor:pointer">
+            <line x1="${connX.toFixed(1)}" y1="${connY.toFixed(1)}" x2="${xOuter.toFixed(1)}" y2="${yOuter.toFixed(1)}" stroke="#cbd5e1" stroke-width="1" stroke-dasharray="2 2" />
+            <rect x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${bw}" height="${bh}" rx="8" ry="8" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.2" filter="url(#badgeCardShadow)" />
+            <line x1="${(bx + 4).toFixed(1)}" y1="${(by + 7).toFixed(1)}" x2="${(bx + 4).toFixed(1)}" y2="${(by + bh - 7).toFixed(1)}" stroke="${axis.color}" stroke-width="3.5" stroke-linecap="round" />
+            <text x="${(bx + 12).toFixed(1)}" y="${(by + 16).toFixed(1)}" font-size="11" font-weight="750" fill="${axis.color}" font-family="system-ui, -apple-system, sans-serif">${axis.label}</text>
+            <text x="${(bx + 12).toFixed(1)}" y="${(by + 29).toFixed(1)}" font-size="11" font-weight="800" fill="${valColor}" font-family="system-ui, -apple-system, sans-serif">${valText}</text>
+          </g>
+        `;
+      });
+
+      wrap.innerHTML = `
+        <svg viewBox="0 0 540 430" role="img" aria-label="${isEn ? 'Radar chart of 6 candidate competency criteria' : 'Biểu đồ radar 6 nhóm tiêu chí năng lực ứng viên'}">
+          ${defsSvg}
+          <g class="radar-grid">${ringsSvg}${spokesSvg}${centerNodeSvg}${gridTextsSvg}</g>
+          <g class="radar-data">${candidatePolygon}${verticesSvg.join('')}</g>
+          <g class="radar-badges">${badgesSvg}</g>
+        </svg>
+      `;
+
+      // Bi-directional hover interactions between radar cards and score list rows on the right
+      wrap.querySelectorAll('[data-axis-key]').forEach((el) => {
+        const key = el.dataset.axisKey;
+        el.addEventListener('mouseenter', () => {
+          document.querySelectorAll(`[data-axis-row="${key}"]`).forEach((row) => row.classList.add('is-highlighted'));
+          const r = el.querySelector('rect');
+          if (r) {
+            r.setAttribute('stroke', '#4f46e5');
+            r.setAttribute('stroke-width', '1.8');
+          }
+        });
+        el.addEventListener('mouseleave', () => {
+          document.querySelectorAll(`[data-axis-row="${key}"]`).forEach((row) => row.classList.remove('is-highlighted'));
+          const r = el.querySelector('rect');
+          if (r) {
+            r.setAttribute('stroke', '#e2e8f0');
+            r.setAttribute('stroke-width', '1.2');
+          }
+        });
+      });
+
+      document.querySelectorAll('.score-axis-row[data-axis-row]').forEach((row) => {
+        const key = row.dataset.axisRow;
+        row.addEventListener('mouseenter', () => {
+          const badge = wrap.querySelector(`.radar-axis-card[data-axis-key="${key}"]`);
+          if (badge) {
+            const r = badge.querySelector('rect');
+            if (r) {
+              r.setAttribute('stroke', '#4f46e5');
+              r.setAttribute('stroke-width', '1.8');
+            }
+          }
+        });
+        row.addEventListener('mouseleave', () => {
+          const badge = wrap.querySelector(`.radar-axis-card[data-axis-key="${key}"]`);
+          if (badge) {
+            const r = badge.querySelector('rect');
+            if (r) {
+              r.setAttribute('stroke', '#e2e8f0');
+              r.setAttribute('stroke-width', '1.2');
+            }
+          }
+        });
+      });
+    }
+    renderCandidateRadar();
+    window.addEventListener('languagechange', renderCandidateRadar);
+  </script>
 
   <!-- REUSABLE IN-APP CONFIRMATION MODAL -->
   <div id="app-modal-backdrop" class="app-modal-backdrop" style="display:none">
@@ -328,6 +1387,86 @@
       </div>
     </div>
   </div>
+
+  <script>
+    (() => {
+      const page = document.body;
+      const submissionId = page.dataset.submissionId;
+      const statusBadge = document.getElementById('pipeline-status');
+      const inlineStatus = document.getElementById('candidate-status-inline');
+      const nodes = [...document.querySelectorAll('.pipeline-step-node[data-step]')];
+      const connectors = [...document.querySelectorAll('.pipeline-step-connector[data-after-step]')];
+      const terminalStatuses = new Set(['DONE', 'EXTRACT_FAILED', 'SCORING_FAILED', 'REVIEW_REQUIRED']);
+      const progressByStatus = {
+        RECEIVED: { completed: 0, active: 1 },
+        ANONYMIZING: { completed: 1, active: 2 },
+        ANONYMIZED: { completed: 2, active: 3 },
+        EXTRACTING: { completed: 2, active: 3 },
+        EXTRACTED: { completed: 3, active: 4 },
+        SCORING: { completed: 3, active: 4 },
+        DONE: { completed: 5 },
+        EXTRACT_FAILED: { completed: 2, failed: 3 },
+        SCORING_FAILED: { completed: 3, failed: 4 },
+        REVIEW_REQUIRED: { completed: 3, failed: [4, 5] }
+      };
+      const scrollKey = `candidate-progress-scroll:${submissionId}`;
+      const savedScroll = sessionStorage.getItem(scrollKey);
+      if (savedScroll !== null) {
+        sessionStorage.removeItem(scrollKey);
+        window.scrollTo(0, Number(savedScroll) || 0);
+      }
+
+      function renderProgress(status) {
+        const progress = progressByStatus[status];
+        if (!progress) return;
+        page.dataset.pipelineStatus = status;
+        if (statusBadge) statusBadge.textContent = status;
+        if (inlineStatus) inlineStatus.textContent = status;
+        nodes.forEach((node) => {
+          const step = Number(node.dataset.step);
+          node.classList.remove('is-done', 'is-active', 'is-failed');
+          if (step <= progress.completed) node.classList.add('is-done');
+          else if (step === progress.active) node.classList.add('is-active');
+          else if (Array.isArray(progress.failed) ? progress.failed.includes(step) : step === progress.failed) node.classList.add('is-failed');
+        });
+        connectors.forEach((connector) => {
+          connector.classList.toggle('is-complete', Number(connector.dataset.afterStep) <= progress.completed);
+        });
+      }
+
+      async function pollProgress() {
+        if (document.visibilityState === 'hidden') {
+          window.setTimeout(pollProgress, 4000);
+          return;
+        }
+        try {
+          const response = await fetch(`/candidates/${encodeURIComponent(submissionId)}/progress`, {
+            headers: { Accept: 'application/json' },
+            cache: 'no-store'
+          });
+          if (response.status === 401 || response.status === 404) return;
+          if (!response.ok) throw new Error('Progress request failed');
+          const result = await response.json();
+          const previousStatus = page.dataset.pipelineStatus;
+          if (result.status && result.status !== previousStatus) {
+            renderProgress(result.status);
+            if (terminalStatuses.has(result.status)) {
+              sessionStorage.setItem(scrollKey, String(window.scrollY));
+              window.location.reload();
+              return;
+            }
+          }
+        } catch (_) {
+          // Retry on the next interval; temporary network issues should not break the page.
+        }
+        if (!terminalStatuses.has(page.dataset.pipelineStatus)) window.setTimeout(pollProgress, 2000);
+      }
+
+      if (submissionId && !terminalStatuses.has(page.dataset.pipelineStatus)) {
+        window.setTimeout(pollProgress, 1200);
+      }
+    })();
+  </script>
 
   <script>
     function openConfirmModal({
@@ -380,20 +1519,35 @@
       };
     }
 
+    function updateCandidateHeaderTitle(targetLang) {
+      const lang = (typeof targetLang === 'string' && (targetLang === 'vi' || targetLang === 'en'))
+        ? targetLang
+        : (typeof getCurrentLang === 'function' ? getCurrentLang() : (localStorage.getItem('cv_anonymizer_lang') || 'vi'));
+      const isEn = lang === 'en';
+      const prefix = isEn ? 'Candidate #' : 'Ứng viên #';
+      const subId = document.body.dataset.submissionId || '';
+      const fallbackId = subId ? subId.slice(0, 8) : '';
+
+      document.querySelectorAll('.candidate-header-title, [data-i18n-candidate-id]').forEach(el => {
+        const cid = el.getAttribute('data-i18n-candidate-id')
+          || fallbackId
+          || (el.textContent.match(/#[a-f0-9]{6,8}/i) ? el.textContent.match(/#[a-f0-9]{6,8}/i)[0].replace('#', '') : '');
+        if (cid) {
+          el.textContent = prefix + cid;
+        }
+      });
+    }
+
     function handleRevealSubmit(e) {
       e.preventDefault();
-      const input = document.getElementById('reveal-reason-input');
-      if (!input || !input.value.trim()) {
-        if (input) input.focus();
-        return false;
-      }
+      const isEn = typeof getCurrentLang === 'function' ? (getCurrentLang() === 'en') : false;
       openConfirmModal({
         icon: '!',
         type: 'danger',
-        title: 'Cảnh báo Nhật ký Kiểm toán (Audit Warning)',
-        message: 'Thao tác này sẽ hiển thị thông tin cá nhân và tên ứng viên, đồng thời lưu vết vĩnh viễn vào Audit Log hệ thống. Bạn có chắc chắn muốn mở thông tin ứng viên này?',
-        confirmText: 'Xác nhận mở liên hệ',
-        cancelText: 'Hủy bỏ',
+        title: isEn ? 'Confirm Contact Reveal' : 'Xác nhận mở thông tin liên hệ',
+        message: isEn ? 'Contact information will be displayed since candidate consented. This action is logged in the system audit records. Do you wish to continue?' : 'Thông tin liên hệ sẽ được hiển thị vì ứng viên đã đồng ý. Thao tác này được ghi nhận trong nhật ký hệ thống. Bạn có muốn tiếp tục?',
+        confirmText: isEn ? 'Confirm Reveal' : 'Xác nhận mở liên hệ',
+        cancelText: isEn ? 'Cancel' : 'Hủy bỏ',
         onConfirm: () => {
           document.getElementById('reveal-contact-form').submit();
         }
@@ -403,17 +1557,26 @@
 
     function handleCandidateDelete(e) {
       e.preventDefault();
+      const isEn = typeof getCurrentLang === 'function' ? (getCurrentLang() === 'en') : false;
       openConfirmModal({
         icon: '!',
         type: 'danger',
-        title: 'Xóa dữ liệu hồ sơ',
-        message: 'Thao tác này xóa CV gốc cục bộ, CV đã che, dữ liệu trích xuất, điểm và thông tin liên hệ của hồ sơ. Không thể hoàn tác.',
-        confirmText: 'Xóa vĩnh viễn',
-        cancelText: 'Hủy bỏ',
+        title: isEn ? 'Delete Candidate Record' : 'Xóa dữ liệu hồ sơ',
+        message: isEn ? 'This will permanently delete local raw CV, de-identified CV, extracted data, score and contact info. Cannot be undone.' : 'Thao tác này xóa CV gốc cục bộ, CV đã khử nhận dạng, dữ liệu trích xuất, điểm và thông tin liên hệ của hồ sơ. Không thể hoàn tác.',
+        confirmText: isEn ? 'Delete Permanently' : 'Xóa vĩnh viễn',
+        cancelText: isEn ? 'Cancel' : 'Hủy bỏ',
         onConfirm: () => document.getElementById('delete-candidate-form').submit()
       });
       return false;
     }
+
+    window.addEventListener('languagechange', (e) => {
+      updateCandidateHeaderTitle(e.detail?.lang);
+    });
+    document.addEventListener('DOMContentLoaded', () => {
+      updateCandidateHeaderTitle();
+    });
+    updateCandidateHeaderTitle();
   </script>
 </body>
 </html>

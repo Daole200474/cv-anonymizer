@@ -6,7 +6,14 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from jd_extraction.parser import DEFAULT_WEIGHTS, JDValidationError, MockJDParser, normalize_jd_text, validate_jd
+from jd_extraction.parser import (
+    DEFAULT_WEIGHTS,
+    JDValidationError,
+    MockJDParser,
+    load_and_normalize,
+    normalize_jd_text,
+    validate_jd,
+)
 
 
 def jd() -> dict:
@@ -31,6 +38,18 @@ def test_jd_contract_preserves_multiple_language_requirements():
     assert "schema_version" not in normalized
 
 
+def test_jd_contract_defaults_and_validates_experience_scope():
+    payload = jd()
+    assert validate_jd(payload)["requirements"][3]["experience_scope"] == "overall"
+
+    payload["requirements"][3]["experience_scope"] = "evidence_scoped"
+    assert validate_jd(payload)["requirements"][3]["experience_scope"] == "evidence_scoped"
+
+    payload["requirements"][3]["experience_scope"] = "invalid"
+    with pytest.raises(JDValidationError, match="experience_scope"):
+        validate_jd(payload)
+
+
 def test_jd_contract_rejects_legacy_groups():
     payload = jd()
     payload["must_have"] = {"skills": ["API Testing"]}
@@ -46,3 +65,25 @@ def test_text_parser_normalizes_canonical_mock_payload():
 
 def test_canonical_requirement_shape_validates():
     assert validate_jd(jd())["requirements"]
+
+
+def test_filename_fallback_supplies_missing_llm_title(tmp_path: Path):
+    payload = jd()
+    payload["job_profile"] = {"role": "Tester", "target_level": None}
+    source = tmp_path / "QUALITY-CONTROL.md"
+    source.write_text("Role requirements", encoding="utf-8")
+
+    normalized = load_and_normalize(source, parser=MockJDParser(payload))
+
+    assert normalized["job_profile"]["title"] == "Quality Control"
+    assert normalized["source"]["title_source"] == "filename_fallback"
+    assert normalized["source"]["type"] == "md"
+    assert normalized["uncertain_fields"][-1]["path"] == "job_profile.title"
+
+
+def test_missing_title_without_safe_fallback_stays_blocked():
+    payload = jd()
+    payload["job_profile"] = {"role": "Tester", "target_level": None}
+
+    with pytest.raises(JDValidationError, match="JD_LLM_OUTPUT_INVALID"):
+        normalize_jd_text("Role requirements", parser=MockJDParser(payload))

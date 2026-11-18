@@ -9,6 +9,36 @@ function getCurrentLang() {
   return localStorage.getItem('cv_anonymizer_lang') || 'vi';
 }
 
+function applyDynamicElements(lang) {
+  const isEn = lang === 'en';
+  const prefix = isEn ? 'Candidate #' : 'Ứng viên #';
+
+  // 1. Cập nhật tất cả các element tiêu đề ứng viên (Candidate #id / Ứng viên #id)
+  document.querySelectorAll('[data-i18n-candidate-id], .candidate-header-title, .candidate-name-row strong').forEach(el => {
+    const cid = el.getAttribute('data-i18n-candidate-id')
+      || (document.body && document.body.dataset && document.body.dataset.submissionId ? document.body.dataset.submissionId.slice(0, 8) : '')
+      || (el.textContent.match(/#[a-f0-9]{6,8}/i) ? el.textContent.match(/#[a-f0-9]{6,8}/i)[0].replace('#', '') : '');
+    if (cid) {
+      el.textContent = prefix + cid;
+    }
+  });
+
+  // 2. Cập nhật các câu hỏi phỏng vấn động ("Hãy xác minh: ..." / "Verify: ...")
+  document.querySelectorAll('.interview-question-item').forEach(el => {
+    const raw = el.getAttribute('data-raw-question') || el.textContent;
+    if (isEn) {
+      el.textContent = raw.replace(/^Hãy xác minh:\s*/i, 'Verify: ');
+    } else {
+      el.textContent = raw;
+    }
+  });
+
+  // 3. Cập nhật trạng thái active của các nút chọn ngôn ngữ
+  document.querySelectorAll('.lang-btn-pill, .lang-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.getAttribute('data-lang') === lang);
+  });
+}
+
 async function loadLocale(lang) {
   if (I18N_CACHE[lang]) {
     return I18N_CACHE[lang];
@@ -32,6 +62,12 @@ async function setLanguage(lang) {
   localStorage.setItem('cv_anonymizer_lang', lang);
   document.documentElement.lang = lang;
 
+  // Cập nhật NGAY LẬP TỨC các thành phần động trên giao diện (0ms delay)
+  applyDynamicElements(lang);
+
+  // Phát ngay sự kiện bước 1 để mọi listener cập nhật giao diện đồng bộ tức thì
+  window.dispatchEvent(new CustomEvent('languagechange', { detail: { lang } }));
+
   const dict = await loadLocale(lang);
   if (!dict) return;
 
@@ -51,14 +87,11 @@ async function setLanguage(lang) {
     }
   });
 
-  // Cập nhật trạng thái active của các nút chọn ngôn ngữ
-  document.querySelectorAll('.lang-btn-pill, .lang-btn').forEach(btn => {
-    if (btn.getAttribute('data-lang') === lang) {
-      btn.classList.add('active');
-    } else {
-      btn.classList.remove('active');
-    }
-  });
+  // Cập nhật lại các thành phần động để đồng bộ hoàn toàn
+  applyDynamicElements(lang);
+
+  // Phát sự kiện bước 2 kèm dict đầy đủ cho các biểu đồ, slider, dynamic list
+  window.dispatchEvent(new CustomEvent('languagechange', { detail: { lang, dict } }));
 }
 
 function toggleLanguage() {
@@ -71,13 +104,23 @@ function toggleLanguage() {
 document.addEventListener('DOMContentLoaded', async () => {
   const current = getCurrentLang();
 
+  // Áp dụng ngay lập tức các phần tử động theo ngôn ngữ đã lưu
+  applyDynamicElements(current);
+
   // Gắn sự kiện click toggle cho toàn bộ thanh widget chuyển ngôn ngữ
   document.querySelectorAll('.floating-lang').forEach(widget => {
     widget.setAttribute('role', 'button');
     widget.setAttribute('tabindex', '0');
     widget.addEventListener('click', (e) => {
       e.preventDefault();
-      toggleLanguage();
+      const activeLang = getCurrentLang();
+      const targetBtn = e.target.closest('[data-lang]');
+      const clickedLang = targetBtn ? targetBtn.getAttribute('data-lang') : null;
+      if (clickedLang && clickedLang !== activeLang) {
+        setLanguage(clickedLang);
+      } else {
+        toggleLanguage();
+      }
     });
     widget.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' || e.key === ' ') {
@@ -92,7 +135,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (btn.closest('.floating-lang')) return;
     btn.addEventListener('click', (e) => {
       e.preventDefault();
-      toggleLanguage();
+      const lang = btn.getAttribute('data-lang');
+      if (lang) {
+        setLanguage(lang);
+      } else {
+        toggleLanguage();
+      }
     });
   });
 
@@ -104,10 +152,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   if (current !== 'vi') {
     await setLanguage(current);
   } else {
-    // Đảm bảo nút active được đánh dấu
-    document.querySelectorAll('.lang-btn-pill, .lang-btn').forEach(btn => {
-      if (btn.getAttribute('data-lang') === 'vi') btn.classList.add('active');
-      else btn.classList.remove('active');
-    });
+    applyDynamicElements('vi');
   }
 });
