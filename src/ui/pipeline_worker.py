@@ -332,7 +332,7 @@ def process_submission(
         status = str(current["status"]) if current else "RECEIVED"
         failed_status = "EXTRACT_FAILED" if status in {"EXTRACTING", "ANONYMIZED"} else "SCORING_FAILED"
         if status == "ANONYMIZING":
-            failed_status = "EXTRACT_FAILED"
+            failed_status = "ANONYMIZATION_FAILED"
         _set_status(conn, submission_id, failed_status, error=str(exc))
     finally:
         conn.close()

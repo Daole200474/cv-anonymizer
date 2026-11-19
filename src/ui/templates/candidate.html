@@ -435,14 +435,14 @@
 
         <div class="pipeline-stepper-steps">
           <!-- Bước 1 -->
-          <div class="pipeline-step-node {% if candidate.status == 'RECEIVED' %}is-active{% elif candidate.status in ['ANONYMIZING','ANONYMIZED','EXTRACTING','EXTRACTED','SCORING','DONE','EXTRACT_FAILED','SCORING_FAILED','REVIEW_REQUIRED'] %}is-done{% endif %}" data-step="1">
+          <div class="pipeline-step-node {% if candidate.status == 'RECEIVED' %}is-active{% elif candidate.status in ['ANONYMIZING','ANONYMIZATION_FAILED','ANONYMIZED','EXTRACTING','EXTRACTED','SCORING','DONE','EXTRACT_FAILED','SCORING_FAILED','REVIEW_REQUIRED'] %}is-done{% endif %}" data-step="1">
             <span class="pipeline-step-badge">1</span>
             <span class="pipeline-step-title" data-i18n="cand_step1_title">Tiếp nhận</span>
             <span class="pipeline-step-sub" data-i18n="cand_step1_sub">Bước 1</span>
           </div>
 
           <!-- Bước 2 -->
-          <div class="pipeline-step-node {% if candidate.status == 'ANONYMIZING' %}is-active{% elif candidate.status in ['ANONYMIZED','EXTRACTING','EXTRACTED','SCORING','DONE','EXTRACT_FAILED','SCORING_FAILED','REVIEW_REQUIRED'] %}is-done{% endif %}" data-step="2">
+          <div class="pipeline-step-node {% if candidate.status == 'ANONYMIZING' %}is-active{% elif candidate.status == 'ANONYMIZATION_FAILED' %}is-failed{% elif candidate.status in ['ANONYMIZED','EXTRACTING','EXTRACTED','SCORING','DONE','EXTRACT_FAILED','SCORING_FAILED','REVIEW_REQUIRED'] %}is-done{% endif %}" data-step="2">
             <span class="pipeline-step-badge">2</span>
             <span class="pipeline-step-title" data-i18n="cand_step2_title">Khử nhận dạng</span>
             <span class="pipeline-step-sub" data-i18n="cand_step2_sub">Bước 2</span>
@@ -472,9 +472,9 @@
       </div>
 
       <!-- HỘP TÓM TẮT TRẠNG THÁI HIỆN TẠI VÀ HÀNH ĐỘNG -->
-      {% if candidate.status in ['EXTRACT_FAILED','SCORING_FAILED'] or (not candidate.anonymized_path and candidate.status in ['RECEIVED','ANONYMIZING']) %}
+      {% if candidate.status in ['ANONYMIZATION_FAILED','EXTRACT_FAILED','SCORING_FAILED'] or (not candidate.anonymized_path and candidate.status in ['RECEIVED','ANONYMIZING']) %}
         <div style="display:flex;justify-content:flex-end;align-items:center;gap:10px;flex-wrap:wrap;margin-top:14px">
-          {% if candidate.status in ['EXTRACT_FAILED','SCORING_FAILED'] %}
+          {% if candidate.status in ['ANONYMIZATION_FAILED','EXTRACT_FAILED','SCORING_FAILED'] %}
           <form method="post" action="/candidates/{{ candidate.id }}/retry">
             <button class="btn light" type="submit" style="font-size:12px;padding:7px 14px" data-i18n="cand_btn_retry_step">Thử lại đúng bước lỗi</button>
           </form>
@@ -1396,11 +1396,12 @@
       const inlineStatus = document.getElementById('candidate-status-inline');
       const nodes = [...document.querySelectorAll('.pipeline-step-node[data-step]')];
       const connectors = [...document.querySelectorAll('.pipeline-step-connector[data-after-step]')];
-      const terminalStatuses = new Set(['DONE', 'EXTRACT_FAILED', 'SCORING_FAILED', 'REVIEW_REQUIRED']);
+      const terminalStatuses = new Set(['DONE', 'ANONYMIZATION_FAILED', 'EXTRACT_FAILED', 'SCORING_FAILED', 'REVIEW_REQUIRED']);
       const progressByStatus = {
         RECEIVED: { completed: 0, active: 1 },
         ANONYMIZING: { completed: 1, active: 2 },
         ANONYMIZED: { completed: 2, active: 3 },
+        ANONYMIZATION_FAILED: { completed: 1, failed: 2 },
         EXTRACTING: { completed: 2, active: 3 },
         EXTRACTED: { completed: 3, active: 4 },
         SCORING: { completed: 3, active: 4 },

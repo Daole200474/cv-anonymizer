@@ -2,7 +2,7 @@
 
 > [!NOTE]
 > Configuration files for Vault Agent sidecars are located at [`deploy/vault/`](../../deploy/vault/README.md).
-> Docker Compose production override is defined at [`deploy/compose/docker-compose.vault.yml`](../../deploy/compose/docker-compose.vault.yml).
+> Recruiter production uses [`deploy/compose/docker-compose.vault.yml`](../../deploy/compose/docker-compose.vault.yml). The separate company anonymizer stack uses [`deploy/compose/docker-compose.anonymizer.vault.yml`](../../deploy/compose/docker-compose.anonymizer.vault.yml).
 
 ## Scope
 
@@ -12,17 +12,25 @@ The current server design is a single-node Vault instance with TLS, Raft integra
 
 ## Compose modes
 
-Do not run `deploy/compose/docker-compose.yml` by itself: it deliberately fails closed when storage credentials are missing. Choose exactly one override:
+The Recruiter stack has no RustFS dependency: it uses PostgreSQL plus S3 in
+production, or PostgreSQL plus filesystem storage locally. The company
+anonymizer stack is separate and uses RustFS only on the company server.
 
 ```bash
-# Developer machine only; reads ignored local .env values.
+# Recruiter UI on a developer machine.
 docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.local.yml up -d
 
 # Server; Vault Agents provide all service credentials.
 sudo docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.vault.yml up -d
+
+# Company anonymizer only; local development.
+docker compose -f deploy/compose/docker-compose.anonymizer.yml -f deploy/compose/docker-compose.anonymizer.local.yml up -d
+
+# Company anonymizer only; production with Vault.
+sudo docker compose -f deploy/compose/docker-compose.anonymizer.yml -f deploy/compose/docker-compose.anonymizer.vault.yml up -d
 ```
 
-The Vault override never reads `.env` for web, storage, or API credentials.
+Neither production Vault override reads `.env` for the credentials it manages.
 
 ## Web sidecar
 
@@ -37,7 +45,7 @@ Vault Agent (AppRole: cv-anonymizer-web)
 
 The agent and app share only the rendered-secrets volume. AppRole bootstrap credentials live in a distinct external Docker volume. Neither volume is source controlled.
 
-## Storage and API sidecars
+## Storage and API sidecars (company anonymizer only)
 
 The CV-anonymization path uses two more dedicated agents:
 
@@ -53,7 +61,9 @@ api-vault-agent (AppRole: cv-anonymizer-api)
   -> anonymize API loads the JSON before Uvicorn starts
 ```
 
-This prevents MinIO/RustFS credentials from being injected by `.env` into either container. The base compose file refuses to start storage or API without a configured credential source, so it cannot silently fall back to RustFS defaults.
+These services belong to `docker-compose.anonymizer.yml` and its matching
+Vault override. They are never started by Recruiter UI commands and never
+replace the Recruiter UI's private S3 bucket.
 
 ## Server prerequisites
 
@@ -63,8 +73,10 @@ Before applying the override, an operator must have:
 - the Vault CA certificate at `/opt/vault/bootstrap/ca.crt`;
 - the `kv/cv-anonymizer/web` KV v2 secret, containing `RECRUITER_USERNAME` and `RECRUITER_PASSWORD`;
 - the `cv-anonymizer-web` AppRole with read access only to that path.
-- the `kv/cv-anonymizer/storage` and `kv/cv-anonymizer/api` KV v2 secrets;
-- the matching least-privilege `cv-anonymizer-storage` and `cv-anonymizer-api` AppRoles.
+
+If the company anonymizer stack is deployed too, it additionally needs the
+`kv/cv-anonymizer/storage` and `kv/cv-anonymizer/api` KV v2 secrets plus the
+matching least-privilege AppRoles.
 
 Do not put any of these secret values in this repository, in `.env.example`, or in a Compose file.
 
@@ -89,7 +101,7 @@ PUSH_SSH_KEY_FILE=/opt/cv-anonymizer/secrets/company-push-key
 PUSH_SSH_KNOWN_HOSTS_FILE=/opt/cv-anonymizer/secrets/company-known_hosts
 ```
 
-`deploy/compose/docker-compose.vault.yml` mounts these files read-only at
+`deploy/compose/docker-compose.anonymizer.vault.yml` mounts these files read-only at
 `/run/secrets/company-push-key` and `/run/secrets/company-known_hosts`. The
 API explicitly uses that `known_hosts` file with strict host-key checking. Do
 not copy either file into the repository, a Docker image, or Vault.
@@ -163,14 +175,16 @@ From the repository root on the server:
 ```bash
 sudo docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.vault.yml config -q
 sudo docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.vault.yml up -d \
-  storage-vault-agent api-vault-agent web-vault-agent
-sudo docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.vault.yml up -d --no-deps --force-recreate \
-  storage api web
+  web-vault-agent postgres web
 sudo docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.vault.yml logs --tail=100 \
-  storage-vault-agent api-vault-agent web-vault-agent storage api web
+  web-vault-agent postgres web
+
+# Only on the company server when its anonymizer stack is needed:
+sudo docker compose -f deploy/compose/docker-compose.anonymizer.yml -f deploy/compose/docker-compose.anonymizer.vault.yml up -d \
+  storage-vault-agent api-vault-agent storage api
 ```
 
-Open the recruiter login page and authenticate with the credentials stored in Vault. Run anonymization only with synthetic fixtures first, then verify the anonymized output and storage behavior. Only after these checks succeed may an operator remove `RECRUITER_*` and `MINIO_*` credentials from the server-only `.env` file.
+Open the recruiter login page and authenticate with the credentials stored in Vault. If the separate anonymizer stack is deployed, run it only with synthetic fixtures first, then verify anonymized output and storage behavior. Only after these checks succeed may an operator remove the corresponding credentials from the server-only `.env` file.
 
 ## Operations
 

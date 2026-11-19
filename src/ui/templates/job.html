@@ -33,6 +33,10 @@
     .candidate-list .candidate-row { margin: 0; padding: 18px 20px; border: 1px solid #dbe3ef; border-radius: 14px; background: #fff; box-shadow: 0 3px 12px rgba(31,51,96,.05); }
     .candidate-list .candidate-row:last-child { border-bottom: 1px solid #dbe3ef; }
     .candidate-list .candidate-row:hover { border-color: #a5b4fc; box-shadow: 0 6px 18px rgba(31,51,96,.09); }
+    .duplicate-indicator { position: relative; cursor: help; outline: none; }
+    .duplicate-indicator:focus-visible { box-shadow: 0 0 0 3px rgba(180,83,9,.24); }
+    .duplicate-indicator::after { content: attr(data-tooltip); position: absolute; z-index: 20; left: 0; top: calc(100% + 8px); width: max-content; max-width: min(320px, calc(100vw - 48px)); padding: 8px 10px; border: 1px solid #fed7aa; border-radius: 8px; background: #fff7ed; color: #7c2d12; font-size: 12px; font-weight: 650; letter-spacing: 0; line-height: 1.45; box-shadow: 0 8px 20px rgba(124,45,18,.14); opacity: 0; pointer-events: none; transform: translateY(-3px); transition: opacity .15s ease, transform .15s ease; visibility: hidden; white-space: normal; }
+    .duplicate-indicator:hover::after, .duplicate-indicator:focus-visible::after { opacity: 1; transform: translateY(0); visibility: visible; }
   </style>
 </head>
 <body>
@@ -353,7 +357,17 @@
             </div>
             <div class="muted" style="margin-top:4px;font-size:13px">
               <span class="tag candidate-status-tag" style="padding:3px 8px;font-size:11px">{{ candidate.status|upper }}</span>
-              {% if candidate.possible_duplicate %}<span class="tag" style="padding:3px 8px;font-size:11px;background:#fff7ed;color:#9a3412" data-i18n="job_duplicate_check">Cần kiểm tra trùng CV</span>{% endif %}
+              {% if candidate.possible_duplicate %}
+              <span class="tag duplicate-indicator" tabindex="0" role="note" style="padding:3px 8px;font-size:11px;background:#fff7ed;color:#9a3412"
+                {% if candidate.duplicate_submission_id %}
+                data-duplicate-summary-vi="File CV giống với hồ sơ #{{ candidate.duplicate_submission_id[:8] }} · Nộp lúc: {{ display_datetime(candidate.duplicate_created_at) if display_datetime else candidate.duplicate_created_at }}"
+                data-duplicate-summary-en="This CV file matches application #{{ candidate.duplicate_submission_id[:8] }} · Submitted: {{ display_datetime(candidate.duplicate_created_at) if display_datetime else candidate.duplicate_created_at }}"
+                {% else %}
+                data-duplicate-summary-vi="File CV này trùng với một hồ sơ khác trong cùng vị trí tuyển dụng."
+                data-duplicate-summary-en="This CV file matches another application for the same job."
+                {% endif %}
+                data-i18n="job_duplicate_check">Trùng file</span>
+              {% endif %}
               · <span data-i18n="job_submitted_at">Nộp lúc:</span> {{ display_datetime(candidate.created_at) if display_datetime else candidate.created_at }}
             </div>
             <div class="candidate-processing" aria-label="Tiến trình xử lý CV">
@@ -465,7 +479,7 @@
     let currentCandPage = 1;
     let currentCandPeriod = 'all';
     let currentCandSort = 'score';
-    const CANDIDATE_ERROR_STATES = new Set(['EXTRACT_FAILED', 'SCORING_FAILED', 'REVIEW_REQUIRED']);
+    const CANDIDATE_ERROR_STATES = new Set(['ANONYMIZATION_FAILED', 'EXTRACT_FAILED', 'SCORING_FAILED', 'REVIEW_REQUIRED']);
     function candidateScore(row) {
       const value = Number(row.dataset.score);
       return row.dataset.score !== '' && Number.isFinite(value) ? value : null;
@@ -612,6 +626,7 @@
       RECEIVED: { step: 1, label: 'Đã tiếp nhận', i18n: 'cand_step1_status' },
       ANONYMIZING: { step: 2, label: 'Đang khử nhận dạng', i18n: 'cand_step2_status' },
       ANONYMIZED: { step: 2, label: 'Đã khử nhận dạng', i18n: 'cand_step2_done' },
+      ANONYMIZATION_FAILED: { step: 2, label: 'Lỗi khử nhận dạng', failed: true, i18n: 'cand_step2_failed' },
       EXTRACTING: { step: 3, label: 'Đang trích xuất', i18n: 'cand_step3_status' },
       EXTRACTED: { step: 3, label: 'Đã trích xuất', i18n: 'cand_step3_done' },
       SCORING: { step: 4, label: 'Đang chấm điểm', i18n: 'cand_step4_status' },
@@ -911,6 +926,20 @@
       refreshCandidateProcessing();
       window.setInterval(refreshCandidateProcessing, 4000);
     });
+
+    function syncDuplicateTooltips() {
+      const isEnglish = document.documentElement.lang === 'en';
+      document.querySelectorAll('.duplicate-indicator').forEach((indicator) => {
+        const summary = indicator.dataset[isEnglish ? 'duplicateSummaryEn' : 'duplicateSummaryVi'];
+        if (summary) {
+          indicator.dataset.tooltip = summary;
+          indicator.setAttribute('aria-label', summary);
+        }
+      });
+    }
+
+    document.addEventListener('DOMContentLoaded', syncDuplicateTooltips);
+    window.addEventListener('languagechange', syncDuplicateTooltips);
   </script>
 
   <aside class="floating-lang" title="Chuyển đổi ngôn ngữ / Switch Language">
