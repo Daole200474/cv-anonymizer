@@ -47,9 +47,10 @@ docker compose --env-file .env \
 ```
 
 File `.env` chỉ nằm trên EC2, không được commit. Nó cần có
-`POSTGRES_PASSWORD`, `CONTACT_ENCRYPTION_KEY`, `S3_BUCKET`, `AWS_REGION` và
-`LLM_API_KEYS` (hoặc tên key Gemini tương thích). AWS access key không được
-đặt trong file này: EC2 instance role lấy temporary credentials để truy cập S3.
+`POSTGRES_PASSWORD`, `CONTACT_ENCRYPTION_KEY`, `RECRUITER_USERNAME`,
+`RECRUITER_PASSWORD`, `S3_BUCKET`, `AWS_REGION` và `LLM_API_KEYS` (hoặc tên
+key Gemini tương thích). AWS access key không được đặt trong file này: EC2
+instance role lấy temporary credentials để truy cập S3.
 
 Chạy trên server với Vault:
 
