@@ -19,7 +19,7 @@ if str(ROOT) not in sys.path:
 
 from src.ui import app as ui_app  # noqa: E402
 from src.ui.file_storage import FileStorage  # noqa: E402
-from src.ui.migration import MigrationError, build_plan, migrate_rows  # noqa: E402
+from src.ui.migration import build_plan, migrate_rows  # noqa: E402
 
 
 def parse_args() -> argparse.Namespace:
