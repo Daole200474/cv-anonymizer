@@ -64,6 +64,25 @@ def test_extract_document_matches_sample_contract(tmp_path: Path):
     assert result["education"][0]["degree"] == "Bachelor"
 
 
+def test_extract_document_accepts_explicit_id_for_neutral_temporary_filename(tmp_path: Path):
+    """Object storage may materialize a submission as ``anonymized.pdf``."""
+    source = tmp_path / "anonymized.pdf"
+    document_id = "12345678-1234-4234-8234-123456789abc"
+    document = pymupdf.open()
+    page = document.new_page()
+    page.insert_text((60, 70), "SKILLS\nPython")
+    document.save(source)
+    document.close()
+
+    result = extract_document(
+        source,
+        SectionClassifier(None),
+        document_id=document_id,
+    )
+
+    assert result["document_id"] == document_id
+
+
 def test_coordinate_evidence_keeps_coordinates_and_unassigned_blocks(tmp_path: Path):
     source = tmp_path / "12345678-1234-4234-8234-123456789abc.pdf"
     document = pymupdf.open()

@@ -256,7 +256,16 @@ def process_submission(
                 # Stage 01 stays local. Only the already anonymized text and its
                 # coordinate-backed evidence are passed to Gemini in Stage 02.
                 classifier = SectionClassifier(None)
-                payload = extract_document(anonymized, classifier, reader="pymupdf")
+                # Remote object storage materializes the file under the neutral
+                # temporary name ``anonymized.pdf``. Keep the stable submission
+                # UUID in the extracted contract instead of deriving one from
+                # that temporary filename.
+                payload = extract_document(
+                    anonymized,
+                    classifier,
+                    reader="pymupdf",
+                    document_id=submission_id,
+                )
                 source_text = "\n".join(extract_blocks(anonymized, reader="pymupdf"))
                 if not source_text.strip():
                     raise RuntimeError("OCR_REQUIRED")
