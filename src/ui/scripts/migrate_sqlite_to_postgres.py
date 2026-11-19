@@ -91,6 +91,16 @@ def main() -> int:
             print(f"  {table}: {count}")
         print("The SQLite source file and its data files were left unchanged.")
         return 0
+    except MigrationError as exc:
+        if destination is not None:
+            try:
+                destination.execute("ROLLBACK")
+            except Exception:
+                pass
+        # MigrationError messages are stable, code-defined diagnostics. They
+        # intentionally contain no DB values, artifact paths, or credentials.
+        print(f"Migration stopped safely ({exc}). Check target configuration, schema, and source references.", file=sys.stderr)
+        return 2
     except Exception as exc:
         if destination is not None:
             try:

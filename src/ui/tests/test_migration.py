@@ -22,6 +22,21 @@ class FakeStorage:
         self.objects.pop(stored_ref, None)
 
 
+class FailingJobsDestination:
+    """Fail one write without exposing a driver error through migration output."""
+
+    def __init__(self, connection):
+        self.connection = connection
+
+    def execute(self, query, parameters=()):
+        if query.casefold().lstrip().startswith("insert into jobs"):
+            raise sqlite3.OperationalError("sensitive driver detail")
+        return self.connection.execute(query, parameters)
+
+    def commit(self):
+        return self.connection.commit()
+
+
 def _connection(path):
     return sqlite3.connect(path)
 
@@ -137,5 +152,30 @@ def test_missing_raw_artifact_requires_explicit_opt_in(tmp_path):
         allow_missing_raw=True,
     )
     assert plan.missing_raw_count == 1
+    source.close()
+    destination.close()
+
+
+def test_migration_write_failure_reports_only_safe_table_and_error_type(tmp_path):
+    source = _connection(tmp_path / "source.sqlite3")
+    destination = _connection(tmp_path / "destination.sqlite3")
+    _schema(source)
+    _schema(destination)
+    source.execute("insert into recruiters values ('r1', 'synthetic', 'hash')")
+    source.execute("insert into jobs values ('j1', 'r1', 'Synthetic role')")
+    source.commit()
+
+    plan = build_plan(
+        source,
+        destination,
+        bucket="synthetic-private-bucket",
+        source_data_root=None,
+        allow_missing_raw=False,
+    )
+
+    with pytest.raises(MigrationError, match=r"MIGRATION_WRITE_FAILED:jobs:OperationalError") as error:
+        migrate_rows(source, FailingJobsDestination(destination), FakeStorage(), plan)
+
+    assert "sensitive driver detail" not in str(error.value)
     source.close()
     destination.close()
