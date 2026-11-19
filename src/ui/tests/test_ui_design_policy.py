@@ -23,3 +23,17 @@ def test_recruiter_ui_has_no_decorative_icons_emojis_or_arrows():
         if FORBIDDEN_ARROWS.search(content) or EMOJI.search(content):
             violations.append(str(path.relative_to(UI_ROOT)))
     assert not violations, f"Forbidden icon, emoji, or arrow characters: {', '.join(violations)}"
+
+
+def test_evaluation_lab_escapes_dynamic_assessment_text_before_html_rendering():
+    """Model responses and imported JSON are untrusted browser input."""
+    content = (UI_ROOT / "templates" / "evaluation_lab.html").read_text(encoding="utf-8")
+    for safe_render in (
+        "escapeHtml(item.error",
+        "escapeHtml((asm.candidate_level || {}).rationale",
+        "escapeHtml(asm.summary_comment)",
+        "escapeHtml(e)",
+        "escapeHtml(g)",
+        "escapeHtml(q)",
+    ):
+        assert safe_render in content

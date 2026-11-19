@@ -4,6 +4,17 @@
 # The external volumes are provisioned on the server. They are deliberately not
 # created by Compose so a normal `down -v` cannot remove AppRole bootstrap data.
 services:
+  postgres:
+    depends_on:
+      web-vault-agent:
+        condition: service_started
+    entrypoint: ["/bin/sh", "-ec"]
+    command: |
+      until [ -s /vault/secrets/postgres_password ]; do sleep 1; done
+      exec docker-entrypoint.sh postgres
+    volumes:
+      - web_vault_secrets:/vault/secrets:ro
+
   storage-vault-agent:
     image: hashicorp/vault@sha256:962a92876e168d68eaaa24b0b8b49bbce1cb63024060a67bba95cd158a366fc2
     restart: unless-stopped

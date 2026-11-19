@@ -18,8 +18,26 @@ from src.ui.llm_evaluator import (
 )
 
 
-def test_evaluation_lab_page_accessible():
+def _authenticated_client(tmp_path, monkeypatch) -> TestClient:
+    monkeypatch.setattr(ui, "DB_PATH", tmp_path / "evaluation-lab.sqlite3")
+    monkeypatch.setattr(ui, "UPLOAD_ROOT", tmp_path / "uploads")
     client = TestClient(ui.app)
+    response = client.post("/login", data={"username": "demo", "password": "demo-local-only"})
+    assert response.status_code == 200
+    return client
+
+
+def test_evaluation_lab_requires_recruiter_session(tmp_path, monkeypatch):
+    monkeypatch.setattr(ui, "DB_PATH", tmp_path / "evaluation-lab.sqlite3")
+    monkeypatch.setattr(ui, "UPLOAD_ROOT", tmp_path / "uploads")
+    client = TestClient(ui.app)
+    assert client.get("/evaluation-lab", follow_redirects=False).status_code == 303
+    assert client.get("/api/evaluation-lab/samples").status_code == 401
+    assert client.post("/api/evaluation-lab/evaluate", json={}).status_code == 401
+
+
+def test_evaluation_lab_page_accessible_to_recruiter(tmp_path, monkeypatch):
+    client = _authenticated_client(tmp_path, monkeypatch)
     response = client.get("/evaluation-lab")
     assert response.status_code == 200
     html = response.text
@@ -34,8 +52,8 @@ def test_evaluation_lab_page_accessible():
     assert "getLevelFitConclusion" in html
 
 
-def test_evaluation_lab_zero_icons_and_zero_arrows():
-    client = TestClient(ui.app)
+def test_evaluation_lab_zero_icons_and_zero_arrows(tmp_path, monkeypatch):
+    client = _authenticated_client(tmp_path, monkeypatch)
     response = client.get("/evaluation-lab")
     assert response.status_code == 200
     html = response.text
@@ -51,13 +69,13 @@ def test_evaluation_lab_zero_icons_and_zero_arrows():
     assert not emojis, f"Phát hiện ký tự emoji trong giao diện: {emojis}"
 
 
-def test_api_evaluation_lab_samples(monkeypatch):
+def test_api_evaluation_lab_samples(tmp_path, monkeypatch):
     monkeypatch.setattr(
         llm_evaluator,
         "get_local_evaluation_options",
         lambda: {"cvs": [], "jds": []},
     )
-    client = TestClient(ui.app)
+    client = _authenticated_client(tmp_path, monkeypatch)
     response = client.get("/api/evaluation-lab/samples")
     assert response.status_code == 200
     data = response.json()
@@ -119,8 +137,8 @@ def test_saved_evaluation_history_lists_and_loads_local_batch(tmp_path, monkeypa
     assert load_saved_evaluation_batch(batch_id)["jd"]["role"] == "Web Tester"
 
 
-def test_api_evaluation_lab_evaluate_mock():
-    client = TestClient(ui.app)
+def test_api_evaluation_lab_evaluate_mock(tmp_path, monkeypatch):
+    client = _authenticated_client(tmp_path, monkeypatch)
     samples = get_available_samples(include_local=False)
     cv_sample = list(samples["cvs"].values())[0]
     jd_sample = list(samples["jds"].values())[0]

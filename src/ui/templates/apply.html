@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Ứng tuyển: {{ job.title }} · CV Anonymizer</title>
+  <title data-i18n="title_apply">Ứng tuyển: {{ job.title }} · CV Anonymizer</title>
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v=1">
   <link rel="stylesheet" href="/static/styles.css?v=buttons-indigo-20261118">
   <style>
@@ -234,7 +234,7 @@
                   {% for item in jd.normalized.nice_to_have.experience_requirements %}
                   <div class="req-experience-card req-experience-card-nice">
                     <strong>{{ item.label }}</strong>
-                  <span>{% if item.minimum_years is not none %}<span data-i18n="apply_exp_min">Tối thiểu</span> {{ item.minimum_duration_label }}{% endif %}{% if item.experience_scope == 'overall' %}{% if item.minimum_years is not none %} · {% endif %}Tổng kinh nghiệm{% elif item.experience_scope == 'evidence_scoped' %}{% if item.minimum_years is not none %} · {% endif %}Kinh nghiệm liên quan{% endif %}</span>
+                  <span>{% if item.minimum_years is not none %}<span data-i18n="apply_exp_min">Tối thiểu</span> {{ item.minimum_duration_label }}{% endif %}{% if item.experience_scope == 'overall' %}{% if item.minimum_years is not none %} · {% endif %}<span data-i18n="apply_exp_scope_overall">Tổng kinh nghiệm</span>{% elif item.experience_scope == 'evidence_scoped' %}{% if item.minimum_years is not none %} · {% endif %}<span data-i18n="apply_exp_scope_related">Kinh nghiệm liên quan</span>{% endif %}</span>
                   </div>
                   {% endfor %}
                 </div>
@@ -323,14 +323,14 @@
 
           <form method="post" enctype="multipart/form-data" action="/submit/{{ job.id }}" id="apply-form">
             <div class="split">
-              <div class="field"><label>Họ và tên</label><input name="contact_name" maxlength="200" required></div>
-              <div class="field"><label>Số điện thoại</label><input name="contact_phone" maxlength="40" required></div>
+              <div class="field"><label for="contact-name" data-i18n="apply_contact_name">Họ và tên</label><input id="contact-name" name="contact_name" maxlength="200" required></div>
+              <div class="field"><label for="contact-phone" data-i18n="apply_contact_phone">Số điện thoại</label><input id="contact-phone" name="contact_phone" maxlength="40" required></div>
             </div>
-            <div class="field"><label>Email</label><input name="contact_email" type="email" maxlength="320" required></div>
+            <div class="field"><label for="contact-email" data-i18n="apply_contact_email">Email</label><input id="contact-email" name="contact_email" type="email" maxlength="320" required></div>
             <!-- VÙNG KÉO THẢ FILE (DRAG & DROP) -->
-            <div class="dropzone" id="drop-zone">
+            <div class="dropzone" id="drop-zone" role="button" tabindex="0" aria-controls="file-input" aria-describedby="apply-file-help">
               <div class="dropzone-title" data-i18n="apply_drop_title">Kéo & thả CV vào đây</div>
-              <div class="dropzone-hint" data-i18n="apply_drop_hint">hoặc <span style="color:#4f46e5;font-weight:700">bấm để chọn file từ máy</span></div>
+              <div class="dropzone-hint" id="apply-file-help" data-i18n="apply_drop_hint">hoặc <span style="color:#4f46e5;font-weight:700">bấm để chọn file từ máy</span></div>
               <input type="file" name="files" id="file-input" multiple accept=".pdf,.docx" style="display:none" required>
             </div>
 
@@ -338,7 +338,7 @@
             <div id="file-list" class="file-list" style="display:none"></div>
 
             <!-- CẢNH BÁO LỖI CLIENT-SIDE -->
-            <div id="upload-error" class="notice" style="display:none;background:#fef2f2;border-color:#fecaca;color:#991b1b;margin:10px 0"></div>
+            <div id="upload-error" class="notice" role="alert" aria-live="assertive" style="display:none;background:#fef2f2;border-color:#fecaca;color:#991b1b;margin:10px 0"></div>
 
             <label class="check" style="margin:20px 0 24px">
               <input type="checkbox" name="consent" id="consent-check" required>
@@ -349,14 +349,14 @@
 
             <label class="check" style="margin:0 0 24px">
               <input type="checkbox" name="gemini_consent" id="gemini-consent-check" required>
-              <span style="font-size:13px;line-height:1.5">
+              <span style="font-size:13px;line-height:1.5" data-i18n="apply_gemini_consent">
                 Tôi đồng ý cho hệ thống gửi nội dung CV đã ẩn danh tới Google Gemini để trích xuất và đánh giá theo JD.
               </span>
             </label>
 
             <label class="check" style="margin:0 0 24px">
               <input type="checkbox" name="contact_consent" id="contact-consent-check">
-              <span style="font-size:13px;line-height:1.5">
+              <span style="font-size:13px;line-height:1.5" data-i18n="apply_contact_consent">
                 Tôi đồng ý cho nhà tuyển dụng xem tên, email và số điện thoại nếu hồ sơ được chọn vào vòng liên hệ.
               </span>
             </label>
@@ -379,7 +379,7 @@
   <!-- FOOTER TỐI GIẢN CHO TRANG NGHIỆP VỤ -->
   <footer class="app-footer">
     <div class="container app-footer-inner">
-      <span>© 2026 – 2027 CV Anonymizer · KLTN Khoa học Máy tính – ĐH Công Nghiệp TP.HCM</span>
+      <span data-i18n="footer_copyright">© 2026 – 2027 CV Anonymizer · KLTN Khoa học Máy tính – ĐH Công Nghiệp TP.HCM</span>
       <span class="muted" data-i18n="footer_runtime_status">Mô hình nghiên cứu vận hành cục bộ</span>
     </div>
   </footer>
@@ -393,7 +393,14 @@
     const submitBtn = document.getElementById('submit-btn');
 
     // Click vào dropzone để mở chọn file
-    dropZone.addEventListener('click', () => fileInput.click());
+    const openFilePicker = () => fileInput.click();
+    dropZone.addEventListener('click', openFilePicker);
+    dropZone.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        openFilePicker();
+      }
+    });
 
     // Drag & drop events
     ['dragenter', 'dragover'].forEach(name => {
@@ -437,24 +444,28 @@
 
       files.forEach((file, idx) => {
         const ext = file.name.split('.').pop().toLowerCase();
+        const isEn = typeof getCurrentLang === 'function' ? (getCurrentLang() === 'en') : false;
         if (ext !== 'pdf' && ext !== 'docx') {
-          showError(`File "${file.name}" không hợp lệ. Chỉ chấp nhận .pdf hoặc .docx.`);
+          showError(isEn ? `File "${file.name}" is invalid. Only .pdf and .docx are supported.` : `File "${file.name}" không hợp lệ. Chỉ chấp nhận .pdf hoặc .docx.`);
           hasError = true;
         }
         if (file.size > 10 * 1024 * 1024) {
-          showError(`File "${file.name}" vượt quá kích thước cho phép (tối đa 10MB).`);
+          showError(isEn ? `File "${file.name}" exceeds the allowed size limit (maximum 10MB).` : `File "${file.name}" vượt quá kích thước cho phép (tối đa 10MB).`);
           hasError = true;
         }
 
         const sizeKb = (file.size / 1024).toFixed(1);
         const item = document.createElement('div');
         item.className = 'file-item';
-        item.innerHTML = `
-          <div class="file-item-name">
-            <span>${file.name}</span>
-          </div>
-          <span class="file-item-size">${sizeKb} KB</span>
-        `;
+        const nameWrap = document.createElement('div');
+        nameWrap.className = 'file-item-name';
+        const name = document.createElement('span');
+        name.textContent = file.name;
+        const size = document.createElement('span');
+        size.className = 'file-item-size';
+        size.textContent = `${sizeKb} KB`;
+        nameWrap.append(name);
+        item.append(nameWrap, size);
         fileList.appendChild(item);
       });
 
@@ -467,7 +478,8 @@
     }
 
     form.addEventListener('submit', () => {
-      submitBtn.innerText = 'Đang tải lên hồ sơ...';
+      const isEn = typeof getCurrentLang === 'function' ? (getCurrentLang() === 'en') : false;
+      submitBtn.innerText = isEn ? 'Uploading application...' : 'Đang tải lên hồ sơ...';
       submitBtn.disabled = true;
     });
 

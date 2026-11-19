@@ -25,14 +25,17 @@ from typing import Optional
 import bcrypt
 from cryptography.fernet import Fernet, InvalidToken
 from src.scoring.jd import JDParserBlocked, JDValidationError, normalize_jd_json, normalize_jd_text, validate_jd
+from .database import connect as connect_database
+from .file_storage import FileStorage
 from fastapi import BackgroundTasks, FastAPI, File, Form, Request, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 ROOT = Path(__file__).resolve().parents[2]
 RUNTIME = Path(os.getenv("CV_ANONYMIZER_RUNTIME_DIR", ROOT / "data" / "private"))
 _configured_db_path = os.getenv("DATABASE_PATH")
+DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
 _service_db_path = RUNTIME / "services" / "ui.sqlite3"
 _legacy_db_path = RUNTIME / "ui.sqlite3"
 DB_PATH = Path(_configured_db_path) if _configured_db_path else (
@@ -41,6 +44,7 @@ DB_PATH = Path(_configured_db_path) if _configured_db_path else (
 _service_upload_root = RUNTIME / "services" / "uploads"
 _legacy_upload_root = RUNTIME / "uploads"
 UPLOAD_ROOT = _legacy_upload_root if _legacy_upload_root.is_dir() and not _service_upload_root.exists() else _service_upload_root
+FILE_STORAGE = FileStorage()
 templates = Jinja2Templates(directory=str(Path(__file__).with_name("templates")))
 
 
@@ -145,11 +149,7 @@ def datetime_local_value(value: str | None) -> str:
 
 
 def db() -> sqlite3.Connection:
-    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(DB_PATH, timeout=30.0)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA journal_mode=WAL")
-    conn.execute("PRAGMA busy_timeout=30000")
+    conn = connect_database(DATABASE_URL or None, DB_PATH)
     conn.execute("create table if not exists recruiters (id text primary key, username text unique, password_hash text not null)")
     conn.execute("""create table if not exists sessions (
         id text primary key, recruiter_id text not null, created_at text not null,
@@ -347,6 +347,22 @@ def decrypt_contact(value: str | None) -> dict[str, str]:
 
 def cleanup_expired_uploads() -> None:
     """Apply the 14-day raw-upload retention rule on app startup and periodic schedule."""
+    if FILE_STORAGE.remote:
+        cutoff = (datetime.now(timezone.utc) - timedelta(days=14)).isoformat()
+        conn = db()
+        try:
+            expired = conn.execute(
+                "select id, path from submissions where created_at < ? and path like 's3://%'",
+                (cutoff,),
+            ).fetchall()
+            for row in expired:
+                try:
+                    FILE_STORAGE.delete(row["path"])
+                except Exception:
+                    continue
+        finally:
+            conn.close()
+        return
     if not UPLOAD_ROOT.exists():
         return
     cutoff = datetime.now(timezone.utc).timestamp() - timedelta(days=14).total_seconds()
@@ -370,6 +386,12 @@ def delete_runtime_artifacts(*path_values: str | None) -> None:
     runtime_root = RUNTIME.resolve()
     for value in path_values:
         if not value:
+            continue
+        if value.startswith("s3://"):
+            try:
+                FILE_STORAGE.delete(value)
+            except Exception:
+                continue
             continue
         try:
             artifact = Path(value).resolve()
@@ -737,7 +759,7 @@ def home(request: Request):
 
 @app.get("/jobs/open", response_class=HTMLResponse)
 def open_jobs(request: Request):
-    rows = db().execute("select * from jobs where visibility='public' and status='open' order by coalesce(last_opened_at, open_at) desc, rowid desc").fetchall()
+    rows = db().execute("select * from jobs where visibility='public' and status='open' order by coalesce(last_opened_at, open_at) desc, id desc").fetchall()
     now = datetime.now(timezone.utc)
     jobs_list = []
     for row in rows:
@@ -838,7 +860,7 @@ def jobs(request: Request):
     if not rid:
         return RedirectResponse("/recruiter/login", status_code=303)
     conn = db()
-    rows = conn.execute("select * from jobs where recruiter_id=? order by coalesce(last_opened_at, open_at) desc, rowid desc", (rid,)).fetchall()
+    rows = conn.execute("select * from jobs where recruiter_id=? order by coalesce(last_opened_at, open_at) desc, id desc", (rid,)).fetchall()
     rows = [
         {
             **dict(row),
@@ -1041,7 +1063,7 @@ def job_detail(request: Request, job_id: str):
     job = conn.execute("select * from jobs where id=? and recruiter_id=?", (job_id, rid)).fetchone()
     if job is None:
         return HTMLResponse("Not found", status_code=404)
-    submissions = conn.execute("select * from submissions where job_id=? and is_superseded=0 order by coalesce(score,-1) desc, rowid desc", (job_id,)).fetchall()
+    submissions = conn.execute("select * from submissions where job_id=? and is_superseded=0 order by coalesce(score,-1) desc, created_at desc, id desc", (job_id,)).fetchall()
     return templates.TemplateResponse(request=request, name="job.html", context=job_context(job, submissions))
 
 
@@ -1233,6 +1255,8 @@ async def submit_cv(
     conn = db()
     conn.execute("BEGIN IMMEDIATE")
     try:
+        if hasattr(conn, "lock_job"):
+            conn.lock_job(job_id)
         job = conn.execute("select * from jobs where id=?", (job_id,)).fetchone()
         if job is None:
             conn.execute("ROLLBACK")
@@ -1253,12 +1277,18 @@ async def submit_cv(
         candidate_links = []
         created_applications = []
         written_files: list[Path] = []
+        written_objects: list[str] = []
 
         def cleanup_written():
             for fpath in written_files:
                 try:
                     fpath.unlink(missing_ok=True)
                 except OSError:
+                    pass
+            for stored_object in written_objects:
+                try:
+                    FILE_STORAGE.delete(stored_object)
+                except Exception:
                     pass
 
         for orig_filename, suffix, data in validated_files:
@@ -1275,17 +1305,24 @@ async def submit_cv(
                 cleanup_written()
                 return HTMLResponse("Bạn đã nộp CV này rồi trong 24 giờ qua", status_code=409)
 
-            stored = target / f"{uuid.uuid4()}{suffix}"
             sid = str(uuid.uuid4())
+            stored = target / f"{sid}{suffix}"
             same_file = conn.execute("select 1 from submissions where file_sha256=? and email_hash<>? limit 1", (file_hash, email_hash)).fetchone()
             possible_duplicate = 1 if same_file else 0
             conn.execute("update submissions set is_superseded=1, updated_at=? where job_id=? and email_hash=? and file_sha256<>? and is_superseded=0", (now_iso(), job_id, email_hash, file_hash))
-            stored.write_bytes(data)
-            written_files.append(stored)
+            stored_ref = FILE_STORAGE.store_bytes(
+                data,
+                f"jobs/{job_id}/submissions/{sid}/raw{suffix}",
+                stored,
+            )
+            if FILE_STORAGE.remote:
+                written_objects.append(stored_ref)
+            else:
+                written_files.append(stored)
             contact_json = encrypt_contact({"name": contact_name, "email": contact_email, "phone": contact_phone})
             conn.execute(
                 "insert into submissions (id,job_id,filename,path,status,file_sha256,email_hash,contact_json,contact_consent,gemini_consent,jd_version_id,possible_duplicate,created_at,updated_at) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                (sid, job_id, orig_filename or stored.name, str(stored), "RECEIVED", file_hash, email_hash, contact_json, 1 if contact_consent == "on" else 0, 1, f"{job_id}:v{int(job['jd_version'] or 1)}", possible_duplicate, created, created),
+                (sid, job_id, orig_filename or stored.name, stored_ref, "RECEIVED", file_hash, email_hash, contact_json, 1 if contact_consent == "on" else 0, 1, f"{job_id}:v{int(job['jd_version'] or 1)}", possible_duplicate, created, created),
             )
             raw_token = secrets.token_urlsafe(32)
             conn.execute("insert into candidate_access_tokens (token_hash,submission_id,expires_at,created_at) values (?,?,?,?)", (token_hash(raw_token), sid, (datetime.now(timezone.utc) + timedelta(days=30)).isoformat(), created))
@@ -1305,7 +1342,7 @@ async def submit_cv(
         conn.close()
     from .pipeline_worker import process_submission
     for link in candidate_links:
-        background_tasks.add_task(process_submission, link["submission_id"], db_path=DB_PATH, runtime=RUNTIME)
+        background_tasks.add_task(process_submission, link["submission_id"], db_path=DATABASE_URL or DB_PATH, runtime=RUNTIME)
     return templates.TemplateResponse(
         request=request,
         name="submitted.html",
@@ -1393,6 +1430,17 @@ def view_anonymized_cv(request: Request, submission_id: str):
     ).fetchone()
     if row is None or not row["anonymized_path"]:
         return HTMLResponse("Anonymized CV is not available yet", status_code=404)
+    safe_name = f"cv-anonymized-{submission_id[:8]}.pdf"
+    if row["anonymized_path"].startswith("s3://"):
+        try:
+            body = FILE_STORAGE.read_bytes(row["anonymized_path"])
+        except Exception:
+            return HTMLResponse("Anonymized CV file is not available", status_code=404)
+        return Response(
+            content=body,
+            media_type="application/pdf",
+            headers={"Content-Disposition": f'inline; filename="{safe_name}"', "Cache-Control": "no-store"},
+        )
     artifact = Path(row["anonymized_path"]).resolve()
     permitted_root = (RUNTIME / "cv" / "anonymized").resolve()
     try:
@@ -1401,7 +1449,6 @@ def view_anonymized_cv(request: Request, submission_id: str):
         return HTMLResponse("Invalid anonymized CV path", status_code=404)
     if not artifact.is_file():
         return HTMLResponse("Anonymized CV file is not available", status_code=404)
-    safe_name = f"cv-anonymized-{submission_id[:8]}.pdf"
     return FileResponse(
         artifact,
         media_type="application/pdf",
@@ -1510,7 +1557,7 @@ def retry_submission(request: Request, submission_id: str, background_tasks: Bac
     conn.commit()
     if new_status in {"EXTRACTING", "SCORING"}:
         from .pipeline_worker import process_submission
-        background_tasks.add_task(process_submission, submission_id, db_path=DB_PATH, runtime=RUNTIME, start_at=new_status)
+        background_tasks.add_task(process_submission, submission_id, db_path=DATABASE_URL or DB_PATH, runtime=RUNTIME, start_at=new_status)
     return RedirectResponse(f"/candidates/{submission_id}", status_code=303)
 
 
@@ -1532,7 +1579,7 @@ def reprocess_submission(request: Request, submission_id: str, background_tasks:
         return HTMLResponse("Submission is already processing", status_code=409)
     if not bool(row["gemini_consent"]):
         return HTMLResponse("Gemini consent is required before reprocessing this submission", status_code=409)
-    if not row["anonymized_path"] or not Path(row["anonymized_path"]).is_file():
+    if not FILE_STORAGE.exists(row["anonymized_path"]):
         return HTMLResponse("Anonymized CV is unavailable for reprocessing", status_code=409)
     conn.execute(
         "update submissions set status='EXTRACTING',score=null,score_json=null,last_error=null,updated_at=? where id=?",
@@ -1545,7 +1592,7 @@ def reprocess_submission(request: Request, submission_id: str, background_tasks:
     background_tasks.add_task(
         process_submission,
         submission_id,
-        db_path=DB_PATH,
+        db_path=DATABASE_URL or DB_PATH,
         runtime=RUNTIME,
         start_at="EXTRACTING",
         force_extract=True,
@@ -2006,17 +2053,23 @@ def api_recruiter_reveal_contact(request: Request, application_id: str, reason: 
 # --- LLM EVALUATION LAB ROUTES ---
 @app.get("/evaluation-lab", response_class=HTMLResponse)
 def evaluation_lab_page(request: Request):
+    if not recruiter_id(request):
+        return RedirectResponse("/recruiter/login", status_code=303)
     return templates.TemplateResponse(request=request, name="evaluation_lab.html", context={})
 
 
 @app.get("/api/evaluation-lab/samples")
-def api_evaluation_lab_samples():
+def api_evaluation_lab_samples(request: Request):
+    if not recruiter_id(request):
+        return JSONResponse({"error": "UNAUTHORIZED"}, status_code=401)
     from src.ui.llm_evaluator import get_available_samples
     return JSONResponse(get_available_samples())
 
 
 @app.post("/api/evaluation-lab/evaluate")
 async def api_evaluation_lab_evaluate(request: Request):
+    if not recruiter_id(request):
+        return JSONResponse({"error": "UNAUTHORIZED"}, status_code=401)
     from src.ui.llm_evaluator import evaluate_all_selected
     try:
         payload = await request.json()
@@ -2049,6 +2102,8 @@ async def api_evaluation_lab_evaluate(request: Request):
 
 @app.post("/api/evaluation-lab/batch-evaluate")
 async def api_evaluation_lab_batch_evaluate(request: Request):
+    if not recruiter_id(request):
+        return JSONResponse({"error": "UNAUTHORIZED"}, status_code=401)
     from src.ui.llm_evaluator import run_saved_evaluation_batch
     try:
         payload = await request.json()
@@ -2075,13 +2130,17 @@ async def api_evaluation_lab_batch_evaluate(request: Request):
 
 
 @app.get("/api/evaluation-lab/history")
-def api_evaluation_lab_history():
+def api_evaluation_lab_history(request: Request):
+    if not recruiter_id(request):
+        return JSONResponse({"error": "UNAUTHORIZED"}, status_code=401)
     from src.ui.llm_evaluator import list_saved_evaluation_batches
     return JSONResponse({"batches": list_saved_evaluation_batches()})
 
 
 @app.get("/api/evaluation-lab/history/{batch_id}")
-def api_evaluation_lab_history_detail(batch_id: str):
+def api_evaluation_lab_history_detail(request: Request, batch_id: str):
+    if not recruiter_id(request):
+        return JSONResponse({"error": "UNAUTHORIZED"}, status_code=401)
     from src.ui.llm_evaluator import load_saved_evaluation_batch
     try:
         return JSONResponse({"batch": load_saved_evaluation_batch(batch_id)})

@@ -264,16 +264,17 @@
     .subslide-viewport:active {
       cursor: grabbing;
     }
-    /* Nút mũi tên lướt trái phải (< và >) dời ra hẳn ngoài lề khung nội dung */
+    /* Nút điều hướng slide con, đặt ngoài lề khung nội dung */
     .subslide-arrow-btn {
       all: unset;
       box-sizing: border-box;
       position: absolute;
       top: 50%;
       transform: translateY(-50%);
-      width: 44px;
-      height: 44px;
-      border-radius: 50%;
+      min-width: 72px;
+      height: 40px;
+      padding: 0 12px;
+      border-radius: 8px;
       background: #ffffff;
       border: 1.5px solid #818cf8;
       color: #3730a3;
@@ -285,12 +286,14 @@
       box-shadow: 0 4px 14px rgba(15, 23, 42, 0.16), 0 1px 3px rgba(15, 23, 42, 0.08);
       transition: all 0.22s cubic-bezier(0.25, 1, 0.5, 1);
       user-select: none;
+      font-size: 12px;
+      font-weight: 750;
     }
     .subslide-arrow-btn:hover {
       background: #4338ca;
       border-color: #4338ca;
       color: #ffffff;
-      transform: translateY(-50%) scale(1.08);
+      transform: translateY(-50%) scale(1.03);
       box-shadow: 0 8px 24px rgba(67, 56, 202, 0.32);
     }
     .subslide-arrow-btn:focus-visible { outline: 3px solid rgba(14,165,233,.5); outline-offset: 3px; }
@@ -306,11 +309,6 @@
     }
     .subslide-arrow-next {
       right: -58px;
-    }
-    .subslide-arrow-btn svg {
-      width: 22px;
-      height: 22px;
-      stroke-width: 2.6;
     }
     @media (max-width: 1320px) {
       .subslide-arrow-prev {
@@ -1052,6 +1050,9 @@
       border-color: #a5b4fc;
       background: #fafbff;
       transition: all 0.2s cubic-bezier(0.25, 1, 0.5, 1);
+      font: inherit;
+      color: inherit;
+      appearance: none;
     }
 
     .data-stat-card.stat-interactive:hover {
@@ -1862,12 +1863,20 @@
       cursor: pointer;
       border-color: #a5b4fc;
       background: #ffffff;
+      font: inherit;
+      appearance: none;
     }
 
     .arch-pipe-node.clickable:hover {
       border-color: #4338ca;
       box-shadow: 0 4px 12px rgba(67, 56, 202, 0.15);
       background: #fafbff;
+    }
+
+    .arch-pipe-node.clickable:focus-visible,
+    .data-stat-card.stat-interactive:focus-visible {
+      outline: 3px solid rgba(79, 70, 229, 0.38);
+      outline-offset: 3px;
     }
 
     .arch-pipe-top {
@@ -2616,13 +2625,13 @@
         </div>
 
         <div class="subslide-outer-wrap">
-          <!-- Nút bấm < dời ra hẳn ngoài lề bên trái -->
+          <!-- Nút quay về slide trước -->
           <button type="button" class="subslide-arrow-btn subslide-arrow-prev hidden" onclick="prevSubSlide('system')" aria-label="Chuyển sang trái" title="Chuyển sang trái">
-            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
+            Trước
           </button>
-          <!-- Nút bấm > dời ra hẳn ngoài lề bên phải -->
+          <!-- Nút chuyển sang slide sau -->
           <button type="button" class="subslide-arrow-btn subslide-arrow-next" onclick="nextSubSlide('system')" aria-label="Chuyển sang phải" title="Chuyển sang phải">
-            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
+            Sau
           </button>
 
           <div class="subslide-viewport" id="viewport-system">
@@ -2761,14 +2770,14 @@
                       </div>
 
                       <!-- BƯỚC 02 (CLICKABLE -> 3.2) -->
-                      <div class="arch-pipe-node clickable" onclick="goToSubSlide('system', 1)" title="Bấm để xem chi tiết Khối 2: Khử nhận dạng CV (Slide 3.2)">
+                      <button type="button" class="arch-pipe-node clickable" onclick="goToSubSlide('system', 1)" title="Bấm để xem chi tiết Khối 2: Khử nhận dạng CV (Slide 3.2)">
                         <div class="arch-pipe-top">
                           <span class="arch-pipe-num">02</span>
                           <span class="arch-pipe-slide-pill">Slide 3.2</span>
                         </div>
                         <strong class="arch-pipe-name">Khử Nhận Dạng CV</strong>
                         <p class="arch-pipe-desc">Khử nhận dạng bằng rules và VN Name Detector.</p>
-                      </div>
+                      </button>
 
                       <!-- MŨI TÊN 02 -> 03 -->
                       <div class="arch-pipe-arrow">
@@ -2779,14 +2788,14 @@
                       </div>
 
                       <!-- BƯỚC 03 (CLICKABLE -> 3.3) -->
-                      <div class="arch-pipe-node clickable" onclick="goToSubSlide('system', 2)" title="Bấm để xem chi tiết Khối 3: Trích xuất JSON (Slide 3.3)">
+                      <button type="button" class="arch-pipe-node clickable" onclick="goToSubSlide('system', 2)" title="Bấm để xem chi tiết Khối 3: Trích xuất JSON (Slide 3.3)">
                         <div class="arch-pipe-top">
                           <span class="arch-pipe-num">03</span>
                           <span class="arch-pipe-slide-pill">Slide 3.3</span>
                         </div>
                         <strong class="arch-pipe-name">Trích Xuất JSON</strong>
                         <p class="arch-pipe-desc">PyMuPDF, rules, Gemini tùy chọn và validation.</p>
-                      </div>
+                      </button>
 
                       <!-- MŨI TÊN 03 -> 04 -->
                       <div class="arch-pipe-arrow">
@@ -2797,14 +2806,14 @@
                       </div>
 
                       <!-- BƯỚC 04 (CLICKABLE -> 3.4) -->
-                      <div class="arch-pipe-node clickable" onclick="goToSubSlide('system', 3)" title="Bấm để xem chi tiết Khối 4: So sánh & Xếp hạng (Slide 3.4)">
+                      <button type="button" class="arch-pipe-node clickable" onclick="goToSubSlide('system', 3)" title="Bấm để xem chi tiết Khối 4: So sánh & Xếp hạng (Slide 3.4)">
                         <div class="arch-pipe-top">
                           <span class="arch-pipe-num">04</span>
                           <span class="arch-pipe-slide-pill">Slide 3.4</span>
                         </div>
                         <strong class="arch-pipe-name">Chấm & Xếp Hạng</strong>
                         <p class="arch-pipe-desc">Đối chiếu JD và lưu bằng chứng.</p>
-                      </div>
+                      </button>
 
                       <!-- MŨI TÊN 04 -> KẾT QUẢ -->
                       <div class="arch-pipe-arrow">
@@ -3152,13 +3161,13 @@
         </div>
 
         <div class="subslide-outer-wrap">
-          <!-- Nút bấm < dời ra hẳn ngoài lề bên trái -->
+          <!-- Nút quay về slide trước -->
           <button type="button" class="subslide-arrow-btn subslide-arrow-prev hidden" onclick="prevSubSlide('dataset')" aria-label="Chuyển sang trái" title="Chuyển sang trái">
-            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
+            Trước
           </button>
-          <!-- Nút bấm > dời ra hẳn ngoài lề bên phải -->
+          <!-- Nút chuyển sang slide sau -->
           <button type="button" class="subslide-arrow-btn subslide-arrow-next" onclick="nextSubSlide('dataset')" aria-label="Chuyển sang phải" title="Chuyển sang phải">
-            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
+            Sau
           </button>
 
           <div class="subslide-viewport" id="viewport-dataset">
@@ -3268,11 +3277,11 @@
                     <!-- 2. HIỂN THỊ SỐ LƯỢNG CV, JD, THANG CHẤM Ở DƯỚI CĂN CỨ PHÁP LÝ -->
                     <div class="data-stats-row-full">
                       <!-- Ô 15 CV: BẤM TRỰC TIẾP CHUYỂN SANG TRANG 4.2 BÊN PHẢI -->
-                      <div class="data-stat-card stat-interactive" id="btn-view-cv-sample" onclick="goToSubSlide('dataset', 1)" role="button" tabindex="0" title="Bấm để xem trực tiếp tờ CV mẫu đã khử nhận dạng ở trang bên phải">
+                      <button type="button" class="data-stat-card stat-interactive" id="btn-view-cv-sample" onclick="goToSubSlide('dataset', 1)" title="Bấm để xem trực tiếp tờ CV mẫu đã khử nhận dạng ở trang bên phải">
                         <span class="data-stat-card-num">15</span>
                         <span class="data-stat-card-label">CV đã khử nhận dạng (Tạm thời)</span>
                         <span class="data-stat-card-badge">Bấm xem tờ CV mẫu</span>
-                      </div>
+                      </button>
                       <!-- Ô 03 JD -->
                       <div class="data-stat-card">
                         <span class="data-stat-card-num">03</span>
@@ -3496,13 +3505,13 @@
         </div>
 
         <div class="subslide-outer-wrap">
-          <!-- Nút bấm < dời ra hẳn ngoài lề bên trái -->
+          <!-- Nút quay về slide trước -->
           <button type="button" class="subslide-arrow-btn subslide-arrow-prev hidden" onclick="prevSubSlide('evaluation')" aria-label="Chuyển sang trái" title="Chuyển sang trái">
-            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
+            Trước
           </button>
-          <!-- Nút bấm > dời ra hẳn ngoài lề bên phải -->
+          <!-- Nút chuyển sang slide sau -->
           <button type="button" class="subslide-arrow-btn subslide-arrow-next" onclick="nextSubSlide('evaluation')" aria-label="Chuyển sang phải" title="Chuyển sang phải">
-            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
+            Sau
           </button>
 
           <div class="subslide-viewport" id="viewport-evaluation">
@@ -4121,21 +4130,6 @@
           }
         }
         return idx;
-      }
-
-            // Tương tác bấm vào ô 15 CV đã khử nhận dạng để chuyển sang trang 4.2
-      const cvSampleCard = document.getElementById('btn-view-cv-sample');
-      if (cvSampleCard) {
-        cvSampleCard.addEventListener('click', function(e) {
-          e.preventDefault();
-          goToSubSlide('dataset', 1);
-        });
-        cvSampleCard.addEventListener('keydown', function(e) {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            goToSubSlide('dataset', 1);
-          }
-        });
       }
 
       window.addEventListener('keydown', function(e) {

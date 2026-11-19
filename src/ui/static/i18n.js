@@ -13,8 +13,15 @@ function applyDynamicElements(lang) {
   const isEn = lang === 'en';
   const prefix = isEn ? 'Candidate #' : 'Ứng viên #';
 
-  // 1. Cập nhật tất cả các element tiêu đề ứng viên (Candidate #id / Ứng viên #id)
-  document.querySelectorAll('[data-i18n-candidate-id], .candidate-header-title, .candidate-name-row strong').forEach(el => {
+  // 1. Cập nhật tất cả các element tiêu đề ứng viên (Candidate #id / Ứng viên #id) và hồ sơ đã nộp
+  document.querySelectorAll('[data-i18n-candidate-id], .candidate-header-title, .candidate-name-row strong, .application-card-title').forEach(el => {
+    if (el.classList.contains('application-card-title')) {
+      const sid = el.getAttribute('data-submission-id') || (el.textContent.match(/#[a-f0-9]{6,8}/i) ? el.textContent.match(/#[a-f0-9]{6,8}/i)[0].replace('#', '') : '');
+      if (sid) {
+        el.textContent = (isEn ? 'Application #' : 'Hồ sơ #') + sid;
+      }
+      return;
+    }
     const cid = el.getAttribute('data-i18n-candidate-id')
       || (document.body && document.body.dataset && document.body.dataset.submissionId ? document.body.dataset.submissionId.slice(0, 8) : '')
       || (el.textContent.match(/#[a-f0-9]{6,8}/i) ? el.textContent.match(/#[a-f0-9]{6,8}/i)[0].replace('#', '') : '');
@@ -75,7 +82,11 @@ async function setLanguage(lang) {
   document.querySelectorAll('[data-i18n]').forEach(el => {
     const key = el.getAttribute('data-i18n');
     if (dict[key] !== undefined) {
-      el.innerHTML = dict[key];
+      if (el.tagName === 'TITLE') {
+        document.title = dict[key];
+      } else {
+        el.innerHTML = dict[key];
+      }
     }
   });
 

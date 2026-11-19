@@ -10,8 +10,12 @@ import json
 import sqlite3
 import shutil
 import sys
+import os
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
+from .database import connect as connect_database
+from .file_storage import FileStorage
 
 EXTRACTION_READER = "layout-gemini"
 
@@ -47,11 +51,11 @@ def close_job_if_qualified(conn, job_id: str) -> bool:
         return False
     if qualified < job["qualified_target"]:
         return False
-    conn.execute(
+    updated = conn.execute(
         "update jobs set status='closed',updated_at=? where id=? and status='open'",
         (_now(), job_id),
     )
-    return conn.execute("select changes()").fetchone()[0] == 1
+    return updated.rowcount == 1
 
 
 def _set_status(conn, submission_id: str, status: str, *, error: str | None = None) -> None:
@@ -94,24 +98,38 @@ def _remove_artifacts(*paths: Path) -> None:
 def process_submission(
     submission_id: str,
     *,
-    db_path: Path,
+    db_path: Path | str,
     runtime: Path,
     start_at: str = "ANONYMIZING",
     force_extract: bool = False,
 ) -> None:
     """Process one submission synchronously in a background task."""
-    import sqlite3
-
-    conn = sqlite3.connect(db_path)
-    conn.row_factory = sqlite3.Row
+    database_url = os.getenv("DATABASE_URL", "").strip()
+    if database_url and str(db_path) == database_url:
+        conn = connect_database(database_url, None)
+    else:
+        conn = connect_database(None, db_path)
     row = _load_row(conn, submission_id)
     if row is None:
         conn.close()
         return
-    source = Path(row["path"])
-    anonymized = runtime / "cv" / "anonymized" / f"{submission_id}.pdf"
-    extracted = runtime / "cv" / "extracted" / f"{submission_id}.json"
+    storage = FileStorage()
+    temporary_root: Path | None = None
+    if storage.remote:
+        temporary_root = Path(tempfile.mkdtemp(prefix="cv-anonymizer-"))
+        work_root = temporary_root
+    else:
+        work_root = runtime
+    source = Path(row["path"]) if not storage.remote else work_root / "raw" / f"{submission_id}{Path(row['filename']).suffix}"
+    anonymized = (work_root / "cv" / "anonymized" / f"{submission_id}.pdf") if not storage.remote else work_root / "anonymized.pdf"
+    extracted = (work_root / "cv" / "extracted" / f"{submission_id}.json") if not storage.remote else work_root / "extracted.json"
+    anonymized_ref = row["anonymized_path"] if "anonymized_path" in row.keys() else None
     try:
+        if storage.remote:
+            if start_at == "ANONYMIZING":
+                storage.materialize(row["path"], source)
+            if start_at == "EXTRACTING" and anonymized_ref:
+                storage.materialize(anonymized_ref, anonymized)
         if start_at == "ANONYMIZING":
             _set_status(conn, submission_id, "ANONYMIZING")
         if start_at == "ANONYMIZING":
@@ -151,18 +169,33 @@ def process_submission(
                 "and outbound_processing=1 order by updated_at desc limit 1",
                 (row["file_sha256"], submission_id, EXTRACTION_READER),
             ).fetchone()
-            if cached and Path(cached["anonymized_path"] or "").is_file() and Path(cached["extracted_path"] or "").is_file():
-                shutil.copy2(cached["anonymized_path"], anonymized)
+            cached_anonymized = None
+            cached_extracted = None
+            if cached:
+                try:
+                    cached_anonymized = storage.materialize(
+                        cached["anonymized_path"], work_root / "cache-anonymized.pdf"
+                    )
+                    cached_extracted = storage.materialize(
+                        cached["extracted_path"], work_root / "cache-extracted.json"
+                    )
+                except Exception:
+                    cached_anonymized = cached_extracted = None
+            if cached_anonymized and cached_extracted:
+                anonymized.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(cached_anonymized, anonymized)
+                shutil.copy2(cached_extracted, extracted)
                 if not _submission_exists(conn, submission_id):
                     _remove_artifacts(anonymized, extracted)
                     return
-                conn.execute("update submissions set anonymized_path=?,updated_at=? where id=?", (str(anonymized), _now(), submission_id))
+                anonymized_ref = storage.store_file(anonymized, f"jobs/{row['job_id']}/submissions/{submission_id}/anonymized.pdf")
+                conn.execute("update submissions set anonymized_path=?,updated_at=? where id=?", (anonymized_ref, _now(), submission_id))
                 conn.commit()
             else:
                 source_pdf = source
                 converted_pdf: Path | None = None
                 if source.suffix.lower() == ".docx":
-                    source_pdf = runtime / "cv" / "converted" / f"{submission_id}.pdf"
+                    source_pdf = work_root / "cv" / "converted" / f"{submission_id}.pdf"
                     converted_pdf = source_pdf
                     converted_pdf.parent.mkdir(parents=True, exist_ok=True)
                     converted_pdf.unlink(missing_ok=True)
@@ -174,14 +207,15 @@ def process_submission(
                 if source_pdf.suffix.lower() != ".pdf":
                     raise RuntimeError("UNSUPPORTED_SOURCE_FORMAT")
                 try:
-                    create_anonymized_pdf(source_pdf, anonymized, load_policy(), allowed_root=runtime)
+                    create_anonymized_pdf(source_pdf, anonymized, load_policy(), allowed_root=work_root)
                 finally:
                     if converted_pdf is not None:
                         converted_pdf.unlink(missing_ok=True)
                 if not _submission_exists(conn, submission_id):
                     _remove_artifacts(anonymized, extracted)
                     return
-                conn.execute("update submissions set anonymized_path=?,updated_at=? where id=?", (str(anonymized), _now(), submission_id))
+                anonymized_ref = storage.store_file(anonymized, f"jobs/{row['job_id']}/submissions/{submission_id}/anonymized.pdf")
+                conn.execute("update submissions set anonymized_path=?,updated_at=? where id=?", (anonymized_ref, _now(), submission_id))
                 conn.commit()
             _set_status(conn, submission_id, "ANONYMIZED")
 
@@ -208,8 +242,16 @@ def process_submission(
                 "and outbound_processing=1 order by updated_at desc limit 1",
                 (row["file_sha256"], submission_id, EXTRACTION_READER),
             ).fetchone()
-            if cached and Path(cached["extracted_path"] or "").is_file():
-                payload = json.loads(Path(cached["extracted_path"]).read_text(encoding="utf-8"))
+            cached_payload_path = None
+            if cached:
+                try:
+                    cached_payload_path = storage.materialize(
+                        cached["extracted_path"], work_root / "cache-extracted.json"
+                    )
+                except Exception:
+                    cached_payload_path = None
+            if cached_payload_path:
+                payload = json.loads(cached_payload_path.read_text(encoding="utf-8"))
             else:
                 # Stage 01 stays local. Only the already anonymized text and its
                 # coordinate-backed evidence are passed to Gemini in Stage 02.
@@ -245,9 +287,10 @@ def process_submission(
                 return
             extracted.parent.mkdir(parents=True, exist_ok=True)
             extracted.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+            extracted_ref = storage.store_file(extracted, f"jobs/{row['job_id']}/submissions/{submission_id}/extracted.json")
             conn.execute(
                 "update submissions set extracted_json=?,extracted_path=?,extraction_reader=?,outbound_processing=1,updated_at=? where id=?",
-                (json.dumps(payload, ensure_ascii=False), str(extracted), EXTRACTION_READER, _now(), submission_id),
+                (json.dumps(payload, ensure_ascii=False), extracted_ref, EXTRACTION_READER, _now(), submission_id),
             )
             conn.commit()
             _set_status(conn, submission_id, "EXTRACTED")
@@ -293,3 +336,5 @@ def process_submission(
         _set_status(conn, submission_id, failed_status, error=str(exc))
     finally:
         conn.close()
+        if temporary_root:
+            shutil.rmtree(temporary_root, ignore_errors=True)
