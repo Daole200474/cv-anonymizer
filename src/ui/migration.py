@@ -219,12 +219,14 @@ def migrate_rows(
     """Copy records and referenced artifacts; rollback rows and new objects on failure."""
     uploaded_refs: list[str] = []
     copied_counts: dict[str, int] = {}
+    current_table = "initialization"
     import tempfile
 
     try:
         with tempfile.TemporaryDirectory(prefix="cv-migration-") as temp_dir:
             temp_root = Path(temp_dir)
             for table in TABLE_ORDER:
+                current_table = table
                 expected_count = plan.source_counts.get(table)
                 if expected_count is None:
                     continue
@@ -277,7 +279,7 @@ def migrate_rows(
                     raise MigrationError("ROW_COUNT_MISMATCH")
         destination.commit()
         return copied_counts
-    except Exception:
+    except Exception as exc:
         try:
             destination.execute("ROLLBACK")
         except Exception:
@@ -287,4 +289,11 @@ def migrate_rows(
                 storage.delete(stored_ref)
             except Exception:
                 pass
-        raise
+        if isinstance(exc, MigrationError):
+            raise
+        sqlstate = getattr(exc, "sqlstate", None)
+        state_suffix = f":{sqlstate}" if isinstance(sqlstate, str) and sqlstate else ""
+        error_name = type(exc).__name__
+        raise MigrationError(
+            f"MIGRATION_WRITE_FAILED:{current_table}:{error_name}{state_suffix}"
+        ) from exc
