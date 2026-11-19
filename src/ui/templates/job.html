@@ -161,7 +161,7 @@
 
         {% if jd.validation_error %}
         <div class="notice" style="background:#fef2f2;border-color:#fecaca;color:#991b1b;margin-bottom:14px">
-          <strong>Lỗi chuẩn hóa JD:</strong> {{ jd.validation_error }}
+          <strong data-i18n="job_error_jd_validation">Lỗi chuẩn hóa JD:</strong> {{ jd.validation_error }}
         </div>
         {% endif %}
 
@@ -172,7 +172,7 @@
         {% endif %}
 
         {% if jd.validation_status == 'valid' and not job.jd_confirmed %}
-        <div class="notice" style="margin-bottom:14px">Hãy kiểm tra JSON chuẩn hóa trước khi đăng job.</div>
+        <div class="notice" style="margin-bottom:14px" data-i18n="job_edit_notice_json">Hãy kiểm tra JSON chuẩn hóa trước khi đăng job.</div>
         <form method="post" action="/jobs/{{ job.id }}/confirm-jd" style="margin-bottom:14px">
           <button class="btn primary" type="submit" data-i18n="job_confirm_jd">Xác nhận JD đã chuẩn hóa</button>
         </form>
@@ -216,13 +216,13 @@
         <div id="jd-view-advanced" style="display:none">
           <form id="job-advanced-settings" method="post" action="/jobs/{{ job.id }}/edit" class="job-advanced-form">
             <input type="hidden" name="version" value="{{ job.version or 1 }}">
-            <div class="field"><label for="advanced-job-title">Tên vị trí</label><input id="advanced-job-title" name="title" value="{{ job.title }}" required></div>
-            <div class="field"><label for="advanced-job-description">Mô tả hiển thị cho ứng viên</label><textarea id="advanced-job-description" name="description">{{ job_display_description }}</textarea></div>
+            <div class="field"><label for="advanced-job-title" data-i18n="job_field_title">Tên vị trí</label><input id="advanced-job-title" name="title" value="{{ job.title }}" required></div>
+            <div class="field"><label for="advanced-job-description" data-i18n="job_field_desc">Mô tả hiển thị cho ứng viên</label><textarea id="advanced-job-description" name="description">{{ job_display_description }}</textarea></div>
             {% if jd.source_type == 'structured' %}
-            <h3>Yêu cầu theo từng trường</h3>
+            <h3 data-i18n="job_section_field_reqs">Yêu cầu theo từng trường</h3>
             {% set experience_parts = experience_duration_parts(jd.fields.min_years_experience) %}
             <div class="split">
-              <div class="field"><label for="advanced-job-role">Vị trí chuyên môn</label><input id="advanced-job-role" name="role" value="{{ jd.fields.role or '' }}"></div>
+              <div class="field"><label for="advanced-job-role" data-i18n="job_field_role">Vị trí chuyên môn</label><input id="advanced-job-role" name="role" value="{{ jd.fields.role or '' }}"></div>
               <div class="field">
                 <p class="experience-duration-title" data-i18n="f_exp_label">Kinh nghiệm tối thiểu</p>
                 <input type="hidden" name="min_years_experience" data-experience-value>
@@ -239,28 +239,28 @@
                 <small class="muted" data-i18n="f_exp_help">Ví dụ: chọn 2 năm và 5 tháng. Để 0 năm, 0 tháng nếu JD không yêu cầu kinh nghiệm.</small>
               </div>
             </div>
-            <div class="split"><div class="field"><label for="advanced-job-skills">Kỹ năng chuyên môn</label><input id="advanced-job-skills" name="skills" value="{{ jd.fields.skills|join(', ') }}"></div><div class="field"><label for="advanced-job-tools">Công cụ và công nghệ</label><input id="advanced-job-tools" name="tools" value="{{ jd.fields.tools|join(', ') }}"></div></div>
-            <div class="split"><div class="field"><label for="advanced-job-education">Học vấn</label><input id="advanced-job-education" name="education" value="{{ jd.fields.education|join(', ') }}"></div><div class="field"><label for="advanced-job-certifications">Chứng chỉ</label><input id="advanced-job-certifications" name="certifications" value="{{ jd.fields.certifications|join(', ') }}"></div></div>
-            <div class="field"><label for="advanced-job-languages">Ngoại ngữ</label><input id="advanced-job-languages" name="languages" value="{{ jd.fields.languages|join(', ') }}"></div>
+            <div class="split"><div class="field"><label for="advanced-job-skills" data-i18n="weight_axis_skills">Kỹ năng chuyên môn</label><input id="advanced-job-skills" name="skills" value="{{ jd.fields.skills|join(', ') }}"></div><div class="field"><label for="advanced-job-tools" data-i18n="weight_axis_tools">Công cụ và công nghệ</label><input id="advanced-job-tools" name="tools" value="{{ jd.fields.tools|join(', ') }}"></div></div>
+            <div class="split"><div class="field"><label for="advanced-job-education" data-i18n="cat_education">Học vấn</label><input id="advanced-job-education" name="education" value="{{ jd.fields.education|join(', ') }}"></div><div class="field"><label for="advanced-job-certifications" data-i18n="cat_certifications">Chứng chỉ</label><input id="advanced-job-certifications" name="certifications" value="{{ jd.fields.certifications|join(', ') }}"></div></div>
+            <div class="field"><label for="advanced-job-languages" data-i18n="cat_languages">Ngoại ngữ</label><input id="advanced-job-languages" name="languages" value="{{ jd.fields.languages|join(', ') }}"></div>
             {% else %}
-            <div class="field"><label for="advanced-job-jd-text">Nội dung JD gốc</label><textarea id="advanced-job-jd-text" name="jd_text">{{ jd.raw_text or '' }}</textarea><small class="muted">Khi lưu nội dung JD, hệ thống sẽ chuẩn hóa và kiểm tra lại.</small></div>
+            <div class="field"><label for="advanced-job-jd-text" data-i18n="job_field_raw_jd">Nội dung JD gốc</label><textarea id="advanced-job-jd-text" name="jd_text">{{ jd.raw_text or '' }}</textarea><small class="muted" data-i18n="job_field_raw_jd_help">Khi lưu nội dung JD, hệ thống sẽ chuẩn hóa và kiểm tra lại.</small></div>
             {% endif %}
             {% set weights = jd.normalized.weights if jd.normalized and jd.normalized.weights else default_weights %}
-            <p class="muted">Thay đổi tỷ trọng chỉ áp dụng cho CV nộp sau khi lưu. Hồ sơ đã chấm giữ nguyên điểm và phiên bản JD trước đó.</p>
+            <p class="muted" data-i18n="job_weights_apply_note">Thay đổi tỷ trọng chỉ áp dụng cho CV nộp sau khi lưu. Hồ sơ đã chấm giữ nguyên điểm và phiên bản JD trước đó.</p>
             {{ jd_weight_editor(weights) }}
             <section class="intake-config-panel" aria-labelledby="advanced-intake-title">
               <div class="intake-config-heading">
-                <h3 id="advanced-intake-title">Cài đặt nhận CV</h3>
-                <p>Thiết lập thời gian nhận hồ sơ, giới hạn số lượng và điều kiện tự động dừng tuyển.</p>
+                <h3 id="advanced-intake-title" data-i18n="intake_title">Cài đặt nhận CV</h3>
+                <p data-i18n="intake_subtitle">Thiết lập thời gian nhận hồ sơ, giới hạn số lượng và điều kiện tự động dừng tuyển.</p>
               </div>
               <div class="intake-settings-grid">
-                <div class="field"><label for="advanced-open-at">Bắt đầu nhận CV</label><input id="advanced-open-at" name="open_at" type="datetime-local" value="{{ datetime_local_value(job.open_at) }}"></div>
-                <div class="field"><label for="advanced-close-at">Hạn nộp CV</label><input id="advanced-close-at" name="close_at" type="datetime-local" value="{{ datetime_local_value(job.close_at) }}"></div>
-                <div class="field"><label for="advanced-max-submissions">Số CV tối đa</label><input id="advanced-max-submissions" name="max_submissions" type="number" min="1" max="100" value="{{ job.max_submissions or '' }}"><small class="muted">Tối đa 100 CV cho mỗi job.</small></div>
-                <div class="field"><label for="advanced-qualified-target">Số CV đạt để tự đóng</label><input id="advanced-qualified-target" name="qualified_target" type="number" min="1" placeholder="Ví dụ: 10 (để trống nếu không giới hạn)" value="{{ job.qualified_target or '' }}"></div>
+                <div class="field"><label for="advanced-open-at" data-i18n="intake_open_at">Bắt đầu nhận CV</label><input id="advanced-open-at" name="open_at" type="datetime-local" value="{{ datetime_local_value(job.open_at) }}"></div>
+                <div class="field"><label for="advanced-close-at" data-i18n="intake_close_at">Hạn nộp CV</label><input id="advanced-close-at" name="close_at" type="datetime-local" value="{{ datetime_local_value(job.close_at) }}"></div>
+                <div class="field"><label for="advanced-max-submissions" data-i18n="intake_max_sub">Số CV tối đa</label><input id="advanced-max-submissions" name="max_submissions" type="number" min="1" max="100" value="{{ job.max_submissions or '' }}"><small class="muted" data-i18n="intake_max_sub_hint">Tối đa 100 CV cho mỗi job.</small></div>
+                <div class="field"><label for="advanced-qualified-target" data-i18n="intake_qual_target">Số CV đạt để tự đóng</label><input id="advanced-qualified-target" name="qualified_target" type="number" min="1" placeholder="Ví dụ: 10 (để trống nếu không giới hạn)" data-i18n-placeholder="intake_qual_target_ph" value="{{ job.qualified_target or '' }}"></div>
               </div>
             </section>
-            <button class="btn primary intake-save-button" type="submit">Lưu cấu hình Job</button>
+            <button class="btn primary intake-save-button" type="submit" data-i18n="intake_btn_save">Lưu cấu hình Job</button>
           </form>
         </div>
       </div>
@@ -293,13 +293,14 @@
         </button>
       </div>
       <div class="candidate-sort-controls">
-        <label for="custom-period-trigger" data-i18n="job_period_label">Thời gian nộp</label>
+        <span id="candidate-period-label" data-i18n="job_period_label">Thời gian nộp</span>
         <div class="custom-period-dropdown" id="custom-period-dropdown">
           <button type="button"
                   class="custom-period-trigger"
                   id="custom-period-trigger"
                   aria-haspopup="listbox"
                   aria-expanded="false"
+                  aria-labelledby="candidate-period-label custom-period-current"
                   aria-label="Lọc ứng viên theo thời gian nộp">
             <span class="period-label" id="custom-period-current" data-i18n="job_period_all">Mọi lúc</span>
             <span class="period-chevron" aria-hidden="true">
@@ -382,7 +383,7 @@
         </div>
         {% else %}
         <div class="empty-state" style="text-align:center;padding:48px 20px;background:#f8fafc;border:1px dashed #cbd5e1;border-radius:12px;margin-top:14px">
-          <div style="font-size:18px;margin-bottom:12px;color:#64748b">HỒ SƠ</div>
+          <div style="font-size:18px;margin-bottom:12px;color:#64748b" data-i18n="job_empty_title_eyebrow">HỒ SƠ</div>
           <h3 style="font-size:18px;color:#1e293b;margin-bottom:6px" data-i18n="job_empty_title">Chưa có hồ sơ nào nộp cho vị trí này</h3>
           <p class="muted" style="max-width:480px;margin:0 auto 18px;font-size:14px;line-height:1.5" data-i18n="job_empty_desc">
             Sao chép liên kết ứng tuyển công khai và gửi cho ứng viên để bắt đầu thu thập hồ sơ ẩn danh.
@@ -403,13 +404,13 @@
       <!-- PHÂN TRANG ỨNG VIÊN (TỐI ĐA 8 ỨNG VIÊN MỖI TRANG) -->
       <div class="pagination-bar" id="candidate-pagination" style="display:none;margin-top:20px">
         <button type="button" class="btn light btn-page-nav" id="btn-cand-prev" disabled>
-          &larr; <span data-i18n="page_prev">Trước</span>
+          <span data-i18n="page_prev">Trước</span>
         </button>
         <div class="page-indicator">
           <span data-i18n="page_label">Trang</span> <strong id="cand-cur-page">1</strong> / <span id="cand-total-pages">1</span>
         </div>
         <button type="button" class="btn light btn-page-nav" id="btn-cand-next">
-          <span data-i18n="page_next">Sau</span> &rarr;
+          <span data-i18n="page_next">Sau</span>
         </button>
       </div>
     </div>
@@ -418,7 +419,7 @@
   <!-- FOOTER TỐI GIẢN CHO TRANG NGHIỆP VỤ -->
   <footer class="app-footer">
     <div class="container app-footer-inner">
-      <span>© 2026 – 2027 CV Anonymizer · KLTN Khoa học Máy tính – ĐH Công Nghiệp TP.HCM</span>
+      <span data-i18n="footer_copyright">© 2026 – 2027 CV Anonymizer · KLTN Khoa học Máy tính – ĐH Công Nghiệp TP.HCM</span>
       <span class="muted" data-i18n="footer_runtime_status">Mô hình nghiên cứu vận hành cục bộ</span>
     </div>
   </footer>
@@ -591,9 +592,6 @@
         btn.classList.toggle('active', isActive);
         btn.setAttribute('aria-pressed', String(isActive));
       });
-      if (window.event && window.event.currentTarget) {
-        window.event.currentTarget.classList.add('active');
-      }
       renderCandidatePagination();
     }
 

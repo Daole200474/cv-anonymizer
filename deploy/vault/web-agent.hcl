@@ -25,7 +25,8 @@ template {
 {{- with secret "kv/data/cv-anonymizer/web" -}}
 {
   "RECRUITER_USERNAME": {{ .Data.data.RECRUITER_USERNAME | toJSON }},
-  "RECRUITER_PASSWORD": {{ .Data.data.RECRUITER_PASSWORD | toJSON }}
+  "RECRUITER_PASSWORD": {{ .Data.data.RECRUITER_PASSWORD | toJSON }},
+  "PGPASSWORD": {{ .Data.data.POSTGRES_PASSWORD | toJSON }}
 }
 {{- end -}}
 EOT
@@ -33,4 +34,16 @@ EOT
   destination            = "/vault/secrets/web.json"
   perms                  = "0400"
   error_on_missing_key   = true
+}
+
+template {
+  contents = <<EOT
+{{- with secret "kv/data/cv-anonymizer/web" -}}
+{{ .Data.data.POSTGRES_PASSWORD }}
+{{- end -}}
+EOT
+
+  destination          = "/vault/secrets/postgres_password"
+  perms                = "0400"
+  error_on_missing_key = true
 }

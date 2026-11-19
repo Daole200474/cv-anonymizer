@@ -1,6 +1,21 @@
 name: cv-anonymizer
 
 services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: cv_anonymizer
+      POSTGRES_USER: cv_anonymizer
+      POSTGRES_PASSWORD_FILE: /vault/secrets/postgres_password
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cv_anonymizer -d cv_anonymizer"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
   storage:
     image: rustfs/rustfs:latest
     # Secrets must come from either docker-compose.local.yml or
@@ -69,20 +84,28 @@ services:
       dockerfile: src/ui/Dockerfile
     restart: unless-stopped
     environment:
-      # Keep the existing production volume path. Local development defaults to
-      # data/private/services/ui.sqlite3; deployments can migrate separately.
-      DATABASE_PATH: /runtime/ui.sqlite3
+      PGHOST: postgres
+      PGPORT: "5432"
+      PGDATABASE: cv_anonymizer
+      PGUSER: cv_anonymizer
       CV_ANONYMIZER_RUNTIME_DIR: /runtime
       APP_ENV: ${APP_ENV:-production}
       CONTACT_ENCRYPTION_KEY: ${CONTACT_ENCRYPTION_KEY:-}
+      OBJECT_STORAGE_BACKEND: ${OBJECT_STORAGE_BACKEND:-s3}
+      S3_BUCKET: ${S3_BUCKET:-}
+      AWS_REGION: ${AWS_REGION:-ap-southeast-2}
     ports:
       # Recruiter and evaluation UI is intentionally available to the internal
       # company network. Restrict this port to the LAN/VPN at the firewall.
       - "8001:8001"
     volumes:
       - web_runtime:/runtime
+    depends_on:
+      postgres:
+        condition: service_healthy
 
 volumes:
   minio_data:
   api_runtime:
   web_runtime:
+  postgres_data:

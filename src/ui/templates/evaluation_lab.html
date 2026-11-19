@@ -1199,6 +1199,11 @@
       })[character]);
     }
 
+    function asPercent(value) {
+      const number = Number(value);
+      return Number.isFinite(number) ? Math.max(0, Math.min(100, number)) : 0;
+    }
+
     function renderSavedBatch(batch) {
       const jd = batch.jd || {};
       const providers = (batch.providers || []).map(provider => provider.name);
@@ -1244,7 +1249,7 @@
       displayedProviders.forEach(p => {
         const pResult = results[p] || {};
         const state = selectedProviders.includes(p) ? (pResult.model || "Đang dùng cấu hình mặc định") : "Chưa cấu hình";
-        theadHtml += `<th style="width: 25%;">${providerTitles[p]}<br><small style="font-weight:600;color:#64748b;">${state}</small></th>`;
+        theadHtml += `<th style="width: 25%;">${escapeHtml(providerTitles[p] || p)}<br><small style="font-weight:600;color:#64748b;">${escapeHtml(state)}</small></th>`;
       });
       theadHtml += `</tr>`;
       document.querySelector(".benchmark-table thead").innerHTML = theadHtml;
@@ -1275,26 +1280,26 @@
             return;
           }
           if (item.status !== "SUCCESS") {
-            tbodyHtml += `<td style="color: #b91c1c; font-size: 12px;">Không có kết quả: ${item.error || 'Lỗi không xác định'}</td>`;
+            tbodyHtml += `<td style="color: #b91c1c; font-size: 12px;">Không có kết quả: ${escapeHtml(item.error || 'Lỗi không xác định')}</td>`;
             return;
           }
           const asm = item.assessment || {};
           let val = "-";
           if (metric.key === "cand_level") {
             const lvl = (asm.candidate_level || {}).level || "CHƯA RÕ";
-            val = `<span class="${getLevelBadgeClass(lvl)}">${lvl}</span>`;
+            val = `<span class="${getLevelBadgeClass(lvl)}">${escapeHtml(lvl)}</span>`;
           } else if (metric.key === "confidence") {
             const conf = Math.round(((asm.candidate_level || {}).confidence || 0) * 100);
             val = conf + "%";
           } else if (metric.key === "jd_level") {
             const lvl = (asm.jd_level || {}).level || "CHƯA RÕ";
-            val = `<span class="${getLevelBadgeClass(lvl)}">${lvl}</span>`;
+            val = `<span class="${getLevelBadgeClass(lvl)}">${escapeHtml(lvl)}</span>`;
           } else if (metric.key === "overall_fit") {
-            val = `<strong>${asm.overall_fit_percent || 0}%</strong>`;
+            val = `<strong>${asPercent(asm.overall_fit_percent)}%</strong>`;
           } else if (metric.key === "level_fit") {
-            val = `${asm.level_fit_percent || 0}%`;
+            val = `${asPercent(asm.level_fit_percent)}%`;
           } else if (metric.key === "level_conclusion") {
-            val = `<span style="font-size:12px;line-height:1.45;">${getLevelFitConclusion(asm)}</span>`;
+            val = `<span style="font-size:12px;line-height:1.45;">${escapeHtml(getLevelFitConclusion(asm))}</span>`;
           } else {
             const axisKey = metric.key.replace("score_", "");
             const fullAxisKeys = {
@@ -1319,7 +1324,7 @@
           cardsHtml += `
             <div class="detail-card">
               <div class="detail-card-head">
-                <span class="detail-card-title">${providerTitles[p]}</span>
+                <span class="detail-card-title">${escapeHtml(providerTitles[p] || p)}</span>
                 <span style="color:#64748b;font-size:12px;font-weight:700;">CHƯA CẤU HÌNH</span>
               </div>
               <div style="color:#475569;font-size:13px;">Chưa có API key hoặc model được chọn cho mô hình này.</div>
@@ -1330,10 +1335,10 @@
           cardsHtml += `
             <div class="detail-card">
               <div class="detail-card-head">
-                <span class="detail-card-title">${providerTitles[p] || p}</span>
+                <span class="detail-card-title">${escapeHtml(providerTitles[p] || p)}</span>
                 <span style="color: #ef4444; font-size: 12px; font-weight: 700;">THẤT BẠI</span>
               </div>
-              <div style="color: #ef4444; font-size: 13px;">${item ? item.error : 'Không có dữ liệu phản hồi'}</div>
+              <div style="color: #ef4444; font-size: 13px;">${escapeHtml(item ? item.error : 'Không có dữ liệu phản hồi')}</div>
             </div>`;
           return;
         }
@@ -1347,32 +1352,32 @@
           <div class="detail-card">
             <div class="detail-card-head">
               <div>
-                <span class="detail-card-title">${providerTitles[p] || p}</span>
-                <span style="font-size: 12px; color: #64748b; margin-left: 6px;">(${item.model})</span>
+                <span class="detail-card-title">${escapeHtml(providerTitles[p] || p)}</span>
+                <span style="font-size: 12px; color: #64748b; margin-left: 6px;">(${escapeHtml(item.model || 'Chưa xác định')})</span>
               </div>
               <div>
-                <span class="${getLevelBadgeClass(candLvl)}">${candLvl}</span>
+                <span class="${getLevelBadgeClass(candLvl)}">${escapeHtml(candLvl)}</span>
               </div>
             </div>
 
             <div class="metrics-summary-row">
               <div class="metric-box">
-                <div class="metric-value">${asm.overall_fit_percent || 0}%</div>
+                <div class="metric-value">${asPercent(asm.overall_fit_percent)}%</div>
                 <div class="metric-label">Phù hợp CV và JD</div>
               </div>
               <div class="metric-box">
-                <div class="metric-value">${asm.level_fit_percent || 0}%</div>
+                <div class="metric-value">${asPercent(asm.level_fit_percent)}%</div>
                 <div class="metric-label">Phù hợp Cấp bậc</div>
               </div>
             </div>
 
             <div style="margin:0 0 16px;padding:12px;border-left:3px solid ${providerColors[p]};background:#f8fafc;color:#0f172a;font-size:13px;line-height:1.5;">
-              <strong>Kết luận cấp bậc:</strong> ${getLevelFitConclusion(asm)}
+              <strong>Kết luận cấp bậc:</strong> ${escapeHtml(getLevelFitConclusion(asm))}
             </div>
 
             <div style="font-size: 13px; line-height: 1.5; color: #334155; margin-bottom: 14px;">
-              <strong>Căn cứ xác định cấp bậc:</strong> ${(asm.candidate_level || {}).rationale || "Không có lý giải"}
-              <div style="font-size: 11.5px; color: #64748b; margin-top: 4px;">Độ tin cậy mô hình: ${conf}% | JD yêu cầu: ${jdLvl}</div>
+              <strong>Căn cứ xác định cấp bậc:</strong> ${escapeHtml((asm.candidate_level || {}).rationale || "Không có lý giải")}
+              <div style="font-size: 11.5px; color: #64748b; margin-top: 4px;">Độ tin cậy mô hình: ${conf}% | JD yêu cầu: ${escapeHtml(jdLvl)}</div>
             </div>
 
             <div style="margin-bottom: 16px;">
@@ -1387,23 +1392,23 @@
 
             <div class="list-section">
               <div class="list-section-title">Minh chứng Phù hợp từ Hồ sơ (Evidence):</div>
-              ${(asm.evidence || []).map(e => `<div class="evidence-item">+ ${e}</div>`).join('') || '<div class="evidence-item">Chưa ghi nhận</div>'}
+              ${(asm.evidence || []).map(e => `<div class="evidence-item">+ ${escapeHtml(e)}</div>`).join('') || '<div class="evidence-item">Chưa ghi nhận</div>'}
             </div>
 
             <div class="list-section">
               <div class="list-section-title">Khoảng cách & Điểm thiếu hụt (Gaps):</div>
-              ${(asm.gaps || []).map(g => `<div class="evidence-item">- ${g}</div>`).join('') || '<div class="evidence-item">Không phát hiện khoảng cách lớn</div>'}
+              ${(asm.gaps || []).map(g => `<div class="evidence-item">- ${escapeHtml(g)}</div>`).join('') || '<div class="evidence-item">Không phát hiện khoảng cách lớn</div>'}
             </div>
 
             <div class="list-section">
               <div class="list-section-title">Câu hỏi Phỏng vấn Đề xuất (Interview Questions):</div>
-              ${(asm.interview_questions || []).map((q, idx) => `<div class="evidence-item">${idx + 1}. ${q}</div>`).join('') || '<div class="evidence-item">Chưa có câu hỏi đề xuất</div>'}
+              ${(asm.interview_questions || []).map((q, idx) => `<div class="evidence-item">${idx + 1}. ${escapeHtml(q)}</div>`).join('') || '<div class="evidence-item">Chưa có câu hỏi đề xuất</div>'}
             </div>
 
             ${asm.summary_comment ? `
               <div class="list-section">
                 <div class="list-section-title">Nhận xét Tổng quan:</div>
-                <div style="font-size: 12.5px; color: #475569; font-style: italic; line-height: 1.5;">${asm.summary_comment}</div>
+                <div style="font-size: 12.5px; color: #475569; font-style: italic; line-height: 1.5;">${escapeHtml(asm.summary_comment)}</div>
               </div>
             ` : ''}
 
@@ -1521,7 +1526,7 @@
       document.getElementById("radarLegend").innerHTML = comparisonProviders.map(provider => {
         const item = results[provider];
         const state = item && item.status === "SUCCESS" ? "Đã đánh giá" : "Chưa có kết quả";
-        return `<span class="model-legend-item"><span class="legend-swatch" style="background:${providerColors[provider]};"></span>${providerTitles[provider]}: ${state}</span>`;
+        return `<span class="model-legend-item"><span class="legend-swatch" style="background:${providerColors[provider]};"></span>${escapeHtml(providerTitles[provider] || provider)}: ${escapeHtml(state)}</span>`;
       }).join("");
     }
 
@@ -1538,14 +1543,15 @@
             </div>
           </div>`;
       }
+      const normalizedScore = asPercent(score);
       return `
         <div class="axis-item">
           <div class="axis-item-label">
             <span>${label}</span>
-            <span>${score}%</span>
+            <span>${normalizedScore}%</span>
           </div>
           <div class="axis-progress-bg">
-            <div class="axis-progress-fill" style="width: ${Math.min(100, Math.max(0, score))}%;"></div>
+            <div class="axis-progress-fill" style="width: ${normalizedScore}%;"></div>
           </div>
         </div>`;
     }

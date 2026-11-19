@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Đăng nhập Nhà tuyển dụng · CV Anonymizer</title>
+  <title data-i18n="title_login">Đăng nhập Nhà tuyển dụng · CV Anonymizer</title>
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v=1">
   <link rel="stylesheet" href="/static/styles.css?v=buttons-indigo-20261118">
 </head>
@@ -30,12 +30,12 @@
 
       <form method="post" action="/login" id="login-form">
         <div class="field">
-          <label data-i18n="login_label_username">Tên đăng nhập</label>
+          <label for="username-input" data-i18n="login_label_username">Tên đăng nhập</label>
           <input name="username" id="username-input" autocomplete="username" placeholder="Nhập tên đăng nhập" data-i18n-placeholder="login_ph_username" required>
         </div>
 
         <div class="field">
-          <label data-i18n="login_label_password">Mật khẩu</label>
+          <label for="password-input" data-i18n="login_label_password">Mật khẩu</label>
           <input name="password" id="password-input" type="password" autocomplete="current-password" placeholder="Nhập mật khẩu" data-i18n-placeholder="login_ph_password" required>
         </div>
 
@@ -59,7 +59,7 @@
   <!-- FOOTER TỐI GIẢN CHO TRANG NGHIỆP VỤ -->
   <footer class="app-footer">
     <div class="container app-footer-inner">
-      <span>© 2026 – 2027 CV Anonymizer · KLTN Khoa học Máy tính – ĐH Công Nghiệp TP.HCM</span>
+      <span data-i18n="footer_copyright">© 2026 – 2027 CV Anonymizer · KLTN Khoa học Máy tính – ĐH Công Nghiệp TP.HCM</span>
       <span class="muted" data-i18n="footer_runtime_status">Mô hình nghiên cứu vận hành cục bộ</span>
     </div>
   </footer>

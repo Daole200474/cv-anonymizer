@@ -1,1 +1,32 @@
-<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Job đã đóng</title><link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v=1"><link rel="stylesheet" href="/static/styles.css?v=buttons-indigo-20261118"></head><body><main class="container page"><div class="card form-card" style="margin:80px auto;text-align:center"><div class="icon">⌁</div><h1>{{ job.title }}</h1><p class="muted">Job này đã đóng hoặc đã đủ số lượng CV nhận.</p><a class="btn light" href="/jobs/open">Xem job khác</a></div></main></body></html>
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title data-i18n="closed_title">Job đã đóng</title>
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v=1">
+  <link rel="stylesheet" href="/static/styles.css?v=buttons-indigo-20261118">
+</head>
+<body>
+  <main class="container page">
+    <div class="card form-card" style="margin:80px auto;text-align:center">
+      <h1>{{ job.title }}</h1>
+      <p class="muted" data-i18n="closed_desc">Job này đã đóng hoặc đã đủ số lượng CV nhận.</p>
+      <a class="btn light" href="/jobs/open" data-i18n="closed_view_other">Xem job khác</a>
+    </div>
+  </main>
+
+  <aside class="floating-lang" title="Chuyển đổi ngôn ngữ / Switch Language">
+    <div class="lang-toggle-track">
+      <button type="button" class="lang-btn-pill active" data-lang="vi" title="Tiếng Việt" aria-label="Tiếng Việt">
+        <img src="/static/flags/vi.svg" alt="Tiếng Việt" class="flag-icon">
+      </button>
+      <button type="button" class="lang-btn-pill" data-lang="en" title="English" aria-label="English">
+        <img src="/static/flags/en.svg" alt="English" class="flag-icon">
+      </button>
+    </div>
+  </aside>
+
+  <script src="/static/i18n.js?v=20261118-candidate-toggle"></script>
+</body>
+</html>

@@ -11,8 +11,11 @@ Thư mục này chứa các file cấu hình HashiCorp Vault Agent chạy dướ
   - Đọc secret từ path `kv/cv-anonymizer/storage`.
   - Kết xuất các file `access_key` và `secret_key` vào volume chia sẻ riêng với RustFS, đọc qua biến môi trường `RUSTFS_*_KEY_FILE`.
 - `web-agent.hcl`: Cấu hình Vault Agent cho service Recruiter Web (`cv-anonymizer-web` AppRole).
-  - Đọc secret từ path `kv/cv-anonymizer/web`.
+  - Đọc secret từ path `kv/cv-anonymizer/web`, gồm credential recruiter và `POSTGRES_PASSWORD`.
   - Kết xuất secret vào file `/vault/secrets/web.json`.
+  - Kết xuất riêng `POSTGRES_PASSWORD` vào `/vault/secrets/postgres_password` để PostgreSQL khởi động.
+
+Thông tin tên bucket S3 và region không phải secret, được truyền từ `.env` của EC2. Quyền truy cập S3 phải cấp qua IAM instance role; không lưu access key dài hạn trong Vault hoặc `.env`.
 
 ## Liên kết tài liệu và file liên quan
 

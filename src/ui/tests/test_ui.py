@@ -586,7 +586,7 @@ def test_candidate_status_and_result_api(tmp_path, monkeypatch):
             '"work_experience":[{"role":"QA Engineer","start_date":"2023-01","end_date":"2025-12","responsibilities":[{"text":"Executed API regression testing."}]}],'
             '"personal_projects":[{"name":"Test automation suite","role":"QA Engineer"}]}' ,
             '{"overall_fit_percent":85.0,"axis_scores":{"skills":90.0,"tools":80.0},'
-            '"criteria":{"skills":{"score":90,"evidence":["API testing"],"missing":[],"status":"scored"}},'
+            '"criteria":{"skills":{"score":90,"evidence":[{"value":"API testing","evidence_ids":["e-1"]}],"missing":[],"status":"scored"}},'
             '"requirement_results":[{"id":"api-testing","requirement":"API testing","priority":"required",'
             '"status":"matched","evidence":[{"value":"API testing","path":"skills.technical_skills[0]","evidence_ids":["e-1"]}],"gap":null},'
             '{"id":"sql","requirement":"SQL","priority":"required","status":"not_evidenced","evidence":[],"gap":"No CV evidence for SQL."}],'
@@ -613,6 +613,7 @@ def test_candidate_status_and_result_api(tmp_path, monkeypatch):
     # Candidate status HTML includes criteria evidence
     cand_html = client.get(f"/candidate/status/{raw_token}").text
     assert "API testing" in cand_html
+    assert "evidence_ids" not in cand_html
     assert "Thứ hạng" not in cand_html
 
     # Recruiter view consumes the same score object and displays the explainable contract.

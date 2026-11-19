@@ -25,7 +25,7 @@ cd C:\Users\DaoLe\Documents\KLTN\cv-anonymizer
 py -3.12 -m venv .venv-ui
 .\.venv-ui\Scripts\Activate.ps1
 python -m pip install --upgrade pip
-python -m pip install "fastapi>=0.115,<1" "uvicorn[standard]>=0.30,<1" "jinja2>=3.1,<4" "python-multipart>=0.0.9,<1" "bcrypt>=4,<5"
+python -m pip install "fastapi>=0.115,<1" "uvicorn[standard]>=0.30,<1" "jinja2>=3.1,<4" "python-multipart>=0.0.9,<1" "bcrypt>=4,<5" "psycopg[binary]>=3.2,<4" "boto3>=1.34,<2"
 ```
 
 ### Every later run / Chạy những lần sau
@@ -99,7 +99,34 @@ Trang chi tiết JD và trang nộp CV hiển thị riêng tiêu chí bắt bu�
 
 Nếu JD JSON chuẩn hóa bị lưu trong trường mô tả hiển thị, các trang recruiter và candidate sẽ ẩn phần JSON kỹ thuật khỏi khu vực mô tả. JSON nguồn vẫn được giữ trong dữ liệu JD để phục vụ xem và chuẩn hóa.
 
-Local UI defaults store the SQLite database at `data/private/services/ui.sqlite3` and uploads under `data/private/services/uploads/` (or beneath `CV_ANONYMIZER_RUNTIME_DIR` if configured). The app reuses legacy `ui.sqlite3` and `uploads/` paths when those exist, and Docker Compose keeps the existing `/runtime/ui.sqlite3` production path to preserve its database. Temporary PDF conversions of DOCX uploads are removed immediately after anonymization, including when anonymization fails. Raw uploads are removed after 14 days. Use synthetic/anonymized files only and never commit the database, uploads, or credentials.
+The direct Python command defaults to SQLite and local files for zero-setup development. The local Compose stack uses PostgreSQL plus local filesystem uploads so it exercises the planned database engine without needing AWS credentials. On AWS, the recruiter UI uses PostgreSQL on EC2 and a private S3 bucket for raw uploads and derived artifacts; the EC2 instance role supplies S3 access, so no AWS access keys belong in `.env` or Vault. Set `OBJECT_STORAGE_BACKEND=s3`, `S3_BUCKET`, and `AWS_REGION` in the server-only environment. The bucket must have Block Public Access enabled and the EC2 role should be limited to the bucket's object operations. Temporary processing files are removed after the worker finishes, and raw uploads are removed after 14 days. Use synthetic/anonymized files only and never commit the database, uploads, or credentials.
+
+Moving an existing deployment from SQLite/local files to PostgreSQL/S3 requires a one-time data and artifact migration. Do not deploy the PostgreSQL Compose configuration over an existing UI deployment until its existing SQLite database and referenced files have been migrated and verified; otherwise the UI will start with an empty PostgreSQL database and existing local file paths will not resolve from S3.
+
+### Preserve and migrate an existing installation
+
+The migration utility is `src/ui/scripts/migrate_sqlite_to_postgres.py`. It copies recruiter/job/submission records, JD snapshots, review/audit data, candidate access tokens, and the files referenced by submissions. Local artifacts are uploaded to the configured private S3 bucket and database paths are changed to `s3://...` references in the PostgreSQL copy. The utility never deletes or edits the SQLite source or source files. The PostgreSQL destination must be empty; it aborts if any destination table already contains rows. Make an independent backup before migration and retain it until the migrated site has been checked.
+
+Run migration only after the PostgreSQL/S3 deployment is prepared, while candidate submissions and recruiter edits are paused. Copy a consistent SQLite backup and the matching `data/private` files to a private staging directory on the EC2 host. Do not put that staging directory in Git, a public S3 bucket, or a shared log. The EC2 web container can read AWS permissions from its instance role. Copy staging into its runtime volume (replace the container name with the active web container):
+
+```bash
+docker cp /secure/staging/ui.sqlite3 <web-container>:/runtime/migration-staging/ui.sqlite3
+docker cp /secure/staging/data-private <web-container>:/runtime/migration-staging/data-private
+```
+
+First run the default dry run. This initializes/updates the PostgreSQL schema but copies no rows or objects. It prints counts only, not candidate names or file paths:
+
+```bash
+docker compose exec web python src/ui/scripts/migrate_sqlite_to_postgres.py \
+  --sqlite /runtime/migration-staging/ui.sqlite3 \
+  --source-data-root /runtime/migration-staging/data-private
+```
+
+Review that the target is empty, the counts match expectations, and no referenced anonymized/extracted files are missing. Raw uploads already removed by the 14-day retention rule are reported and stop preflight by default. If retaining those records without their expired raw files is acceptable, explicitly add `--allow-missing-raw`; the record remains but its raw file cannot be recovered or reprocessed.
+
+After the dry run, run the same command with `--execute`, review the printed counts, and type `MIGRATE` at the prompt. Do not run this against a non-empty production database. Verify recruiter login, representative jobs and JD versions, candidate counts, PDF previews, extraction views, and score details before reopening submissions. Keep the original SQLite backup and staging copy until that review is complete; do not run the migration twice against a populated PostgreSQL target.
+
+The script has synthetic tests for preflight, missing raw files, row copies, artifact uploads, and source preservation. It does not inspect the real `data/private` tree unless an operator explicitly runs it with a private source path.
 
 ### Docker / Chạy bằng Docker
 
@@ -143,13 +170,17 @@ Run it from GitHub:
 The workflow expects the `DEPLOY_PATH` GitHub Actions environment secret. The
 EC2 checkout must already contain this repository and Docker Compose. The
 self-hosted runner executes the deployment locally on EC2, so no SSH key is
-stored in GitHub Actions. The workflow runs:
+stored in GitHub Actions. The production Compose override reads PostgreSQL's
+password from the existing Vault web secret at
+`kv/data/cv-anonymizer/web` (`POSTGRES_PASSWORD`). The server-only `.env` must
+also define the private `S3_BUCKET`, `AWS_REGION`, and `CONTACT_ENCRYPTION_KEY`;
+the EC2 instance role must grant access to that bucket. The workflow runs:
 
 ```bash
 git fetch origin <ref>
 git checkout <ref>
 git pull --ff-only origin <ref>
-docker compose -f deploy/compose/docker-compose.yml up -d --build web
+docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.vault.yml up -d --build postgres web
 ```
 
 For Nginx, use the example config at

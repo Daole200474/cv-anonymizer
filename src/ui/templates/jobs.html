@@ -4,7 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Quản lý tin tuyển dụng · Recruiter Workspace</title>
+  <title data-i18n="title_job_manage">Quản lý tin tuyển dụng · Recruiter Workspace</title>
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v=1">
   <link rel="stylesheet" href="/static/styles.css?v=job-status-tab-colors-20261118">
   <link rel="stylesheet" href="/static/job-form.css?v=experience-education-align-20261118">
@@ -204,28 +204,28 @@
         <div class="mode-panel" id="structured-fields">
           <div class="split">
             <div class="field">
-              <label data-i18n="f_title_label">Tên tin tuyển dụng <span style="color:#ef4444">*</span></label>
-              <input name="title" placeholder="Ví dụ: Senior QA Automation Engineer" data-i18n-placeholder="f_title_ph">
+              <label for="create-job-title" data-i18n="f_title_label">Tên tin tuyển dụng <span style="color:#ef4444">*</span></label>
+              <input id="create-job-title" name="title" placeholder="Ví dụ: Senior QA Automation Engineer" data-i18n-placeholder="f_title_ph">
             </div>
             <div class="field">
-              <label data-i18n="f_role_label">Vị trí chuyên môn cần tìm</label>
-              <input name="role" placeholder="Ví dụ: QA Engineer, Backend Dev..." data-i18n-placeholder="f_role_ph">
+              <label for="create-job-role" data-i18n="f_role_label">Vị trí chuyên môn cần tìm</label>
+              <input id="create-job-role" name="role" placeholder="Ví dụ: QA Engineer, Backend Dev..." data-i18n-placeholder="f_role_ph">
             </div>
           </div>
 
           <div class="field">
-            <label data-i18n="f_desc_label">Mô tả tóm tắt vị trí tuyển dụng</label>
-            <textarea name="description" placeholder="Mô tả tổng quan về công việc, dự án hoặc yêu cầu tuyển dụng cho ứng viên..." data-i18n-placeholder="f_desc_ph"></textarea>
+            <label for="create-job-description" data-i18n="f_desc_label">Mô tả tóm tắt vị trí tuyển dụng</label>
+            <textarea id="create-job-description" name="description" placeholder="Mô tả tổng quan về công việc, dự án hoặc yêu cầu tuyển dụng cho ứng viên..." data-i18n-placeholder="f_desc_ph"></textarea>
           </div>
 
           <div class="split">
             <div class="field">
-              <label data-i18n="f_skills_label">Kỹ năng bắt buộc (cách nhau bằng dấu phẩy)</label>
-              <input name="skills" placeholder="Python, Selenium, API Testing, SQL" data-i18n-placeholder="f_skills_ph">
+              <label for="create-job-skills" data-i18n="f_skills_label">Kỹ năng bắt buộc (cách nhau bằng dấu phẩy)</label>
+              <input id="create-job-skills" name="skills" placeholder="Python, Selenium, API Testing, SQL" data-i18n-placeholder="f_skills_ph">
             </div>
             <div class="field">
-              <label data-i18n="f_tools_label">Công cụ / Framework</label>
-              <input name="tools" placeholder="Postman, Jira, Git, Docker" data-i18n-placeholder="f_tools_ph">
+              <label for="create-job-tools" data-i18n="f_tools_label">Công cụ / Framework</label>
+              <input id="create-job-tools" name="tools" placeholder="Postman, Jira, Git, Docker" data-i18n-placeholder="f_tools_ph">
             </div>
           </div>
 
@@ -246,19 +246,19 @@
               <small class="muted" data-i18n="f_exp_help">Ví dụ: chọn 2 năm và 5 tháng. Để 0 năm, 0 tháng nếu JD không yêu cầu kinh nghiệm.</small>
             </div>
             <div class="field education-field-align">
-              <label data-i18n="f_edu_label">Yêu cầu học vấn</label>
-              <input name="education" placeholder="Đại học ngành CNTT, Kỹ thuật phần mềm" data-i18n-placeholder="f_edu_ph">
+              <label for="create-job-education" data-i18n="f_edu_label">Yêu cầu học vấn</label>
+              <input id="create-job-education" name="education" placeholder="Đại học ngành CNTT, Kỹ thuật phần mềm" data-i18n-placeholder="f_edu_ph">
             </div>
           </div>
 
           <div class="split">
             <div class="field">
-              <label data-i18n="f_cert_label">Chứng chỉ ưu tiên</label>
-              <input name="certifications" placeholder="ISTQB, AWS Certified, Scrum Master" data-i18n-placeholder="f_cert_ph">
+              <label for="create-job-certifications" data-i18n="f_cert_label">Chứng chỉ ưu tiên</label>
+              <input id="create-job-certifications" name="certifications" placeholder="ISTQB, AWS Certified, Scrum Master" data-i18n-placeholder="f_cert_ph">
             </div>
             <div class="field">
-              <label data-i18n="f_lang_label">Ngoại ngữ</label>
-              <input name="languages" placeholder="Tiếng Anh (Giao tiếp tốt), Tiếng Nhật N3" data-i18n-placeholder="f_lang_ph">
+              <label for="create-job-languages" data-i18n="f_lang_label">Ngoại ngữ</label>
+              <input id="create-job-languages" name="languages" placeholder="Tiếng Anh (Giao tiếp tốt), Tiếng Nhật N3" data-i18n-placeholder="f_lang_ph">
             </div>
           </div>
         </div>
@@ -266,12 +266,12 @@
         <!-- CHẾ ĐỘ 2: DÁN TEXT HOẶC TẢI FILE -->
         <div class="mode-panel" id="text-fields" hidden>
           <div class="field">
-            <label data-i18n="f_raw_label">Toàn bộ nội dung tin tuyển dụng</label>
-            <textarea name="jd_text" placeholder="Dán nguyên văn JD tại đây. Bộ phân tích sẽ tự động bóc tách Must-have, Nice-to-have, Kỹ năng, Công cụ..." data-i18n-placeholder="f_raw_ph"></textarea>
+            <label for="create-job-jd-text" data-i18n="f_raw_label">Toàn bộ nội dung tin tuyển dụng</label>
+            <textarea id="create-job-jd-text" name="jd_text" placeholder="Dán nguyên văn JD tại đây. Bộ phân tích sẽ tự động bóc tách Must-have, Nice-to-have, Kỹ năng, Công cụ..." data-i18n-placeholder="f_raw_ph"></textarea>
           </div>
           <div class="field">
-            <label data-i18n="f_file_label">Hoặc tải lên file JD (.txt, .md, .json)</label>
-            <input name="jd_file" type="file" accept=".txt,.md,.json">
+            <label for="create-job-jd-file" data-i18n="f_file_label">Hoặc tải lên file JD (.txt, .md, .json)</label>
+            <input id="create-job-jd-file" name="jd_file" type="file" accept=".txt,.md,.json">
             <small class="muted" data-i18n="f_file_desc">Chọn 1 trong 2: dán nội dung hoặc tải file. File TXT/MD cần cấu hình LLM_API_KEY; file JSON chuẩn hóa trực tiếp.</small>
           </div>
         </div>
@@ -283,35 +283,35 @@
 
         <div class="split">
           <div class="field">
-            <label data-i18n="f_status_label">Trạng thái ban đầu</label>
-            <select name="status" class="select-dropdown">
+            <label for="create-job-status" data-i18n="f_status_label">Trạng thái ban đầu</label>
+            <select id="create-job-status" name="status" class="select-dropdown">
               <option value="draft" data-i18n="f_status_draft">Bản nháp — Chưa hiển thị công khai</option>
               <option value="open" data-i18n="f_status_open">Đang tuyển — Mở nhận CV ngay</option>
             </select>
           </div>
           <div class="field">
-            <label data-i18n="f_quota_label">Số lượng CV tối đa tiếp nhận</label>
-            <input name="max_submissions" type="number" min="1" max="100" placeholder="Ví dụ: 50 (tối đa 100 CV; để trống nếu không giới hạn)" data-i18n-placeholder="f_quota_ph">
+            <label for="create-job-quota" data-i18n="f_quota_label">Số lượng CV tối đa tiếp nhận</label>
+            <input id="create-job-quota" name="max_submissions" type="number" min="1" max="100" placeholder="Ví dụ: 50 (tối đa 100 CV; để trống nếu không giới hạn)" data-i18n-placeholder="f_quota_ph">
           </div>
         </div>
 
         <div class="split">
           <div class="field">
-            <label data-i18n="f_open_label">Thời điểm bắt đầu nhận CV</label>
-            <input name="open_at" type="datetime-local">
+            <label for="create-job-open-at" data-i18n="f_open_label">Thời điểm bắt đầu nhận CV</label>
+            <input id="create-job-open-at" name="open_at" type="datetime-local">
             <small class="muted" data-i18n="f_open_hint">Để trống để nhận ngay khi mở tin.</small>
           </div>
           <div class="field">
-            <label data-i18n="f_close_label">Hạn chót nhận CV</label>
-            <input name="close_at" type="datetime-local">
+            <label for="create-job-close-at" data-i18n="f_close_label">Hạn chót nhận CV</label>
+            <input id="create-job-close-at" name="close_at" type="datetime-local">
             <small class="muted" data-i18n="f_close_hint">Để trống nếu tuyển liên tục.</small>
           </div>
         </div>
 
         <div class="split">
           <div class="field">
-            <label data-i18n="f_target_label">Số lượng CV đạt cần có để tự động đóng job</label>
-            <input name="qualified_target" type="number" min="1" placeholder="Ví dụ: 10 (để trống nếu không giới hạn)" data-i18n-placeholder="f_target_ph">
+            <label for="create-job-qualified-target" data-i18n="f_target_label">Số lượng CV đạt cần có để tự động đóng job</label>
+            <input id="create-job-qualified-target" name="qualified_target" type="number" min="1" placeholder="Ví dụ: 10 (để trống nếu không giới hạn)" data-i18n-placeholder="f_target_ph">
           </div>
         </div>
 
@@ -330,7 +330,7 @@
   <!-- FOOTER TỐI GIẢN CHO TRANG NGHIỆP VỤ -->
   <footer class="app-footer">
     <div class="container app-footer-inner">
-      <span>© 2026 – 2027 CV Anonymizer · KLTN Khoa học Máy tính – ĐH Công Nghiệp TP.HCM</span>
+      <span data-i18n="footer_copyright">© 2026 – 2027 CV Anonymizer · KLTN Khoa học Máy tính – ĐH Công Nghiệp TP.HCM</span>
       <span class="muted" data-i18n="footer_runtime_status">Mô hình nghiên cứu vận hành cục bộ</span>
     </div>
   </footer>
@@ -476,6 +476,7 @@
         if (tr) tr.setAttribute('aria-expanded', 'true');
         const card = dropdown.closest('.job-card');
         if (card) card.classList.add('is-dropdown-open');
+        dropdown.querySelector('.custom-status-option.is-selected, .custom-status-option')?.focus();
       }
     }
 
@@ -502,6 +503,20 @@
       if (e.key === 'Escape') {
         closeAllCardStatusDropdowns();
       }
+    });
+
+    document.querySelectorAll('.custom-status-dropdown.compact .custom-status-option').forEach(option => {
+      option.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          const dropdown = option.closest('.custom-status-dropdown');
+          const jobId = dropdown?.id.replace('card-status-dropdown-', '');
+          const newStatus = option.classList.contains('option-open') ? 'open'
+            : option.classList.contains('option-draft') ? 'draft'
+              : option.classList.contains('option-closed') ? 'closed' : 'archived';
+          if (jobId) selectCardStatus(jobId, newStatus);
+        }
+      });
     });
 
     // Sự kiện chuyển Tab
@@ -620,13 +635,16 @@
     }
 
     function confirmArchiveJob(jobId, jobTitle) {
+      const isEn = typeof getCurrentLang === 'function' ? (getCurrentLang() === 'en') : false;
       openConfirmModal({
-        icon: 'Lưu trữ',
+        icon: isEn ? 'Archive' : 'Lưu trữ',
         type: 'warning',
-        title: 'Lưu trữ tin tuyển dụng?',
-        message: `Bạn có chắc muốn chuyển "${jobTitle || 'tin này'}" vào mục Lưu trữ? Toàn bộ dữ liệu hồ sơ và kết quả thẩm định vẫn được giữ nguyên vẹn.`,
-        confirmText: 'Lưu trữ ngay',
-        cancelText: 'Hủy bỏ',
+        title: isEn ? 'Archive Job Posting?' : 'Lưu trữ tin tuyển dụng?',
+        message: isEn
+          ? `Are you sure you want to move "${jobTitle || 'this job'}" to Archive? All candidate records and audit results remain preserved.`
+          : `Bạn có chắc muốn chuyển "${jobTitle || 'tin này'}" vào mục Lưu trữ? Toàn bộ dữ liệu hồ sơ và kết quả thẩm định vẫn được giữ nguyên vẹn.`,
+        confirmText: isEn ? 'Archive Now' : 'Lưu trữ ngay',
+        cancelText: isEn ? 'Cancel' : 'Hủy bỏ',
         onConfirm: () => {
           document.getElementById('archive-form-' + jobId).submit();
         }
@@ -634,13 +652,16 @@
     }
 
     function confirmRestoreJob(jobId, jobTitle) {
+      const isEn = typeof getCurrentLang === 'function' ? (getCurrentLang() === 'en') : false;
       openConfirmModal({
-        icon: 'Khôi phục',
+        icon: isEn ? 'Restore' : 'Khôi phục',
         type: 'primary',
-        title: 'Khôi phục tin tuyển dụng?',
-        message: `Đưa "${jobTitle || 'tin này'}" trở lại danh sách việc làm (trạng thái Đã đóng)?`,
-        confirmText: 'Khôi phục',
-        cancelText: 'Hủy bỏ',
+        title: isEn ? 'Restore Job Posting?' : 'Khôi phục tin tuyển dụng?',
+        message: isEn
+          ? `Return "${jobTitle || 'this job'}" to the active jobs list (Closed status)?`
+          : `Đưa "${jobTitle || 'tin này'}" trở lại danh sách việc làm (trạng thái Đã đóng)?`,
+        confirmText: isEn ? 'Restore' : 'Khôi phục',
+        cancelText: isEn ? 'Cancel' : 'Hủy bỏ',
         onConfirm: () => {
           document.getElementById('restore-form-' + jobId).submit();
         }
@@ -651,12 +672,12 @@
   <!-- REUSABLE IN-APP CONFIRMATION MODAL -->
   <div id="app-modal-backdrop" class="app-modal-backdrop" style="display:none">
     <div class="app-modal-dialog" role="dialog" aria-modal="true">
-      <div class="app-modal-icon-badge warning" id="app-modal-icon">Lưu trữ</div>
-      <h3 class="app-modal-title" id="app-modal-title">Xác nhận thao tác</h3>
-      <p class="app-modal-message" id="app-modal-message">Nội dung xác nhận...</p>
+      <div class="app-modal-icon-badge warning" id="app-modal-icon" data-i18n="app_modal_archive_badge">Lưu trữ</div>
+      <h3 class="app-modal-title" id="app-modal-title" data-i18n="app_modal_default_title">Xác nhận thao tác</h3>
+      <p class="app-modal-message" id="app-modal-message" data-i18n="app_modal_default_msg">Nội dung xác nhận...</p>
       <div class="app-modal-actions">
-        <button type="button" class="btn light" id="app-modal-btn-cancel">Hủy bỏ</button>
-        <button type="button" class="btn primary" id="app-modal-btn-confirm">Xác nhận</button>
+        <button type="button" class="btn light" id="app-modal-btn-cancel" data-i18n="app_modal_cancel">Hủy bỏ</button>
+        <button type="button" class="btn primary" id="app-modal-btn-confirm" data-i18n="app_modal_confirm">Xác nhận</button>
       </div>
     </div>
   </div>

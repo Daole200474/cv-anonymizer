@@ -27,7 +27,7 @@ jobs:
         with:
           ref: ${{ inputs.ref }}
 
-      - name: Deploy web and viewer services
+      - name: Deploy PostgreSQL and web services
         env:
           DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
           DEPLOY_REF: ${{ inputs.ref }}
@@ -38,8 +38,14 @@ jobs:
           git fetch origin "$DEPLOY_REF"
           git checkout "$DEPLOY_REF"
           git pull --ff-only origin "$DEPLOY_REF"
-          docker compose -f deploy/compose/docker-compose.yml up -d --build web
-          docker compose -f deploy/compose/docker-compose.yml ps web
+          docker compose \
+            -f deploy/compose/docker-compose.yml \
+            -f deploy/compose/docker-compose.vault.yml \
+            up -d --build postgres web
+          docker compose \
+            -f deploy/compose/docker-compose.yml \
+            -f deploy/compose/docker-compose.vault.yml \
+            ps postgres web
           if [ -f deploy/compose/docker-compose.viewer.yml ]; then
             docker compose -f deploy/compose/docker-compose.viewer.yml up -d --build viewer
             docker compose -f deploy/compose/docker-compose.viewer.yml ps viewer
@@ -71,4 +77,4 @@ jobs:
           DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
           DEPLOY_REF: ${{ inputs.ref }}
         run: |
-          echo "UI and Viewer deployed from ${DEPLOY_REF} on self-hosted runner at ${DEPLOY_PATH}"
+          echo "PostgreSQL and UI deployed from ${DEPLOY_REF} on self-hosted runner at ${DEPLOY_PATH}"
