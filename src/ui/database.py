@@ -71,7 +71,13 @@ def _postgres_sql(query: str) -> str:
     )
 
     # SQL in this project uses question marks only as positional placeholders.
-    return query.replace("?", "%s")
+    # Psycopg also treats percent signs as interpolation markers, so preserve
+    # literal SQL percentages (for example LIKE 's3://%') before restoring
+    # the positional placeholders that this adapter owns.
+    parameter_marker = "__CV_ANONYMIZER_POSITIONAL_PARAMETER__"
+    query = query.replace("?", parameter_marker)
+    query = query.replace("%", "%%")
+    return query.replace(parameter_marker, "%s")
 
 
 class PostgresConnection:

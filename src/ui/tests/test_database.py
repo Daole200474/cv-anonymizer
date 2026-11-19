@@ -22,3 +22,9 @@ def test_postgres_translation_for_parameterized_insert_and_placeholders():
     assert _postgres_sql("insert or ignore into jobs (id) values (?)") == (
         "insert into jobs (id) values (%s) ON CONFLICT DO NOTHING"
     )
+
+
+def test_postgres_translation_escapes_literal_percent_before_restoring_parameters():
+    assert _postgres_sql("select id from submissions where path like 's3://%' and id=?") == (
+        "select id from submissions where path like 's3://%%' and id=%s"
+    )
