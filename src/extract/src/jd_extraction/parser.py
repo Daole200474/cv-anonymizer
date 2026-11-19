@@ -21,6 +21,17 @@ DEFAULT_WEIGHTS = {
 CRITERIA = {"skills", "tools", "experience", "projects", "education", "certifications", "languages"}
 PRIORITIES = {"required", "preferred"}
 EXPERIENCE_SCOPES = {"overall", "evidence_scoped"}
+EXPERIENCE_SCOPE_ALIASES = {
+    "total": "overall",
+    "total_experience": "overall",
+    "general": "overall",
+    "all_experience": "overall",
+    "relevant": "evidence_scoped",
+    "relevant_experience": "evidence_scoped",
+    "scoped": "evidence_scoped",
+    "domain_specific": "evidence_scoped",
+    "role_specific": "evidence_scoped",
+}
 TOP_LEVEL = {
     "jd_id", "job_profile", "requirements", "responsibilities", "weights",
     "scoring_policy", "uncertain_fields", "source",
@@ -71,6 +82,15 @@ def _canonical_tool(value: str) -> str:
     return TOOL_ALIASES.get(value.casefold(), value)
 
 
+def _experience_scope(value: Any) -> str | None:
+    """Normalize common LLM labels without accepting arbitrary scope values."""
+    scope = _text(value)
+    if not scope:
+        return None
+    normalized = re.sub(r"[\s-]+", "_", scope.casefold()).strip("_")
+    return EXPERIENCE_SCOPE_ALIASES.get(normalized, normalized)
+
+
 def _title_from_filename(path: Path) -> str | None:
     """Use a meaningful source filename only as a transparent fallback title."""
     stem = re.sub(r"[_-]+", " ", path.stem).strip()
@@ -98,7 +118,7 @@ def _requirement(raw: Any, index: int) -> dict[str, Any]:
     degree, major = _text(raw.get("degree")), _text(raw.get("major"))
     minimum_years = _number(raw.get("minimum_years"), field="minimum_years")
     minimum_score = _number(raw.get("minimum_score"), field="minimum_score")
-    experience_scope = _text(raw.get("experience_scope"))
+    experience_scope = _experience_scope(raw.get("experience_scope"))
     if criterion in {"skills", "tools", "certifications"} and not name:
         raise JDValidationError(f"requirement {index} needs name")
     if criterion == "projects" and not (domain or name):
@@ -210,6 +230,10 @@ class GeminiJDParser:
             "years: explicit '2 years 5 months' equals 2 + 5/12; a decimal such as 2.5 years "
             "(or 2,5 years) means 2.5 years, not 2 years 5 months. Do not infer from a title "
             "or include salary, location, benefits, personality or contact data. JSON only.\n\n"
+            "experience_scope MUST be omitted or null for every non-experience requirement. "
+            "For an experience requirement, use exactly overall for total years of work experience, "
+            "or evidence_scoped only when the JD explicitly requires experience in a particular "
+            "domain, role or technology. Never use any other experience_scope value.\n\n"
             f"JOB DESCRIPTION:\n{text}"
         )
         body = json.dumps({

@@ -50,6 +50,15 @@ def test_jd_contract_defaults_and_validates_experience_scope():
         validate_jd(payload)
 
 
+def test_jd_contract_normalizes_common_llm_experience_scope_aliases():
+    payload = jd()
+    payload["requirements"][3]["experience_scope"] = "Total experience"
+    assert validate_jd(payload)["requirements"][3]["experience_scope"] == "overall"
+
+    payload["requirements"][3]["experience_scope"] = "relevant-experience"
+    assert validate_jd(payload)["requirements"][3]["experience_scope"] == "evidence_scoped"
+
+
 def test_jd_contract_rejects_legacy_groups():
     payload = jd()
     payload["must_have"] = {"skills": ["API Testing"]}
