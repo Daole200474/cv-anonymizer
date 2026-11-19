@@ -28,9 +28,9 @@ filesystem storage. RustFS belongs only to the separately-invoked internal
 anonymizer stack and is never started by Recruiter UI commands.
 
 The anonymization workspace is available on port `8000`; the recruiter and
-evaluation UI is available on port `8001`. Do not expose these ports directly
-to the public Internet; restrict them at the firewall or place them behind an
-authenticated reverse proxy.
+evaluation UI is available on port `8001`. The recruiter UI Compose service is
+bound to `127.0.0.1` by default. Do not expose these ports directly to the
+public Internet; use an authenticated reverse proxy or VPN.
 
 Chạy local với file `.env`:
 

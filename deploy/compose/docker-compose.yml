@@ -35,9 +35,10 @@ services:
       LLM_MODEL: ${LLM_MODEL:-gemini-2.0-flash}
       LLM_FALLBACK_MODELS: ${LLM_FALLBACK_MODELS:-gemini-2.0-flash-lite,gemini-1.5-flash}
     ports:
-      # Recruiter and evaluation UI is intentionally available to the internal
-      # company network. Restrict this port to the LAN/VPN at the firewall.
-      - "8001:8001"
+      # Publish only to the host loopback interface. A reverse proxy/VPN is
+      # responsible for authenticated access; the app is never exposed by a
+      # direct EC2 public-port mapping.
+      - "127.0.0.1:8001:8001"
     volumes:
       - web_runtime:/runtime
     depends_on:
