@@ -1,0 +1,36 @@
+# AWS EC2 production override without HashiCorp Vault.
+#
+# Use only with a server-local .env file whose permissions are restricted to
+# the deploy user. AWS credentials are intentionally absent: the EC2 instance
+# role supplies temporary credentials for the private S3 bucket.
+#
+# docker compose --env-file .env \
+#   -f deploy/compose/docker-compose.yml \
+#   -f deploy/compose/docker-compose.aws.yml up -d --build
+services:
+  postgres:
+    environment:
+      POSTGRES_PASSWORD_FILE: ""
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the server-only .env file}
+
+  web:
+    environment:
+      APP_ENV: production
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the server-only .env file}
+      OBJECT_STORAGE_BACKEND: s3
+      S3_BUCKET: ${S3_BUCKET:?Set S3_BUCKET in the server-only .env file}
+      AWS_REGION: ${AWS_REGION:-ap-southeast-2}
+      # Compose only forwards variables explicitly listed under environment.
+      LLM_API_KEYS: ${LLM_API_KEYS:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-gemini-2.0-flash}
+      LLM_FALLBACK_MODELS: ${LLM_FALLBACK_MODELS:-gemini-2.0-flash-lite,gemini-1.5-flash}
+    volumes:
+      - recruiter_web_runtime:/runtime
+
+volumes:
+  # Keep the new Recruiter runtime separate from the legacy web_runtime volume
+  # so a rollback does not overwrite the preserved SQLite state.
+  recruiter_web_runtime:
+    name: cv-anonymizer-recruiter-web-runtime
