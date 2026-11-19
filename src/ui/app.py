@@ -76,7 +76,7 @@ JOB_STATUSES = {"draft", "open", "closed", "archived"}
 # Job lifecycle and CV-processing lifecycle are intentionally separate.
 SUBMISSION_STATUSES = {
     "RECEIVED", "ANONYMIZING", "ANONYMIZED", "EXTRACTING", "EXTRACTED",
-    "SCORING", "DONE", "EXTRACT_FAILED", "SCORING_FAILED", "REVIEW_REQUIRED",
+    "SCORING", "DONE", "ANONYMIZATION_FAILED", "EXTRACT_FAILED", "SCORING_FAILED", "REVIEW_REQUIRED",
 }
 MAX_CV_BYTES = 10 * 1024 * 1024
 MAX_SUBMISSIONS_PER_JOB = 100
@@ -213,6 +213,13 @@ def db() -> sqlite3.Connection:
     }.items():
         if name not in submission_columns:
             conn.execute(f"alter table submissions add column {name} {definition}")
+    # Earlier releases recorded a post-redaction verification failure as an
+    # extraction failure. Preserve its actual pipeline stage for existing rows.
+    conn.execute(
+        "update submissions set status='ANONYMIZATION_FAILED' "
+        "where status='EXTRACT_FAILED' and "
+        "substr(last_error, 1, 34)='PDF_REDACTION_VERIFICATION_FAILED:'"
+    )
     conn.execute(
         """create table if not exists jd_versions (
             id text primary key, job_id text not null, version integer not null,
@@ -707,7 +714,7 @@ def job_context(job: sqlite3.Row, submissions: list[sqlite3.Row]) -> dict[str, o
     jd = jd_for_display(jd_input)
     threshold = job["qualified_threshold"]
     scored = sum(1 for row in submissions if row["status"] == "DONE" and row["score"] is not None)
-    error_states = {"EXTRACT_FAILED", "SCORING_FAILED", "REVIEW_REQUIRED"}
+    error_states = {"ANONYMIZATION_FAILED", "EXTRACT_FAILED", "SCORING_FAILED", "REVIEW_REQUIRED"}
     error_count = sum(1 for row in submissions if row["status"] in error_states)
     marked_count = sum(1 for row in submissions if bool(row["shortlisted"]))
     first_version = db().execute("select created_at from jd_versions where job_id=? order by version asc limit 1", (job["id"],)).fetchone()
@@ -1063,7 +1070,21 @@ def job_detail(request: Request, job_id: str):
     job = conn.execute("select * from jobs where id=? and recruiter_id=?", (job_id, rid)).fetchone()
     if job is None:
         return HTMLResponse("Not found", status_code=404)
-    submissions = conn.execute("select * from submissions where job_id=? and is_superseded=0 order by coalesce(score,-1) desc, created_at desc, id desc", (job_id,)).fetchall()
+    submissions = conn.execute(
+        """select s.*,
+            (select d.id from submissions d
+             where d.job_id=s.job_id and d.file_sha256=s.file_sha256
+               and d.id<>s.id and d.email_hash<>s.email_hash
+             order by d.created_at desc, d.id desc limit 1) as duplicate_submission_id,
+            (select d.created_at from submissions d
+             where d.job_id=s.job_id and d.file_sha256=s.file_sha256
+               and d.id<>s.id and d.email_hash<>s.email_hash
+             order by d.created_at desc, d.id desc limit 1) as duplicate_created_at
+            from submissions s
+            where s.job_id=? and s.is_superseded=0
+            order by coalesce(s.score,-1) desc, s.created_at desc, s.id desc""",
+        (job_id,),
+    ).fetchall()
     return templates.TemplateResponse(request=request, name="job.html", context=job_context(job, submissions))
 
 
@@ -1544,13 +1565,18 @@ def retry_submission(request: Request, submission_id: str, background_tasks: Bac
     row = conn.execute("select submissions.* from submissions join jobs on jobs.id=submissions.job_id where submissions.id=? and jobs.recruiter_id=?", (submission_id, rid)).fetchone()
     if row is None:
         return HTMLResponse("Not found", status_code=404)
-    if row["status"] not in {"EXTRACT_FAILED", "SCORING_FAILED"}:
+    retry_stages = {
+        "ANONYMIZATION_FAILED": "ANONYMIZING",
+        "EXTRACT_FAILED": "EXTRACTING",
+        "SCORING_FAILED": "SCORING",
+    }
+    if row["status"] not in retry_stages:
         return HTMLResponse("Submission is not retryable", status_code=409)
     retries = int(row["retry_count"] or 0)
     if retries >= 3:
         new_status = "REVIEW_REQUIRED"
     else:
-        new_status = "EXTRACTING" if row["status"] == "EXTRACT_FAILED" else "SCORING"
+        new_status = retry_stages[row["status"]]
         retries += 1
     conn.execute("update submissions set status=?,retry_count=?,updated_at=? where id=?", (new_status, retries, now_iso(), submission_id))
     audit_event(conn, request, "submission_retry", "submission", submission_id, actor=rid, result=new_status)

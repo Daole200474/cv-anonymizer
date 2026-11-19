@@ -26,7 +26,8 @@ template {
 {
   "RECRUITER_USERNAME": {{ .Data.data.RECRUITER_USERNAME | toJSON }},
   "RECRUITER_PASSWORD": {{ .Data.data.RECRUITER_PASSWORD | toJSON }},
-  "PGPASSWORD": {{ .Data.data.POSTGRES_PASSWORD | toJSON }}
+  "PGPASSWORD": {{ .Data.data.POSTGRES_PASSWORD | toJSON }},
+  "LLM_API_KEYS": {{ .Data.data.LLM_API_KEYS | toJSON }}
 }
 {{- end -}}
 EOT

@@ -15,70 +15,6 @@ services:
     volumes:
       - web_vault_secrets:/vault/secrets:ro
 
-  storage-vault-agent:
-    image: hashicorp/vault@sha256:962a92876e168d68eaaa24b0b8b49bbce1cb63024060a67bba95cd158a366fc2
-    restart: unless-stopped
-    command: vault agent -config=/vault/config/storage-agent.hcl
-    volumes:
-      - ../vault/storage-agent.hcl:/vault/config/storage-agent.hcl:ro
-      - /opt/vault/bootstrap/ca.crt:/vault/tls/ca.crt:ro
-      - storage_vault_bootstrap:/vault/bootstrap:ro
-      - storage_vault_secrets:/vault/secrets
-
-  api-vault-agent:
-    image: hashicorp/vault@sha256:962a92876e168d68eaaa24b0b8b49bbce1cb63024060a67bba95cd158a366fc2
-    restart: unless-stopped
-    command: vault agent -config=/vault/config/api-agent.hcl
-    volumes:
-      - ../vault/api-agent.hcl:/vault/config/api-agent.hcl:ro
-      - /opt/vault/bootstrap/ca.crt:/vault/tls/ca.crt:ro
-      - api_vault_bootstrap:/vault/bootstrap:ro
-      - api_vault_secrets:/vault/secrets
-
-  storage:
-    depends_on:
-      storage-vault-agent:
-        condition: service_started
-    environment:
-      RUSTFS_ACCESS_KEY_FILE: /vault/secrets/access_key
-      RUSTFS_SECRET_KEY_FILE: /vault/secrets/secret_key
-    volumes:
-      - storage_vault_secrets:/vault/secrets:ro
-
-  api:
-    depends_on:
-      storage:
-        condition: service_started
-      api-vault-agent:
-        condition: service_started
-    volumes:
-      - api_vault_secrets:/vault/secrets:ro
-      # Server-only SSH assets for the company-to-AWS transfer. Their host
-      # paths come from the ignored production .env file; never commit them.
-      - ${PUSH_SSH_KEY_FILE:?Set PUSH_SSH_KEY_FILE in the server .env}:/run/secrets/company-push-key:ro
-      - ${PUSH_SSH_KNOWN_HOSTS_FILE:?Set PUSH_SSH_KNOWN_HOSTS_FILE in the server .env}:/run/secrets/company-known_hosts:ro
-    environment:
-      PUSH_KNOWN_HOSTS_PATH: /run/secrets/company-known_hosts
-    command:
-      - python
-      - -c
-      - |
-        import json
-        import os
-        import time
-        from pathlib import Path
-
-        path = Path("/vault/secrets/api.json")
-        while not path.is_file() or path.stat().st_size == 0:
-            time.sleep(1)
-        os.environ.update(
-            {key: str(value) for key, value in json.loads(path.read_text(encoding="utf-8")).items()}
-        )
-        os.execvp(
-            "uvicorn",
-            ["uvicorn", "cv_privacy_processor.api:app", "--host", "0.0.0.0", "--port", "8000"],
-        )
-
   web-vault-agent:
     image: hashicorp/vault@sha256:962a92876e168d68eaaa24b0b8b49bbce1cb63024060a67bba95cd158a366fc2
     restart: unless-stopped
@@ -117,18 +53,6 @@ services:
         )
 
 volumes:
-  storage_vault_bootstrap:
-    external: true
-    name: cv-anonymizer-storage-vault-bootstrap
-  storage_vault_secrets:
-    external: true
-    name: cv-anonymizer-storage-vault-secrets
-  api_vault_bootstrap:
-    external: true
-    name: cv-anonymizer-api-vault-bootstrap
-  api_vault_secrets:
-    external: true
-    name: cv-anonymizer-api-vault-secrets
   web_vault_bootstrap:
     external: true
     name: cv-anonymizer-web-vault-bootstrap

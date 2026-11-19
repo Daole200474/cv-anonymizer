@@ -70,7 +70,7 @@
             <h3 data-i18n="sub_status_title">Trạng thái hồ sơ</h3>
             <p class="muted">{{ candidate.title }}</p>
           </div>
-          <span class="application-status-badge" data-status-label>{{ {'RECEIVED': 'Đã tiếp nhận', 'ANONYMIZING': 'Đang khử nhận dạng', 'ANONYMIZED': 'Đã khử nhận dạng', 'EXTRACTING': 'Đang trích xuất', 'EXTRACTED': 'Đã trích xuất', 'SCORING': 'Đang chấm điểm', 'DONE': 'Đã hoàn tất', 'EXTRACT_FAILED': 'Chưa thể hoàn tất xử lý', 'SCORING_FAILED': 'Chưa thể hoàn tất xử lý', 'REVIEW_REQUIRED': 'Cần được kiểm tra thêm'}.get(candidate.status, 'Đang xử lý') }}</span>
+          <span class="application-status-badge" data-status-label>{{ {'RECEIVED': 'Đã tiếp nhận', 'ANONYMIZING': 'Đang khử nhận dạng', 'ANONYMIZED': 'Đã khử nhận dạng', 'EXTRACTING': 'Đang trích xuất', 'EXTRACTED': 'Đã trích xuất', 'SCORING': 'Đang chấm điểm', 'DONE': 'Đã hoàn tất', 'ANONYMIZATION_FAILED': 'Chưa thể hoàn tất xử lý', 'EXTRACT_FAILED': 'Chưa thể hoàn tất xử lý', 'SCORING_FAILED': 'Chưa thể hoàn tất xử lý', 'REVIEW_REQUIRED': 'Cần được kiểm tra thêm'}.get(candidate.status, 'Đang xử lý') }}</span>
         </div>
         <div class="application-status-steps" aria-label="Tiến trình xử lý hồ sơ">
           <span data-stage="1" data-i18n="sub_step_receive">Tiếp nhận</span>
@@ -118,8 +118,8 @@
   <script>
     (() => {
       const activeStages = { RECEIVED: 1, ANONYMIZING: 2, ANONYMIZED: 2, EXTRACTING: 3, EXTRACTED: 3, SCORING: 4 };
-      const errorStages = { EXTRACT_FAILED: 3, SCORING_FAILED: 4, REVIEW_REQUIRED: 4 };
-      const terminal = new Set(['DONE', 'EXTRACT_FAILED', 'SCORING_FAILED', 'REVIEW_REQUIRED']);
+      const errorStages = { ANONYMIZATION_FAILED: 2, EXTRACT_FAILED: 3, SCORING_FAILED: 4, REVIEW_REQUIRED: 4 };
+      const terminal = new Set(['DONE', 'ANONYMIZATION_FAILED', 'EXTRACT_FAILED', 'SCORING_FAILED', 'REVIEW_REQUIRED']);
 
       function getLang() {
         return (typeof getCurrentLang === 'function' ? getCurrentLang() : (localStorage.getItem('cv_anonymizer_lang') || 'vi'));
@@ -134,6 +134,7 @@
           EXTRACTED: 'Đã trích xuất',
           SCORING: 'Đang chấm điểm',
           DONE: 'Đã hoàn tất',
+          ANONYMIZATION_FAILED: 'Chưa thể hoàn tất khử nhận dạng',
           EXTRACT_FAILED: 'Chưa thể hoàn tất xử lý',
           SCORING_FAILED: 'Chưa thể hoàn tất xử lý',
           REVIEW_REQUIRED: 'Cần được kiểm tra thêm'
@@ -146,6 +147,7 @@
           EXTRACTED: 'Extracted',
           SCORING: 'Scoring',
           DONE: 'Completed',
+          ANONYMIZATION_FAILED: 'De-identification incomplete',
           EXTRACT_FAILED: 'Processing incomplete',
           SCORING_FAILED: 'Processing incomplete',
           REVIEW_REQUIRED: 'Manual review required'

@@ -78,6 +78,42 @@ def test_scoring_retry_works_after_raw_upload_retention(tmp_path: Path):
     assert error is None
 
 
+def test_anonymization_failure_is_not_reported_as_extraction_failure(tmp_path: Path):
+    """A failure before an anonymized artifact exists remains at step 2."""
+    db_path = tmp_path / "runtime.sqlite3"
+    runtime = tmp_path / "runtime"
+    with sqlite3.connect(db_path) as conn:
+        conn.execute("create table jobs (id text primary key, jd_input text, jd_version integer)")
+        conn.execute(
+            """create table submissions (
+                id text primary key, job_id text, path text, filename text,
+                status text, last_error text, updated_at text
+            )"""
+        )
+        conn.execute("insert into jobs values (?, ?, ?)", ("synthetic-job", "{}", 1))
+        conn.execute(
+            "insert into submissions values (?, ?, ?, ?, ?, ?, ?)",
+            (
+                "missing-source",
+                "synthetic-job",
+                str(tmp_path / "missing.pdf"),
+                "missing.pdf",
+                "RECEIVED",
+                None,
+                "",
+            ),
+        )
+
+    process_submission("missing-source", db_path=db_path, runtime=runtime)
+
+    with sqlite3.connect(db_path) as conn:
+        status, error = conn.execute(
+            "select status, last_error from submissions where id='missing-source'"
+        ).fetchone()
+    assert status == "ANONYMIZATION_FAILED"
+    assert error == "SOURCE_FILE_MISSING"
+
+
 def test_scoring_uses_submission_jd_version_snapshot(tmp_path: Path):
     """A pending submission must score against its own JD snapshot, not a later job edit."""
     db_path = tmp_path / "versioned-runtime.sqlite3"

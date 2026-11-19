@@ -1,0 +1,11 @@
+# Local-only credentials for the internal anonymization stack. This file uses
+# the ignored repository-root .env and is never used for Recruiter UI testing.
+services:
+  storage:
+    env_file: ../../.env
+    environment:
+      RUSTFS_ACCESS_KEY: ${MINIO_ROOT_USER}
+      RUSTFS_SECRET_KEY: ${MINIO_ROOT_PASSWORD}
+
+  api:
+    env_file: ../../.env

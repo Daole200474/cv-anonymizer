@@ -11,7 +11,7 @@ Thư mục này chứa các file cấu hình HashiCorp Vault Agent chạy dướ
   - Đọc secret từ path `kv/cv-anonymizer/storage`.
   - Kết xuất các file `access_key` và `secret_key` vào volume chia sẻ riêng với RustFS, đọc qua biến môi trường `RUSTFS_*_KEY_FILE`.
 - `web-agent.hcl`: Cấu hình Vault Agent cho service Recruiter Web (`cv-anonymizer-web` AppRole).
-  - Đọc secret từ path `kv/cv-anonymizer/web`, gồm credential recruiter và `POSTGRES_PASSWORD`.
+  - Đọc secret từ path `kv/cv-anonymizer/web`, gồm credential recruiter, `POSTGRES_PASSWORD` và `LLM_API_KEYS` (Gemini key cho chuẩn hóa JD/trích xuất CV đã che).
   - Kết xuất secret vào file `/vault/secrets/web.json`.
   - Kết xuất riêng `POSTGRES_PASSWORD` vào `/vault/secrets/postgres_password` để PostgreSQL khởi động.
 
@@ -20,5 +20,6 @@ Thông tin tên bucket S3 và region không phải secret, được truyền t�
 ## Liên kết tài liệu và file liên quan
 
 - **Tài liệu kiến trúc và vận hành Vault:** Xem chi tiết tại [docs/architecture/vault.md](../../docs/architecture/vault.md) (mô hình bảo mật, cơ chế AppRole, phân quyền KV, Shamir unseal và backup).
-- **Docker Compose Production Override:** [deploy/compose/docker-compose.vault.yml](../compose/docker-compose.vault.yml) (khai báo các container sidecar tương ứng).
+- **Recruiter production override:** [deploy/compose/docker-compose.vault.yml](../compose/docker-compose.vault.yml) (web và PostgreSQL).
+- **Company anonymizer override:** [deploy/compose/docker-compose.anonymizer.vault.yml](../compose/docker-compose.anonymizer.vault.yml) (API và RustFS).
 - **Hướng dẫn triển khai tổng thể:** [deploy/README.md](../README.md).

@@ -5,9 +5,12 @@ Thư mục này chứa toàn bộ cấu hình phục vụ việc triển khai (d
 ## Cấu trúc thư mục
 
 - `compose/`: Các file Docker Compose:
-  - `docker-compose.yml`: File Compose cơ sở; UI recruiter kết nối PostgreSQL và hỗ trợ lưu artifact lên S3.
-  - `docker-compose.local.yml`: Override local để dùng PostgreSQL và lưu file trên filesystem; các dịch vụ anonymizer cũ vẫn đọc cấu hình riêng trong `.env`.
-  - `docker-compose.vault.yml`: Override môi trường server sản xuất (dùng Vault Agent cho secret của UI và PostgreSQL).
+  - `docker-compose.yml`: Recruiter UI; chỉ gồm PostgreSQL và web. Production lưu artifact ở S3.
+  - `docker-compose.local.yml`: Override local của Recruiter UI; vẫn dùng PostgreSQL nhưng lưu file ở filesystem.
+  - `docker-compose.vault.yml`: Override production của Recruiter UI, dùng Vault Agent cho secret web/PostgreSQL.
+  - `docker-compose.anonymizer.yml`: Stack nội bộ che CV gồm API và RustFS; không dùng cho Recruiter UI hoặc AWS.
+  - `docker-compose.anonymizer.local.yml`: Secret local cho stack anonymizer nội bộ.
+  - `docker-compose.anonymizer.vault.yml`: Vault Agent override cho stack anonymizer nội bộ.
   - `docker-compose.viewer.yml`: Khởi chạy giao diện PDF Viewer tách biệt (service `viewer` trên port `8002`, không xung đột với service `web` trên port `8001`).
 - `nginx/`: File cấu hình mẫu Reverse Proxy và HTTPS (Certbot) cho domain triển khai.
 - `vault/`: File cấu hình agent cho HashiCorp Vault (`api-agent.hcl`, `storage-agent.hcl`, `web-agent.hcl`). Chi tiết cấu trúc xem tại [deploy/vault/README.md](vault/README.md).
@@ -18,11 +21,10 @@ Chi tiết về thiết kế bảo mật, luồng cấp secret, unseal và chín
 
 ## Cách chạy thông dụng
 
-Compose uses the fixed project name `cv-anonymizer`, so repeated deployments
-update the same containers. The recruiter UI stores structured data in
-PostgreSQL and CV artifacts in a private S3 bucket on AWS; its local Compose
-override uses PostgreSQL with filesystem storage. The legacy anonymizer API
-and RustFS service remain separate from that recruiter UI storage path.
+The Recruiter UI stores structured data in PostgreSQL and CV artifacts in a
+private S3 bucket on AWS; its local Compose override uses PostgreSQL with
+filesystem storage. RustFS belongs only to the separately-invoked internal
+anonymizer stack and is never started by Recruiter UI commands.
 
 The anonymization workspace is available on port `8000`; the recruiter and
 evaluation UI is available on port `8001`. Do not expose these ports directly
@@ -46,3 +48,12 @@ Chạy thêm giao diện PDF Viewer (AWS / nội bộ):
 ```bash
 docker compose -f deploy/compose/docker-compose.viewer.yml up -d
 ```
+
+Chạy server che CV nội bộ riêng (chỉ dùng khi xử lý CV do công ty cung cấp):
+
+```bash
+docker compose -f deploy/compose/docker-compose.anonymizer.yml -f deploy/compose/docker-compose.anonymizer.local.yml up -d
+```
+
+Trên server công ty có Vault, thay file `local` bằng
+`docker-compose.anonymizer.vault.yml`.
