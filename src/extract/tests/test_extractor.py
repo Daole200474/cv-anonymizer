@@ -9,7 +9,7 @@ import pymupdf
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
-from cv_extraction.extractor import (
+from cv_extraction.pipeline.document import (
     SectionClassifier,
     classify_mixed_experience_project_entry,
     extract_blocks,
@@ -20,14 +20,22 @@ from cv_extraction.extractor import (
     partition_mixed_experience_project_lines,
     route_experience_project_section,
 )
-from cv_extraction.schema import normalize_payload, preserve_placeholders, validate_payload
-from cv_extraction.pipeline_stages import merge_evidence
-from cv_extraction.timeline_v2 import validate_timeline_v2
-from cv_extraction.layout_review import build_layout_review
-from cv_extraction.paddle_layout_review import _bbox, _reading_order
-from cv_extraction.semantic_layout import _assign_heading_anchor_fields, build_semantic_field_review
-from cv_extraction.pipeline_stages import extract_coordinate_rules, extract_grid_zone_sections
+from cv_extraction.contract.schema import normalize_payload, preserve_placeholders, validate_payload
+from cv_extraction.contract.timeline import validate_timeline_v2
+from cv_extraction.pipeline.stages import extract_coordinate_rules, extract_grid_zone_sections, merge_evidence
+from cv_extraction.review.paddle import _bbox, _reading_order
+from cv_extraction.review.rule_based import build_layout_review
+from cv_extraction.review.semantic import _assign_heading_anchor_fields, build_semantic_field_review
 from check_extraction import check_directory
+
+
+def test_legacy_extraction_imports_remain_available() -> None:
+    """Older local scripts can continue using the documented compatibility names."""
+    from cv_extraction.extractor import extract_document as legacy_extract_document
+    from cv_extraction.schema import validate_payload as legacy_validate_payload
+
+    assert legacy_extract_document is extract_document
+    assert legacy_validate_payload is validate_payload
 
 
 def test_extract_document_matches_sample_contract(tmp_path: Path):
@@ -103,7 +111,7 @@ def test_empty_text_layer_is_blocked_with_explicit_ocr_required_status(monkeypat
     document.new_page()
     document.save(source)
     document.close()
-    monkeypatch.setattr("cv_extraction.extractor._extract_blocks_pymupdf", lambda _path: [])
+    monkeypatch.setattr("cv_extraction.pipeline.document._extract_blocks_pymupdf", lambda _path: [])
 
     output_dir = tmp_path / "output"
     assert extract_directory(tmp_path, output_dir, reader="pymupdf") == []
@@ -135,7 +143,7 @@ def test_layout_gemini_blocks_document_when_enrichment_fails(monkeypatch, tmp_pa
     output = tmp_path / "output"
 
     monkeypatch.setattr(
-        "cv_extraction.pipeline_stages.enrich_payload",
+        "cv_extraction.pipeline.stages.enrich_payload",
         lambda *_args, **_kwargs: (_ for _ in ()).throw(RuntimeError("provider failure")),
     )
     outputs = extract_directory(tmp_path, output)
@@ -743,7 +751,7 @@ def test_markdown_reader_can_be_selected(monkeypatch, tmp_path: Path):
     source = tmp_path / "12345678-1234-4234-8234-123456789abc.pdf"
     source.write_bytes(b"not parsed by the fake reader")
     monkeypatch.setattr(
-        "cv_extraction.extractor._extract_blocks_docling",
+        "cv_extraction.pipeline.document._extract_blocks_docling",
         lambda _path: ["EDUCATION", "[SCHOOL]", "GPA: 3.3/4.0"],
     )
     assert extract_blocks(source, reader="docling") == ["EDUCATION", "[SCHOOL]", "GPA: 3.3/4.0"]

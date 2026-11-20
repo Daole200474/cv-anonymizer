@@ -14,7 +14,7 @@ REPOSITORY_ROOT = EXTRACT_ROOT.parents[1]
 sys.path.insert(0, str(REPOSITORY_ROOT))
 sys.path.insert(0, str(EXTRACT_ROOT / "src"))
 
-from cv_extraction.paddle_layout_review import _create_layout_model, build_paddle_layout_review  # noqa: E402
+from cv_extraction.review.paddle import _create_layout_model, build_paddle_layout_review  # noqa: E402
 
 
 def _write_json(path: Path, value: object) -> None:

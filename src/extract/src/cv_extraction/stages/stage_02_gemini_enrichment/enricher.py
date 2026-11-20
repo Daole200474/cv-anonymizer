@@ -9,7 +9,7 @@ import urllib.error
 import urllib.request
 from typing import Any
 
-from cv_extraction.schema import TOP_LEVEL, normalize_payload, preserve_placeholders, validate_payload
+from cv_extraction.contract.schema import TOP_LEVEL, normalize_payload, preserve_placeholders, validate_payload
 from src.common.key_rotator import get_global_rotator
 
 

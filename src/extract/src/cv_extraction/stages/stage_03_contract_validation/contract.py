@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from cv_extraction.schema import normalize_payload, preserve_placeholders, validate_payload
+from cv_extraction.contract.schema import normalize_payload, preserve_placeholders, validate_payload
 
 
 def validate_canonical_payload(
