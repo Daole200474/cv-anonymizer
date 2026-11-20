@@ -646,7 +646,21 @@ def _experience(lines: list[str]) -> list[dict[str, object]]:
     return [{"company": companies[0] if companies else "[ORGANIZATION]", "role": roles[0] if roles else "Not specified", "start_date": start.strip(), "end_date": end_clean, "is_current": end_clean.casefold() in {"present", "now", "hiện nay"}, "responsibilities": _items_from_lines(lines[:20]), "projects": []}]
 
 
-def extract_document(path: Path, classifier: SectionClassifier, reader: str = "pymupdf") -> dict:
+def extract_document(
+    path: Path,
+    classifier: SectionClassifier,
+    reader: str = "pymupdf",
+    *,
+    document_id: str | None = None,
+) -> dict:
+    """Extract an anonymized PDF into the pre-enrichment CV structure.
+
+    ``path.stem`` is the document identifier for the file-based pipeline. The
+    recruiter service can materialize an S3 object under a neutral temporary
+    name such as ``anonymized.pdf``; in that case it must supply the persisted
+    submission UUID explicitly.
+    """
+    canonical_document_id = str(UUID(document_id or path.stem))
     lines = extract_blocks(path, reader=reader)
     sections = split_sections(lines, classifier)
     mixed_experience, mixed_projects, _mixed_other = partition_mixed_experience_project_lines(
@@ -672,7 +686,7 @@ def extract_document(path: Path, classifier: SectionClassifier, reader: str = "p
         experience_lines = [line for line in lines if YEAR_RANGE.search(line) or MONTH_RANGE.search(line) or ROLE_WORDS.search(line)][:40]
     summary = _summary(sections) or _header_summary(sections.get("header", [])) or _fallback_summary(lines, classifier)
     result = {
-        "document_id": str(UUID(path.stem)),
+        "document_id": canonical_document_id,
         "extracted_at": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
         "candidate_profile": {"target_role": role, "summary": summary, "total_years_experience": _years_experience(experience_lines)},
         "skills": {"technical_skills": technical, "tools_and_frameworks": tools, "domain_knowledge": domain, "soft_skills": soft, "languages": languages},
