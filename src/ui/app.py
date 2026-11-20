@@ -1531,31 +1531,6 @@ def mark_candidate(request: Request, submission_id: str, marked: str = Form(...)
     return RedirectResponse(f"/jobs/{row['job_id']}#candidate-list", status_code=303)
 
 
-@app.get("/candidate/status/{token}", response_class=HTMLResponse)
-def candidate_status(request: Request, token: str):
-    conn = db()
-    row = conn.execute(
-        "select submissions.id as submission_id, submissions.status, submissions.score, submissions.score_json, submissions.updated_at, jobs.title, candidate_access_tokens.expires_at "
-        "from candidate_access_tokens join submissions on submissions.id=candidate_access_tokens.submission_id "
-        "join jobs on jobs.id=submissions.job_id where candidate_access_tokens.token_hash=?",
-        (token_hash(token),),
-    ).fetchone()
-    if row is None:
-        return HTMLResponse("Invalid or expired candidate token", status_code=404)
-    try:
-        if datetime.fromisoformat(row["expires_at"]) <= datetime.now(timezone.utc):
-            return HTMLResponse("Candidate token expired", status_code=410)
-    except ValueError:
-        return HTMLResponse("Candidate token invalid", status_code=410)
-    score = parse_json(row["score_json"], {}) if row["status"] == "DONE" else {}
-    return templates.TemplateResponse(
-        request=request,
-        name="submitted.html",
-        context={"candidate": row, "score": score, "status_token": token},
-        headers={"Cache-Control": "no-store"},
-    )
-
-
 @app.post("/candidates/{submission_id}/retry")
 def retry_submission(request: Request, submission_id: str, background_tasks: BackgroundTasks):
     rid = recruiter_id(request)

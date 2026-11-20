@@ -7,7 +7,7 @@ Thư mục này chứa toàn bộ cấu hình phục vụ việc triển khai (d
 - `compose/`: Các file Docker Compose:
   - `docker-compose.yml`: Recruiter UI; chỉ gồm PostgreSQL và web. Production lưu artifact ở S3.
   - `docker-compose.local.yml`: Override local của Recruiter UI; vẫn dùng PostgreSQL nhưng lưu file ở filesystem.
-  - `docker-compose.aws.yml`: Override AWS EC2 không dùng Vault; dùng PostgreSQL, S3 private và IAM role của EC2. Chỉ dùng `.env` local trên server với quyền file hạn chế.
+  - `docker-compose.aws.yml`: Override AWS EC2 không dùng Vault; dùng PostgreSQL, S3 private và IAM role của EC2. Chỉ dùng `.env.aws` local trên server với quyền file hạn chế.
   - `docker-compose.vault.yml`: Override production của Recruiter UI, dùng Vault Agent cho secret web/PostgreSQL.
   - `docker-compose.anonymizer.yml`: Stack nội bộ che CV gồm API và RustFS; không dùng cho Recruiter UI hoặc AWS.
   - `docker-compose.anonymizer.local.yml`: Secret local cho stack anonymizer nội bộ.
@@ -38,15 +38,15 @@ Chạy local với file `.env`:
 docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.local.yml up -d
 ```
 
-Chạy trên AWS EC2 khi chưa triển khai Vault:
+Chạy trên AWS EC2:
 
 ```bash
-docker compose --env-file .env \
+docker compose --env-file .env.aws \
   -f deploy/compose/docker-compose.yml \
   -f deploy/compose/docker-compose.aws.yml up -d --build
 ```
 
-File `.env` chỉ nằm trên EC2, không được commit. Nó cần có
+File `.env.aws` chỉ nằm trên EC2, không được commit. Nó cần có
 `POSTGRES_PASSWORD`, `CONTACT_ENCRYPTION_KEY`, `RECRUITER_USERNAME`,
 `RECRUITER_PASSWORD`, `S3_BUCKET`, `AWS_REGION` và `LLM_API_KEYS` (hoặc tên
 key Gemini tương thích). AWS access key không được đặt trong file này: EC2
