@@ -29,6 +29,12 @@ Set `LLM_API_KEY`, `LLM_MODEL`, and optionally `LLM_GEMINI_BASE_URL` in the curr
 
 TXT parsing calls Gemini, then validates the returned JD JSON. Without an API key, the parser stops with `PARSER_BLOCKED` rather than inventing a JD. Tests can use `--mock-jd-json` with the Python CLI.
 
+An experience criterion is scoreable only when the JD explicitly states a numeric
+duration. If Gemini incorrectly labels a qualitative statement such as
+"experience with SQL" as `experience` without a number of years, the text-parser
+omits that item and records it in `uncertain_fields`; it does not block the whole
+JD or invent a duration. Direct JSON input remains strictly validated.
+
 ### Normalize JD only / Chỉ trích xuất JD sang JSON
 
 For parser testing, no manual weights are required and CV scoring is skipped:

@@ -229,7 +229,10 @@ class GeminiJDParser:
             "skill, tool, language, certificate and project domain. minimum_years is decimal "
             "years: explicit '2 years 5 months' equals 2 + 5/12; a decimal such as 2.5 years "
             "(or 2,5 years) means 2.5 years, not 2 years 5 months. Do not infer from a title "
-            "or include salary, location, benefits, personality or contact data. JSON only.\n\n"
+            "or include salary, location, benefits, personality or contact data. Never create an "
+            "experience requirement from a qualitative statement such as 'experience with SQL' "
+            "unless the JD explicitly states a numeric duration. Put named technologies in skills "
+            "or tools when applicable. JSON only.\n\n"
             "experience_scope MUST be omitted or null for every non-experience requirement. "
             "For an experience requirement, use exactly overall for total years of work experience, "
             "or evidence_scoped only when the JD explicitly requires experience in a particular "
@@ -297,6 +300,48 @@ def normalize_jd_json(payload: dict[str, Any]) -> dict[str, Any]:
     return validate_jd(payload)
 
 
+def _drop_unscorable_llm_experience_requirements(payload: dict[str, Any]) -> None:
+    """Keep an LLM experience item without a duration from blocking the JD.
+
+    The scoring contract can only evaluate experience when the JD explicitly
+    states a numeric duration. A qualitative statement such as "experience
+    with SQL" must not be silently converted into a years-based threshold.
+    Direct JSON stays strict; this recovery applies only to LLM text parsing.
+    """
+    requirements = payload.get("requirements")
+    if not isinstance(requirements, list):
+        return
+    uncertain = payload.get("uncertain_fields")
+    if not isinstance(uncertain, list):
+        uncertain = []
+        payload["uncertain_fields"] = uncertain
+
+    retained: list[Any] = []
+    for index, item in enumerate(requirements, start=1):
+        if not isinstance(item, dict) or _text(item.get("criterion")) != "experience":
+            retained.append(item)
+            continue
+        try:
+            minimum_years = _number(item.get("minimum_years"), field="minimum_years")
+        except JDValidationError:
+            # Keep explicitly malformed numeric data visible to strict validation.
+            retained.append(item)
+            continue
+        if minimum_years is not None:
+            retained.append(item)
+            continue
+        label = _text(item.get("name")) or _text(item.get("domain")) or "Kinh nghiệm không nêu số năm"
+        uncertain.append({
+            "path": f"requirements[{index}]",
+            "reason_code": "UNQUANTIFIED_EXPERIENCE_OMITTED",
+            "note": (
+                f"Bỏ tiêu chí '{label}' vì JD không nêu số năm kinh nghiệm; "
+                "hệ thống không tự suy diễn ngưỡng để chấm điểm."
+            ),
+        })
+    payload["requirements"] = retained
+
+
 def normalize_jd_text(
     text: str,
     *,
@@ -316,6 +361,7 @@ def normalize_jd_text(
     parsed["source"].setdefault("parser", "llm")
     parsed["source"].setdefault("confidence", 0.0)
     parsed["source"].setdefault("weights_source", "override" if weights else "default")
+    _drop_unscorable_llm_experience_requirements(parsed)
     profile = parsed.get("job_profile")
     if fallback_title and (not isinstance(profile, dict) or not _text(profile.get("title"))):
         parsed["job_profile"] = {

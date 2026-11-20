@@ -72,6 +72,26 @@ def test_text_parser_normalizes_canonical_mock_payload():
     assert normalized["job_profile"]["title"] == "QA Engineer"
 
 
+def test_text_parser_omits_unquantified_llm_experience_without_blocking_jd():
+    payload = jd()
+    payload["requirements"].append({
+        "id": "database-experience",
+        "criterion": "experience",
+        "priority": "required",
+        "name": "Kinh nghiệm làm việc với cơ sở dữ liệu",
+        "domain": "SQL, MySQL hoặc MongoDB",
+    })
+
+    with pytest.raises(JDValidationError, match="needs minimum_years"):
+        validate_jd(payload)
+
+    normalized = normalize_jd_text("Need database experience", parser=MockJDParser(payload))
+
+    assert all(item["id"] != "database-experience" for item in normalized["requirements"])
+    assert normalized["requirements"][-1]["id"] == "experience-1"
+    assert normalized["uncertain_fields"][-1]["reason_code"] == "UNQUANTIFIED_EXPERIENCE_OMITTED"
+
+
 def test_canonical_requirement_shape_validates():
     assert validate_jd(jd())["requirements"]
 
