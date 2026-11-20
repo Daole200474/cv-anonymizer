@@ -14,7 +14,7 @@ from .jd import validate_jd
 _EXTRACT_SRC = Path(__file__).resolve().parents[1] / "extract" / "src"
 if str(_EXTRACT_SRC) not in sys.path:
     sys.path.insert(0, str(_EXTRACT_SRC))
-from cv_extraction.schema import validate_payload as validate_cv_payload  # noqa: E402
+from cv_extraction.contract.schema import validate_payload as validate_cv_payload  # noqa: E402
 
 CRITERIA = ("skills", "tools", "experience", "projects", "education_certifications", "languages")
 JD_CRITERION_KEYS = {"education": "education_certifications", "certifications": "education_certifications"}

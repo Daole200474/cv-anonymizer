@@ -9,7 +9,7 @@ Module này đọc PDF đã che và ghi một JSON CV canonical duy nhất, kèm
 ## 2. What does this directory contain? / Thư mục này chứa những gì?
 
 - [scripts/](scripts/) — PowerShell and Python entrypoints for extraction and review / entrypoint PowerShell và Python.
-- [src/cv_extraction/](src/cv_extraction/) — CV readers, schema normalization, and review builder / xử lý CV.
+- [src/cv_extraction/](src/cv_extraction/README.md) — CV pipeline, canonical contract, ordered stages, and local review artifacts / xử lý CV.
 - [src/jd_extraction/](src/jd_extraction/) — JD TXT/Markdown/JSON normalization and validation / xử lý JD.
 - [tests/](tests/) — extraction tests / test extraction.
 - [schemas/](schemas/) — canonical CV and JD schema samples and contracts / mẫu và contract schema CV, JD chuẩn.
@@ -28,7 +28,10 @@ The main CV pipeline is organised in importable Python packages under
 4. `stage_04_grid_zone_review/` — creates independent Grid-zone review
    evidence; it never overwrites the canonical scoring JSON.
 
-`pipeline_stages.py` provides stable import names for the extraction stages.
+`pipeline/stages.py` provides the stable import names for the extraction stages.
+The package layout is documented in [src/cv_extraction/README.md](src/cv_extraction/README.md):
+`pipeline/` owns orchestration, `contract/` owns canonical JSON rules, and
+`review/` owns optional local-only review artifacts.
 - [schemas/cv.schema.json](schemas/cv.schema.json) — type-only canonical CV field template.
 - [schemas/jd.schema.json](schemas/jd.schema.json) — type-only normalized JD field template.
 - The CV extractor runs once. Scoring reads only the six required matching groups; optional display fields are never required for scoring.

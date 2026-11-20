@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections import defaultdict
 from typing import Any
 
-from cv_extraction.layout_review import FIELD_ACTIONS
+from cv_extraction.review.rule_based import FIELD_ACTIONS
 
 
 def extract_grid_zone_sections(document_id: str, blocks: list[dict[str, Any]]) -> dict[str, Any]:

@@ -67,7 +67,7 @@ $expectedStages = @(
 )
 foreach ($stage in $expectedStages) {
     if (-not (Test-Path -LiteralPath (Join-Path $stageRoot $stage) -PathType Container)) {
-        $issues.Add("Extraction stage '$stage' is missing under src/extract/src/cv_extraction/stages/. Put importable stage packages there and update pipeline_stages.py.")
+            $issues.Add("Extraction stage '$stage' is missing under src/extract/src/cv_extraction/stages/. Put importable stage packages there and update pipeline/stages.py.")
     }
 }
 

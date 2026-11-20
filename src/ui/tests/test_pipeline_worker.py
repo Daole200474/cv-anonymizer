@@ -160,7 +160,7 @@ def test_synthetic_pdf_submission_runs_the_complete_pipeline(tmp_path: Path, mon
     extract_src = ROOT / "src" / "extract" / "src"
     if str(extract_src) not in sys.path:
         sys.path.insert(0, str(extract_src))
-    from cv_extraction import pipeline_stages
+    from cv_extraction.pipeline import stages as pipeline_stages
 
     observed: dict[str, object] = {}
 

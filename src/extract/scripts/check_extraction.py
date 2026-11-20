@@ -7,8 +7,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from cv_extraction.schema import validate_payload
-from cv_extraction.timeline_v2 import validate_timeline_v2
+from cv_extraction.contract.schema import validate_payload
+from cv_extraction.contract.timeline import validate_timeline_v2
 
 
 def validate_cv_json(payload: dict[str, object]) -> list[str]:

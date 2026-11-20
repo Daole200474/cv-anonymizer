@@ -224,9 +224,9 @@ def process_submission(
         extract_src = _repo_root() / "src" / "extract" / "src"
         if str(extract_src) not in sys.path:
             sys.path.insert(0, str(extract_src))
-        from cv_extraction.extractor import SectionClassifier, extract_blocks, extract_document
-        from cv_extraction.schema import validate_payload
-        from cv_extraction.pipeline_stages import (
+        from cv_extraction.contract.schema import validate_payload
+        from cv_extraction.pipeline.document import SectionClassifier, extract_blocks, extract_document
+        from cv_extraction.pipeline.stages import (
             enrich_payload,
             extract_coordinate_rules,
             validate_canonical_payload,
