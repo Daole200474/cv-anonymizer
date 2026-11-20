@@ -95,7 +95,7 @@ After pushing, open a Pull Request to `main`; do not push directly to `main`. Fo
 
 - **GitHub Actions (Single Source of Truth):**
   - [`.github/workflows/tests.yml`](.github/workflows/tests.yml): Kiểm thử tự động (pytest + ruff) khi tạo PR hoặc push lên `main`.
-  - [`.github/workflows/deploy-ui-aws.yml`](.github/workflows/deploy-ui-aws.yml): Triển khai tự động giao diện web và viewer lên máy chủ AWS.
+  - [`.github/workflows/deploy-ui-aws.yml`](.github/workflows/deploy-ui-aws.yml): Triển khai tự động Recruiter UI và PostgreSQL lên AWS.
 - **GitLab Mirror:** Repository trên GitLab (`git.jcore.me`) đóng vai trò là mirror/backup nguồn code; không chạy CI riêng trên GitLab để tránh xung đột và nhầm lẫn pipeline.
 
 

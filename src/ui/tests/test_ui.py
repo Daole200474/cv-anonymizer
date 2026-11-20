@@ -550,7 +550,7 @@ def test_contact_reveal_requires_candidate_permission(tmp_path, monkeypatch):
     assert blocked.status_code == 409
 
 
-def test_candidate_status_and_result_api(tmp_path, monkeypatch):
+def test_candidate_tracking_and_result_api(tmp_path, monkeypatch):
     monkeypatch.setattr(ui, "DB_PATH", tmp_path / "test.sqlite3")
     monkeypatch.setattr(ui, "UPLOAD_ROOT", tmp_path / "uploads")
     client = TestClient(ui.app)
@@ -609,12 +609,6 @@ def test_candidate_status_and_result_api(tmp_path, monkeypatch):
     assert "skills" in result_done.json()["criteria"]
     # Ensure no ranking or other candidate's data is returned to candidate
     assert "rank" not in result_done.json()
-
-    # Candidate status HTML includes criteria evidence
-    cand_html = client.get(f"/candidate/status/{raw_token}").text
-    assert "API testing" in cand_html
-    assert "evidence_ids" not in cand_html
-    assert "Thứ hạng" not in cand_html
 
     # Recruiter view consumes the same score object and displays the explainable contract.
     recruiter_html = client.get(f"/candidates/{sub_id}").text

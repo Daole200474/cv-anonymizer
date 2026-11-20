@@ -162,7 +162,7 @@ the `web` service; the anonymizer API and `viewer.daole.me` remain separate.
 
 Run it from GitHub:
 
-1. Open **Actions → Deploy UI to AWS**.
+1. Open **Actions → Deploy Recruiter UI to AWS**.
 2. Click **Run workflow**.
 3. Enter `main` as the ref unless a reviewed branch is intentionally being tested.
 4. Confirm the UI tests pass, then open `https://cvanonymizer.daole.me`.
@@ -170,17 +170,16 @@ Run it from GitHub:
 The workflow expects the `DEPLOY_PATH` GitHub Actions environment secret. The
 EC2 checkout must already contain this repository and Docker Compose. The
 self-hosted runner executes the deployment locally on EC2, so no SSH key is
-stored in GitHub Actions. The production Compose override reads PostgreSQL's
-password from the existing Vault web secret at
-`kv/data/cv-anonymizer/web` (`POSTGRES_PASSWORD`). The server-only `.env` must
-also define the private `S3_BUCKET`, `AWS_REGION`, and `CONTACT_ENCRYPTION_KEY`;
-the EC2 instance role must grant access to that bucket. The workflow runs:
+stored in GitHub Actions. The server-only `.env.aws` defines the PostgreSQL
+password, recruiter credentials, `S3_BUCKET`, `AWS_REGION`,
+`CONTACT_ENCRYPTION_KEY`, and the LLM key. The EC2 instance role grants S3
+access, so no AWS access key is stored in GitHub Actions. The workflow runs:
 
 ```bash
 git fetch origin <ref>
 git checkout <ref>
 git pull --ff-only origin <ref>
-docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.vault.yml up -d --build postgres web
+docker compose --env-file .env.aws -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.aws.yml up -d --build postgres web
 ```
 
 For Nginx, use the example config at

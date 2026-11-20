@@ -8,13 +8,14 @@ Thư mục này cấu hình GitHub Actions và template đóng góp cho reposito
 
 ## Manual UI deployment to AWS / Deploy UI thủ công lên AWS
 
-Workflow [`deploy-ui-aws.yml`](workflows/deploy-ui-aws.yml) deploys only the
-`src/ui` web service. It is manual-only: open **Actions → Deploy UI to AWS →
-Run workflow**, enter the Git ref (normally `main`), and start the workflow.
+Workflow [`deploy-ui-aws.yml`](workflows/deploy-ui-aws.yml) deploys the
+recruiter web service and its PostgreSQL dependency. It is manual-only: open
+**Actions → Deploy Recruiter UI to AWS → Run workflow**, enter the Git ref
+(normally `main`), and start the workflow.
 
-The workflow runs UI tests on GitHub-hosted infrastructure, then runs the
-deployment job directly on the self-hosted EC2 runner. It pulls the selected
-ref (normally `main`), rebuilds the `web` Docker service, and checks
+Pull Request CI runs the UI tests before a change is merged. The manual
+deployment job runs directly on the self-hosted EC2 runner. It pulls the
+selected ref (normally `main`), rebuilds the `web` Docker service, and checks
 `http://127.0.0.1:8001/` on the server. It does not deploy the anonymizer API
 or the AWS viewer.
 
@@ -26,7 +27,7 @@ Store `DEPLOY_PATH` under the `production` environment. The self-hosted runner
 removes the need to store an SSH private key in GitHub Actions. Never commit a
 key, `.env`, AWS credentials, or runtime data.
 
-The EC2 host should proxy `app.daole.me` through Nginx to the existing local
+The EC2 host should proxy `cvanonymizer.daole.me` through Nginx to the existing local
 web port `127.0.0.1:8001`. Keep port 8001 closed in the Security Group; expose
 only ports 80/443 and restricted SSH.
 

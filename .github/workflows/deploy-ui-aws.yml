@@ -1,4 +1,4 @@
-name: Deploy UI to AWS
+name: Deploy Recruiter UI to AWS
 
 on:
   workflow_dispatch:
@@ -18,15 +18,10 @@ concurrency:
 
 jobs:
   deploy:
-    name: Deploy web & viewer containers to AWS
+    name: Deploy PostgreSQL and recruiter web to AWS
     runs-on: self-hosted
     environment: production
     steps:
-      - name: Check out deployed ref
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.ref }}
-
       - name: Deploy PostgreSQL and web services
         env:
           DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
@@ -38,37 +33,34 @@ jobs:
           git fetch origin "$DEPLOY_REF"
           git checkout "$DEPLOY_REF"
           git pull --ff-only origin "$DEPLOY_REF"
+          test -f .env.aws
           docker compose \
+            --env-file .env.aws \
             -f deploy/compose/docker-compose.yml \
-            -f deploy/compose/docker-compose.vault.yml \
+            -f deploy/compose/docker-compose.aws.yml \
             up -d --build postgres web
           docker compose \
+            --env-file .env.aws \
             -f deploy/compose/docker-compose.yml \
-            -f deploy/compose/docker-compose.vault.yml \
+            -f deploy/compose/docker-compose.aws.yml \
             ps postgres web
-          if [ -f deploy/compose/docker-compose.viewer.yml ]; then
-            docker compose -f deploy/compose/docker-compose.viewer.yml up -d --build viewer
-            docker compose -f deploy/compose/docker-compose.viewer.yml ps viewer
-          fi
+          ready=0
           for attempt in $(seq 1 30); do
             if curl --fail --silent --show-error --max-time 5 http://127.0.0.1:8001/ >/dev/null; then
               echo "UI health check passed on attempt ${attempt}"
+              ready=1
               break
             fi
             echo "UI is not ready yet (attempt ${attempt}/30); waiting 2 seconds"
             sleep 2
           done
-          if [ -f deploy/compose/docker-compose.viewer.yml ]; then
-            for attempt in $(seq 1 15); do
-              if curl --fail --silent --show-error --max-time 5 http://127.0.0.1:8002/health >/dev/null; then
-                echo "Viewer health check passed on attempt ${attempt}"
-                exit 0
-              fi
-              echo "Viewer is not ready yet (attempt ${attempt}/15); waiting 2 seconds"
-              sleep 2
-            done
-            docker compose -f deploy/compose/docker-compose.viewer.yml logs --tail=50 viewer
-            echo "Viewer health check failed after 30 seconds" >&2
+          if [ "$ready" -ne 1 ]; then
+            docker compose \
+              --env-file .env.aws \
+              -f deploy/compose/docker-compose.yml \
+              -f deploy/compose/docker-compose.aws.yml \
+              logs --tail=50 web
+            echo "Recruiter UI health check failed after 60 seconds" >&2
             exit 1
           fi
 
