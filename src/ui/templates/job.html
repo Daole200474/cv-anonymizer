@@ -27,6 +27,11 @@
     .jd-requirement-category strong { display: block; margin-bottom: 5px; color: #475569; font-size: 13px; }
     .jd-requirement-tags { display: flex; flex-wrap: wrap; gap: 6px; }
     .jd-requirement-tags span { display: inline-flex; align-items: center; max-width: 100%; padding: 4px 10px; border: 1px solid #bfdbfe; border-radius: 999px; background: #eff6ff; color: #1d4ed8; font-size: 12px; font-weight: 650; line-height: 1.45; overflow-wrap: anywhere; }
+    .jd-review-panel { margin-top: 16px; padding: 14px 16px; border: 1px solid #cbd5e1; border-radius: 10px; background: #f8fafc; }
+    .jd-review-panel h3 { margin: 0; color: #334155; font-size: 14px; }
+    .jd-review-panel p { margin: 4px 0 10px; color: #64748b; font-size: 12px; line-height: 1.5; }
+    .jd-review-list { margin: 0; padding-left: 20px; color: #334155; font-size: 13px; line-height: 1.55; }
+    .jd-confirmation-note { margin: 0 0 14px; padding: 10px 12px; border: 1px solid #facc15; border-radius: 8px; background: #fefce8; color: #713f12; font-size: 13px; line-height: 1.5; }
     .jd-profile-meta { display: flex; align-items: center; gap: 8px; margin: 0 0 14px; color: #475569; font-size: 13px; font-weight: 700; }
     @media (max-width: 600px) { .jd-requirement-groups { grid-template-columns: 1fr; } }
     .candidate-list { display: grid; gap: 10px; }
@@ -108,6 +113,14 @@
               <option value="archived" data-i18n="job_status_archived" {% if job.status=='archived' %}selected{% endif %}>Lưu trữ</option>
             </select>
           </form>
+          {% if can_delete_job %}
+          <form method="post" action="/jobs/{{ job.id }}/delete" class="job-delete-form" id="job-delete-form">
+            <button type="submit" class="btn job-delete-action" data-i18n="job_btn_delete">Xóa Job</button>
+          </form>
+          {% else %}
+          <button type="button" class="btn job-delete-action" disabled aria-describedby="job-delete-help" data-i18n="job_btn_delete">Xóa Job</button>
+          <span class="job-delete-help" id="job-delete-help" data-i18n="job_delete_blocked">Cần xóa toàn bộ hồ sơ ứng viên trước.</span>
+          {% endif %}
         </div>
       </div>
     </div>
@@ -154,6 +167,11 @@
             <h2 data-i18n="job_jd_input_title" style="margin:0">Cấu hình yêu cầu JD</h2>
           </div>
           <div class="segmented-control" role="tablist" aria-label="Chế độ xem JD">
+            {% if jd.normalized %}
+            <a class="segmented-btn" href="/jobs/{{ job.id }}/normalized-json" download data-i18n="job_download_normalized_json">
+              Tải JSON chuẩn hóa
+            </a>
+            {% endif %}
             <button type="button" class="segmented-btn jd-view-tab active" id="tab-jd-visual" onclick="switchJdView('visual')" role="tab" aria-selected="true" aria-pressed="true" data-i18n="job_tab_visual">
               Xem tiêu chí
             </button>
@@ -190,6 +208,9 @@
             {% if jd.normalized.job_profile.target_level %}
             <div class="jd-profile-meta"><span data-i18n="job_target_level">Cấp bậc mục tiêu</span><div class="jd-requirement-tags"><span>{{ jd.normalized.job_profile.target_level }}</span></div></div>
             {% endif %}
+            {% if jd.normalized.target_level_needs_confirmation %}
+            <p class="jd-confirmation-note" data-i18n="jd_target_level_conflict">JD có nhiều cấp bậc mâu thuẫn; hãy xác nhận cấp bậc trước khi mở tin tuyển dụng.</p>
+            {% endif %}
             <div class="jd-requirement-priorities">
               {% for priority_title, priority_key, group in [('Tiêu chí bắt buộc', 'apply_must_have', must_have), ('Tiêu chí ưu tiên', 'apply_nice_to_have', nice_to_have)] %}
                 {% set has_items = group.experience_requirements or group.skills or group.tools or group.education or group.certifications or group.languages or group.project_domains %}
@@ -209,6 +230,15 @@
                 {% endif %}
               {% endfor %}
             </div>
+            {% if jd.normalized.review_requirements %}
+            <section class="jd-review-panel" aria-labelledby="jd-review-title">
+              <h3 id="jd-review-title" data-i18n="jd_review_title">Thông tin tham khảo</h3>
+              <p data-i18n="jd_review_desc">Các nội dung này dùng để trao đổi khi review hồ sơ, không ảnh hưởng điểm phù hợp.</p>
+              <ul class="jd-review-list">
+                {% for item in jd.normalized.review_requirements %}<li>{{ item.text }}</li>{% endfor %}
+              </ul>
+            </section>
+            {% endif %}
           {% else %}
             <p class="muted" style="font-size:13px;padding:24px 0;text-align:center" data-i18n="job_no_extracted_criteria">
               Chưa có tiêu chí năng lực bóc tách từ JD.
@@ -916,6 +946,15 @@
     document.addEventListener('DOMContentLoaded', () => {
       initCustomStatusDropdown();
       initCustomPeriodDropdown();
+      const deleteForm = document.getElementById('job-delete-form');
+      if (deleteForm) {
+        deleteForm.addEventListener('submit', (event) => {
+          const message = document.documentElement.lang === 'en'
+            ? 'Permanently delete this job? This action cannot be undone.'
+            : 'Xóa vĩnh viễn Job này? Thao tác không thể hoàn tác.';
+          if (!window.confirm(message)) event.preventDefault();
+        });
+      }
       updateCandidateListTitles();
       document.querySelectorAll('.candidate-item').forEach((row) => {
         const scoreText = row.querySelector('.score-pill')?.textContent || '';

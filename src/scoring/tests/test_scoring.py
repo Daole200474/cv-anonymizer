@@ -85,6 +85,78 @@ def test_score_is_deterministic_and_contains_evidence():
     assert "skills: API testing" in first["comment"]["strengths"]
 
 
+def test_review_only_requirements_never_change_deterministic_score():
+    baseline = score_cv(cv(), jd())
+    payload = jd()
+    payload["review_requirements"] = [
+        {
+            "id": "teamwork",
+            "category": "soft_skill",
+            "priority": "required",
+            "text": "Kỹ năng làm việc nhóm tốt",
+        }
+    ]
+    reviewed = score_cv(cv(), payload)
+    assert reviewed["score"] == baseline["score"]
+    assert all(item["id"] != "teamwork" for item in reviewed["requirement_results"])
+
+
+def test_skill_choice_group_requires_only_the_stated_number_of_alternatives():
+    scoring_jd = jd()
+    scoring_jd["requirements"].append({
+        "id": "two-of-three-languages",
+        "criterion": "skills",
+        "priority": "required",
+        "alternatives": ["TypeScript", "Python", "Rust"],
+        "minimum_matches": 2,
+    })
+    payload = cv()
+    payload["skills"]["technical_skills"].extend([
+        {"name": "TypeScript", "canonical_name": "TypeScript"},
+        {"name": "Python", "canonical_name": "Python"},
+    ])
+    result = score_cv(payload, scoring_jd)
+    group = next(item for item in result["requirement_results"] if item["id"] == "two-of-three-languages")
+    assert group["status"] == "matched"
+    assert group["matched_alternatives"] == ["TypeScript", "Python"]
+
+    payload["skills"]["technical_skills"] = payload["skills"]["technical_skills"][:-1]
+    result = score_cv(payload, scoring_jd)
+    group = next(item for item in result["requirement_results"] if item["id"] == "two-of-three-languages")
+    assert group["status"] == "not_matched"
+
+
+def test_issue_tracking_capability_accepts_jira_equivalent_tool_evidence():
+    payload = cv()
+    payload["skills"]["tools"] = [{"name": "Azure DevOps", "canonical_name": "Azure DevOps"}]
+    scoring_jd = jd()
+    scoring_jd["requirements"].append({
+        "id": "issue-tracking", "criterion": "tools", "priority": "required",
+        "name": "Issue Tracking / Defect Management Tool",
+    })
+    result = score_cv(payload, scoring_jd)
+    requirement = next(item for item in result["requirement_results"] if item["id"] == "issue-tracking")
+    assert requirement["status"] == "matched"
+    assert requirement["evidence"][0]["value"] == "azure devops"
+
+
+def test_experience_choice_group_requires_dated_evidence_for_an_option():
+    payload = cv()
+    payload["work_experience"][0].update({
+        "role": "Python Developer", "start_date": "2020-01", "end_date": "2023-01",
+        "date_precision": "month", "responsibilities": [{"text": "Built backend services with Python", "lang": None, "evidence_ids": []}],
+    })
+    scoring_jd = jd()
+    scoring_jd["requirements"].append({
+        "id": "java-or-python", "criterion": "experience", "priority": "required",
+        "name": "Backend development", "minimum_years": 2, "experience_scope": "evidence_scoped",
+        "alternatives": ["Java", "Python"], "minimum_matches": 1,
+    })
+    group = next(item for item in score_cv(payload, scoring_jd)["requirement_results"] if item["id"] == "java-or-python")
+    assert group["status"] == "matched"
+    assert group["matched_alternatives"] == ["Python"]
+
+
 def test_project_domain_and_technology_are_scored_from_root_projects():
     payload = jd()
     payload["requirements"].append({"id": "project-api", "criterion": "projects", "priority": "required", "domain": "API testing"})

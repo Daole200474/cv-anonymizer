@@ -171,6 +171,8 @@
   "job_detail_eyebrow": "Chi tiết tin tuyển dụng",
   "job_copy_apply_link": "Sao chép link nộp CV",
   "job_btn_candidates": "Danh sách ứng viên",
+  "job_btn_delete": "Xóa Job",
+  "job_delete_blocked": "Cần xóa toàn bộ hồ sơ ứng viên trước.",
   "job_copy_success": "Đã sao chép link!",
   "job_status_label": "Trạng thái:",
   "job_crit_required": "Tiêu chí bắt buộc",
@@ -575,5 +577,10 @@
   "title_submitted": "Trạng thái hồ sơ · CV Anonymizer",
   "title_closed_job": "Vị trí đã đóng · CV Anonymizer",
   "cat_languages": "Ngoại ngữ",
-  "job_error_jd_validation": "Lỗi chuẩn hóa JD:"
+  "job_error_jd_validation": "Lỗi chuẩn hóa JD:",
+  "job_download_normalized_json": "Tải JSON chuẩn hóa",
+  "jd_review_title": "Thông tin tham khảo",
+  "jd_review_desc": "Các nội dung này dùng để trao đổi khi review hồ sơ, không ảnh hưởng điểm phù hợp.",
+  "jd_review_apply_desc": "Các nội dung này không ảnh hưởng điểm phù hợp của hồ sơ.",
+  "jd_target_level_conflict": "JD có nhiều cấp bậc mâu thuẫn; hãy xác nhận cấp bậc trước khi mở tin tuyển dụng."
 }

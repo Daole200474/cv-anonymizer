@@ -8,6 +8,7 @@ version = "0.1.0"
 description = "Structured extraction from anonymized CVs"
 requires-python = ">=3.12"
 dependencies = [
+  "jsonschema>=4.22,<5",
   "pymupdf>=1.24,<2",
   "pypdf>=6.20,<7",
   "transformers>=4.40,<5",

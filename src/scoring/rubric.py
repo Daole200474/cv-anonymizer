@@ -20,6 +20,14 @@ CRITERIA = ("skills", "tools", "experience", "projects", "education_certificatio
 JD_CRITERION_KEYS = {"education": "education_certifications", "certifications": "education_certifications"}
 LEVEL_FRAMEWORK_PATH = Path(__file__).resolve().parents[2] / "data" / "rubrics" / "candidate-level-framework.json"
 _ALIASES = {"testing": "test", "tested": "test", "tests": "test", "apis": "api", "restful": "rest"}
+_TOOL_CAPABILITY_ALIASES = {
+    "issue tracking / defect management tool": {
+        "jira", "azure devops", "redmine", "youtrack", "linear", "github issues", "gitlab issues",
+    },
+    "test management and collaboration tool": {
+        "azure devops", "azure test plans", "confluence", "jira", "testrail", "qtest", "xray",
+    },
+}
 _CEFR_RANK = {"a1": 1, "a2": 2, "b1": 3, "b2": 4, "c1": 5, "c2": 6}
 _PROFICIENCY_TO_CEFR = {
     "beginner": "a1",
@@ -173,6 +181,9 @@ def _matches(requirement: str, candidate: Any) -> bool:
     expected, observed = _norm(requirement), _norm(candidate)
     if not expected or not observed:
         return False
+    aliases = _TOOL_CAPABILITY_ALIASES.get(expected)
+    if aliases:
+        return any(alias == observed or alias in observed for alias in aliases)
     if expected == observed or expected in observed or observed in expected:
         return True
     wanted, found = _tokens(expected), _tokens(observed)
@@ -188,6 +199,35 @@ def _label(requirement: dict[str, Any]) -> str:
 
 def _generic_result(requirement: dict[str, Any], items: list[dict[str, Any]]) -> dict[str, Any]:
     label = _label(requirement)
+    alternatives = requirement.get("alternatives") or []
+    minimum_matches = requirement.get("minimum_matches")
+    if alternatives:
+        matched_alternatives: list[str] = []
+        evidence: list[dict[str, Any]] = []
+        seen_paths: set[str] = set()
+        for alternative in alternatives:
+            matched = [item for item in items if _matches(alternative, item.get("value"))]
+            if not matched:
+                continue
+            matched_alternatives.append(str(alternative))
+            for item in matched:
+                path = str(item.get("path") or "")
+                if path not in seen_paths:
+                    evidence.append(item)
+                    seen_paths.add(path)
+        required = int(minimum_matches or len(alternatives))
+        status = "matched" if len(matched_alternatives) >= required else "not_matched"
+        gap = None if status == "matched" else (
+            f"Có {len(matched_alternatives)}/{required} lựa chọn phù hợp: "
+            f"{', '.join(matched_alternatives) if matched_alternatives else 'chưa có bằng chứng'}"
+        )
+        return {
+            "id": requirement["id"], "criterion": requirement["criterion"],
+            "priority": requirement["priority"], "requirement": label,
+            "status": status, "evidence": evidence, "gap": gap,
+            "matched_alternatives": matched_alternatives,
+            "minimum_matches": required,
+        }
     evidence = [item for item in items if _matches(label, item.get("value"))]
     return {"id": requirement["id"], "criterion": requirement["criterion"], "priority": requirement["priority"], "requirement": label, "status": "matched" if evidence else "not_evidenced", "evidence": evidence, "gap": None if evidence else f"Không thấy bằng chứng cho: {label}"}
 
@@ -210,6 +250,9 @@ def _scoped_experience_matches(requirement: dict[str, Any], item: dict[str, Any]
 
 
 def _experience_result(requirement: dict[str, Any], items: list[dict[str, Any]]) -> dict[str, Any]:
+    alternatives = requirement.get("alternatives") or []
+    if alternatives:
+        return _experience_choice_result(requirement, items)
     minimum = requirement.get("minimum_years")
     scoped = requirement.get("experience_scope") == "evidence_scoped"
     values = [item for item in items if isinstance(item.get("value"), (int, float))]
@@ -223,6 +266,40 @@ def _experience_result(requirement: dict[str, Any], items: list[dict[str, Any]])
         status = "matched" if minimum is None or observed >= float(minimum) else "not_matched"
         gap = None if status == "matched" else f"Có {observed:g} năm bằng chứng phù hợp, thấp hơn yêu cầu {float(minimum):g} năm"
     return {"id": requirement["id"], "criterion": "experience", "priority": requirement["priority"], "requirement": label, "status": status, "evidence": values, "gap": gap}
+
+
+def _experience_choice_result(requirement: dict[str, Any], items: list[dict[str, Any]]) -> dict[str, Any]:
+    """Score ``N years in A or B`` using dated records for each named option."""
+    minimum = float(requirement.get("minimum_years") or 0)
+    alternatives = [str(value) for value in requirement.get("alternatives") or []]
+    required = int(requirement.get("minimum_matches") or len(alternatives))
+    matched_alternatives: list[str] = []
+    evidence: list[dict[str, Any]] = []
+    seen_paths: set[str] = set()
+    for alternative in alternatives:
+        matching = [
+            item for item in items
+            if item.get("source") == "dated_work_record" and _matches(alternative, item.get("context"))
+        ]
+        observed = round(sum(float(item["value"]) for item in matching), 2)
+        if observed < minimum:
+            continue
+        matched_alternatives.append(alternative)
+        for item in matching:
+            path = str(item.get("path") or "")
+            if path not in seen_paths:
+                evidence.append(item)
+                seen_paths.add(path)
+    status = "matched" if len(matched_alternatives) >= required else "not_matched"
+    gap = None if status == "matched" else (
+        f"Có {len(matched_alternatives)}/{required} lựa chọn đủ {minimum:g} năm: "
+        f"{', '.join(matched_alternatives) if matched_alternatives else 'chưa có bằng chứng'}"
+    )
+    return {
+        "id": requirement["id"], "criterion": "experience", "priority": requirement["priority"],
+        "requirement": _label(requirement), "status": status, "evidence": evidence, "gap": gap,
+        "matched_alternatives": matched_alternatives, "minimum_matches": required,
+    }
 
 
 def _language_cefr(item: dict[str, Any]) -> str | None:

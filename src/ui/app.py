@@ -571,6 +571,12 @@ def jd_for_display(jd: object) -> dict[str, object]:
         if priority not in display:
             continue
         group = display[priority]
+        alternatives = item.get("alternatives") if isinstance(item.get("alternatives"), list) else []
+        minimum_matches = item.get("minimum_matches")
+        choice_value = (
+            f"Ít nhất {minimum_matches} trong: {', '.join(str(option) for option in alternatives)}"
+            if alternatives and isinstance(minimum_matches, int) else None
+        )
         if criterion == "experience":
             years = item.get("minimum_years")
             label = item.get("name") or item.get("canonical_name") or item.get("domain") or "Kinh nghiệm liên quan"
@@ -584,30 +590,56 @@ def jd_for_display(jd: object) -> dict[str, object]:
             if group["min_years_experience"] is None and years is not None:
                 group["min_years_experience"] = years
         elif criterion == "projects":
-            value = item.get("domain") or item.get("canonical_name") or item.get("name")
+            value = choice_value or item.get("domain") or item.get("canonical_name") or item.get("name")
             if value:
                 group["project_domains"].append(value)
         elif criterion == "languages":
             value = item.get("language")
             if value:
                 level = item.get("minimum_cefr")
-                group["languages"].append(f"{value} · tối thiểu {level}" if level else value)
+                score_type = str(item.get("score_type") or "").strip()
+                minimum_score = item.get("minimum_score")
+                if level:
+                    value = f"{value} · tối thiểu {level}"
+                elif score_type and isinstance(minimum_score, (int, float)):
+                    score = f"{minimum_score:g}"
+                    value = f"{value} · {score_type.upper()} tối thiểu {score}"
+                group["languages"].append(value)
         elif criterion == "education":
-            label = item.get("name") or item.get("canonical_name")
+            label = choice_value or item.get("name") or item.get("canonical_name")
             details = [value for value in (item.get("degree"), item.get("major")) if value]
             if label and details:
-                value = f"{label} ({' · '.join(details)})"
+                normalized_label = str(label).casefold()
+                # A natural-language education label often already states the
+                # degree and field without using the exact structured values.
+                # Do not repeat them in parentheses merely because one phrase
+                # is Vietnamese and the other is English.
+                mentions_degree = any(token in normalized_label for token in ("degree", "bachelor", "master", "đại học", "cao đẳng"))
+                value = label if mentions_degree or all(str(detail).casefold() in normalized_label for detail in details) else f"{label} ({' · '.join(details)})"
             else:
                 value = label or " · ".join(details)
             if value:
                 group["education"].append(value)
         elif criterion in {"skills", "tools", "certifications"}:
-            value = item.get("canonical_name") or item.get("name") or item.get("degree") or item.get("major")
+            value = choice_value or item.get("canonical_name") or item.get("name") or item.get("degree") or item.get("major")
             if value:
                 group[criterion].append(value)
     normalized_view = dict(normalized)
     normalized_view["must_have"] = display["required"]
     normalized_view["nice_to_have"] = display["preferred"]
+    normalized_view["target_level_needs_confirmation"] = any(
+        isinstance(item, dict) and item.get("reason_code") == "CONFLICTING_TARGET_LEVEL"
+        for item in normalized.get("uncertain_fields", [])
+    )
+    normalized_view["review_requirements"] = [
+        {
+            "text": str(item.get("text") or "").strip(),
+            "priority": item.get("priority"),
+            "category": item.get("category"),
+        }
+        for item in normalized.get("review_requirements", [])
+        if isinstance(item, dict) and str(item.get("text") or "").strip()
+    ]
     result["normalized"] = normalized_view
     return result
 
@@ -1040,6 +1072,37 @@ def update_job_status(request: Request, job_id: str, status: str = Form(...), re
     return RedirectResponse(f"/jobs/{job_id}", status_code=303)
 
 
+@app.post("/jobs/{job_id}/delete")
+def delete_job(request: Request, job_id: str):
+    """Permanently delete an empty job owned by the signed-in recruiter."""
+    rid = recruiter_id(request)
+    if not rid:
+        return RedirectResponse("/recruiter/login", status_code=303)
+
+    conn = db()
+    job = conn.execute(
+        "select id from jobs where id=? and recruiter_id=?", (job_id, rid)
+    ).fetchone()
+    if job is None:
+        return HTMLResponse("Not found", status_code=404)
+
+    has_submissions = conn.execute(
+        "select 1 from submissions where job_id=? limit 1", (job_id,)
+    ).fetchone()
+    if has_submissions is not None:
+        return HTMLResponse(
+            "Không thể xóa Job đã có hồ sơ ứng viên. Hãy xóa từng hồ sơ trước.",
+            status_code=409,
+        )
+
+    conn.execute("delete from jd_versions where job_id=?", (job_id,))
+    conn.execute("delete from jobs where id=? and recruiter_id=?", (job_id, rid))
+    # Keep a minimal audit record without retaining the job content.
+    audit_event(conn, request, "job_delete", "job", job_id, actor=rid, result="requested")
+    conn.commit()
+    return RedirectResponse("/jobs", status_code=303)
+
+
 @app.post("/jobs/{job_id}/confirm-jd")
 def confirm_jd(request: Request, job_id: str):
     rid = recruiter_id(request)
@@ -1085,7 +1148,33 @@ def job_detail(request: Request, job_id: str):
             order by coalesce(s.score,-1) desc, s.created_at desc, s.id desc""",
         (job_id,),
     ).fetchall()
-    return templates.TemplateResponse(request=request, name="job.html", context=job_context(job, submissions))
+    context = job_context(job, submissions)
+    context["can_delete_job"] = conn.execute(
+        "select 1 from submissions where job_id=? limit 1", (job_id,)
+    ).fetchone() is None
+    return templates.TemplateResponse(request=request, name="job.html", context=context)
+
+
+@app.get("/jobs/{job_id}/normalized-json")
+def download_normalized_jd(request: Request, job_id: str):
+    """Download the current normalized JD without exposing the original source text."""
+    rid = recruiter_id(request)
+    if not rid:
+        return RedirectResponse("/recruiter/login", status_code=303)
+    job = db().execute(
+        "select jd_input from jobs where id=? and recruiter_id=?", (job_id, rid)
+    ).fetchone()
+    if job is None:
+        return HTMLResponse("Not found", status_code=404)
+    jd_input = parse_json(job["jd_input"], {})
+    normalized = jd_input.get("normalized") if isinstance(jd_input, dict) else None
+    if not isinstance(normalized, dict):
+        return HTMLResponse("Normalized JD is not available", status_code=404)
+    filename = f"normalized-jd-{job_id[:8]}.json"
+    return JSONResponse(
+        content=normalized,
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 @app.get("/jobs/{job_id}/edit", response_class=HTMLResponse)

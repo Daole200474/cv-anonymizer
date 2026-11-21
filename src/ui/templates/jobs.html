@@ -182,99 +182,18 @@
     <div class="card form-card create-job" id="create-job-section" style="max-width:100%;padding:36px">
       <h2 style="font-size:26px;margin:0 0 8px" data-i18n="form_title">Tạo tin tuyển dụng mới</h2>
       <p class="muted" style="margin-bottom:24px" data-i18n="form_desc">
-        Chọn 1 trong 2 cách nhập JD. Cả hai đều được chuẩn hóa thành cấu trúc JSON thống nhất phục vụ so khớp tự động.
+        Dán nguyên văn nội dung tuyển dụng. Hệ thống sẽ tự động bóc tách các tiêu chí dùng để so khớp hồ sơ.
       </p>
 
-      <form method="post" action="/jobs" enctype="multipart/form-data" id="job-form">
-        <!-- CHỌN CHẾ ĐỘ NHẬP JD -->
-        <div class="mode-options" role="group" aria-label="Cách nhập JD" style="margin-bottom:24px">
-          <label class="mode-card">
-            <input type="radio" name="input_mode" value="structured" checked>
-            <strong data-i18n="mode_structured_title">Nhập từng trường (Khuyên dùng)</strong>
-            <span data-i18n="mode_structured_desc">Điền các trường yêu cầu, hệ thống sẽ tự động chuẩn hóa trực tiếp.</span>
-          </label>
-          <label class="mode-card">
-            <input type="radio" name="input_mode" value="text">
-            <strong data-i18n="mode_text_title">Dán JD đầy đủ hoặc Tải file</strong>
-            <span data-i18n="mode_text_desc">Dán nội dung tuyển dụng, hệ thống sẽ tự động phân loại trường.</span>
-          </label>
-        </div>
-
-        <!-- CHẾ ĐỘ 1: NHẬP TỪNG TRƯỜNG -->
-        <div class="mode-panel" id="structured-fields">
-          <div class="split">
-            <div class="field">
-              <label for="create-job-title" data-i18n="f_title_label">Tên tin tuyển dụng <span style="color:#ef4444">*</span></label>
-              <input id="create-job-title" name="title" placeholder="Ví dụ: Senior QA Automation Engineer" data-i18n-placeholder="f_title_ph">
-            </div>
-            <div class="field">
-              <label for="create-job-role" data-i18n="f_role_label">Vị trí chuyên môn cần tìm</label>
-              <input id="create-job-role" name="role" placeholder="Ví dụ: QA Engineer, Backend Dev..." data-i18n-placeholder="f_role_ph">
-            </div>
-          </div>
-
+      <form method="post" action="/jobs" id="job-form">
+        <input type="hidden" name="input_mode" value="text">
+        <section class="mode-panel" aria-labelledby="jd-source-heading">
           <div class="field">
-            <label for="create-job-description" data-i18n="f_desc_label">Mô tả tóm tắt vị trí tuyển dụng</label>
-            <textarea id="create-job-description" name="description" placeholder="Mô tả tổng quan về công việc, dự án hoặc yêu cầu tuyển dụng cho ứng viên..." data-i18n-placeholder="f_desc_ph"></textarea>
+            <label id="jd-source-heading" for="create-job-jd-text">Nội dung tin tuyển dụng</label>
+            <textarea id="create-job-jd-text" name="jd_text" required aria-describedby="jd-source-help" placeholder="Dán nguyên văn mô tả công việc, yêu cầu bắt buộc, yêu cầu ưu tiên và các thông tin liên quan tại đây."></textarea>
+            <small id="jd-source-help" class="muted">Không cần biết cấu trúc JSON. Hệ thống sẽ tự chuẩn hóa nội dung và cho phép Đạo kiểm tra tiêu chí trước khi mở tin tuyển dụng.</small>
           </div>
-
-          <div class="split">
-            <div class="field">
-              <label for="create-job-skills" data-i18n="f_skills_label">Kỹ năng bắt buộc (cách nhau bằng dấu phẩy)</label>
-              <input id="create-job-skills" name="skills" placeholder="Python, Selenium, API Testing, SQL" data-i18n-placeholder="f_skills_ph">
-            </div>
-            <div class="field">
-              <label for="create-job-tools" data-i18n="f_tools_label">Công cụ / Framework</label>
-              <input id="create-job-tools" name="tools" placeholder="Postman, Jira, Git, Docker" data-i18n-placeholder="f_tools_ph">
-            </div>
-          </div>
-
-          <div class="split experience-education-row">
-            <div class="field">
-              <p class="experience-duration-title" data-i18n="f_exp_label">Kinh nghiệm tối thiểu</p>
-              <input type="hidden" name="min_years_experience" data-experience-value>
-              <div class="experience-duration-controls">
-                <label for="create-experience-years" data-i18n="f_exp_year">Năm</label>
-                <label for="create-experience-months" data-i18n="f_exp_month">Tháng</label>
-                <select id="create-experience-years" data-experience-years aria-label="Số năm kinh nghiệm">
-                  {% for year in range(0, 51) %}<option value="{{ year }}">{{ year }}</option>{% endfor %}
-                </select>
-                <select id="create-experience-months" data-experience-months aria-label="Số tháng kinh nghiệm">
-                  {% for month in range(0, 12) %}<option value="{{ month }}">{{ month }}</option>{% endfor %}
-                </select>
-              </div>
-              <small class="muted" data-i18n="f_exp_help">Ví dụ: chọn 2 năm và 5 tháng. Để 0 năm, 0 tháng nếu JD không yêu cầu kinh nghiệm.</small>
-            </div>
-            <div class="field education-field-align">
-              <label for="create-job-education" data-i18n="f_edu_label">Yêu cầu học vấn</label>
-              <input id="create-job-education" name="education" placeholder="Đại học ngành CNTT, Kỹ thuật phần mềm" data-i18n-placeholder="f_edu_ph">
-            </div>
-          </div>
-
-          <div class="split">
-            <div class="field">
-              <label for="create-job-certifications" data-i18n="f_cert_label">Chứng chỉ ưu tiên</label>
-              <input id="create-job-certifications" name="certifications" placeholder="ISTQB, AWS Certified, Scrum Master" data-i18n-placeholder="f_cert_ph">
-            </div>
-            <div class="field">
-              <label for="create-job-languages" data-i18n="f_lang_label">Ngoại ngữ</label>
-              <input id="create-job-languages" name="languages" placeholder="Tiếng Anh (Giao tiếp tốt), Tiếng Nhật N3" data-i18n-placeholder="f_lang_ph">
-            </div>
-          </div>
-        </div>
-
-        <!-- CHẾ ĐỘ 2: DÁN TEXT HOẶC TẢI FILE -->
-        <div class="mode-panel" id="text-fields" hidden>
-          <div class="field">
-            <label for="create-job-jd-text" data-i18n="f_raw_label">Toàn bộ nội dung tin tuyển dụng</label>
-            <textarea id="create-job-jd-text" name="jd_text" placeholder="Dán nguyên văn JD tại đây. Bộ phân tích sẽ tự động bóc tách Must-have, Nice-to-have, Kỹ năng, Công cụ..." data-i18n-placeholder="f_raw_ph"></textarea>
-          </div>
-          <div class="field">
-            <label for="create-job-jd-file" data-i18n="f_file_label">Hoặc tải lên file JD (.txt, .md, .json)</label>
-            <input id="create-job-jd-file" name="jd_file" type="file" accept=".txt,.md,.json">
-            <small class="muted" data-i18n="f_file_desc">Chọn 1 trong 2: dán nội dung hoặc tải file. File TXT/MD cần cấu hình LLM_API_KEY; file JSON chuẩn hóa trực tiếp.</small>
-          </div>
-        </div>
+        </section>
 
         {{ jd_weight_editor(default_weights) }}
 
@@ -349,15 +268,6 @@
   <script src="/static/i18n.js?v=20261118-candidate-toggle"></script>
 
   <script>
-    const modes = document.querySelectorAll('input[name="input_mode"]');
-    function showMode() {
-      const isStructured = document.querySelector('input[name="input_mode"]:checked').value === 'structured';
-      document.getElementById('structured-fields').hidden = !isStructured;
-      document.getElementById('text-fields').hidden = isStructured;
-    }
-    modes.forEach(input => input.addEventListener('change', showMode));
-    showMode();
-
     // === RECRUITER TABS, SEARCH & PAGINATION ===
     const REC_PAGE_SIZE = 6;
     let recCurrentPage = 1;
