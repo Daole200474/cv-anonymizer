@@ -4,7 +4,10 @@ Runtime outputs belong only in `data/private/`; this directory defines the
 committed contracts used by source code and synthetic tests.
 
 - `cv.schema.json` is the one canonical, privacy-safe CV contract.
-- `jd.schema.json` is the one normalized JD contract.
+- `jd.schema.json` is the one normalized JD contract. It is a Draft 2020-12
+  JSON Schema, not a documentation-only example. `validate_jd()` loads it for
+  every canonical output, while Python retains cross-field business rules such
+  as weights summing to 1.0 and a valid `minimum_matches` value.
 
 ## Canonical CV contract
 
@@ -39,7 +42,25 @@ different thresholds in one job description. The type-specific threshold is
 kept beside that requirement, for example `minimum_years`, `domain`,
 `minimum_cefr` or `minimum_score`.
 
+When a JD permits alternatives, such as “at least 2 of TypeScript, Python and
+Rust”, one requirement stores the complete `alternatives[]` list and its
+`minimum_matches`. The scorer marks it matched only when the CV evidences the
+specified number of distinct alternatives. It must not turn every option into a
+separate mandatory requirement.
+
+An experience choice such as “2 years of Java or .NET” is valid only with an
+explicit numeric duration. It is evaluated against dated work records for each
+named option; unrelated total years must not satisfy it.
+
 `minimum_years` is measured in decimal years. Structured UI forms collect whole
 years and months separately, then convert them to this canonical value; for
 example, 2 years and 5 months is stored as approximately `2.416667`. UI views
 format it back into years and months rather than presenting a confusing decimal.
+
+`review_requirements[]` contains explicit qualitative requirements such as
+teamwork, communication, problem solving, work style, or experience that has no
+numeric duration. It is displayed as reference information only and never read
+by deterministic scoring. Benefits, compensation, contact details, working
+hours and location are excluded before a text JD is sent to an external parser.
+Qualitative language adjectives such as “good English” remain review-only
+unless the JD supplies CEFR, TOEIC, IELTS or another measurable threshold.

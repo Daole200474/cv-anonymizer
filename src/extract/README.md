@@ -105,6 +105,52 @@ contract before writing a file. Values that are inferred, ambiguous or estimated
 must be listed in `uncertain_fields`; they are never silently converted into facts.
 This makes changing `LLM_MODEL` safe without changing the downstream scoring code.
 
+### Normalize a private JD corpus / Chuẩn hóa bộ JD private
+
+The JD corpus remains local-only. The following command creates a stable
+development/holdout split from file hashes and writes only development-set
+normalized JSON plus an aggregate manifest to a private output directory. The
+holdout files are deliberately not sent to Gemini unless `--include-holdout`
+is supplied for a final evaluation run. Before every Gemini call,
+the parser removes benefits, compensation, contact details, work schedule and
+location from the transient prompt. The original JD files are never changed.
+
+```powershell
+cd C:\Users\DaoLe\Documents\KLTN\cv-anonymizer
+python .\src\extract\scripts\normalize_jd_corpus.py `
+  --input-dir .\data\private\jd\raw `
+  --output-dir .\data\private\jd\normalized\corpus-v1 `
+  --holdout-percent 25 `
+  --dry-run
+```
+
+Remove `--dry-run` only after checking the aggregate manifest. The full run
+uses the configured `LLM_API_KEY`; it does not print JD text or file names.
+Each Development JD is retried once only if Gemini returns JSON that fails the
+JD schema; this prevents a transient malformed model response from becoming a
+permanent corpus failure. Use `--normalization-attempts 1` to disable it.
+If an interrupted or partially-invalid run already has normalized JSON files,
+rerun with `--resume` to retain those files and retry only the missing ones.
+The manifest reports only non-sensitive aggregate error codes.
+After tuning on Development, run `--only-holdout` with a separate output
+directory to measure schema stability on the untouched holdout set.
+
+### Evaluate the live JD parser with synthetic cases / Đánh giá parser JD bằng dữ liệu tổng hợp
+
+The repeatable benchmark contains only synthetic JDs. It compares the live
+parser output with an independently written expected contract, then stores a
+local-only summary. It calls the configured LLM and therefore consumes API
+quota; it never reads the private JD corpus.
+
+```powershell
+cd C:\Users\DaoLe\Documents\KLTN\cv-anonymizer
+python .\src\extract\scripts\evaluate_jd_parser.py --live `
+  --output .\data\private\results\evaluation\jd-parser-benchmark-v1.json
+```
+
+The console prints only aggregate counts. Open the local JSON report to see
+which requirement class was missing, incorrectly retained, or misclassified.
+
 To create and open an offline visual review for one document, where `<document-id>` matches both the anonymized PDF and extracted JSON:
 
 ```powershell

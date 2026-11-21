@@ -35,6 +35,21 @@ duration. If Gemini incorrectly labels a qualitative statement such as
 omits that item and records it in `uncertain_fields`; it does not block the whole
 JD or invent a duration. Direct JSON input remains strictly validated.
 
+Qualitative JD requirements such as teamwork or a named technology described
+only as "experience with" are normalized into `review_requirements[]`. They are
+visible as reference information but are deliberately excluded from the scoring
+rubric. Before Gemini receives a text JD, local filtering removes benefits,
+compensation, contact details, work schedule and location.
+
+For a requirement with `alternatives[]` and `minimum_matches`, scoring counts
+the distinct matching options and requires at least that number. For example,
+“2 of TypeScript, Python, Rust” matches a CV evidencing TypeScript and Python;
+it does not require Rust as well.
+
+For numeric experience alternatives such as “2 years of Java or .NET”, each
+option is matched only against dated work records that mention that option. The
+candidate's total experience is never used as a substitute for domain evidence.
+
 ### Normalize JD only / Chỉ trích xuất JD sang JSON
 
 For parser testing, no manual weights are required and CV scoring is skipped:

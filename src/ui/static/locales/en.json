@@ -171,6 +171,8 @@
   "job_detail_eyebrow": "Job Posting Details",
   "job_copy_apply_link": "Copy Application Link",
   "job_btn_candidates": "Candidate List",
+  "job_btn_delete": "Delete Job",
+  "job_delete_blocked": "Delete all candidate records before deleting this job.",
   "job_copy_success": "Link copied!",
   "job_status_label": "Status:",
   "job_crit_required": "Required Criteria",
@@ -575,5 +577,10 @@
   "title_submitted": "Application Status · CV Anonymizer",
   "title_closed_job": "Job Closed · CV Anonymizer",
   "cat_languages": "Languages",
-  "job_error_jd_validation": "JD Normalization Error:"
+  "job_error_jd_validation": "JD Normalization Error:",
+  "job_download_normalized_json": "Download Normalized JSON",
+  "jd_review_title": "Reference Information",
+  "jd_review_desc": "These items support application review and do not affect the suitability score.",
+  "jd_review_apply_desc": "These items do not affect the suitability score.",
+  "jd_target_level_conflict": "The JD contains conflicting target levels; confirm the level before opening this job."
 }

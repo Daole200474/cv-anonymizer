@@ -57,6 +57,13 @@ The Create job form has two input modes:
 - **Nhập từng trường:** enter the title, role, requirements and summary directly. The UI maps these fields into a validated JD JSON without an LLM call.
 - **Dán JD đầy đủ:** paste a complete recruitment post or select one `.txt`, `.md`, or normalized `.json` file. TXT/Markdown use the extraction module's Gemini JD parser and require `LLM_API_KEY` (optionally `LLM_MODEL` and `LLM_GEMINI_BASE_URL`) in the server process environment. JSON is validated directly. If parsing fails or the key is missing, the job stays in `draft`, shows the error on its detail page, and cannot be published. The `raw_text` is retained so it can be retried later.
 
+Before a text JD is sent to Gemini, the server makes a transient filtered copy
+that excludes benefits, compensation, contact details, work schedule, location
+and application instructions. Explicit qualitative requirements, for example
+teamwork or non-numeric experience, are stored as reference-only
+`review_requirements`. Recruiter and candidate pages show them separately from
+the scoreable criteria; they never affect the deterministic suitability score.
+
 Both modes store the normalized JD in `jd_input.normalized`. After a valid CV upload, the background worker runs anonymization, coordinate-backed Gemini extraction and deterministic scoring in sequence. It requires `LLM_API_KEY` in the UI server environment.
 
 Publication settings use a score threshold from 0 to 100 to define which scored CV counts as qualified. For example, a threshold of 75 and a target of 10 means automatic intake closing after 10 active, non-superseded CVs score at least 75. The job closes immediately when processing or a recruiter score adjustment reaches the target, and the recruiter page refreshes its job status automatically. Date/time fields are entered in Vietnam local time (UTC+07:00).

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import json
 import hashlib
 import zipfile
 from io import BytesIO
@@ -44,6 +45,76 @@ def test_recruiter_auth_and_job_isolation(tmp_path, monkeypatch):
     assert client.get("/jobs").status_code == 200
     created = client.post("/jobs", data={"title": "Synthetic QA", "description": "Python"}, follow_redirects=False)
     assert created.status_code == 303
+
+
+def test_recruiter_can_delete_empty_job_but_not_job_with_submissions(tmp_path, monkeypatch):
+    monkeypatch.setattr(ui, "DB_PATH", tmp_path / "test.sqlite3")
+    monkeypatch.setattr(ui, "UPLOAD_ROOT", tmp_path / "uploads")
+    client = TestClient(ui.app)
+    client.post("/login", data={"username": "demo", "password": "demo-local-only"})
+
+    empty_job = client.post(
+        "/jobs", data={"title": "Empty Job", "confirm_jd": "on"}, follow_redirects=False
+    ).headers["location"].rsplit("/", 1)[-1]
+    detail = client.get(f"/jobs/{empty_job}")
+    assert f'action="/jobs/{empty_job}/delete"' in detail.text
+    assert "Xóa Job" in detail.text
+    deleted = client.post(f"/jobs/{empty_job}/delete", follow_redirects=False)
+    assert deleted.status_code == 303
+    assert deleted.headers["location"] == "/jobs"
+    assert ui.db().execute("select 1 from jobs where id=?", (empty_job,)).fetchone() is None
+    assert ui.db().execute("select 1 from audit_events where action='job_delete' and object_id=?", (empty_job,)).fetchone() is not None
+
+    job_with_submission = client.post(
+        "/jobs", data={"title": "Job With Submission", "confirm_jd": "on"}, follow_redirects=False
+    ).headers["location"].rsplit("/", 1)[-1]
+    conn = ui.db()
+    conn.execute(
+        "insert into submissions (id,job_id,filename,path,status) values (?,?,?,?,?)",
+        ("delete-blocked-submission", job_with_submission, "synthetic.pdf", "synthetic", "DONE"),
+    )
+    conn.commit()
+    conn.close()
+    blocked_detail = client.get(f"/jobs/{job_with_submission}").text
+    assert 'disabled aria-describedby="job-delete-help"' in blocked_detail
+    blocked = client.post(f"/jobs/{job_with_submission}/delete", follow_redirects=False)
+    assert blocked.status_code == 409
+    assert ui.db().execute("select 1 from jobs where id=?", (job_with_submission,)).fetchone() is not None
+
+
+def test_recruiter_can_download_only_normalized_jd_json(tmp_path, monkeypatch):
+    monkeypatch.setattr(ui, "DATABASE_URL", "")
+    monkeypatch.setattr(ui, "DB_PATH", tmp_path / "test.sqlite3")
+    monkeypatch.setattr(ui, "UPLOAD_ROOT", tmp_path / "uploads")
+    client = TestClient(ui.app)
+    client.post("/login", data={"username": "demo", "password": "demo-local-only"})
+    normalized = {
+        "jd_id": "synthetic-jd",
+        "job_profile": {"title": "Synthetic QA", "target_level": None},
+        "must_have": {},
+        "nice_to_have": {},
+        "review_requirements": [],
+        "source": {"type": "text"},
+    }
+    job_id = "synthetic-normalized-jd"
+    conn = ui.db()
+    recruiter_id = conn.execute(
+        "select id from recruiters where username=?", ("demo",)
+    ).fetchone()[0]
+    jd_input = {"normalized": normalized, "validation_status": "valid"}
+    conn.execute(
+        "insert into jobs (id,recruiter_id,title,description,jd_input) values (?,?,?,?,?)",
+        (job_id, recruiter_id, "Synthetic QA", "", json.dumps(jd_input)),
+    )
+    conn.commit()
+    conn.close()
+
+    page = client.get(f"/jobs/{job_id}")
+    assert f'href="/jobs/{job_id}/normalized-json"' in page.text
+    response = client.get(f"/jobs/{job_id}/normalized-json")
+    assert response.status_code == 200
+    assert response.headers["content-disposition"] == f'attachment; filename="normalized-jd-{job_id[:8]}.json"'
+    assert response.json() == normalized
 
 
 def test_upload_rejects_non_cv(tmp_path, monkeypatch):
@@ -197,6 +268,20 @@ def test_job_accepts_structured_jd_fields_and_markdown_file(tmp_path, monkeypatc
     assert "Cấu hình yêu cầu JD" in page.text
 
 
+def test_recruiter_job_form_accepts_only_pasted_jd_source(tmp_path, monkeypatch):
+    monkeypatch.setattr(ui, "DB_PATH", tmp_path / "test.sqlite3")
+    client = TestClient(ui.app)
+    client.post("/login", data={"username": "demo", "password": "demo-local-only"})
+
+    page = client.get("/jobs")
+
+    assert page.status_code == 200
+    assert 'name="jd_text"' in page.text
+    assert 'name="jd_file"' not in page.text
+    assert 'value="structured"' not in page.text
+    assert "tải lên file JD" not in page.text
+
+
 def test_apply_page_renders_role_fallback_as_html_not_literal_markup(tmp_path, monkeypatch):
     monkeypatch.setattr(ui, "DB_PATH", tmp_path / "test.sqlite3")
     client = TestClient(ui.app)
@@ -336,6 +421,48 @@ def test_jd_source_display_preserves_markdown_and_json_sources():
         "Structured input",
     )
     assert ui.parse_json(structured_view["content"], {})["fields"]["skills"] == ["API testing"]
+
+
+def test_jd_display_keeps_review_requirements_separate_from_scoreable_groups():
+    display = ui.jd_for_display({
+        "normalized": {
+            "requirements": [{"criterion": "skills", "priority": "required", "name": "API testing"}],
+            "review_requirements": [
+                {"id": "teamwork", "category": "soft_skill", "priority": "required", "text": "Làm việc nhóm tốt"}
+            ],
+        }
+    })
+    normalized = display["normalized"]
+    assert normalized["must_have"]["skills"] == ["API testing"]
+    assert normalized["review_requirements"] == [
+        {"text": "Làm việc nhóm tốt", "priority": "required", "category": "soft_skill"}
+    ]
+
+
+def test_jd_display_formats_choice_groups_language_scores_and_nonduplicated_education():
+    display = ui.jd_for_display({
+        "normalized": {
+            "requirements": [
+                {"criterion": "skills", "priority": "required", "alternatives": ["TypeScript", "Python", "Rust"], "minimum_matches": 2},
+                {"criterion": "languages", "priority": "required", "language": "English", "score_type": "TOEIC", "minimum_score": 650},
+                {"criterion": "education", "priority": "required", "name": "Bachelor's degree in Computer Science", "degree": "Bachelor's", "major": "Computer Science"},
+            ],
+        }
+    })
+    required = display["normalized"]["must_have"]
+    assert required["skills"] == ["Ít nhất 2 trong: TypeScript, Python, Rust"]
+    assert required["languages"] == ["English · TOEIC tối thiểu 650"]
+    assert required["education"] == ["Bachelor's degree in Computer Science"]
+
+
+def test_jd_display_marks_conflicting_target_level_for_recruiter_confirmation():
+    display = ui.jd_for_display({
+        "normalized": {
+            "requirements": [],
+            "uncertain_fields": [{"reason_code": "CONFLICTING_TARGET_LEVEL"}],
+        }
+    })
+    assert display["normalized"]["target_level_needs_confirmation"] is True
 
 def test_fr02_unconfirmed_jd_cannot_be_opened_without_confirmation(tmp_path, monkeypatch):
     monkeypatch.setattr(ui, "DB_PATH", tmp_path / "test.sqlite3")
