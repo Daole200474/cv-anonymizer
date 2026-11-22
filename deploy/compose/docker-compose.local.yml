@@ -1,17 +1,10 @@
 # Local-only fallback for developers who intentionally keep synthetic/local
-# credentials in an ignored .env file. Do not use this override on the server
-# once Vault Agent deployment is enabled.
+# credentials in an ignored .env file.
 services:
-  postgres:
-    environment:
-      POSTGRES_PASSWORD_FILE: ""
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the ignored local .env file}
-
   web:
     environment:
       APP_ENV: development
       OBJECT_STORAGE_BACKEND: filesystem
-      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the ignored local .env file}
       # --env-file makes these values available to Compose, but values must be
       # listed here before they are passed into the running web container.
       # The key rotator supports all three names for backwards compatibility.

@@ -7,7 +7,7 @@ services:
     environment:
       POSTGRES_DB: cv_anonymizer
       POSTGRES_USER: cv_anonymizer
-      POSTGRES_PASSWORD_FILE: /vault/secrets/postgres_password
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the ignored .env file}
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U cv_anonymizer -d cv_anonymizer"]
       interval: 5s
@@ -26,6 +26,7 @@ services:
       PGPORT: "5432"
       PGDATABASE: cv_anonymizer
       PGUSER: cv_anonymizer
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the ignored .env file}
       CV_ANONYMIZER_RUNTIME_DIR: /runtime
       APP_ENV: ${APP_ENV:-production}
       CONTACT_ENCRYPTION_KEY: ${CONTACT_ENCRYPTION_KEY:-}

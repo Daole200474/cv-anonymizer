@@ -29,7 +29,7 @@
 | Rubric/config dữ liệu dùng chung | `data/rubrics/` hoặc thư mục config của module sở hữu | Chỉ dữ liệu không nhạy cảm; rubric riêng của một module nên ở module đó. Không tự đưa tài liệu nội bộ/doanh nghiệp vào Git nếu chưa rõ quyền chia sẻ. |
 | Tài liệu kỹ thuật | `docs/` | Requirements, architecture, ADR, chính sách và hướng dẫn liên module. README đặt cạnh module mô tả cách dùng module đó. |
 | Báo cáo khóa luận | `report/` | Báo cáo, slide, hình và metadata tài liệu tham khảo; không chứa dữ liệu ứng viên thật. |
-| Hạ tầng triển khai | `deploy/` | Docker Compose, Docker/Nginx/Vault và cấu hình triển khai. |
+| Hạ tầng triển khai | `deploy/` | Docker Compose, Docker/Nginx và cấu hình triển khai. |
 | Script local dùng nhiều module | `scripts/local/` | Launcher phục vụ phát triển local. Script riêng một module đặt tại `<module>/scripts/`. |
 | GitHub automation | `.github/` | Workflow, issue/PR templates và cấu hình riêng GitHub. |
 | Cấu hình cấp repository | Root | Chỉ README, AGENTS, CONTRIBUTING, `.gitignore`, `.env.example`, `pyproject.toml` và metadata/cấu hình thực sự áp dụng toàn repository. Không đặt source, rubric, dữ liệu chạy hoặc launcher mới ở root. `.env` chỉ là file local bị ignore, không được đọc/commit. |

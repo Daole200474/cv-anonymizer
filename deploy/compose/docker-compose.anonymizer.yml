@@ -5,8 +5,8 @@ name: cv-anonymizer
 services:
   storage:
     image: rustfs/rustfs:latest
-    # Credentials must come from docker-compose.anonymizer.local.yml or the
-    # Vault override. Do not silently use a built-in/default credential.
+    # Credentials must come from docker-compose.anonymizer.local.yml (.env).
+    # Do not silently use a built-in/default credential.
     entrypoint:
       - /bin/sh
       - -ec
@@ -57,7 +57,7 @@ services:
         missing = [name for name in required if not os.environ.get(name)]
         if missing:
             raise SystemExit(
-                "MinIO credentials are required. Use the local or Vault Compose override."
+                "MinIO credentials are required. Use the local Compose override (.env)."
             )
         os.execvp(
             "uvicorn",
