@@ -136,6 +136,26 @@ def test_text_parser_omits_unquantified_llm_experience_without_blocking_jd():
     }
 
 
+def test_text_parser_moves_an_incomplete_language_item_out_of_scoring():
+    payload = jd()
+    payload["requirements"].append({
+        "id": "misclassified-agile", "criterion": "languages", "priority": "required",
+        "name": "Agile/Scrum",
+    })
+
+    with pytest.raises(JDValidationError, match="needs language"):
+        validate_jd(payload)
+
+    normalized = normalize_jd_text(
+        "Yêu cầu công việc\n- Kỹ năng teamwork tốt, quen thuộc với Agile/Scrum, Asana, Trello.",
+        parser=MockJDParser(payload),
+    )
+
+    assert not any(item["id"] == "misclassified-agile" for item in normalized["requirements"])
+    assert normalized["review_requirements"][-1]["text"] == "Agile/Scrum"
+    assert normalized["uncertain_fields"][-1]["reason_code"] == "INCOMPLETE_LANGUAGE_REQUIREMENT"
+
+
 def test_text_parser_filters_benefits_and_contact_before_calling_llm():
     payload = jd()
     received: list[str] = []
