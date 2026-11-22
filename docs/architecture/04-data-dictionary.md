@@ -38,7 +38,6 @@ Khi thêm trường dữ liệu, trạng thái mới hoặc thuật ngữ kỹ t
 |---|---|---|---|---|
 | UUID | Mã định danh duy nhất | Universally Unique Identifier | Mã ngẫu nhiên 128-bit dùng làm ID định danh và đặt tên file CV đã che, ngăn rò rỉ tên file gốc. | Toàn hệ thống |
 | API | Giao diện lập trình ứng dụng | Application Programming Interface | Tập hợp các định nghĩa và giao thức cho phép các module phần mềm trao đổi dữ liệu với nhau. | Backend, Deploy |
-| Vault | Kho lưu trữ khóa và bảo mật | Secret and Key Management Vault | Hệ thống quản lý tập trung khóa mã hóa, token và bản ánh xạ danh tính nhạy cảm (ví dụ HashiCorp Vault). | Security, Deploy |
 | HMAC | Mã xác thực thông điệp dựa trên băm | Hash-based Message Authentication Code | Kỹ thuật băm có kèm khóa bí mật nhằm kiểm tra tính toàn vẹn và xác thực nguồn gốc dữ liệu. | Security |
 | RBAC | Kiểm soát truy cập dựa trên vai trò | Role-Based Access Control | Cơ chế phân quyền người dùng (quản trị viên, chuyên viên tuyển dụng) dựa trên vai trò được chỉ định. | UI, Backend |
 

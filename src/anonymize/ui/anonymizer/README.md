@@ -46,8 +46,9 @@ cd ~/cv-anonymizer
 git pull --ff-only origin main
 
 sudo docker compose \
+  --env-file .env \
   -f deploy/compose/docker-compose.anonymizer.yml \
-  -f deploy/compose/docker-compose.anonymizer.vault.yml \
+  -f deploy/compose/docker-compose.anonymizer.local.yml \
   up -d --build --force-recreate --no-deps api
 ```
 
@@ -55,8 +56,9 @@ Kiểm tra:
 
 ```bash
 sudo docker compose \
+  --env-file .env \
   -f deploy/compose/docker-compose.anonymizer.yml \
-  -f deploy/compose/docker-compose.anonymizer.vault.yml \
+  -f deploy/compose/docker-compose.anonymizer.local.yml \
   ps api
 
 curl -I http://127.0.0.1:8000/storage.html
