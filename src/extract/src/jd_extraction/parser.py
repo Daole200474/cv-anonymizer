@@ -658,6 +658,61 @@ def _move_unquantified_llm_experience_to_review(payload: dict[str, Any]) -> None
     payload["requirements"] = retained
 
 
+def _recover_incomplete_llm_language_requirements(payload: dict[str, Any]) -> None:
+    """Prevent an incomplete LLM language item from blocking the whole JD.
+
+    A canonical language requirement must name its language.  Text parsing can
+    recover a language accidentally placed in ``name`` (for example,
+    ``English``).  Any other incomplete item is ambiguous, so it becomes a
+    review-only note instead of an invalid scoring criterion.  Direct JSON
+    imports remain strict in ``validate_jd``.
+    """
+    requirements = payload.get("requirements")
+    if not isinstance(requirements, list):
+        return
+    language_names = {
+        "english": "English", "vietnamese": "Vietnamese", "japanese": "Japanese",
+        "korean": "Korean", "chinese": "Chinese", "german": "German",
+        "spanish": "Spanish", "french": "French", "tiếng anh": "English",
+        "tiếng việt": "Vietnamese", "tiếng nhật": "Japanese", "tiếng hàn": "Korean",
+        "tiếng trung": "Chinese", "tiếng đức": "German", "tiếng tây ban nha": "Spanish",
+        "tiếng pháp": "French",
+    }
+    review = payload.get("review_requirements")
+    if not isinstance(review, list):
+        review = []
+        payload["review_requirements"] = review
+    uncertain = payload.get("uncertain_fields")
+    if not isinstance(uncertain, list):
+        uncertain = []
+        payload["uncertain_fields"] = uncertain
+
+    retained: list[Any] = []
+    for index, item in enumerate(requirements, start=1):
+        if not isinstance(item, dict) or _text(item.get("criterion")) != "languages" or _text(item.get("language")):
+            retained.append(item)
+            continue
+        candidate = _text(item.get("name")) or _text(item.get("canonical_name"))
+        normalized_candidate = " ".join(candidate.casefold().split())
+        recovered_language = language_names.get(normalized_candidate)
+        if recovered_language:
+            item["language"] = recovered_language
+            retained.append(item)
+            continue
+        review.append({
+            "id": _text(item.get("id")) or f"review-language-{index}",
+            "category": "soft_skill",
+            "priority": _text(item.get("priority")) or "required",
+            "text": candidate or "Yêu cầu ngôn ngữ cần xác nhận",
+        })
+        uncertain.append({
+            "path": f"requirements[{index - 1}]",
+            "reason_code": "INCOMPLETE_LANGUAGE_REQUIREMENT",
+            "note": "The parser omitted the language name, so this item is not used for scoring.",
+        })
+    payload["requirements"] = retained
+
+
 def _repair_incomplete_choice_groups(payload: dict[str, Any]) -> None:
     """Avoid blocking a JD when an LLM emits a count without its options."""
     requirements = payload.get("requirements")
@@ -1043,6 +1098,7 @@ def normalize_jd_text(
     parsed["source"].setdefault("weights_source", "override" if weights else "default")
     parsed["source"]["sanitized_before_llm"] = True
     _move_unquantified_llm_experience_to_review(parsed)
+    _recover_incomplete_llm_language_requirements(parsed)
     _repair_incomplete_choice_groups(parsed)
     _recover_experience_choice_groups(parsed)
     _move_qualitative_language_to_review(parsed, sanitized_text)
