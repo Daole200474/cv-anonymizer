@@ -24,40 +24,6 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def close_job_if_qualified(conn, job_id: str) -> bool:
-    """Close an open job once enough active submissions reach its score threshold."""
-    try:
-        job = conn.execute(
-            "select status,close_when_qualified,qualified_threshold,qualified_target from jobs where id=?",
-            (job_id,),
-        ).fetchone()
-    except sqlite3.OperationalError:
-        # Minimal legacy/synthetic worker databases may omit job lifecycle fields.
-        return False
-    if (
-        job is None
-        or job["status"] != "open"
-        or not job["close_when_qualified"]
-        or job["qualified_threshold"] is None
-        or not job["qualified_target"]
-    ):
-        return False
-    try:
-        qualified = conn.execute(
-            "select count(*) from submissions where job_id=? and is_superseded=0 and score is not null and score>=?",
-            (job_id, job["qualified_threshold"]),
-        ).fetchone()[0]
-    except sqlite3.OperationalError:
-        return False
-    if qualified < job["qualified_target"]:
-        return False
-    updated = conn.execute(
-        "update jobs set status='closed',updated_at=? where id=? and status='open'",
-        (_now(), job_id),
-    )
-    return updated.rowcount == 1
-
-
 def _set_status(conn, submission_id: str, status: str, *, error: str | None = None) -> None:
     conn.execute(
         "update submissions set status=?,last_error=?,updated_at=? where id=?",
@@ -334,7 +300,6 @@ def process_submission(
             "update submissions set score=?,score_json=?,status=?,last_error=null,updated_at=? where id=?",
             (score.get("score"), json.dumps(score, ensure_ascii=False), "DONE", _now(), submission_id),
         )
-        close_job_if_qualified(conn, row["job_id"])
         conn.commit()
     except Exception as exc:  # noqa: BLE001 - persisted failure is the contract
         current = conn.execute("select status from submissions where id=?", (submission_id,)).fetchone()

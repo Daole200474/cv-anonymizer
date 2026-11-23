@@ -42,6 +42,7 @@
     .duplicate-indicator:focus-visible { box-shadow: 0 0 0 3px rgba(180,83,9,.24); }
     .duplicate-indicator::after { content: attr(data-tooltip); position: absolute; z-index: 20; left: 0; top: calc(100% + 8px); width: max-content; max-width: min(320px, calc(100vw - 48px)); padding: 8px 10px; border: 1px solid #fed7aa; border-radius: 8px; background: #fff7ed; color: #7c2d12; font-size: 12px; font-weight: 650; letter-spacing: 0; line-height: 1.45; box-shadow: 0 8px 20px rgba(124,45,18,.14); opacity: 0; pointer-events: none; transform: translateY(-3px); transition: opacity .15s ease, transform .15s ease; visibility: hidden; white-space: normal; }
     .duplicate-indicator:hover::after, .duplicate-indicator:focus-visible::after { opacity: 1; transform: translateY(0); visibility: visible; }
+    .custom-status-option.is-disabled { opacity: 0.6; cursor: not-allowed; }
   </style>
 </head>
 <body>
@@ -64,6 +65,15 @@
         {% if job_display_description %}
         <p class="muted" style="max-width:700px;line-height:1.6">{{ job_display_description }}</p>
         {% endif %}
+
+        {% if job.status == 'draft' and not job.jd_confirmed %}
+        <div class="notice" id="job-downgrade-banner" style="background:#fffbeb;border:1px solid #fcd34d;color:#92400e;margin:12px 0 16px;padding:12px 16px;border-radius:10px" data-i18n="job_downgrade_banner">
+          Tin tuyển dụng này đang ở trạng thái Bản nháp do chưa xác nhận cấu hình JD. Vui lòng kiểm tra và xác nhận JD bên dưới để mở tuyển.
+        </div>
+        {% endif %}
+        <div class="notice" id="publish-guard-hint" style="display:none;background:#fffbeb;border:1px solid #fcd34d;color:#92400e;margin:12px 0 16px;padding:12px 16px;border-radius:10px" data-i18n="job_publish_guard_hint">
+          Cần kiểm tra và bấm "Xác nhận JD đã chuẩn hóa" bên dưới trước khi mở tuyển.
+        </div>
 
         <!-- ACTION BUTTONS & STATUS SWITCHER -->
         <div class="job-actions-bar">
@@ -92,7 +102,7 @@
                 </span>
               </button>
               <div class="custom-status-menu" id="custom-status-menu" role="listbox" aria-labelledby="custom-status-trigger">
-                <div class="custom-status-option option-open {% if job.status == 'open' %}is-selected{% endif %}" role="option" tabindex="0" data-value="open">
+                <div class="custom-status-option option-open {% if job.status == 'open' %}is-selected{% endif %}{% if not (job.jd_confirmed and jd.validation_status == 'valid') %} is-disabled{% endif %}" role="option" tabindex="0" data-value="open" {% if not (job.jd_confirmed and jd.validation_status == 'valid') %}title="Cần xác nhận JD trước khi mở tuyển" data-i18n-title="job_publish_guard_hint"{% endif %}>
                   <span class="option-text" data-i18n="job_status_open_val">Đang tuyển</span>
                 </div>
                 <div class="custom-status-option option-draft {% if job.status == 'draft' %}is-selected{% endif %}" role="option" tabindex="0" data-value="draft">
@@ -250,8 +260,8 @@
         <div id="jd-view-advanced" style="display:none">
           <form id="job-advanced-settings" method="post" action="/jobs/{{ job.id }}/edit" class="job-advanced-form">
             <input type="hidden" name="version" value="{{ job.version or 1 }}">
+            <input type="hidden" name="description" value="{{ job.description or '' }}">
             <div class="field"><label for="advanced-job-title" data-i18n="job_field_title">Tên vị trí</label><input id="advanced-job-title" name="title" value="{{ job.title }}" required></div>
-            <div class="field"><label for="advanced-job-description" data-i18n="job_field_desc">Mô tả hiển thị cho ứng viên</label><textarea id="advanced-job-description" name="description">{{ job_display_description }}</textarea></div>
             {% if jd.source_type == 'structured' %}
             <h3 data-i18n="job_section_field_reqs">Yêu cầu theo từng trường</h3>
             {% set experience_parts = experience_duration_parts(jd.fields.min_years_experience) %}
@@ -291,7 +301,6 @@
                 <div class="field"><label for="advanced-open-at" data-i18n="intake_open_at">Bắt đầu nhận CV</label><input id="advanced-open-at" name="open_at" type="datetime-local" value="{{ datetime_local_value(job.open_at) }}"></div>
                 <div class="field"><label for="advanced-close-at" data-i18n="intake_close_at">Hạn nộp CV</label><input id="advanced-close-at" name="close_at" type="datetime-local" value="{{ datetime_local_value(job.close_at) }}"></div>
                 <div class="field"><label for="advanced-max-submissions" data-i18n="intake_max_sub">Số CV tối đa</label><input id="advanced-max-submissions" name="max_submissions" type="number" min="1" max="100" value="{{ job.max_submissions or '' }}"><small class="muted" data-i18n="intake_max_sub_hint">Tối đa 100 CV cho mỗi job.</small></div>
-                <div class="field"><label for="advanced-qualified-target" data-i18n="intake_qual_target">Số CV đạt để tự đóng</label><input id="advanced-qualified-target" name="qualified_target" type="number" min="1" placeholder="Ví dụ: 10 (để trống nếu không giới hạn)" data-i18n-placeholder="intake_qual_target_ph" value="{{ job.qualified_target or '' }}"></div>
               </div>
             </section>
             <button class="btn primary intake-save-button" type="submit" data-i18n="intake_btn_save">Lưu cấu hình Job</button>
@@ -386,7 +395,7 @@
               </form>
             </div>
             <div class="muted" style="margin-top:4px;font-size:13px">
-              <span class="tag candidate-status-tag" style="padding:3px 8px;font-size:11px">{{ candidate.status|upper }}</span>
+              <span class="tag candidate-status-tag" style="padding:3px 8px;font-size:11px" data-i18n="cand_status_{{ candidate.status }}">{{ {'RECEIVED':'Đã tiếp nhận','ANONYMIZING':'Đang khử nhận dạng','ANONYMIZED':'Đã khử nhận dạng','EXTRACTING':'Đang trích xuất','EXTRACTED':'Đã trích xuất','SCORING':'Đang chấm điểm','DONE':'Đã hoàn tất','ANONYMIZATION_FAILED':'Lỗi khử nhận dạng','EXTRACT_FAILED':'Lỗi trích xuất','SCORING_FAILED':'Lỗi chấm điểm','REVIEW_REQUIRED':'Cần kiểm tra'}.get(candidate.status, candidate.status|upper) }}</span>
               {% if candidate.possible_duplicate %}
               <span class="tag duplicate-indicator" tabindex="0" role="note" style="padding:3px 8px;font-size:11px;background:#fff7ed;color:#9a3412"
                 {% if candidate.duplicate_submission_id %}
@@ -420,6 +429,17 @@
                 <span class="tag" style="background:#f1f5f9;color:#64748b" data-i18n="job_waiting_score">Chờ chấm điểm</span>
               {% endif %}
             </span>
+            {% if candidate.status in ['ANONYMIZATION_FAILED','EXTRACT_FAILED','SCORING_FAILED'] %}
+            <form method="post" action="/candidates/{{ candidate.id }}/retry" class="candidate-retry-form">
+              <button type="submit" class="btn light" style="font-size:12px;padding:7px 12px;color:#9a3412" data-i18n="job_retry_step">Thử lại bước lỗi</button>
+            </form>
+            {% endif %}
+            {% if candidate.status == 'REVIEW_REQUIRED' %}
+            <p class="muted" style="font-size:11px;margin:0 0 6px;max-width:180px" data-i18n="job_review_needed_hint">Cần kiểm tra thủ công — mở hồ sơ để xử lý.</p>
+            <form method="post" action="/candidates/{{ candidate.id }}/reprocess" class="candidate-retry-form">
+              <button type="submit" class="btn light" style="font-size:12px;padding:7px 12px" data-i18n="job_reprocess">Chạy lại xử lý</button>
+            </form>
+            {% endif %}
             <a class="btn review-candidate-button" href="/candidates/{{ candidate.id }}" data-i18n="job_review_btn">
               Đánh giá hồ sơ
             </a>
@@ -851,9 +871,19 @@
         }
       });
 
+      const canPublish = {{ 'true' if (job.jd_confirmed and jd.validation_status == 'valid') else 'false' }};
       dropdown.querySelectorAll('.custom-status-option').forEach(option => {
         function chooseOption() {
           const val = option.dataset.value;
+          if (val === 'open' && !canPublish) {
+            closeMenu();
+            const hint = document.getElementById('publish-guard-hint');
+            if (hint) {
+              hint.style.display = 'block';
+              hint.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+            return;
+          }
           if (hiddenSelect) {
             hiddenSelect.value = val;
           }

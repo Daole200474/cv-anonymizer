@@ -27,6 +27,9 @@ __pycache__/
 htmlcov/
 *.egg-info/
 *.log
+.claude/
+*.sqlite3
+*.db
 
 # Local policy configurations (keep policy.example.yaml committed, ignore active policy.yaml)
 config/policy.yaml

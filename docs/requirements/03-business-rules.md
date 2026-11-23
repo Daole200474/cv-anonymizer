@@ -4,7 +4,7 @@
 
 - Job có trạng thái `DRAFT`, `OPEN` hoặc `CLOSED`. Vòng đời này tách khỏi trạng thái xử lý CV.
 - Job chỉ nhận CV khi đang mở, thỏa `open_at <= now < close_at`, được hiển thị công khai và chưa vượt quota.
-- Nhà tuyển dụng có thể đặt `max_submissions`, `close_when_qualified` và `qualified_target`.
+- Nhà tuyển dụng có thể đặt `max_submissions`.
 - Nếu không nhập thời điểm mở, thời điểm publish sẽ trở thành `open_at`. Thời gian lưu trong UTC; giao diện dùng `Asia/Ho_Chi_Minh`.
 - JD đã xác nhận được tạo thành một version. Nếu đã có application thì mọi thay đổi tạo `jd_version_id` mới.
 - Nếu không có requirement nào cho một nhóm tiêu chí, loại nhóm đó khỏi điểm và chuẩn hóa lại trọng số. Requirement có priority là `required` hoặc `preferred`.

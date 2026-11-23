@@ -160,14 +160,24 @@ def db() -> sqlite3.Connection:
             id text primary key, recruiter_id text not null, title text not null,
             description text not null, jd_input text not null default '{}',
             status text not null default 'draft', open_at text, close_at text, last_opened_at text,
-            max_submissions integer, close_when_qualified integer not null default 0,
-            qualified_threshold real, qualified_target integer, scoring_weights text not null default '{}',
+            max_submissions integer, scoring_weights text not null default '{}',
             visibility text not null default 'public', version integer not null default 1,
             jd_version integer not null default 1, jd_confirmed integer not null default 0,
             updated_at text, updated_by text
         )"""
     )
     columns = {row[1] for row in conn.execute("pragma table_info(jobs)").fetchall()}
+    # The auto-close-by-qualified-target feature was removed; drop its legacy
+    # columns from databases created before the removal. Defensive: a drop that
+    # fails for any reason leaves the (now unused) column in place rather than
+    # blocking startup.
+    for legacy_column in ("close_when_qualified", "qualified_threshold", "qualified_target"):
+        if legacy_column in columns:
+            try:
+                conn.execute(f"alter table jobs drop column {legacy_column}")
+            except sqlite3.OperationalError:
+                pass
+            columns.discard(legacy_column)
     migrations = {
         "jd_input": "text not null default '{}'",
         "status": "text not null default 'draft'",
@@ -175,9 +185,6 @@ def db() -> sqlite3.Connection:
         "close_at": "text",
         "last_opened_at": "text",
         "max_submissions": "integer",
-        "close_when_qualified": "integer not null default 0",
-        "qualified_threshold": "real",
-        "qualified_target": "integer",
         "scoring_weights": "text not null default '{}'",
         "visibility": "text not null default 'public'",
         "version": "integer not null default 1", "updated_at": "text", "updated_by": "text",
@@ -728,23 +735,12 @@ def job_is_open(job: sqlite3.Row, conn: sqlite3.Connection | None = None) -> boo
             if conn is None:
                 active_conn.commit()
             return False
-    if job["close_when_qualified"] and job["qualified_threshold"] is not None and job["qualified_target"]:
-        qualified = active_conn.execute(
-            "select count(*) from submissions where job_id=? and is_superseded=0 and score is not null and score>=?",
-            (job["id"], job["qualified_threshold"]),
-        ).fetchone()[0]
-        if qualified >= job["qualified_target"]:
-            active_conn.execute("update jobs set status='closed',updated_at=? where id=? and status='open'", (now_iso(), job["id"]))
-            if conn is None:
-                active_conn.commit()
-            return False
     return True
 
 
 def job_context(job: sqlite3.Row, submissions: list[sqlite3.Row]) -> dict[str, object]:
     jd_input = parse_json(job["jd_input"], {})
     jd = jd_for_display(jd_input)
-    threshold = job["qualified_threshold"]
     scored = sum(1 for row in submissions if row["status"] == "DONE" and row["score"] is not None)
     error_states = {"ANONYMIZATION_FAILED", "EXTRACT_FAILED", "SCORING_FAILED", "REVIEW_REQUIRED"}
     error_count = sum(1 for row in submissions if row["status"] in error_states)
@@ -757,7 +753,6 @@ def job_context(job: sqlite3.Row, submissions: list[sqlite3.Row]) -> dict[str, o
         "jd": jd if isinstance(jd, dict) else {},
         "submissions": submissions,
         "open_for_candidates": job_is_open(job),
-        "qualified_count": sum(1 for row in submissions if threshold is not None and row["score"] is not None and row["score"] >= threshold),
         "scored_count": scored,
         "error_count": error_count,
         "marked_count": marked_count,
@@ -935,8 +930,7 @@ async def create_job(
     education: str = Form(""), certifications: str = Form(""), languages: str = Form(""),
     input_mode: str = Form("structured"), jd_text: str = Form(""),
     status: str = Form("open"), open_at: str = Form(""), close_at: str = Form(""),
-    max_submissions: str = Form(""), close_when_qualified: str = Form(""),
-    qualified_threshold: str = Form(""), qualified_target: str = Form(""),
+    max_submissions: str = Form(""),
     confirm_jd: str = Form(""), jd_file: UploadFile | None = File(None),
     weight_skills: str = Form(""), weight_tools: str = Form(""),
     weight_experience: str = Form(""), weight_projects: str = Form(""),
@@ -956,20 +950,11 @@ async def create_job(
         weights = parse_weight_percentages(weight_inputs) if any(str(value).strip() for value in weight_inputs.values()) else dict(DEFAULT_WEIGHTS)
     except ValueError as exc:
         return HTMLResponse(f"Invalid job weights: {exc}", status_code=400)
-    is_auto_close = bool(str(qualified_target).strip()) or bool(close_when_qualified in {"on", "1", "true", 1, True})
-    if close_when_qualified and not qualified_target:
-        return HTMLResponse("Set the number of qualified CVs for automatic closing", status_code=400)
-    if is_auto_close and not qualified_threshold:
-        qualified_threshold = "70"
     try:
         open_at = local_datetime_iso(open_at)
         close_at = local_datetime_iso(close_at)
         if max_submissions and (int(max_submissions) < 1 or int(max_submissions) > MAX_SUBMISSIONS_PER_JOB):
             raise ValueError("max_submissions")
-        if qualified_target and int(qualified_target) < 1:
-            raise ValueError("qualified_target")
-        if qualified_threshold and not 0 <= float(qualified_threshold) <= 100:
-            raise ValueError("qualified_threshold")
     except ValueError:
         return HTMLResponse("Invalid job settings", status_code=400)
     conn = db()
@@ -1038,7 +1023,7 @@ async def create_job(
     if status == "open" and not jd_confirmed:
         status = "draft"
         open_at = None
-    conn.execute("insert into jobs (id,recruiter_id,title,description,jd_input,status,open_at,close_at,last_opened_at,max_submissions,close_when_qualified,qualified_threshold,qualified_target,scoring_weights,visibility,jd_confirmed) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (jid, rid, title.strip(), description.strip(), json.dumps(jd_input, ensure_ascii=False), status, open_at, close_at, opened_timestamp(open_at) if status == "open" else None, int(max_submissions) if max_submissions else None, 1 if is_auto_close else 0, float(qualified_threshold) if qualified_threshold else None, int(qualified_target) if qualified_target else None, json.dumps(weights), "public", jd_confirmed))
+    conn.execute("insert into jobs (id,recruiter_id,title,description,jd_input,status,open_at,close_at,last_opened_at,max_submissions,scoring_weights,visibility,jd_confirmed) values (?,?,?,?,?,?,?,?,?,?,?,?,?)", (jid, rid, title.strip(), description.strip(), json.dumps(jd_input, ensure_ascii=False), status, open_at, close_at, opened_timestamp(open_at) if status == "open" else None, int(max_submissions) if max_submissions else None, json.dumps(weights), "public", jd_confirmed))
     if normalized:
         source_snapshot = json.dumps({"title": title.strip(), "description": description.strip(), "jd_input": jd_input}, ensure_ascii=False)
         conn.execute("insert into jd_versions (id,job_id,version,normalized_json,source_json,created_at,created_by) values (?,?,?,?,?,?,?)", (f"{jid}:v1", jid, 1, json.dumps(normalized, ensure_ascii=False), source_snapshot, now_iso(), rid))
@@ -1195,8 +1180,6 @@ async def edit_job(
     min_years_experience: str = Form(""), education: str = Form(""),
     certifications: str = Form(""), languages: str = Form(""), jd_text: str = Form(""),
     open_at: str = Form(""), close_at: str = Form(""), max_submissions: str = Form(""),
-    qualified_threshold: str = Form(""), qualified_target: str = Form(""),
-    close_when_qualified: str = Form(""),
     confirm_jd: str = Form(""),
     weight_skills: str = Form(""), weight_tools: str = Form(""),
     weight_experience: str = Form(""), weight_projects: str = Form(""),
@@ -1221,18 +1204,7 @@ async def edit_job(
         start = local_datetime_iso(open_at)
         end = local_datetime_iso(close_at)
         limit = int(max_submissions) if max_submissions else None
-        threshold = float(qualified_threshold) if qualified_threshold else None
-        target = int(qualified_target) if qualified_target else None
-        is_auto_close = bool(target) or bool(close_when_qualified in {"on", "1", "true", 1, True})
-        if close_when_qualified in {"on", "1", "true", 1, True} and not target:
-            raise ValueError("Set the number of qualified CVs for automatic closing")
-        if is_auto_close and threshold is None:
-            threshold = float(job["qualified_threshold"]) if job["qualified_threshold"] is not None else 70.0
-        elif not is_auto_close:
-            threshold = None
-            target = None
-
-        if (limit is not None and not 1 <= limit <= MAX_SUBMISSIONS_PER_JOB) or (target is not None and target < 1) or (threshold is not None and not 0 <= threshold <= 100):
+        if limit is not None and not 1 <= limit <= MAX_SUBMISSIONS_PER_JOB:
             raise ValueError("Invalid limits")
         if any(str(value).strip() for value in weight_inputs.values()):
             weights = parse_weight_percentages(weight_inputs)
@@ -1269,7 +1241,7 @@ async def edit_job(
         opened = opened_timestamp(start)
     has_submissions = conn.execute("select 1 from submissions where job_id=? limit 1", (job_id,)).fetchone() is not None
     next_jd_version = int(job["jd_version"] or 1) + (1 if has_submissions and jd.get("normalized") else 0)
-    updated = conn.execute("update jobs set title=?,description=?,jd_input=?,status=?,open_at=?,close_at=?,last_opened_at=?,max_submissions=?,qualified_threshold=?,qualified_target=?,close_when_qualified=?,scoring_weights=?,jd_version=?,jd_confirmed=?,version=version+1,updated_at=?,updated_by=? where id=? and recruiter_id=? and version=?", (title.strip(), description.strip(), json.dumps(jd, ensure_ascii=False), status, start, end, opened, limit, threshold, target, 1 if is_auto_close else 0, json.dumps(weights), next_jd_version, jd_confirmed, now_iso(), rid, job_id, rid, version))
+    updated = conn.execute("update jobs set title=?,description=?,jd_input=?,status=?,open_at=?,close_at=?,last_opened_at=?,max_submissions=?,scoring_weights=?,jd_version=?,jd_confirmed=?,version=version+1,updated_at=?,updated_by=? where id=? and recruiter_id=? and version=?", (title.strip(), description.strip(), json.dumps(jd, ensure_ascii=False), status, start, end, opened, limit, json.dumps(weights), next_jd_version, jd_confirmed, now_iso(), rid, job_id, rid, version))
     if updated.rowcount != 1:
         return HTMLResponse("JD này vừa được sửa bởi người khác, hãy tải lại để xem bản mới", status_code=409)
     if jd.get("normalized"):
@@ -1307,6 +1279,67 @@ def retry_jd(request: Request, job_id: str):
     return RedirectResponse(f"/jobs/{job_id}", status_code=303)
 
 
+SUBMIT_ERROR_MESSAGES = {
+    "sub_err_consent": "Consent is required",
+    "sub_err_gemini": "Gemini consent is required: only the CV text after PII anonymization is sent for extraction.",
+    "sub_err_contact": "Name, valid email and phone are required",
+    "sub_err_format": "Only PDF and DOCX are accepted",
+    "sub_err_size": "File exceeds 10MB",
+    "sub_err_signature": "File content does not match its extension",
+    "sub_err_not_found": "Not found",
+    "sub_err_closed": "Job is closed or full",
+    "sub_err_quota": "Submission quota exceeded",
+    "sub_err_duplicate": "Bạn đã nộp CV này rồi trong 24 giờ qua",
+}
+
+
+def _submit_error_response(
+    request: Request,
+    error_key: str,
+    status_code: int,
+    *,
+    job_id: str | None = None,
+    context_extra: dict[str, object] | None = None,
+) -> HTMLResponse:
+    """Render the localized submit-error page (candidate-friendly, with navigation).
+
+    The chosen-language message is also attached to the response as ``_error_text``
+    so JSON API wrappers can return a clean one-line error instead of raw HTML.
+    """
+    raw_message = SUBMIT_ERROR_MESSAGES.get(error_key, error_key)
+    preferred = "en" if "en" in str(request.headers.get("accept-language", "")).casefold()[:12] else "vi"
+    friendly = ""
+    try:
+        loc_path = Path(__file__).resolve().parent / "static" / "locales" / f"{preferred}.json"
+        locale = json.loads(loc_path.read_text(encoding="utf-8")).get(error_key, "")
+        if locale:
+            friendly = locale
+    except (OSError, json.JSONDecodeError):
+        pass
+    context: dict[str, object] = {
+        "error_i18n_key": error_key,
+        "error_text": friendly or raw_message,
+        "raw_message": raw_message,
+        "job": None,
+        "job_title": "",
+        **(context_extra or {}),
+    }
+    if job_id:
+        row = db().execute("select id, title from jobs where id=?", (job_id,)).fetchone()
+        if row:
+            context["job"] = row
+            context["job_title"] = row["title"]
+    response = templates.TemplateResponse(
+        request=request,
+        name="submit_error.html",
+        context=context,
+        status_code=status_code,
+        headers={"Cache-Control": "no-store"},
+    )
+    response._error_text = raw_message  # type: ignore[attr-defined]
+    return response
+
+
 @app.get("/apply/{job_id}", response_class=HTMLResponse)
 def apply_page(request: Request, job_id: str):
     job = db().execute("select * from jobs where id=?", (job_id,)).fetchone()
@@ -1336,29 +1369,26 @@ async def submit_cv(
     files: list[UploadFile] = File(...),
 ):
     if consent != "on":
-        return HTMLResponse("Consent is required", status_code=400)
+        return _submit_error_response(request, "sub_err_consent", 400, job_id=job_id)
     if gemini_consent != "on":
-        return HTMLResponse(
-            "Gemini consent is required: only the CV text after PII anonymization is sent for extraction.",
-            status_code=400,
-        )
+        return _submit_error_response(request, "sub_err_gemini", 400, job_id=job_id)
     contact_name = contact_name.strip()
     contact_email = contact_email.strip().lower()
     contact_phone = contact_phone.strip()
     if not contact_name or not contact_email or not contact_phone or "@" not in contact_email:
-        return HTMLResponse("Name, valid email and phone are required", status_code=400)
+        return _submit_error_response(request, "sub_err_contact", 400, job_id=job_id)
 
     # 1. Pre-validate files (format, size, signature) in memory before acquiring DB lock
     validated_files = []
     for upload in files:
         suffix = Path(upload.filename or "").suffix.lower()
         if suffix not in {".pdf", ".docx"}:
-            return HTMLResponse("Only PDF and DOCX are accepted", status_code=400)
+            return _submit_error_response(request, "sub_err_format", 400, job_id=job_id)
         data = await upload.read()
         if len(data) > MAX_CV_BYTES:
-            return HTMLResponse("File exceeds 10MB", status_code=400)
+            return _submit_error_response(request, "sub_err_size", 400, job_id=job_id)
         if not valid_cv_signature(data, suffix):
-            return HTMLResponse("File content does not match its extension", status_code=400)
+            return _submit_error_response(request, "sub_err_signature", 400, job_id=job_id)
         validated_files.append((upload.filename, suffix, data))
 
     # 2. Enter atomic critical section with SQLite BEGIN IMMEDIATE
@@ -1370,16 +1400,16 @@ async def submit_cv(
         job = conn.execute("select * from jobs where id=?", (job_id,)).fetchone()
         if job is None:
             conn.execute("ROLLBACK")
-            return HTMLResponse("Not found", status_code=404)
+            return _submit_error_response(request, "sub_err_not_found", 404, job_id=job_id)
         if not job_is_open(job, conn=conn):
             conn.execute("ROLLBACK")
-            return HTMLResponse("Job is closed or full", status_code=409)
+            return _submit_error_response(request, "sub_err_closed", 409, job_id=job_id)
 
         # Atomic quota check
         existing = conn.execute("select count(*) from submissions where job_id=?", (job_id,)).fetchone()[0]
         if job["max_submissions"] is not None and existing + len(validated_files) > job["max_submissions"]:
             conn.execute("ROLLBACK")
-            return HTMLResponse("Submission quota exceeded", status_code=409)
+            return _submit_error_response(request, "sub_err_quota", 409, job_id=job_id)
 
         target = UPLOAD_ROOT / job_id
         target.mkdir(parents=True, exist_ok=True)
@@ -1413,7 +1443,7 @@ async def submit_cv(
             if duplicate is not None:
                 conn.execute("ROLLBACK")
                 cleanup_written()
-                return HTMLResponse("Bạn đã nộp CV này rồi trong 24 giờ qua", status_code=409)
+                return _submit_error_response(request, "sub_err_duplicate", 409, job_id=job_id)
 
             sid = str(uuid.uuid4())
             stored = target / f"{sid}{suffix}"
@@ -1485,8 +1515,9 @@ def candidate_detail(request: Request, submission_id: str):
                     value = evidence.get("value")
                     if value is not None:
                         matched_cv_values.add(str(value).strip().casefold())
-    jd_version = conn.execute("select source_json from jd_versions where id=?", (row["jd_version_id"],)).fetchone()
+    jd_version = conn.execute("select source_json, normalized_json from jd_versions where id=?", (row["jd_version_id"],)).fetchone()
     source_snapshot = parse_json(jd_version["source_json"], {}) if jd_version and jd_version["source_json"] else {}
+    normalized_jd = parse_json(jd_version["normalized_json"], None) if jd_version and jd_version["normalized_json"] else None
     if isinstance(source_snapshot, dict) and isinstance(source_snapshot.get("jd_input"), dict):
         jd_source = jd_source_for_display(
             source_snapshot["jd_input"],
@@ -1495,14 +1526,28 @@ def candidate_detail(request: Request, submission_id: str):
         )
         jd_source["is_version_snapshot"] = True
     else:
-        jd_source = jd_source_for_display(parse_json(row["jd_input"], {}), str(row["title"] or ""), str(row["job_description"] or ""))
+        jd_input_obj = parse_json(row["jd_input"], {})
+        jd_source = jd_source_for_display(jd_input_obj, str(row["title"] or ""), str(row["job_description"] or ""))
         jd_source["is_version_snapshot"] = False
+        if not normalized_jd and isinstance(jd_input_obj, dict):
+            normalized_jd = jd_input_obj.get("normalized")
+
+    normalized_jd_pretty = (
+        json.dumps(normalized_jd, ensure_ascii=False, indent=2)
+        if isinstance(normalized_jd, (dict, list))
+        else ""
+    )
     contact = decrypt_contact(row["contact_json"])
     revealed = bool(row["contact_revealed"])
     cand_dict = dict(row)
     if not (revealed and contact):
         cand_dict["filename"] = f"Ứng viên #{row['id'][:8]}"
-    return templates.TemplateResponse(request=request, name="candidate.html", context={"candidate": cand_dict, "rank": rank, "total": total, "score": score if isinstance(score, dict) else {}, "extracted": extraction_summary(extracted), "matched_cv_values": matched_cv_values, "jd_source": jd_source, "reviews": reviews, "contact": contact if revealed and isinstance(contact, dict) else None, "revealed": revealed})
+    cand_dict["extracted_json_pretty"] = (
+        json.dumps(extracted, ensure_ascii=False, indent=2)
+        if isinstance(extracted, (dict, list))
+        else (row["extracted_json"] or "")
+    )
+    return templates.TemplateResponse(request=request, name="candidate.html", context={"candidate": cand_dict, "rank": rank, "total": total, "score": score if isinstance(score, dict) else {}, "extracted": extraction_summary(extracted), "extracted_raw": extracted if isinstance(extracted, dict) else {}, "normalized_jd": normalized_jd, "normalized_jd_pretty": normalized_jd_pretty, "matched_cv_values": matched_cv_values, "jd_source": jd_source, "reviews": reviews, "contact": contact if revealed and isinstance(contact, dict) else None, "revealed": revealed})
 
 
 @app.get("/candidates/{submission_id}/progress")
@@ -1563,6 +1608,66 @@ def view_anonymized_cv(request: Request, submission_id: str):
         artifact,
         media_type="application/pdf",
         headers={"Content-Disposition": f'inline; filename="{safe_name}"'},
+    )
+
+
+@app.get("/candidates/{submission_id}/extracted-json")
+def download_extracted_json(request: Request, submission_id: str):
+    """Download the candidate's extracted JSON file."""
+    rid = recruiter_id(request)
+    if not rid:
+        return RedirectResponse("/recruiter/login", status_code=303)
+    conn = db()
+    row = conn.execute(
+        "select submissions.id, submissions.extracted_json from submissions "
+        "join jobs on jobs.id=submissions.job_id "
+        "where submissions.id=? and jobs.recruiter_id=?",
+        (submission_id, rid),
+    ).fetchone()
+    if row is None or not row["extracted_json"]:
+        return HTMLResponse("Not found", status_code=404)
+    extracted = parse_json(row["extracted_json"], None)
+    content = json.dumps(extracted, ensure_ascii=False, indent=2) if isinstance(extracted, (dict, list)) else str(row["extracted_json"])
+    safe_name = f"candidate_{submission_id[:8]}_extracted.json"
+    return Response(
+        content=content,
+        media_type="application/json; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{safe_name}"', "Cache-Control": "no-store"},
+    )
+
+
+@app.get("/candidates/{submission_id}/jd-json")
+def download_candidate_jd_json(request: Request, submission_id: str):
+    """Download the normalized JD JSON applied to this candidate."""
+    rid = recruiter_id(request)
+    if not rid:
+        return RedirectResponse("/recruiter/login", status_code=303)
+    conn = db()
+    row = conn.execute(
+        "select submissions.job_id, submissions.jd_version_id, jobs.jd_input from submissions "
+        "join jobs on jobs.id=submissions.job_id "
+        "where submissions.id=? and jobs.recruiter_id=?",
+        (submission_id, rid),
+    ).fetchone()
+    if row is None:
+        return HTMLResponse("Not found", status_code=404)
+    normalized = None
+    if row["jd_version_id"]:
+        jd_ver = conn.execute("select normalized_json from jd_versions where id=?", (row["jd_version_id"],)).fetchone()
+        if jd_ver and jd_ver["normalized_json"]:
+            normalized = parse_json(jd_ver["normalized_json"], None)
+    if not normalized:
+        jd_input = parse_json(row["jd_input"], {})
+        if isinstance(jd_input, dict):
+            normalized = jd_input.get("normalized")
+    if not normalized:
+        return HTMLResponse("No normalized JD available", status_code=404)
+    content = json.dumps(normalized, ensure_ascii=False, indent=2)
+    job_short_id = row["job_id"][:8]
+    return Response(
+        content=content,
+        media_type="application/json; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="jd_{job_short_id}_normalized.json"', "Cache-Control": "no-store"},
     )
 
 
@@ -1738,8 +1843,6 @@ def update_trust(request: Request, submission_id: str, field: str = Form(...), v
                 total += adjusted * float(effective_weights.get(key, 0.0))
             score["score"] = round(total, 2) if active else None
             conn.execute("update submissions set score=?,score_json=?,updated_at=? where id=?", (score["score"], json.dumps(score, ensure_ascii=False), now_iso(), submission_id))
-            from .pipeline_worker import close_job_if_qualified
-            close_job_if_qualified(conn, owned["job_id"])
     conn.commit()
     return RedirectResponse(f"/candidates/{submission_id}", status_code=303)
 
@@ -1801,8 +1904,6 @@ def update_candidate_weights(
             (result.get("score"), json.dumps(result, ensure_ascii=False), json.dumps(candidate_weights), now_iso(), submission_id),
         )
         audit_event(conn, request, "candidate_weight_override", "submission", submission_id, actor=rid)
-    from .pipeline_worker import close_job_if_qualified
-    close_job_if_qualified(conn, row["job_id"])
     conn.commit()
     return RedirectResponse(f"/candidates/{submission_id}", status_code=303)
 
@@ -1949,7 +2050,8 @@ async def api_submit_application(
     accept = request.headers.get("accept", "")
     res = await submit_cv(job_id, request, background_tasks, consent, gemini_consent, contact_consent, contact_name, contact_email, contact_phone, files)
     if isinstance(res, HTMLResponse) and res.status_code >= 400:
-        return JSONResponse({"error": res.body.decode("utf-8")}, status_code=res.status_code)
+        message = getattr(res, "_error_text", None) or res.body.decode("utf-8")
+        return JSONResponse({"error": message}, status_code=res.status_code)
     if "application/json" in accept or request.url.path.startswith("/jobs/"):
         created = getattr(request.state, "created_applications", [])
         return JSONResponse({"status": "received", "applications": created}, status_code=201)
@@ -1964,8 +2066,7 @@ async def api_recruiter_create_job(
     education: str = Form(""), certifications: str = Form(""), languages: str = Form(""),
     input_mode: str = Form("structured"), jd_text: str = Form(""),
     status: str = Form("draft"), open_at: str = Form(""), close_at: str = Form(""),
-    max_submissions: str = Form(""), close_when_qualified: str = Form(""),
-    qualified_threshold: str = Form(""), qualified_target: str = Form(""),
+    max_submissions: str = Form(""),
     confirm_jd: str = Form(""), jd_file: UploadFile | None = File(None),
     weight_skills: str = Form(""), weight_tools: str = Form(""),
     weight_experience: str = Form(""), weight_projects: str = Form(""),
@@ -1977,8 +2078,8 @@ async def api_recruiter_create_job(
     res = await create_job(
         request, title, description, role, skills, tools, min_years_experience,
         education, certifications, languages, input_mode, jd_text, status, open_at,
-        close_at, max_submissions, close_when_qualified, qualified_threshold,
-        qualified_target, confirm_jd, jd_file,
+        close_at, max_submissions,
+        confirm_jd, jd_file,
         weight_skills=weight_skills, weight_tools=weight_tools,
         weight_experience=weight_experience, weight_projects=weight_projects,
         weight_education_certifications=weight_education_certifications,
@@ -2002,8 +2103,6 @@ async def api_recruiter_edit_job(
     min_years_experience: str = Form(""), education: str = Form(""),
     certifications: str = Form(""), languages: str = Form(""), jd_text: str = Form(""),
     open_at: str = Form(""), close_at: str = Form(""), max_submissions: str = Form(""),
-    qualified_threshold: str = Form(""), qualified_target: str = Form(""),
-    close_when_qualified: str = Form(""),
     confirm_jd: str = Form(""),
     weight_skills: str = Form(""), weight_tools: str = Form(""),
     weight_experience: str = Form(""), weight_projects: str = Form(""),
@@ -2018,8 +2117,7 @@ async def api_recruiter_edit_job(
         skills=skills, tools=tools, min_years_experience=min_years_experience,
         education=education, certifications=certifications, languages=languages,
         jd_text=jd_text, open_at=open_at, close_at=close_at, max_submissions=max_submissions,
-        qualified_threshold=qualified_threshold, qualified_target=qualified_target,
-        close_when_qualified=close_when_qualified, confirm_jd=confirm_jd,
+        confirm_jd=confirm_jd,
         weight_skills=weight_skills, weight_tools=weight_tools,
         weight_experience=weight_experience, weight_projects=weight_projects,
         weight_education_certifications=weight_education_certifications,

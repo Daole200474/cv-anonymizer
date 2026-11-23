@@ -204,11 +204,13 @@
     /* === ĐỐI CHIẾU 2 PHẦN: CV BÊN TRÁI & JD BÊN PHẢI === */
     .compare-two-cols {
       display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
       gap: 20px;
       margin-top: 18px;
     }
     .compare-col {
+      min-width: 0;
+      max-width: 100%;
       background: #f8fafc;
       border: 1px solid var(--line);
       border-radius: 16px;
@@ -360,6 +362,123 @@
         grid-template-columns: 1fr;
       }
     }
+    [hidden] {
+      display: none !important;
+    }
+    .compare-col-list[hidden],
+    .jd-source-panel[hidden],
+    .embedded-anonymized-cv[hidden] {
+      display: none !important;
+    }
+    .extracted-json-details {
+      margin-top: 18px;
+      border: 1px solid #cbd5e1;
+      border-radius: 12px;
+      background: #ffffff;
+      overflow: hidden;
+      min-width: 0;
+      max-width: 100%;
+    }
+    .extracted-json-summary {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 16px;
+      cursor: pointer;
+      background: #f8fafc;
+      user-select: none;
+    }
+    .extracted-json-details[open] .extracted-json-summary {
+      border-bottom: 1px solid #e2e8f0;
+    }
+    .extracted-json-summary .summary-label {
+      font-weight: 700;
+      color: #1e40af;
+      font-size: 13px;
+    }
+    .extracted-json-summary .summary-hint {
+      font-size: 12px;
+      color: #64748b;
+    }
+    .json-viewer-card {
+      padding: 12px 14px 14px;
+      background: #f8fafc;
+      min-width: 0;
+      max-width: 100%;
+      overflow: hidden;
+    }
+    .json-viewer-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .json-viewer-meta {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .json-meta-tag {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 6px;
+      background: #e2e8f0;
+      color: #334155;
+    }
+    .json-viewer-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .json-action-btn {
+      font-size: 12px;
+      padding: 5px 12px;
+      border-radius: 8px;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      color: #1e40af;
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+    }
+    .json-action-btn:hover {
+      background: #f1f5f9;
+      border-color: #94a3b8;
+    }
+    .copy-feedback-pill {
+      font-size: 11.5px;
+      color: #166534;
+      background: #dcfce7;
+      padding: 3px 8px;
+      border-radius: 6px;
+      font-weight: 600;
+    }
+    .extracted-json-details .json-box {
+      margin: 0;
+      background: #0f172a;
+      color: #93c5fd;
+      border: 1px solid #1e293b;
+      border-radius: 10px;
+      padding: 14px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12px;
+      line-height: 1.55;
+      white-space: pre-wrap;
+      word-break: break-word;
+      overflow-wrap: anywhere;
+      overflow-x: auto;
+      max-width: 100%;
+      box-sizing: border-box;
+    }
   </style>
 </head>
 <body data-submission-id="{{ candidate.id }}" data-pipeline-status="{{ candidate.status }}">
@@ -387,7 +506,7 @@
         </h1>
         <div class="candidate-meta">
           <span class="candidate-record-id"><span data-i18n="cand_meta_id">Mã hồ sơ</span><code>{{ candidate.id }}</code></span>
-          <span class="candidate-state"><span data-i18n="cand_meta_status">Trạng thái</span><strong id="candidate-status-inline">{{ candidate.status }}</strong></span>
+          <span class="candidate-state"><span data-i18n="cand_meta_status">Trạng thái</span><strong id="candidate-status-inline" data-i18n="cand_status_{{ candidate.status }}">{{ {'RECEIVED':'Đã tiếp nhận','ANONYMIZING':'Đang khử nhận dạng','ANONYMIZED':'Đã khử nhận dạng','EXTRACTING':'Đang trích xuất','EXTRACTED':'Đã trích xuất','SCORING':'Đang chấm điểm','DONE':'Đã hoàn tất','ANONYMIZATION_FAILED':'Lỗi khử nhận dạng','EXTRACT_FAILED':'Lỗi trích xuất','SCORING_FAILED':'Lỗi chấm điểm','REVIEW_REQUIRED':'Cần kiểm tra'}.get(candidate.status, candidate.status) }}</strong></span>
         </div>
       </div>
 
@@ -421,7 +540,7 @@
         <div>
           <h2 id="pipeline-progress-title" data-i18n="cand_pipeline_title">Tiến trình xử lý hồ sơ</h2>
         </div>
-        <span class="status" id="pipeline-status" role="status" aria-live="polite">{{ candidate.status }}</span>
+        <span class="status" id="pipeline-status" role="status" aria-live="polite" data-i18n="cand_status_{{ candidate.status }}">{{ {'RECEIVED':'Đã tiếp nhận','ANONYMIZING':'Đang khử nhận dạng','ANONYMIZED':'Đã khử nhận dạng','EXTRACTING':'Đang trích xuất','EXTRACTED':'Đã trích xuất','SCORING':'Đang chấm điểm','DONE':'Đã hoàn tất','ANONYMIZATION_FAILED':'Lỗi khử nhận dạng','EXTRACT_FAILED':'Lỗi trích xuất','SCORING_FAILED':'Lỗi chấm điểm','REVIEW_REQUIRED':'Cần kiểm tra'}.get(candidate.status, candidate.status) }}</span>
       </div>
 
       <!-- THANH TIẾN TRÌNH NGANG CHO HỒ SƠ -->
@@ -686,7 +805,32 @@
             {% if extracted.languages %}<p><strong data-i18n="cand_sec_languages">Ngoại ngữ:</strong> {{ extracted.languages|join('; ') }}</p>{% endif %}
           </div>
           {% endif %}
-          <details class="extracted-json-details"><summary data-i18n="cand_summary_json">Xem JSON kỹ thuật</summary><pre class="json-box" style="max-height:260px">{{ candidate.extracted_json }}</pre></details>
+          <details class="extracted-json-details" id="extracted-json-details">
+            <summary class="extracted-json-summary">
+              <span class="summary-label" data-i18n="cand_summary_json">Xem JSON kỹ thuật</span>
+              <span class="summary-hint" data-i18n="cand_json_hint">Dữ liệu có cấu trúc trích xuất từ CV</span>
+            </summary>
+            <div class="json-viewer-card">
+              <div class="json-viewer-toolbar">
+                <div class="json-viewer-meta">
+                  <span class="json-meta-tag">JSON Schema v2</span>
+                  {% if extracted_raw and extracted_raw.extraction_metadata and extracted_raw.extraction_metadata.reader %}
+                  <span class="json-meta-tag">Reader: {{ extracted_raw.extraction_metadata.reader }}</span>
+                  {% endif %}
+                </div>
+                <div class="json-viewer-actions">
+                  <button type="button" class="btn light json-action-btn" id="btn-copy-extracted-json" onclick="copyExtractedJson()" data-i18n="cand_btn_copy_json">
+                    Sao chép
+                  </button>
+                  <span id="copy-json-feedback" class="copy-feedback-pill" role="status" aria-live="polite" style="display:none" data-i18n="cand_copy_json_done">Đã sao chép!</span>
+                  <a class="btn light json-action-btn" href="/candidates/{{ candidate.id }}/extracted-json" download="candidate_{{ candidate.id[:8] }}_extracted.json" data-i18n="cand_btn_download_json">
+                    Tải file JSON
+                  </a>
+                </div>
+              </div>
+              <pre class="json-box" id="extracted-json-pre" style="max-height:360px">{{ candidate.extracted_json_pretty or candidate.extracted_json }}</pre>
+            </div>
+          </details>
           {% else %}
           <div class="empty-state" style="text-align:center;padding:36px 20px">
             <h3 data-i18n="cand_extracted_empty_title">Chưa có dữ liệu trích xuất</h3>
@@ -741,6 +885,32 @@
                 {% endif %}
               {% endfor %}
             </div>
+            {% if normalized_jd_pretty %}
+            <details class="extracted-json-details" id="jd-json-details">
+              <summary class="extracted-json-summary">
+                <span class="summary-label" data-i18n="cand_summary_jd_json">Xem JSON JD kỹ thuật</span>
+                <span class="summary-hint" data-i18n="cand_jd_json_hint">Dữ liệu tiêu chí đã chuẩn hóa từ JD</span>
+              </summary>
+              <div class="json-viewer-card">
+                <div class="json-viewer-toolbar">
+                  <div class="json-viewer-meta">
+                    <span class="json-meta-tag">JD Schema v2</span>
+                    {% if jd_source and jd_source.label %}<span class="json-meta-tag">{{ jd_source.label }}</span>{% endif %}
+                  </div>
+                  <div class="json-viewer-actions">
+                    <button type="button" class="btn light json-action-btn" id="btn-copy-jd-json" onclick="copyJdJson()" data-i18n="cand_btn_copy_json">
+                      Sao chép
+                    </button>
+                    <span id="copy-jd-json-feedback" class="copy-feedback-pill" role="status" aria-live="polite" style="display:none" data-i18n="cand_copy_json_done">Đã sao chép!</span>
+                    <a class="btn light json-action-btn" href="/candidates/{{ candidate.id }}/jd-json" download="jd_{{ candidate.job_id[:8] }}_normalized.json" data-i18n="cand_btn_download_json">
+                      Tải file JSON
+                    </a>
+                  </div>
+                </div>
+                <pre class="json-box" id="jd-json-pre" style="max-height:360px">{{ normalized_jd_pretty }}</pre>
+              </div>
+            </details>
+            {% endif %}
           </div>
           <section class="jd-source-panel" id="jd-original-panel" role="tabpanel" aria-labelledby="jd-original-tab" tabindex="-1" hidden>
             <p class="jd-source-meta"><span data-i18n="cand_jd_source_meta_prefix">Nguồn:</span> {{ jd_source.label }}{% if jd_source.file_name %} · {{ jd_source.file_name }}{% endif %} · {% if jd_source.is_version_snapshot %}<span data-i18n="cand_jd_source_snapshot">Bản dùng để chấm hồ sơ</span>{% else %}<span data-i18n="cand_jd_source_current">Bản hiện tại do chưa có snapshot JD nguồn</span>{% endif %}</p>
@@ -778,9 +948,6 @@
             <h2 data-i18n="cand_contact_title">Thông tin liên hệ</h2>
             <p class="muted" data-i18n="cand_contact_desc">Bảo vệ quyền riêng tư: Khử nhận dạng thông tin cho đến khi đạt sơ tuyển.</p>
           </div>
-          {% if revealed %}
-            <span class="status" style="background:#dbeafe;color:#1e40af">REVEALED</span>
-          {% endif %}
         </div>
 
         {% if contact and revealed %}
@@ -845,6 +1012,30 @@
   <script src="/static/i18n.js?v=20261118-candidate-toggle"></script>
 
   <script>
+    function copyExtractedJson() {
+      const pre = document.getElementById('extracted-json-pre');
+      if (!pre) return;
+      navigator.clipboard.writeText(pre.innerText).then(() => {
+        const feedback = document.getElementById('copy-json-feedback');
+        if (feedback) {
+          feedback.style.display = 'inline-block';
+          setTimeout(() => { feedback.style.display = 'none'; }, 2000);
+        }
+      });
+    }
+
+    function copyJdJson() {
+      const pre = document.getElementById('jd-json-pre');
+      if (!pre) return;
+      navigator.clipboard.writeText(pre.innerText).then(() => {
+        const feedback = document.getElementById('copy-jd-json-feedback');
+        if (feedback) {
+          feedback.style.display = 'inline-block';
+          setTimeout(() => { feedback.style.display = 'none'; }, 2000);
+        }
+      });
+    }
+
     document.querySelectorAll('[data-tab-target]').forEach((tab) => {
       tab.addEventListener('click', () => {
         const group = tab.dataset.tabGroup;
@@ -853,7 +1044,14 @@
           item.classList.toggle('is-active', selected);
           item.setAttribute('aria-selected', String(selected));
           const panel = document.getElementById(item.dataset.tabTarget);
-          if (panel) panel.hidden = !selected;
+          if (panel) {
+            panel.hidden = !selected;
+            if (!selected) {
+              panel.style.display = 'none';
+            } else {
+              panel.style.removeProperty('display');
+            }
+          }
         });
       });
       tab.addEventListener('keydown', (event) => {
@@ -1397,6 +1595,15 @@
       const nodes = [...document.querySelectorAll('.pipeline-step-node[data-step]')];
       const connectors = [...document.querySelectorAll('.pipeline-step-connector[data-after-step]')];
       const terminalStatuses = new Set(['DONE', 'ANONYMIZATION_FAILED', 'EXTRACT_FAILED', 'SCORING_FAILED', 'REVIEW_REQUIRED']);
+      const statusLabelsVi = { RECEIVED:'Đã tiếp nhận', ANONYMIZING:'Đang khử nhận dạng', ANONYMIZED:'Đã khử nhận dạng', EXTRACTING:'Đang trích xuất', EXTRACTED:'Đã trích xuất', SCORING:'Đang chấm điểm', DONE:'Đã hoàn tất', ANONYMIZATION_FAILED:'Lỗi khử nhận dạng', EXTRACT_FAILED:'Lỗi trích xuất', SCORING_FAILED:'Lỗi chấm điểm', REVIEW_REQUIRED:'Cần kiểm tra' };
+      function localizedStatus(status) {
+        const isEn = (typeof getCurrentLang === 'function' ? getCurrentLang() : (localStorage.getItem('cv_anonymizer_lang') || 'vi')) === 'en';
+        if (isEn) {
+          const labelsEn = { RECEIVED:'Received', ANONYMIZING:'Anonymizing', ANONYMIZED:'Anonymized', EXTRACTING:'Extracting', EXTRACTED:'Extracted', SCORING:'Scoring', DONE:'Completed', ANONYMIZATION_FAILED:'De-identification failed', EXTRACT_FAILED:'Extraction failed', SCORING_FAILED:'Scoring failed', REVIEW_REQUIRED:'Manual review required' };
+          return labelsEn[status] || status;
+        }
+        return statusLabelsVi[status] || status;
+      }
       const progressByStatus = {
         RECEIVED: { completed: 0, active: 1 },
         ANONYMIZING: { completed: 1, active: 2 },
@@ -1421,8 +1628,9 @@
         const progress = progressByStatus[status];
         if (!progress) return;
         page.dataset.pipelineStatus = status;
-        if (statusBadge) statusBadge.textContent = status;
-        if (inlineStatus) inlineStatus.textContent = status;
+        const labelKey = `cand_status_${status}`;
+        if (statusBadge) { statusBadge.textContent = localizedStatus(status); statusBadge.setAttribute('data-i18n', labelKey); }
+        if (inlineStatus) { inlineStatus.textContent = localizedStatus(status); inlineStatus.setAttribute('data-i18n', labelKey); }
         nodes.forEach((node) => {
           const step = Number(node.dataset.step);
           node.classList.remove('is-done', 'is-active', 'is-failed');
