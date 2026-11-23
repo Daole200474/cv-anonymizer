@@ -286,3 +286,54 @@ def test_team_size_without_leadership_role_does_not_promote_level():
 
     result = score_cv(payload, jd())
     assert result["estimated_level"]["level"] == "Junior"
+
+
+def test_variant_writing_of_same_database_matches_generic_requirement():
+    payload = cv()
+    payload["skills"]["technical_skills"] = [{"name": "SQL Server", "canonical_name": "SQL Server"}]
+    scoring_jd = jd()
+    scoring_jd["requirements"].append({"id": "tool-sql", "criterion": "tools", "priority": "required", "name": "SQL"})
+    payload["skills"]["tools"] = []
+    payload["skills"]["technical_skills"] = []
+    payload["skills"]["tools"] = [{"name": "SQL Server", "canonical_name": "SQL Server"}]
+
+    result = score_cv(payload, scoring_jd)
+    requirement = next(item for item in result["requirement_results"] if item["id"] == "tool-sql")
+    assert requirement["status"] == "matched"
+    assert requirement["evidence"][0]["value"] == "sql server"
+
+
+def test_relatively_named_technologies_match_through_capability_groups():
+    payload = cv()
+    payload["skills"]["tools"] = [{"name": "PostgreSQL", "canonical_name": "PostgreSQL"}]
+    scoring_jd = jd()
+    scoring_jd["requirements"].append({
+        "id": "relational-db", "criterion": "tools", "priority": "required",
+        "name": "Relational Database",
+    })
+
+    result = score_cv(payload, scoring_jd)
+    requirement = next(item for item in result["requirement_results"] if item["id"] == "relational-db")
+    assert requirement["status"] == "matched"
+
+
+def test_distinct_capability_families_do_not_match_each_other():
+    payload = cv()
+    payload["skills"]["tools"] = [{"name": "Kafka", "canonical_name": "Kafka"}]
+    scoring_jd = jd()
+    scoring_jd["requirements"].append({"id": "web-framework", "criterion": "tools", "priority": "required", "name": "React"})
+
+    result = score_cv(payload, scoring_jd)
+    requirement = next(item for item in result["requirement_results"] if item["id"] == "web-framework")
+    assert requirement["status"] == "not_evidenced"
+
+
+def test_synonymous_requirement_wording_matches_candidate_phrase():
+    payload = cv()
+    payload["skills"]["technical_skills"] = [{"name": "RESTful API", "canonical_name": "REST API"}]
+    scoring_jd = jd()
+    scoring_jd["requirements"].append({"id": "rest-syn", "criterion": "skills", "priority": "required", "name": "Restful APIs"})
+
+    result = score_cv(payload, scoring_jd)
+    requirement = next(item for item in result["requirement_results"] if item["id"] == "rest-syn")
+    assert requirement["status"] == "matched"
