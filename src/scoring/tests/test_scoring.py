@@ -290,12 +290,9 @@ def test_team_size_without_leadership_role_does_not_promote_level():
 
 def test_variant_writing_of_same_database_matches_generic_requirement():
     payload = cv()
-    payload["skills"]["technical_skills"] = [{"name": "SQL Server", "canonical_name": "SQL Server"}]
+    payload["skills"]["tools"] = [{"name": "SQL Server", "canonical_name": "SQL Server"}]
     scoring_jd = jd()
     scoring_jd["requirements"].append({"id": "tool-sql", "criterion": "tools", "priority": "required", "name": "SQL"})
-    payload["skills"]["tools"] = []
-    payload["skills"]["technical_skills"] = []
-    payload["skills"]["tools"] = [{"name": "SQL Server", "canonical_name": "SQL Server"}]
 
     result = score_cv(payload, scoring_jd)
     requirement = next(item for item in result["requirement_results"] if item["id"] == "tool-sql")
