@@ -16,7 +16,7 @@ $allowedRootFiles = @(
     "pyproject.toml"
 )
 $allowedRootDirectories = @(
-    ".agents", ".github", ".vscode", "data", "deploy", "docs", "report",
+    ".agents", ".claude", ".github", ".vscode", "data", "deploy", "docs", "report",
     "scripts", "src", ".git", ".pytest_cache", ".ruff_cache", "__pycache__", "tmp"
 )
 

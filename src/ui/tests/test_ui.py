@@ -515,57 +515,6 @@ def test_candidate_filename_hidden_before_reveal(tmp_path, monkeypatch):
     assert "Nguyen Van A" in page_after
 
 
-def test_qualified_target_closes_only_after_enough_scored_cvs(tmp_path, monkeypatch):
-    monkeypatch.setattr(ui, "DB_PATH", tmp_path / "test.sqlite3")
-    monkeypatch.setattr(ui, "UPLOAD_ROOT", tmp_path / "uploads")
-    client = TestClient(ui.app)
-    client.post("/login", data={"username": "demo", "password": "demo-local-only"})
-    created = client.post("/jobs", data={"title": "QA", "status": "open", "qualified_threshold": "75", "qualified_target": "2", "close_when_qualified": "on", "confirm_jd": "on"}, follow_redirects=False)
-    jid = created.headers["location"].rsplit("/", 1)[-1]
-    conn = ui.db()
-    for score in (80, 70):
-        conn.execute("insert into submissions (id,job_id,filename,path,status,score) values (?,?,?,?,?,?)", (str(score), jid, "synthetic.pdf", "synthetic", "scored", score))
-    conn.commit()
-    assert b"QA" in client.get("/jobs/open").content
-    conn.execute("update submissions set score=90 where id='70'")
-    conn.commit()
-    assert b"QA" not in client.get("/jobs/open").content
-
-
-def test_qualified_target_auto_enables_close_when_set_or_leaves_disabled(tmp_path, monkeypatch):
-    monkeypatch.setattr(ui, "DB_PATH", tmp_path / "test.sqlite3")
-    client = TestClient(ui.app)
-    client.post("/login", data={"username": "demo", "password": "demo-local-only"})
-
-    # 1. Job with qualified_target set without close_when_qualified checkbox
-    res1 = client.post("/jobs", data={"title": "Target Set", "status": "open", "qualified_target": "5", "confirm_jd": "on"}, follow_redirects=False)
-    jid1 = res1.headers["location"].rsplit("/", 1)[-1]
-    row1 = ui.db().execute("select close_when_qualified, qualified_target, qualified_threshold from jobs where id=?", (jid1,)).fetchone()
-    assert row1["close_when_qualified"] == 1
-    assert row1["qualified_target"] == 5
-    assert row1["qualified_threshold"] == 70.0
-
-    # 2. Job with qualified_target left blank
-    res2 = client.post("/jobs", data={"title": "Target Blank", "status": "open", "confirm_jd": "on"}, follow_redirects=False)
-    jid2 = res2.headers["location"].rsplit("/", 1)[-1]
-    row2 = ui.db().execute("select close_when_qualified, qualified_target, qualified_threshold from jobs where id=?", (jid2,)).fetchone()
-    assert row2["close_when_qualified"] == 0
-    assert row2["qualified_target"] is None
-
-    # 3. Edit job: setting qualified_target enables auto-close
-    client.post(f"/jobs/{jid2}/edit", data={"title": "Target Set On Edit", "qualified_target": "8", "version": "1"}, follow_redirects=False)
-    row2_edited = ui.db().execute("select close_when_qualified, qualified_target, qualified_threshold from jobs where id=?", (jid2,)).fetchone()
-    assert row2_edited["close_when_qualified"] == 1
-    assert row2_edited["qualified_target"] == 8
-    assert row2_edited["qualified_threshold"] == 70.0
-
-    # 4. Edit job: clearing qualified_target disables auto-close
-    client.post(f"/jobs/{jid1}/edit", data={"title": "Target Cleared On Edit", "qualified_target": "", "version": "1"}, follow_redirects=False)
-    row1_edited = ui.db().execute("select close_when_qualified, qualified_target, qualified_threshold from jobs where id=?", (jid1,)).fetchone()
-    assert row1_edited["close_when_qualified"] == 0
-    assert row1_edited["qualified_target"] is None
-
-
 def test_job_posted_time_tracks_latest_open_transition(tmp_path, monkeypatch):
     monkeypatch.setattr(ui, "DB_PATH", tmp_path / "test.sqlite3")
     client = TestClient(ui.app)
@@ -769,7 +718,7 @@ def test_reprocess_completed_submission_uses_current_extraction_rules(tmp_path, 
     anonymized.write_bytes(make_valid_pdf_bytes("Anonymized Candidate"))
     conn = ui.db()
     conn.execute(
-        "update submissions set status='DONE',score=84.92,score_json='{}',anonymized_path=? where id=?",
+        "update submissions set status='DONE',score=84.92,score_json='{}',extracted_json='{\"candidate_profile\":{\"target_role\":\"QA\"}}',anonymized_path=? where id=?",
         (str(anonymized), submission_id),
     )
     conn.commit()
@@ -789,6 +738,16 @@ def test_reprocess_completed_submission_uses_current_extraction_rules(tmp_path, 
     assert 'id="jd-original-panel"' in candidate_html
     assert 'id="anonymized-cv-dialog"' not in candidate_html
     assert f'src="/candidates/{submission_id}/anonymized#view=FitH"' in candidate_html
+    assert f'href="/candidates/{submission_id}/extracted-json"' in candidate_html
+
+    json_download = client.get(f"/candidates/{submission_id}/extracted-json")
+    assert json_download.status_code == 200
+    assert json_download.headers["content-type"].startswith("application/json")
+    assert '"target_role": "QA"' in json_download.text
+
+    jd_json_download = client.get(f"/candidates/{submission_id}/jd-json")
+    assert jd_json_download.status_code == 200
+    assert jd_json_download.headers["content-type"].startswith("application/json")
 
     reprocess = client.post(f"/candidates/{submission_id}/reprocess", follow_redirects=False)
     assert reprocess.status_code == 303

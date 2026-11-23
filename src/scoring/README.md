@@ -2,6 +2,17 @@
 
 This module receives validated JD JSON and extracted anonymized CV JSON files, then compares them using a deterministic rubric. JD TXT/Markdown normalization belongs to `src/extract/src/jd_extraction/`; scoring never lets an LLM decide the candidate score.
 
+## Term matching
+
+Requirement/candidate text is compared in four deterministic tiers:
+
+1. **Capability group**: requirement and candidate belong to one shared family from [`data/rubrics/matching-aliases.json`](../../data/rubrics/matching-aliases.json) (for example "relational database" matches "MySQL" or "PostgreSQL"; "issue tracking tool" matches "Jira").
+2. **Canonical phrase**: phrase-level alias resolution (for example "SQL Server", "MSSQL" and "PostgreSQL" all resolve toward the `sql` family; "RESTful APIs" and "Rest API" resolve to the same canonical phrase), with containment after resolution.
+3. **Exact / substring containment** on the normalised phrases.
+4. **Token-subset fallback**: a free-form requirement matches when at least two of its tokens all appear in the candidate text.
+
+The alias and capability-group tables are data-driven (`data/rubrics/matching-aliases.json`); editing that file changes matching without code changes. If the file is absent the rubric degrades to the exact/substring/token-subset tiers only.
+
 ## Run with canonical JD JSON
 
 From the repository root:

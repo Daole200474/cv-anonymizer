@@ -202,9 +202,33 @@
 
         <div class="split">
           <div class="field">
-            <label for="create-job-status" data-i18n="f_status_label">Trạng thái ban đầu</label>
-            <select id="create-job-status" name="status" class="select-dropdown">
-              <option value="draft" data-i18n="f_status_draft">Bản nháp — Chưa hiển thị công khai</option>
+            <label for="create-status-trigger" data-i18n="f_status_label">Trạng thái ban đầu</label>
+            <div class="custom-status-dropdown" id="create-status-dropdown" style="display:block;width:100%;position:relative">
+              <button type="button"
+                      class="custom-status-trigger status-pill-draft"
+                      id="create-status-trigger"
+                      aria-haspopup="listbox"
+                      aria-expanded="false"
+                      aria-label="Chọn trạng thái ban đầu"
+                      style="width:100%;justify-content:space-between">
+                <span class="status-label" id="create-status-label" data-i18n="f_status_draft">Bản nháp — Chưa hiển thị công khai</span>
+                <span class="status-chevron" aria-hidden="true">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="6 9 12 15 18 9"></polyline>
+                  </svg>
+                </span>
+              </button>
+              <div class="custom-status-menu" id="create-status-menu" role="listbox" aria-labelledby="create-status-trigger" style="width:100%;box-sizing:border-box">
+                <div class="custom-status-option option-draft is-selected" role="option" tabindex="0" data-value="draft" onclick="selectCreateStatus('draft')">
+                  <span class="option-text" data-i18n="f_status_draft">Bản nháp — Chưa hiển thị công khai</span>
+                </div>
+                <div class="custom-status-option option-open" role="option" tabindex="0" data-value="open" onclick="selectCreateStatus('open')">
+                  <span class="option-text" data-i18n="f_status_open">Đang tuyển — Mở nhận CV ngay</span>
+                </div>
+              </div>
+            </div>
+            <select id="create-job-status" name="status" style="display:none" aria-hidden="true" tabindex="-1">
+              <option value="draft" data-i18n="f_status_draft" selected>Bản nháp — Chưa hiển thị công khai</option>
               <option value="open" data-i18n="f_status_open">Đang tuyển — Mở nhận CV ngay</option>
             </select>
           </div>
@@ -224,13 +248,6 @@
             <label for="create-job-close-at" data-i18n="f_close_label">Hạn chót nhận CV</label>
             <input id="create-job-close-at" name="close_at" type="datetime-local">
             <small class="muted" data-i18n="f_close_hint">Để trống nếu tuyển liên tục.</small>
-          </div>
-        </div>
-
-        <div class="split">
-          <div class="field">
-            <label for="create-job-qualified-target" data-i18n="f_target_label">Số lượng CV đạt cần có để tự động đóng job</label>
-            <input id="create-job-qualified-target" name="qualified_target" type="number" min="1" placeholder="Ví dụ: 10 (để trống nếu không giới hạn)" data-i18n-placeholder="f_target_ph">
           </div>
         </div>
 
@@ -414,6 +431,78 @@
         closeAllCardStatusDropdowns();
       }
     });
+
+    function initCreateStatusDropdown() {
+      const dropdown = document.getElementById('create-status-dropdown');
+      if (!dropdown) return;
+      const trigger = document.getElementById('create-status-trigger');
+      const label = document.getElementById('create-status-label');
+      const select = document.getElementById('create-job-status');
+
+      function closeMenu() {
+        dropdown.classList.remove('is-open');
+        trigger.setAttribute('aria-expanded', 'false');
+      }
+
+      function openMenu() {
+        dropdown.classList.add('is-open');
+        trigger.setAttribute('aria-expanded', 'true');
+      }
+
+      trigger.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (dropdown.classList.contains('is-open')) {
+          closeMenu();
+        } else {
+          openMenu();
+        }
+      });
+
+      document.addEventListener('click', (e) => {
+        if (!dropdown.contains(e.target)) {
+          closeMenu();
+        }
+      });
+
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && dropdown.classList.contains('is-open')) {
+          closeMenu();
+          trigger.focus();
+        }
+      });
+
+      window.selectCreateStatus = function(val) {
+        if (select) {
+          select.value = val;
+          select.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        trigger.classList.remove('status-pill-draft', 'status-pill-open');
+        trigger.classList.add('status-pill-' + val);
+        const selectedOpt = dropdown.querySelector(`.custom-status-option[data-value="${val}"]`);
+        if (selectedOpt && label) {
+          const optText = selectedOpt.querySelector('.option-text');
+          if (optText) {
+            label.textContent = optText.textContent;
+            label.setAttribute('data-i18n', optText.getAttribute('data-i18n') || '');
+          }
+        }
+        dropdown.querySelectorAll('.custom-status-option').forEach(opt => {
+          opt.classList.toggle('is-selected', opt.dataset.value === val);
+        });
+        closeMenu();
+      };
+
+      dropdown.querySelectorAll('.custom-status-option').forEach(opt => {
+        opt.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            selectCreateStatus(opt.dataset.value);
+            trigger.focus();
+          }
+        });
+      });
+    }
+    initCreateStatusDropdown();
 
     document.querySelectorAll('.custom-status-dropdown.compact .custom-status-option').forEach(option => {
       option.addEventListener('keydown', (event) => {

@@ -7,6 +7,7 @@ RUN pip install --no-cache-dir "fastapi>=0.115,<1" "uvicorn[standard]>=0.30,<1" 
 COPY src/ui /app/src/ui
 COPY src/common /app/src/common
 COPY src/scoring /app/src/scoring
+COPY data/rubrics /app/data/rubrics
 COPY src/extract/src/jd_extraction /app/src/extract/src/jd_extraction
 COPY src/extract/schemas /app/src/extract/schemas
 COPY src/extract/src/cv_extraction /app/src/extract/src/cv_extraction

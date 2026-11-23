@@ -100,6 +100,7 @@
     </section>
 
     <p class="application-privacy-note" data-i18n="sub_privacy_footer">Thông tin liên hệ, CV gốc và nội dung đánh giá nội bộ của nhà tuyển dụng không hiển thị trên trang này.</p>
+    <p id="sub-poll-error" role="alert" style="display:none;background:#fef2f2;border:1px solid #fecaca;color:#991b1b;padding:10px 14px;border-radius:10px;font-size:13px;max-width:640px;margin:14px 0 0"></p>
   </main>
 
   <aside class="floating-lang" title="Chuyển đổi ngôn ngữ / Switch Language">
@@ -160,9 +161,37 @@
           return isEn ? 'Evaluation results against job criteria are ready.' : 'Đã có kết quả đánh giá theo các tiêu chí của vị trí.';
         }
         if (terminal.has(status)) {
-          return isEn ? 'Processing incomplete. Please contact the recruiter for assistance.' : 'Hồ sơ chưa xử lý hoàn tất. Vui lòng liên hệ đơn vị tuyển dụng để được hỗ trợ.';
+          const whatHappens = isEn
+            ? 'Processing did not complete at this stage, so no result is available for this application.'
+            : 'Hồ sơ chưa hoàn tất ở bước này, nên chưa có kết quả đánh giá cho hồ sơ.';
+          const nextStep = isEn
+            ? ' You can resubmit the application at any time from the job page.'
+            : ' Bạn có thể nộp lại hồ sơ bất kỳ lúc nào từ trang công việc.';
+          return whatHappens + nextStep;
         }
         return isEn ? 'Application is being processed. Status will update automatically.' : 'Hồ sơ đang được xử lý. Trạng thái sẽ tự cập nhật.';
+      }
+
+      // Surface repeated polling failures instead of failing silently forever.
+      let consecutivePollErrors = 0;
+      const POLL_ERROR_THRESHOLD = 10;
+      function handlePollResult(ok) {
+        if (ok) {
+          consecutivePollErrors = 0;
+          const pollError = document.getElementById('sub-poll-error');
+          if (pollError) pollError.style.display = 'none';
+          return;
+        }
+        consecutivePollErrors += 1;
+        if (consecutivePollErrors === POLL_ERROR_THRESHOLD) {
+          const pollError = document.getElementById('sub-poll-error');
+          if (pollError) {
+            pollError.textContent = getLang() === 'en'
+              ? 'Status updates are unavailable right now. The page will keep trying automatically — refresh if needed.'
+              : 'Không thể cập nhật trạng thái lúc này. Trang vẫn sẽ tự thử lại — vui lòng tải lại trang nếu cần.';
+            pollError.style.display = 'block';
+          }
+        }
       }
 
       function addText(parent, tag, className, text) {
@@ -252,13 +281,18 @@
 
       async function refreshCard(card) {
         const query = new URLSearchParams({ token: card.dataset.token });
-        const statusResponse = await fetch(`/applications/${encodeURIComponent(card.dataset.applicationId)}/status?${query}`, { cache: 'no-store' });
-        if (!statusResponse.ok) return;
-        const statusData = await statusResponse.json();
-        updateCard(card, statusData.status);
-        if (statusData.status === 'DONE' && card.querySelector('[data-result]').hidden) {
-          const resultResponse = await fetch(`/applications/${encodeURIComponent(card.dataset.applicationId)}/result?${query}`, { cache: 'no-store' });
-          if (resultResponse.ok) renderResult(card, await resultResponse.json());
+        try {
+          const statusResponse = await fetch(`/applications/${encodeURIComponent(card.dataset.applicationId)}/status?${query}`, { cache: 'no-store' });
+          if (!statusResponse.ok) return false;
+          const statusData = await statusResponse.json();
+          updateCard(card, statusData.status);
+          if (statusData.status === 'DONE' && card.querySelector('[data-result]').hidden) {
+            const resultResponse = await fetch(`/applications/${encodeURIComponent(card.dataset.applicationId)}/result?${query}`, { cache: 'no-store' });
+            if (resultResponse.ok) renderResult(card, await resultResponse.json());
+          }
+          return true;
+        } catch (error) {
+          return false;
         }
       }
 
@@ -281,11 +315,13 @@
         try {
           const pending = cards.filter((card) => !terminal.has(card.dataset.status));
           for (let index = 0; index < pending.length; index += 8) {
-            await Promise.all(pending.slice(index, index + 8).map((card) => refreshCard(card).catch(() => {})));
+            const outcomes = await Promise.all(pending.slice(index, index + 8).map((card) => refreshCard(card).catch(() => false)));
+            outcomes.forEach((ok) => handlePollResult(ok));
           }
           const doneWithoutResult = cards.filter((card) => card.dataset.status === 'DONE' && card.querySelector('[data-result]').hidden);
           for (let index = 0; index < doneWithoutResult.length; index += 8) {
-            await Promise.all(doneWithoutResult.slice(index, index + 8).map((card) => refreshCard(card).catch(() => {})));
+            const outcomes = await Promise.all(doneWithoutResult.slice(index, index + 8).map((card) => refreshCard(card).catch(() => false)));
+            outcomes.forEach((ok) => handlePollResult(ok));
           }
         } finally {
           polling = false;

@@ -19,15 +19,33 @@ from cv_extraction.contract.schema import validate_payload as validate_cv_payloa
 CRITERIA = ("skills", "tools", "experience", "projects", "education_certifications", "languages")
 JD_CRITERION_KEYS = {"education": "education_certifications", "certifications": "education_certifications"}
 LEVEL_FRAMEWORK_PATH = Path(__file__).resolve().parents[2] / "data" / "rubrics" / "candidate-level-framework.json"
-_ALIASES = {"testing": "test", "tested": "test", "tests": "test", "apis": "api", "restful": "rest"}
-_TOOL_CAPABILITY_ALIASES = {
-    "issue tracking / defect management tool": {
-        "jira", "azure devops", "redmine", "youtrack", "linear", "github issues", "gitlab issues",
-    },
-    "test management and collaboration tool": {
-        "azure devops", "azure test plans", "confluence", "jira", "testrail", "qtest", "xray",
-    },
-}
+# Token-level legacy aliases only used by the Tier-4 token-subset fallback and
+# experience scoping. The broader phrase/synonym table is data-driven and lives
+# in data/rubrics/matching-aliases.json.
+_TOKEN_ALIASES = {"testing": "test", "tested": "test", "tests": "test", "apis": "api", "restful": "rest"}
+_MATCHING_ALIASES_PATH = Path(__file__).resolve().parents[2] / "data" / "rubrics" / "matching-aliases.json"
+
+
+def _load_matching_tables() -> tuple[dict[str, str], dict[str, set[str]]]:
+    """Load alias/capability-group tables; degrade to empty when the file is absent."""
+    def simple_norm(value: Any) -> str:
+        return " ".join(str(value or "").casefold().strip().split())
+
+    try:
+        data = json.loads(_MATCHING_ALIASES_PATH.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}, {}
+    aliases = {
+        simple_norm(key): simple_norm(target)
+        for key, target in data.get("aliases", {}).items()
+        if simple_norm(key) and simple_norm(target)
+    }
+    groups = {
+        simple_norm(name): {simple_norm(member) for member in members if simple_norm(member)}
+        for name, members in data.get("capability_groups", {}).items()
+        if simple_norm(name)
+    }
+    return aliases, groups
 _CEFR_RANK = {"a1": 1, "a2": 2, "b1": 3, "b2": 4, "c1": 5, "c2": 6}
 _PROFICIENCY_TO_CEFR = {
     "beginner": "a1",
@@ -50,7 +68,28 @@ def _norm(value: Any) -> str:
 
 
 def _tokens(value: Any) -> set[str]:
-    return {_ALIASES.get(token, token) for token in re.findall(r"[a-z0-9+#.]+", _norm(value))}
+    return {_TOKEN_ALIASES.get(token, token) for token in re.findall(r"[a-z0-9+#.]+", _norm(value))}
+
+
+_ALIAS_TABLE, _CAPABILITY_GROUPS = _load_matching_tables()
+_ALIAS_PATTERN = re.compile(
+    "|".join(
+        f"(?<![a-z0-9+#.]){re.escape(key)}(?![a-z0-9+#.])"
+        for key in sorted(_ALIAS_TABLE, key=len, reverse=True)
+    )
+) if _ALIAS_TABLE else None
+_MEMBER_GROUP: dict[str, set[str]] = {}
+for _group_name, _group_members in _CAPABILITY_GROUPS.items():
+    for _member in _group_members | {_group_name}:
+        _MEMBER_GROUP.setdefault(_member, set()).add(_group_name)
+
+
+def _canonical_phrase(value: Any) -> str:
+    """Resolve phrase-level aliases/synonyms (for example 'SQL Server' to 'sql')."""
+    text = _norm(value)
+    if not text or _ALIAS_PATTERN is None:
+        return text
+    return _norm(_ALIAS_PATTERN.sub(lambda match: _ALIAS_TABLE[match.group(0)], text))
 
 
 def _dicts(value: Any) -> list[dict[str, Any]]:
@@ -178,12 +217,30 @@ def _candidate_evidence(cv: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
 
 
 def _matches(requirement: str, candidate: Any) -> bool:
+    """Tiered, deterministic near-identical matcher.
+
+    1. Capability group: requirement and candidate belong to one shared
+       capability family (for example 'issue tracking tool' matches 'Jira').
+    2. Canonical phrase: alias/synonym resolution (for example 'sql server'
+       becomes 'sql') and containment after that resolution.
+    3. Exact / substring containment on the normalised phrases.
+    4. Token-subset fallback (at least two tokens) for free-form phrases.
+    """
     expected, observed = _norm(requirement), _norm(candidate)
     if not expected or not observed:
         return False
-    aliases = _TOOL_CAPABILITY_ALIASES.get(expected)
-    if aliases:
-        return any(alias == observed or alias in observed for alias in aliases)
+    expected_groups = _MEMBER_GROUP.get(expected)
+    if expected_groups:
+        observed_groups = _MEMBER_GROUP.get(observed)
+        if observed_groups is None:
+            observed_groups = _MEMBER_GROUP.get(_canonical_phrase(observed))
+        if observed_groups and expected_groups.intersection(observed_groups):
+            return True
+    canonical_expected, canonical_observed = _canonical_phrase(expected), _canonical_phrase(observed)
+    if canonical_expected == canonical_observed:
+        return True
+    if canonical_expected in canonical_observed or canonical_observed in canonical_expected:
+        return True
     if expected == observed or expected in observed or observed in expected:
         return True
     wanted, found = _tokens(expected), _tokens(observed)
