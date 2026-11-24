@@ -13,7 +13,7 @@ from anonymize.detectors import (
     HeaderContactDetector,
     HeaderLayoutNameDetector,
 )
-from anonymize.models import ExtractedBlock, Status
+from anonymize.models import Detection, ExtractedBlock, Status
 from anonymize.redaction import (
     classify_and_mask_portrait,
 )
@@ -445,4 +445,98 @@ def test_pre_redacted_or_placeholder_cv_is_idempotent(tmp_path: Path):
     result = create_anonymized_pdf(pdf_path, dest_path, Policy())
     assert dest_path.is_file()
     assert result.redacted_regions >= 0
+
+
+def test_post_redaction_verification_portrait_with_misaligned_stride(tmp_path: Path, monkeypatch):
+    """V1: Ensure misaligned stride does not silently skip face check, and face check failure fails-closed."""
+    cv2 = pytest.importorskip("cv2")
+    import numpy as np
+
+    pdf_path = tmp_path / "strided_portrait.pdf"
+    doc = pymupdf.open()
+    page = doc.new_page(width=595, height=842)
+    portrait_bytes = _create_synthetic_rect_portrait(100, 140)
+    page.insert_image(pymupdf.Rect(50, 50, 150, 190), stream=portrait_bytes)
+    doc.save(pdf_path)
+    doc.close()
+
+    orig_open = pymupdf.open
+
+    class StridedPixWrapper:
+        def __init__(self, real_pix, pad=3):
+            self.width = real_pix.width
+            self.height = real_pix.height
+            self.n = real_pix.n
+            self.stride = real_pix.width * real_pix.n + pad
+            raw_rows = np.frombuffer(real_pix.samples, dtype=np.uint8).reshape((self.height, real_pix.width * self.n))
+            pad_bytes = np.zeros((self.height, pad), dtype=np.uint8)
+            self.samples = np.hstack([raw_rows, pad_bytes]).tobytes()
+
+    class DocWrapper:
+        def __init__(self, inner):
+            self._inner = inner
+
+        def __getattr__(self, name):
+            return getattr(self._inner, name)
+
+        def __len__(self):
+            return len(self._inner)
+
+        def __getitem__(self, idx):
+            page = self._inner[idx]
+            orig_get_pix = page.get_pixmap
+            page.get_pixmap = lambda **kwargs: StridedPixWrapper(orig_get_pix(**kwargs))
+            return page
+
+    # 1. Face check runs and detects face on strided pixmap
+    monkeypatch.setattr(cv2.CascadeClassifier, "detectMultiScale", lambda self, *args, **kwargs: [(50, 50, 80, 80)])
+    monkeypatch.setattr(pymupdf, "open", lambda *args, **kwargs: DocWrapper(orig_open(*args, **kwargs)))
+
+    verif = verify_post_redaction(
+        pdf_path,
+        original_source_text="Sample text",
+        detections=[],
+        policy=Policy(),
+    )
+    assert "RESIDUAL_PORTRAIT_FACE_DETECTED" in verif.risk_flags
+    assert verif.status == Status.BLOCKED
+
+    # 2. Test fail-closed when face check raises an unexpected error
+    def _raise_error(*args, **kwargs):
+        raise RuntimeError("OpenCV processing failed")
+
+    monkeypatch.setattr(cv2.CascadeClassifier, "detectMultiScale", _raise_error)
+    verif_err = verify_post_redaction(
+        pdf_path,
+        original_source_text="Sample text",
+        detections=[],
+        policy=Policy(),
+    )
+    assert "PORTRAIT_FACE_CHECK_FAILED" in verif_err.risk_flags
+    assert verif_err.unresolved_portrait_risk is True
+    assert verif_err.status == Status.BLOCKED
+
+
+def test_post_redaction_verification_flags_unredacted_duplicate_pii(tmp_path: Path):
+    """V2: Ensure duplicate PII where detector only caught 1 instance is flagged as RESIDUAL_DIRECT_PII."""
+    pdf_path = tmp_path / "duplicate_pii_leak.pdf"
+    doc = pymupdf.open()
+    page = doc.new_page(width=600, height=800)
+    page.insert_text((50, 50), "Applicant [FULL_NAME] also known as Nguyen Van A in remarks.")
+    doc.save(pdf_path)
+    doc.close()
+
+    source_text = "Applicant Nguyen Van A also known as Nguyen Van A in remarks."
+    detections = [
+        Detection(start=10, end=22, entity_type="PERSON_NAME", confidence=0.95, source="test"),
+    ]
+
+    verif = verify_post_redaction(
+        pdf_path,
+        original_source_text=source_text,
+        detections=detections,
+        policy=Policy(),
+    )
+    assert "RESIDUAL_DIRECT_PII" in verif.risk_flags
+    assert verif.status == Status.BLOCKED
 

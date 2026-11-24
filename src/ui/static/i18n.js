@@ -98,6 +98,14 @@ async function setLanguage(lang) {
     }
   });
 
+  // Cập nhật title tooltip nếu có data-i18n-title
+  document.querySelectorAll('[data-i18n-title]').forEach(el => {
+    const key = el.getAttribute('data-i18n-title');
+    if (dict[key] !== undefined) {
+      el.setAttribute('title', dict[key]);
+    }
+  });
+
   // Cập nhật lại các thành phần động để đồng bộ hoàn toàn
   applyDynamicElements(lang);
 

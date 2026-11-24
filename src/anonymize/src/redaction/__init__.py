@@ -22,6 +22,7 @@ from .text import (
     redact,
     resolve_spans,
     should_redact,
+    _is_standalone_city,
 )
 
 __all__ = [
@@ -44,4 +45,5 @@ __all__ = [
     "redact",
     "resolve_spans",
     "should_redact",
+    "_is_standalone_city",
 ]

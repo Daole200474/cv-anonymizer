@@ -61,10 +61,7 @@
     <div class="page-head" style="align-items:start">
       <div>
         <div class="eyebrow" data-i18n="job_detail_eyebrow">Chi tiết tin tuyển dụng</div>
-        <h1 style="font-size:36px;margin:8px 0 10px">{{ job.title }}</h1>
-        {% if job_display_description %}
-        <p class="muted" style="max-width:700px;line-height:1.6">{{ job_display_description }}</p>
-        {% endif %}
+        <h1 style="font-size:36px;margin:8px 0 20px">{{ job.title }}</h1>
 
         {% if job.status == 'draft' and not job.jd_confirmed %}
         <div class="notice" id="job-downgrade-banner" style="background:#fffbeb;border:1px solid #fcd34d;color:#92400e;margin:12px 0 16px;padding:12px 16px;border-radius:10px" data-i18n="job_downgrade_banner">
@@ -345,7 +342,7 @@
                   aria-expanded="false"
                   aria-labelledby="candidate-period-label custom-period-current"
                   aria-label="Lọc ứng viên theo thời gian nộp">
-            <span class="period-label" id="custom-period-current" data-i18n="job_period_all">Mọi lúc</span>
+            <span class="period-label" id="custom-period-current" data-i18n="job_sort_newest">Mới nhất</span>
             <span class="period-chevron" aria-hidden="true">
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
                 <polyline points="6 9 12 15 18 9"></polyline>
@@ -353,29 +350,21 @@
             </span>
           </button>
           <div class="custom-period-menu" id="custom-period-menu" role="listbox" aria-labelledby="custom-period-trigger">
-            <div class="custom-period-option is-selected" role="option" tabindex="0" data-value="all">
-              <span class="option-text" data-i18n="job_period_all">Mọi lúc</span>
+            <div class="custom-period-option is-selected" role="option" tabindex="0" data-value="newest">
+              <span class="option-text" data-i18n="job_sort_newest">Mới nhất</span>
             </div>
-            <div class="custom-period-option" role="option" tabindex="0" data-value="day">
-              <span class="option-text" data-i18n="job_period_day">Ngày</span>
+            <div class="custom-period-option" role="option" tabindex="0" data-value="oldest">
+              <span class="option-text" data-i18n="job_sort_oldest">Cũ nhất</span>
             </div>
-            <div class="custom-period-option" role="option" tabindex="0" data-value="week">
-              <span class="option-text" data-i18n="job_period_week">Tuần</span>
-            </div>
-            <div class="custom-period-option" role="option" tabindex="0" data-value="month">
-              <span class="option-text" data-i18n="job_period_month">Tháng</span>
-            </div>
-            <div class="custom-period-option" role="option" tabindex="0" data-value="year">
-              <span class="option-text" data-i18n="job_period_year">Năm</span>
+            <div class="custom-period-option" role="option" tabindex="0" data-value="score">
+              <span class="option-text" data-i18n="job_sort_score">Điểm cao nhất</span>
             </div>
           </div>
         </div>
         <select id="candidate-period-filter" class="candidate-period-select" style="display:none" aria-hidden="true" tabindex="-1" onchange="filterCandidatePeriod(this.value)">
-          <option value="all" data-i18n="job_period_all" selected>Mọi lúc</option>
-          <option value="day" data-i18n="job_period_day">Ngày</option>
-          <option value="week" data-i18n="job_period_week">Tuần</option>
-          <option value="month" data-i18n="job_period_month">Tháng</option>
-          <option value="year" data-i18n="job_period_year">Năm</option>
+          <option value="newest" data-i18n="job_sort_newest" selected>Mới nhất</option>
+          <option value="oldest" data-i18n="job_sort_oldest">Cũ nhất</option>
+          <option value="score" data-i18n="job_sort_score">Điểm cao nhất</option>
         </select>
       </div>
       </div>
@@ -527,8 +516,8 @@
     const CANDIDATES_PER_PAGE = 8;
     let currentCandFilter = 'all';
     let currentCandPage = 1;
-    let currentCandPeriod = 'all';
-    let currentCandSort = 'score';
+    let currentCandPeriod = 'newest';
+    let currentCandSort = 'newest';
     const CANDIDATE_ERROR_STATES = new Set(['ANONYMIZATION_FAILED', 'EXTRACT_FAILED', 'SCORING_FAILED', 'REVIEW_REQUIRED']);
     function candidateScore(row) {
       const value = Number(row.dataset.score);
@@ -610,41 +599,56 @@
     }
 
     function candidatePeriodStart(period) {
-      if (period === 'all') return null;
-      const now = new Date();
-      const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-      if (period === 'week') {
-        const daysSinceMonday = (start.getDay() + 6) % 7;
-        start.setDate(start.getDate() - daysSinceMonday);
-      } else if (period === 'month') {
-        start.setDate(1);
-      } else if (period === 'year') {
-        start.setMonth(0, 1);
-      }
-      return start;
+      return null;
     }
 
     function compareCandidateRows(left, right) {
-      if (currentCandSort === 'date') {
-        const leftDate = Date.parse(left.dataset.createdAt || '') || 0;
-        const rightDate = Date.parse(right.dataset.createdAt || '') || 0;
-        return rightDate - leftDate;
-      }
-      const leftScore = candidateScore(left);
-      const rightScore = candidateScore(right);
-      if (leftScore === null && rightScore !== null) return 1;
-      if (rightScore === null && leftScore !== null) return -1;
-      if (leftScore !== rightScore) {
-        return rightScore - leftScore;
-      }
       const leftDate = Date.parse(left.dataset.createdAt || '') || 0;
       const rightDate = Date.parse(right.dataset.createdAt || '') || 0;
-      return rightDate - leftDate;
+      const leftScore = candidateScore(left);
+      const rightScore = candidateScore(right);
+
+      if (currentCandSort === 'oldest') {
+        if (leftDate !== rightDate) return leftDate - rightDate;
+        if (leftScore !== rightScore) {
+          if (leftScore === null) return 1;
+          if (rightScore === null) return -1;
+          return rightScore - leftScore;
+        }
+        return 0;
+      }
+
+      if (currentCandSort === 'score') {
+        if (leftScore === null && rightScore !== null) return 1;
+        if (rightScore === null && leftScore !== null) return -1;
+        if (leftScore !== rightScore) {
+          return (rightScore || 0) - (leftScore || 0);
+        }
+        return rightDate - leftDate;
+      }
+
+      // Default: 'newest'
+      if (rightDate !== leftDate) return rightDate - leftDate;
+      if (leftScore !== rightScore) {
+        if (leftScore === null) return 1;
+        if (rightScore === null) return -1;
+        return rightScore - leftScore;
+      }
+      return 0;
     }
 
     function filterCandidatePeriod(period) {
       currentCandPeriod = period;
-      currentCandSort = period === 'all' ? 'score' : 'date';
+      if (period === 'oldest') {
+        currentCandSort = 'oldest';
+      } else if (period === 'score') {
+        currentCandSort = 'score';
+      } else if (period === 'newest') {
+        currentCandSort = 'newest';
+      } else {
+        currentCandSort = period === 'all' ? 'score' : 'newest';
+      }
+      currentCandPage = 1;
       renderCandidatePagination();
     }
 
@@ -1009,7 +1013,48 @@
 
     document.addEventListener('DOMContentLoaded', syncDuplicateTooltips);
     window.addEventListener('languagechange', syncDuplicateTooltips);
+
+    // Tiến trình xử lý bóc tách và chuẩn hóa JD khi retry hoặc lưu cấu hình
+    function attachJdProcessingHandler(formId) {
+      const form = document.getElementById(formId);
+      if (!form) return;
+      form.addEventListener('submit', () => {
+        if (typeof form.checkValidity === 'function' && !form.checkValidity()) return;
+        const modal = document.getElementById('jd-processing-modal');
+        const stepEl = document.getElementById('jd-processing-step');
+        if (modal) {
+          modal.style.display = 'flex';
+          const steps = [
+            'Đang phân tích cấu trúc văn bản tuyển dụng...',
+            'Đang bóc tách kỹ năng, công cụ và kinh nghiệm...',
+            'Đang chuẩn hóa tiêu chí bắt buộc và ưu tiên...',
+            'Đang thiết lập cấu hình so khớp hồ sơ...'
+          ];
+          let currentStep = 0;
+          window.setInterval(() => {
+            currentStep = (currentStep + 1) % steps.length;
+            if (stepEl) stepEl.textContent = steps[currentStep];
+          }, 1800);
+        }
+      });
+    }
+    attachJdProcessingHandler('retry-jd-form');
+    attachJdProcessingHandler('job-advanced-settings');
   </script>
+
+  <!-- POPUP TIẾN TRÌNH XỬ LÝ VÀ CHUẨN HÓA JD -->
+  <div id="jd-processing-modal" class="app-modal-backdrop" style="display:none" role="dialog" aria-modal="true" aria-labelledby="jd-processing-title">
+    <div class="app-modal-dialog" style="text-align:center;padding:32px 24px;max-width:420px">
+      <div class="processing-spinner-ring"></div>
+      <h3 id="jd-processing-title" class="app-modal-title" style="font-size:18px;margin-bottom:8px">Đang xử lý và chuẩn hóa JD</h3>
+      <p class="app-modal-message" id="jd-processing-step" style="font-size:13.5px;color:#475569;margin-bottom:14px;line-height:1.5">
+        Đang bóc tách các nhóm yêu cầu năng lực cốt lõi...
+      </p>
+      <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:8px 12px;font-size:12px;color:#64748b;line-height:1.45">
+        Quá trình trích xuất và chuẩn hóa JD đang chạy cục bộ. Vui lòng giữ nguyên trang.
+      </div>
+    </div>
+  </div>
 
   <aside class="floating-lang" title="Chuyển đổi ngôn ngữ / Switch Language">
     <div class="lang-toggle-track">

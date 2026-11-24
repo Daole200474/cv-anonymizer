@@ -416,7 +416,7 @@ class HeaderContactDetector(EntityDetector):
                             end=a_end,
                             entity_type="EXACT_ADDRESS",
                             confidence=0.92,
-                            source="header_label_address",
+                            source="city_location" if self.HEADER_CITY.fullmatch(addr_val) else "header_label_address",
                         )
                     )
 
@@ -473,7 +473,7 @@ class HeaderContactDetector(EntityDetector):
                                 end=seg_start + len(seg_text),
                                 entity_type="EXACT_ADDRESS",
                                 confidence=0.84,
-                                source="header_address",
+                                source="city_location" if self.HEADER_CITY.fullmatch(seg_text) else "header_address",
                             )
                         )
 
