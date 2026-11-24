@@ -449,7 +449,7 @@ def test_pre_redacted_or_placeholder_cv_is_idempotent(tmp_path: Path):
 
 def test_post_redaction_verification_portrait_with_misaligned_stride(tmp_path: Path, monkeypatch):
     """V1: Ensure misaligned stride does not silently skip face check, and face check failure fails-closed."""
-    import cv2
+    cv2 = pytest.importorskip("cv2")
     import numpy as np
 
     pdf_path = tmp_path / "strided_portrait.pdf"
