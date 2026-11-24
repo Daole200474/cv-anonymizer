@@ -232,6 +232,15 @@ def test_submit_requires_name_email_phone_and_valid_email(tmp_path, monkeypatch)
     )
     assert res_bad_email.status_code == 400
 
+    # Invalid phone format
+    res_bad_phone = client.post(
+        f"/submit/{job}",
+        data={"consent": "on", "gemini_consent": "on", "contact_name": "Test", "contact_email": "test@example.com", "contact_phone": "12345"},
+        files={"files": ("cv.pdf", valid_pdf, "application/pdf")},
+    )
+    assert res_bad_phone.status_code == 400
+    assert "Valid phone number is required" in res_bad_phone.text
+
     # REST endpoint also rejects missing contact info
     res_api_missing = client.post(
         f"/jobs/{job}/applications",
@@ -1171,3 +1180,132 @@ def test_jd_weights_edited_before_first_submission_update_current_snapshot(tmp_p
     assert updated.status_code == 303
     snapshot = ui.db().execute("select normalized_json from jd_versions where id=?", (f"{jid}:v1",)).fetchone()[0]
     assert ui.parse_json(snapshot, {})["weights"]["skills"] == 0.4
+
+
+def test_recruiter_job_card_displays_chips_instead_of_long_description(tmp_path, monkeypatch):
+    monkeypatch.setattr(ui, "DB_PATH", tmp_path / "test.sqlite3")
+    monkeypatch.setattr(ui, "UPLOAD_ROOT", tmp_path / "uploads")
+    client = TestClient(ui.app)
+    client.post("/login", data={"username": "demo", "password": "demo-local-only"})
+
+    long_desc = "Mô tả công việc rất dài sẽ không xuất hiện trực tiếp trên card tuyển dụng để tránh vỡ bố cục giao diện."
+    create_res = client.post(
+        "/jobs",
+        data={
+            "input_mode": "structured",
+            "title": "Kỹ sư Full Stack",
+            "description": long_desc,
+            "skills": "React, Node.js",
+            "tools": "Docker",
+            "min_years_experience": "3",
+            "role": "Senior Developer",
+            "confirm_jd": "on",
+            "status": "open",
+        },
+        follow_redirects=False,
+    )
+    assert create_res.status_code == 303
+
+    res = client.get("/jobs")
+    assert res.status_code == 200
+    html = res.text
+
+    # Card phải chứa vùng chips và các chip kỹ năng / cấp bậc
+    assert 'class="job-card-chips"' in html
+    assert 'class="job-chip"' in html
+    assert "Senior Developer" in html
+    assert "React" in html
+    assert "Docker" in html
+    assert 'data-chips="' in html
+
+    # Card không được render đoạn mô tả dài xám gây vỡ bố cục
+    assert long_desc not in html
+
+
+def test_retry_submission_from_anonymization_failed_schedules_task(tmp_path, monkeypatch):
+    monkeypatch.setattr(ui, "DB_PATH", tmp_path / "test.sqlite3")
+    monkeypatch.setattr(ui, "UPLOAD_ROOT", tmp_path / "uploads")
+    client = TestClient(ui.app)
+    client.post("/login", data={"username": "demo", "password": "demo-local-only"})
+    jid = client.post(
+        "/jobs", data={"input_mode": "structured", "title": "Retry Test Job", "skills": "Python", "status": "open", "confirm_jd": "on"}, follow_redirects=False,
+    ).headers["location"].rsplit("/", 1)[-1]
+    submitted = client.post(
+        f"/submit/{jid}",
+        data={"consent": "on", "gemini_consent": "on", "contact_consent": "on", "contact_name": "Test User", "contact_email": "retry@test.com", "contact_phone": "0912345678"},
+        files={"files": ("candidate.pdf", make_valid_pdf_bytes("Retry Candidate"), "application/pdf")},
+    )
+    assert submitted.status_code == 200
+    conn = ui.db()
+    sub_id = conn.execute("select id from submissions where job_id=?", (jid,)).fetchone()[0]
+    conn.execute("update submissions set status='ANONYMIZATION_FAILED' where id=?", (sub_id,))
+    conn.commit()
+
+    scheduled_tasks = []
+    def _mock_add_task(func, *args, **kwargs):
+        scheduled_tasks.append((func, args, kwargs))
+
+    monkeypatch.setattr(ui.BackgroundTasks, "add_task", _mock_add_task)
+    retry_res = client.post(f"/candidates/{sub_id}/retry", follow_redirects=False)
+    assert retry_res.status_code == 303
+    updated_sub = conn.execute("select status, retry_count from submissions where id=?", (sub_id,)).fetchone()
+    assert updated_sub["status"] == "ANONYMIZING"
+    assert updated_sub["retry_count"] == 1
+    assert len(scheduled_tasks) == 1
+    assert scheduled_tasks[0][2].get("start_at") == "ANONYMIZING"
+
+
+def test_multi_file_submission_does_not_self_supersede(tmp_path, monkeypatch):
+    monkeypatch.setattr(ui, "DB_PATH", tmp_path / "test.sqlite3")
+    monkeypatch.setattr(ui, "UPLOAD_ROOT", tmp_path / "uploads")
+    client = TestClient(ui.app)
+    client.post("/login", data={"username": "demo", "password": "demo-local-only"})
+    jid = client.post(
+        "/jobs", data={"input_mode": "structured", "title": "Multi Upload Job", "skills": "Python", "status": "open", "confirm_jd": "on"}, follow_redirects=False,
+    ).headers["location"].rsplit("/", 1)[-1]
+
+    # Upload 2 distinct files in the same batch
+    file1_bytes = make_valid_pdf_bytes("File 1 Content")
+    file2_bytes = make_valid_pdf_bytes("File 2 Different Content")
+    res = client.post(
+        f"/submit/{jid}",
+        data={"consent": "on", "gemini_consent": "on", "contact_consent": "on", "contact_name": "Multi User", "contact_email": "multi@test.com", "contact_phone": "0912345678"},
+        files=[
+            ("files", ("f1.pdf", file1_bytes, "application/pdf")),
+            ("files", ("f2.pdf", file2_bytes, "application/pdf")),
+        ],
+    )
+    assert res.status_code == 200
+    conn = ui.db()
+    rows = conn.execute("select id, is_superseded from submissions where job_id=? order by created_at asc", (jid,)).fetchall()
+    assert len(rows) == 2
+    # Both files in the same batch must remain active (is_superseded == 0)
+    assert rows[0]["is_superseded"] == 0
+    assert rows[1]["is_superseded"] == 0
+
+
+def test_candidate_detail_handles_null_jd_version_id_gracefully(tmp_path, monkeypatch):
+    monkeypatch.setattr(ui, "DB_PATH", tmp_path / "test.sqlite3")
+    monkeypatch.setattr(ui, "UPLOAD_ROOT", tmp_path / "uploads")
+    client = TestClient(ui.app)
+    client.post("/login", data={"username": "demo", "password": "demo-local-only"})
+    jid = client.post(
+        "/jobs", data={"input_mode": "structured", "title": "Null JD Version Job", "skills": "Python", "status": "open", "confirm_jd": "on"}, follow_redirects=False,
+    ).headers["location"].rsplit("/", 1)[-1]
+    submitted = client.post(
+        f"/submit/{jid}",
+        data={"consent": "on", "gemini_consent": "on", "contact_consent": "on", "contact_name": "Null Version User", "contact_email": "nullver@test.com", "contact_phone": "0912345678"},
+        files={"files": ("candidate.pdf", make_valid_pdf_bytes("Candidate Content"), "application/pdf")},
+    )
+    assert submitted.status_code == 200
+    conn = ui.db()
+    sub_id = conn.execute("select id from submissions where job_id=?", (jid,)).fetchone()[0]
+    # Set jd_version_id to NULL to simulate legacy/manual record
+    conn.execute("update submissions set jd_version_id=null, score=85.0 where id=?", (sub_id,))
+    conn.commit()
+
+    detail_res = client.get(f"/candidates/{sub_id}")
+    assert detail_res.status_code == 200
+    # Must display valid rank and total (e.g. #1 / 1), not #1 / 0
+    assert "#1 / 1" in detail_res.text
+    assert "#1 / 0" not in detail_res.text

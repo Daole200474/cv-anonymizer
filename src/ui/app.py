@@ -10,6 +10,7 @@ import asyncio
 import json
 import hashlib
 import os
+import re
 import secrets
 import base64
 import sqlite3
@@ -666,6 +667,8 @@ def jd_source_for_display(jd_input: object, title: str, description: str) -> dic
             ensure_ascii=False,
             indent=2,
         )
+    elif isinstance(description, str) and description.strip():
+        content = description.strip()
     else:
         content = ""
     labels = {
@@ -786,6 +789,120 @@ def job_description_for_display(description: str | None, jd_input: object) -> st
     return text
 
 
+_TECH_NAME_MAP = {
+    ".net": ".NET", "c#": "C#", "c++": "C++", "sql": "SQL", "postgresql": "PostgreSQL",
+    "mysql": "MySQL", "mongodb": "MongoDB", "react": "React", "reactjs": "ReactJS",
+    "vue": "Vue", "vuejs": "VueJS", "angular": "Angular", "nodejs": "NodeJS",
+    "node": "Node", "python": "Python", "java": "Java", "javascript": "JavaScript",
+    "typescript": "TypeScript", "docker": "Docker", "kubernetes": "Kubernetes",
+    "k8s": "K8s", "aws": "AWS", "azure": "Azure", "gcp": "GCP", "devops": "DevOps",
+    "ai coding tools": "AI Tools", "frontend framework": "Frontend", "rest api": "REST API",
+}
+
+
+def _clean_chip_label(raw: object) -> str:
+    s = str(raw or "").strip()
+    if not s or len(s) > 28:
+        return ""
+    low = s.lower()
+    if low in _TECH_NAME_MAP:
+        return _TECH_NAME_MAP[low]
+    if s.islower() and len(s) <= 4:
+        return s.upper()
+    if s.islower():
+        return s.title()
+    return s
+
+
+def extract_job_chips(job: sqlite3.Row | dict) -> list[str]:
+    """Extract 2-4 concise capability/level/skill chips for job card display."""
+    item = dict(job)
+    jd_raw = item.get("jd_input", {})
+    if isinstance(jd_raw, str):
+        try:
+            jd = parse_json(jd_raw, {})
+        except Exception:
+            jd = {}
+    else:
+        jd = jd_raw if isinstance(jd_raw, dict) else {}
+
+    chips: list[str] = []
+    seen: set[str] = set()
+
+    def add_chip(val: object):
+        v = _clean_chip_label(val)
+        if not v:
+            return
+        norm_key = v.casefold()
+        if norm_key in seen:
+            return
+        seen.add(norm_key)
+        chips.append(v)
+
+    norm = jd.get("normalized") if isinstance(jd.get("normalized"), dict) else {}
+    job_profile = norm.get("job_profile") if isinstance(norm.get("job_profile"), dict) else {}
+    fields = jd.get("fields") if isinstance(jd.get("fields"), dict) else {}
+
+    # 1. Target Level
+    target_level = job_profile.get("target_level") or fields.get("target_level")
+    if target_level:
+        add_chip(target_level)
+
+    # 2. Role (only if not heavily overlapping with title)
+    title = str(item.get("title") or "").strip()
+    role = job_profile.get("role") or fields.get("role")
+    if role and title:
+        r_words = set(role.casefold().split())
+        t_words = set(title.casefold().split())
+        overlap = r_words & t_words
+        if len(overlap) < 2 and role.casefold() not in title.casefold():
+            add_chip(role)
+
+    # 3. Structured form skills and tools
+    raw_skills = fields.get("skills") or []
+    if isinstance(raw_skills, str):
+        raw_skills = [s.strip() for s in raw_skills.split(",") if s.strip()]
+    if isinstance(raw_skills, list):
+        for s in raw_skills:
+            add_chip(s)
+
+    raw_tools = fields.get("tools") or []
+    if isinstance(raw_tools, str):
+        raw_tools = [t.strip() for t in raw_tools.split(",") if t.strip()]
+    if isinstance(raw_tools, list):
+        for t in raw_tools:
+            add_chip(t)
+
+    # 4. Normalized requirements: skills & tools first
+    reqs = norm.get("requirements") or []
+    if isinstance(reqs, list):
+        for r in reqs:
+            if not isinstance(r, dict):
+                continue
+            crit = r.get("criterion")
+            if crit in {"skills", "tools"}:
+                name = r.get("canonical_name") or r.get("name")
+                if name:
+                    add_chip(name)
+
+    # 5. Experience requirements
+    if isinstance(reqs, list):
+        for r in reqs:
+            if not isinstance(r, dict):
+                continue
+            if r.get("criterion") == "experience":
+                years = r.get("minimum_years")
+                if years is not None:
+                    try:
+                        y_num = int(years) if float(years) == int(float(years)) else float(years)
+                        if y_num > 0:
+                            add_chip(f"{y_num}+ năm KN")
+                    except (ValueError, TypeError):
+                        pass
+
+    return chips[:4]
+
+
 @app.get("/", response_class=HTMLResponse)
 def home(request: Request):
     return templates.TemplateResponse(request=request, name="home.html", context={})
@@ -899,6 +1016,7 @@ def jobs(request: Request):
         {
             **dict(row),
             "description": job_description_for_display(row["description"], parse_json(row["jd_input"], {})),
+            "chips": extract_job_chips(row),
         }
         for row in rows
     ]
@@ -1279,10 +1397,15 @@ def retry_jd(request: Request, job_id: str):
     return RedirectResponse(f"/jobs/{job_id}", status_code=303)
 
 
+PHONE_REGEX = re.compile(
+    r"^(?:(?:\+?84|0|\(\+?84\))[\s.-]?[235789](?:[\s.-]?\d){8,9}|\+?[1-9](?:[\s.-]?\d){8,14})$"
+)
+
 SUBMIT_ERROR_MESSAGES = {
     "sub_err_consent": "Consent is required",
     "sub_err_gemini": "Gemini consent is required: only the CV text after PII anonymization is sent for extraction.",
     "sub_err_contact": "Name, valid email and phone are required",
+    "sub_err_phone": "Valid phone number is required",
     "sub_err_format": "Only PDF and DOCX are accepted",
     "sub_err_size": "File exceeds 10MB",
     "sub_err_signature": "File content does not match its extension",
@@ -1352,6 +1475,7 @@ def apply_page(request: Request, job_id: str):
         "job": job,
         "job_display_description": job_description_for_display(job["description"], jd_input),
         "jd": jd_for_display(jd_input),
+        "jd_source": jd_source_for_display(jd_input, str(job["title"] or ""), str(job["description"] or "")),
     })
 
 
@@ -1377,6 +1501,8 @@ async def submit_cv(
     contact_phone = contact_phone.strip()
     if not contact_name or not contact_email or not contact_phone or "@" not in contact_email:
         return _submit_error_response(request, "sub_err_contact", 400, job_id=job_id)
+    if not PHONE_REGEX.match(contact_phone):
+        return _submit_error_response(request, "sub_err_phone", 400, job_id=job_id)
 
     # 1. Pre-validate files (format, size, signature) in memory before acquiring DB lock
     validated_files = []
@@ -1431,6 +1557,7 @@ async def submit_cv(
                 except Exception:
                     pass
 
+        batch_submission_ids: list[str] = []
         for orig_filename, suffix, data in validated_files:
             file_hash = hashlib.sha256(data).hexdigest()
             email_hash = hashlib.sha256(contact_email.encode("utf-8")).hexdigest()
@@ -1449,7 +1576,18 @@ async def submit_cv(
             stored = target / f"{sid}{suffix}"
             same_file = conn.execute("select 1 from submissions where file_sha256=? and email_hash<>? limit 1", (file_hash, email_hash)).fetchone()
             possible_duplicate = 1 if same_file else 0
-            conn.execute("update submissions set is_superseded=1, updated_at=? where job_id=? and email_hash=? and file_sha256<>? and is_superseded=0", (now_iso(), job_id, email_hash, file_hash))
+            if batch_submission_ids:
+                placeholders = ",".join("?" for _ in batch_submission_ids)
+                conn.execute(
+                    f"update submissions set is_superseded=1, updated_at=? where job_id=? and email_hash=? and file_sha256<>? and is_superseded=0 and id not in ({placeholders})",
+                    (now_iso(), job_id, email_hash, file_hash, *batch_submission_ids),
+                )
+            else:
+                conn.execute(
+                    "update submissions set is_superseded=1, updated_at=? where job_id=? and email_hash=? and file_sha256<>? and is_superseded=0",
+                    (now_iso(), job_id, email_hash, file_hash),
+                )
+            batch_submission_ids.append(sid)
             stored_ref = FILE_STORAGE.store_bytes(
                 data,
                 f"jobs/{job_id}/submissions/{sid}/raw{suffix}",
@@ -1500,8 +1638,8 @@ def candidate_detail(request: Request, submission_id: str):
     row = conn.execute("select submissions.*, jobs.title, jobs.description as job_description, jobs.jd_input, jobs.id as job_id from submissions join jobs on jobs.id=submissions.job_id where submissions.id=? and jobs.recruiter_id=?", (submission_id, rid)).fetchone()
     if row is None:
         return HTMLResponse("Not found", status_code=404)
-    total = conn.execute("select count(*) from submissions where job_id=? and jd_version_id=? and is_superseded=0", (row["job_id"], row["jd_version_id"])).fetchone()[0]
-    rank = None if row["score"] is None else conn.execute("select count(*) from submissions where job_id=? and jd_version_id=? and is_superseded=0 and score>?", (row["job_id"], row["jd_version_id"], row["score"])).fetchone()[0] + 1
+    total = conn.execute("select count(*) from submissions where job_id=? and coalesce(jd_version_id, '')=coalesce(?, '') and is_superseded=0", (row["job_id"], row["jd_version_id"])).fetchone()[0]
+    rank = None if row["score"] is None else conn.execute("select count(*) from submissions where job_id=? and coalesce(jd_version_id, '')=coalesce(?, '') and is_superseded=0 and score>?", (row["job_id"], row["jd_version_id"], row["score"])).fetchone()[0] + 1
     reviews = conn.execute("select * from field_reviews where submission_id=? order by reviewed_at desc", (submission_id,)).fetchall()
     score = parse_json(row["score_json"], {})
     extracted = parse_json(row["extracted_json"], {})
@@ -1750,7 +1888,7 @@ def retry_submission(request: Request, submission_id: str, background_tasks: Bac
     conn.execute("update submissions set status=?,retry_count=?,updated_at=? where id=?", (new_status, retries, now_iso(), submission_id))
     audit_event(conn, request, "submission_retry", "submission", submission_id, actor=rid, result=new_status)
     conn.commit()
-    if new_status in {"EXTRACTING", "SCORING"}:
+    if new_status in {"ANONYMIZING", "EXTRACTING", "SCORING"}:
         from .pipeline_worker import process_submission
         background_tasks.add_task(process_submission, submission_id, db_path=DATABASE_URL or DB_PATH, runtime=RUNTIME, start_at=new_status)
     return RedirectResponse(f"/candidates/{submission_id}", status_code=303)

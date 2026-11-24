@@ -62,8 +62,15 @@ def test_should_redact_configurable_entities():
     policy_open_city = Policy(redact_city=False)
     assert should_redact(Detection(start=0, end=10, entity_type="LOCATION", confidence=0.9, source="test"), policy_open_city) is False
     assert should_redact(Detection(start=0, end=10, entity_type="EXACT_ADDRESS", confidence=0.9, source="city_location"), policy_open_city) is False
+    # Standalone city from full_vietnamese_address or header detector is preserved when redact_city=False
+    text_city = "Hà Nội"
+    det_city = Detection(start=0, end=len(text_city), entity_type="EXACT_ADDRESS", confidence=0.9, source="full_vietnamese_address")
+    assert should_redact(det_city, policy_open_city, text=text_city) is False
     # House/street address is still redacted even if city is open
     assert should_redact(Detection(start=0, end=10, entity_type="EXACT_ADDRESS", confidence=0.9, source="header_address"), policy_open_city) is True
+    text_street = "Số 123 Đường Cầu Giấy, Quận Cầu Giấy, Hà Nội"
+    det_street = Detection(start=0, end=len(text_street), entity_type="EXACT_ADDRESS", confidence=0.9, source="full_vietnamese_address")
+    assert should_redact(det_street, policy_open_city, text=text_street) is True
 
     policy_open_dob = Policy(redact_dob=False)
     assert should_redact(Detection(start=0, end=10, entity_type="DOB", confidence=0.9, source="test"), policy_open_dob) is False

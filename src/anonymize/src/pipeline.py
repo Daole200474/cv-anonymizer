@@ -84,7 +84,7 @@ def _redacted_review_blocks(
 ) -> list[RedactedReviewBlock]:
     """Apply selected spans to each layout fragment without raw-text leakage."""
     selected = [
-        item for item in resolve_spans(detections)
+        item for item in resolve_spans(detections, policy=policy)
         if (item.entity_type in SENSITIVE or (high_privacy and item.entity_type in INDIRECT))
         and should_redact(item, policy)
     ]

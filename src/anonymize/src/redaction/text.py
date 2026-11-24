@@ -88,13 +88,29 @@ def get_placeholder(entity_type: str, raw_value: str = "") -> str:
     return PLACEHOLDERS.get(entity_type, f"[{entity_type}]")
 
 
-def resolve_spans(detections: list[Detection]) -> list[Detection]:
+def _is_standalone_city(val: str) -> bool:
+    import re
+
+    street_indicator = re.compile(
+        r"\b(?:số\s*\d+|no\.?\s*\d+|đường|street|phố|st\.?|road|rd\.?|avenue|ave\.?|ngõ|ngách|hẻm|tổ\s*\d+|xóm|thôn|quận|district|phường|ward)\b",
+        re.I,
+    )
+    if street_indicator.search(val):
+        return False
+    parts = [p.strip() for p in re.split(r"[,–—\-]", val) if p.strip()]
+    return 1 <= len(parts) <= 2
+
+
+def resolve_spans(detections: list[Detection], policy: object | None = None) -> list[Detection]:
     institution_spans = [
         d for d in detections
-        if d.entity_type in {"SCHOOL", "ORGANIZATION"}
+        if (d.entity_type == "SCHOOL" and (policy is None or getattr(policy, "redact_school", True)))
+        or (d.entity_type in {"ORGANIZATION", "CLIENT", "PROJECT_CODENAME"} and (policy is None or getattr(policy, "redact_company", True)))
     ]
     filtered: list[Detection] = []
     for d in detections:
+        if policy is not None and not should_redact(d, policy):
+            continue
         if d.entity_type in {"EXACT_ADDRESS", "LOCATION"}:
             is_sub_institution = any(
                 inst.start < d.end and d.start < inst.end and (inst.end - inst.start) >= (d.end - d.start)
@@ -118,7 +134,11 @@ def resolve_spans(detections: list[Detection]) -> list[Detection]:
     return sorted(kept, key=lambda d: d.start)
 
 
-def should_redact(detection: Detection, policy: object | None = None) -> bool:
+def should_redact(
+    detection: Detection,
+    policy: object | None = None,
+    text: str | None = None,
+) -> bool:
     """Determine whether a detection should be redacted based on policy settings.
     Mandatory direct PII (names, phones, emails, specific addresses, IDs, personal URLs)
     are always redacted.
@@ -134,8 +154,13 @@ def should_redact(detection: Detection, policy: object | None = None) -> bool:
         return False
     if not getattr(policy, "redact_gender", True) and detection.entity_type == "GENDER":
         return False
-    if not getattr(policy, "redact_city", True) and (detection.entity_type == "LOCATION" or detection.source == "city_location"):
-        return False
+    if not getattr(policy, "redact_city", True):
+        if detection.entity_type == "LOCATION" or detection.source in {"city_location", "header_layout_city"}:
+            return False
+        if detection.entity_type in {"EXACT_ADDRESS", "LOCATION"} and text is not None and 0 <= detection.start < detection.end <= len(text):
+            val = text[detection.start:detection.end].strip()
+            if _is_standalone_city(val):
+                return False
     return True
 
 
@@ -146,9 +171,9 @@ def redact(
     policy: object | None = None,
 ) -> tuple[str, dict[str, int]]:
     selected = [
-        item for item in resolve_spans(detections)
+        item for item in resolve_spans(detections, policy=policy)
         if (item.entity_type in SENSITIVE or (high_privacy and item.entity_type in INDIRECT))
-        and should_redact(item, policy)
+        and should_redact(item, policy, text)
     ]
     counts = Counter(item.entity_type for item in selected)
     redacted = text

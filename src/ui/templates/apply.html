@@ -105,12 +105,9 @@
       <!-- CỘT TRÁI: THÔNG TIN CHI TIẾT CÔNG VIỆC -->
       <div>
         <div class="eyebrow" data-i18n="apply_eyebrow">Chi tiết tin tuyển dụng</div>
-        <h1 style="font-size:36px;margin:8px 0 16px">{{ job.title }}</h1>
-        {% if job_display_description %}
-        <p style="font-size:15px;line-height:1.7;color:#334155;margin-bottom:24px;white-space:pre-line;word-break:break-word">{{ job_display_description }}</p>
-        {% endif %}
+        <h1 style="font-size:36px;margin:8px 0 20px">{{ job.title }}</h1>
 
-        <div class="card job-config apply-config" style="margin:16px 0 24px">
+        <div class="card job-config apply-config" style="margin:0 0 24px">
           <div>
             <strong data-i18n="apply_meta_role">Vị trí chuyên môn</strong>
             <span>{% if jd.normalized.role or jd.fields.role %}{{ jd.normalized.role or jd.fields.role }}{% else %}<span data-i18n="apply_role_default">Chuyên viên kỹ thuật</span>{% endif %}</span>
@@ -126,7 +123,15 @@
         </div>
 
         <div class="card panel" style="padding:28px;margin-bottom:24px">
-          <h2 style="font-size:22px;margin-bottom:18px" data-i18n="apply_req_title">Yêu cầu năng lực</h2>
+          <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:18px">
+            <h2 style="font-size:22px;margin:0" data-i18n="apply_req_title">Yêu cầu năng lực</h2>
+            <div class="profile-content-tabs" role="tablist" aria-label="Chế độ hiển thị JD">
+              <button class="profile-content-tab is-active" id="apply-tab-req" type="button" role="tab" aria-selected="true" aria-controls="apply-req-panel" data-tab-group="apply-view" data-tab-target="apply-req-panel" data-i18n="apply_tab_req">Yêu cầu năng lực</button>
+              <button class="profile-content-tab" id="apply-tab-source" type="button" role="tab" aria-selected="false" aria-controls="apply-source-panel" data-tab-group="apply-view" data-tab-target="apply-source-panel" data-i18n="apply_tab_jd_source">Nội dung JD gốc</button>
+            </div>
+          </div>
+
+          <div id="apply-req-panel" role="tabpanel" aria-labelledby="apply-tab-req">
           {% if jd.normalized and jd.normalized.job_profile.target_level %}
           <div class="req-priority-meta"><span data-i18n="job_target_level">Cấp bậc mục tiêu</span><span class="req-tag">{{ jd.normalized.job_profile.target_level }}</span></div>
           {% endif %}
@@ -321,6 +326,23 @@
             </ul>
           </section>
           {% endif %}
+          </div>
+
+          <div id="apply-source-panel" role="tabpanel" aria-labelledby="apply-tab-source" hidden style="display:none">
+            {% if jd_source and jd_source.content %}
+            <div style="margin-bottom:12px;font-size:13px;color:#64748b">
+              <span data-i18n="cand_jd_source_meta_prefix">Nguồn:</span> <strong>{{ jd_source.label }}</strong>{% if jd_source.file_name %} · {{ jd_source.file_name }}{% endif %}
+            </div>
+            <div class="jd-source-content" style="white-space:pre-wrap;word-break:break-word;font-family:inherit;font-size:14.5px;line-height:1.75;padding:18px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;color:#334155;max-height:640px;overflow-y:auto">{{ jd_source.content }}</div>
+            {% elif job.description %}
+            <div class="jd-source-content" style="white-space:pre-wrap;word-break:break-word;font-family:inherit;font-size:14.5px;line-height:1.75;padding:18px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;color:#334155;max-height:640px;overflow-y:auto">{{ job.description }}</div>
+            {% else %}
+            <div class="empty-state" style="text-align:center;padding:36px 20px">
+              <h3 data-i18n="cand_jd_source_empty_title">Chưa có nội dung JD gốc</h3>
+              <p class="muted" data-i18n="cand_jd_source_empty_desc">JD này chưa lưu nội dung nguồn để hiển thị.</p>
+            </div>
+            {% endif %}
+          </div>
         </div>
       </div>
 
@@ -333,7 +355,7 @@
           <form method="post" enctype="multipart/form-data" action="/submit/{{ job.id }}" id="apply-form">
             <div class="split">
               <div class="field"><label for="contact-name" data-i18n="apply_contact_name">Họ và tên</label><input id="contact-name" name="contact_name" maxlength="200" required></div>
-              <div class="field"><label for="contact-phone" data-i18n="apply_contact_phone">Số điện thoại</label><input id="contact-phone" name="contact_phone" maxlength="40" required></div>
+              <div class="field"><label for="contact-phone" data-i18n="apply_contact_phone">Số điện thoại</label><input id="contact-phone" name="contact_phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="25" placeholder="0912 345 678" data-i18n-placeholder="apply_phone_placeholder" pattern="(?:\+?84|0|\(\+?84\))[\s.-]?[235789](?:[\s.-]?[0-9]){8,9}|\+?[1-9](?:[\s.-]?[0-9]){8,14}" title="Số điện thoại hợp lệ (ví dụ: 0912 345 678 hoặc +84 912 345 678)" data-i18n-title="apply_phone_title" required></div>
             </div>
             <div class="field"><label for="contact-email" data-i18n="apply_contact_email">Email</label><input id="contact-email" name="contact_email" type="email" maxlength="320" required></div>
             <!-- VÙNG KÉO THẢ FILE (DRAG & DROP) -->
@@ -487,8 +509,39 @@
       errorBox.innerText = msg;
     }
 
+    const phoneInput = document.getElementById('contact-phone');
+    const PHONE_REGEX = /^(?:(?:\+?84|0|\(\+?84\))[\s.-]?[235789](?:[\s.-]?\d){8,9}|\+?[1-9](?:[\s.-]?\d){8,14})$/;
+
+    function validatePhoneInput() {
+      if (!phoneInput) return true;
+      const val = phoneInput.value.trim();
+      const isEn = typeof getCurrentLang === 'function' ? (getCurrentLang() === 'en') : false;
+      if (!val) {
+        phoneInput.setCustomValidity(isEn ? 'Please enter your phone number.' : 'Vui lòng nhập số điện thoại.');
+        return false;
+      }
+      if (!PHONE_REGEX.test(val)) {
+        phoneInput.setCustomValidity(isEn
+          ? 'Please enter a valid phone number (e.g. 0912 345 678 or +84 912 345 678).'
+          : 'Vui lòng nhập số điện thoại hợp lệ (ví dụ: 0912 345 678 hoặc +84 912 345 678).');
+        return false;
+      }
+      phoneInput.setCustomValidity('');
+      return true;
+    }
+
+    phoneInput?.addEventListener('input', () => {
+      phoneInput.setCustomValidity('');
+    });
+    phoneInput?.addEventListener('blur', validatePhoneInput);
+
     form.addEventListener('submit', (event) => {
       const isEn = typeof getCurrentLang === 'function' ? (getCurrentLang() === 'en') : false;
+      if (!validatePhoneInput()) {
+        phoneInput.reportValidity();
+        event.preventDefault();
+        return;
+      }
       if (fileInput.files.length === 0) {
         event.preventDefault();
         showError(isEn
@@ -519,6 +572,40 @@
         setTimeout(() => { formCard.style.outline = 'none'; }, 2000);
       }
     }
+
+    // Chuyển đổi tab hiển thị giữa Yêu cầu năng lực và Nội dung JD gốc
+    document.querySelectorAll('[data-tab-target]').forEach((tab) => {
+      tab.addEventListener('click', () => {
+        const group = tab.dataset.tabGroup;
+        document.querySelectorAll(`[data-tab-group="${group}"]`).forEach((item) => {
+          const selected = item === tab;
+          item.classList.toggle('is-active', selected);
+          item.setAttribute('aria-selected', String(selected));
+          const panel = document.getElementById(item.dataset.tabTarget);
+          if (panel) {
+            panel.hidden = !selected;
+            if (!selected) {
+              panel.style.display = 'none';
+            } else {
+              panel.style.removeProperty('display');
+            }
+          }
+        });
+      });
+      tab.addEventListener('keydown', (event) => {
+        if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+        event.preventDefault();
+        const group = tab.dataset.tabGroup;
+        const tabs = [...document.querySelectorAll(`[data-tab-group="${group}"]`)];
+        const index = tabs.indexOf(tab);
+        if (index === -1 || tabs.length <= 1) return;
+        const next = event.key === 'ArrowRight'
+          ? tabs[(index + 1) % tabs.length]
+          : tabs[(index - 1 + tabs.length) % tabs.length];
+        next.focus();
+        next.click();
+      });
+    });
   </script>
 
   <aside class="floating-lang" title="Chuyển đổi ngôn ngữ / Switch Language">

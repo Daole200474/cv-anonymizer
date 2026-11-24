@@ -49,10 +49,68 @@ File `.env.aws` chỉ nằm trên EC2, không được commit. Nó cần có
 key Gemini tương thích). AWS access key không được đặt trong file này: EC2
 instance role lấy temporary credentials để truy cập S3.
 
-Chạy thêm giao diện PDF Viewer (AWS / nội bộ):
+## Quy trình triển khai thủ công lên AWS EC2 qua SSH
 
+Quy trình chuẩn từng bước khi người quản trị hoặc nhóm phát triển deploy phiên bản mới lên máy chủ AWS EC2:
+
+### Bước 1: Kết nối SSH vào máy chủ EC2
+Sử dụng khóa cá nhân (private key `.pem`) để đăng nhập:
 ```bash
-docker compose -f deploy/compose/docker-compose.viewer.yml up -d
+ssh -i /duong/dan/key-pair.pem ubuntu@<ip-server-ec2>
+```
+
+### Bước 2: Chuyển vào thư mục dự án và kéo mã nguồn mới nhất
+```bash
+cd ~/cv-anonymizer
+git fetch origin main
+git checkout main
+git pull --ff-only origin main
+```
+
+### Bước 3: Xác nhận file cấu hình bí mật .env.aws
+Đảm bảo file `.env.aws` đã tồn tại và được cấp quyền bảo mật thích hợp (ví dụ: `chmod 600 .env.aws`):
+```bash
+test -f .env.aws && echo "File .env.aws da san sang"
+```
+
+### Bước 4: Rebuild và khởi chạy container
+Thực hiện build lại image và chạy ngầm dịch vụ:
+```bash
+docker compose \
+  --env-file .env.aws \
+  -f deploy/compose/docker-compose.yml \
+  -f deploy/compose/docker-compose.aws.yml \
+  up -d --build
+```
+
+### Bước 5: Kiểm tra trạng thái và nhật ký hoạt động (Health check)
+Kiểm tra danh sách container và cổng lắng nghe:
+```bash
+docker compose \
+  --env-file .env.aws \
+  -f deploy/compose/docker-compose.yml \
+  -f deploy/compose/docker-compose.aws.yml \
+  ps
+```
+
+Kiểm tra phản hồi của web service tại cổng cục bộ 8001:
+```bash
+curl -I http://127.0.0.1:8001/
+```
+
+Theo dõi log của dịch vụ ứng dụng:
+```bash
+docker compose \
+  --env-file .env.aws \
+  -f deploy/compose/docker-compose.yml \
+  -f deploy/compose/docker-compose.aws.yml \
+  logs -f --tail=100 web
+```
+
+### Bước 6: Khởi chạy dịch vụ PDF Viewer (tùy chọn)
+Nếu cần giao diện xem PDF độc lập (AWS hoặc nội bộ trên cổng `8002`):
+```bash
+docker compose -f deploy/compose/docker-compose.viewer.yml up -d --build
 ```
 
 Chạy server che CV nội bộ riêng (chỉ dùng khi xử lý CV do công ty cung cấp):

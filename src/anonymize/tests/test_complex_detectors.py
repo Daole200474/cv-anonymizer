@@ -794,6 +794,28 @@ def test_resolve_spans_priority_inversion_direct_pii_wins_when_indirect_starts_e
     assert resolved[0].entity_type == "PERSON_NAME"
 
 
+def test_resolve_spans_combo_policy_school_and_city():
+    from anonymize.models import Detection
+    from anonymize.policy import Policy
+    from anonymize.redaction import resolve_spans
+
+    # "Đại học Quốc gia TP. Hồ Chí Minh": School spans 0..32, City spans 17..32
+    school = Detection(start=0, end=32, entity_type="SCHOOL", confidence=0.95, source="test")
+    city = Detection(start=17, end=32, entity_type="LOCATION", confidence=0.90, source="test")
+
+    # Combo 1: redact_school=False, redact_city=True -> city is preserved for redaction
+    policy_open_school = Policy(redact_school=False, redact_city=True)
+    kept_open_school = resolve_spans([school, city], policy=policy_open_school)
+    assert len(kept_open_school) == 1
+    assert kept_open_school[0].entity_type == "LOCATION"
+
+    # Combo 2: redact_school=True, redact_city=True -> school supersedes nested city span
+    policy_redact_school = Policy(redact_school=True, redact_city=True)
+    kept_redact_school = resolve_spans([school, city], policy=policy_redact_school)
+    assert len(kept_redact_school) == 1
+    assert kept_redact_school[0].entity_type == "SCHOOL"
+
+
 def test_school_acronym_supersedes_sub_address_without_fragmentation():
     text = "Sinh viên năm 4 ngành Công nghệ Thông tin tại HCM-UTE (GPA: 3.3/4.0)"
     redacted = _redact(text)

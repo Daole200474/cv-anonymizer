@@ -81,6 +81,7 @@
            data-status="{{ job.status }}"
            data-title="{{ job.title|lower }}"
            data-desc="{{ job.description|lower }}"
+           data-chips="{{ (job.chips|join(' '))|lower }}"
            data-href="/jobs/{{ job.id }}"
            style="display:flex;flex-direction:column;justify-content:space-between;cursor:pointer">
         <div>
@@ -92,10 +93,12 @@
               {% if job.status != 'draft' %}{{ display_date(job.last_opened_at or job.open_at) }}{% else %}<span data-i18n="job_not_posted">Chưa đăng tuyển</span>{% endif %}
             </time>
           </div>
-          <h3 style="margin:14px 0 8px;font-size:20px">{{ job.title }}</h3>
-          <p class="muted" style="line-height:1.5;font-size:14px;min-height:42px">
-            {{ job.description[:110] }}{% if job.description|length > 110 %}…{% endif %}
-          </p>
+          <h3 style="margin:14px 0 10px;font-size:20px;line-height:1.3">{{ job.title }}</h3>
+          <div class="job-card-chips">
+            {% for chip in job.chips %}
+            <span class="job-chip">{{ chip }}</span>
+            {% endfor %}
+          </div>
         </div>
 
         <div style="border-top:1px solid var(--line);padding-top:14px;margin-top:14px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
@@ -318,7 +321,8 @@
         if (recSearchQuery) {
           const title = item.getAttribute('data-title') || '';
           const desc = item.getAttribute('data-desc') || '';
-          if (!title.includes(recSearchQuery) && !desc.includes(recSearchQuery)) {
+          const chips = item.getAttribute('data-chips') || '';
+          if (!title.includes(recSearchQuery) && !desc.includes(recSearchQuery) && !chips.includes(recSearchQuery)) {
             return false;
           }
         }
@@ -666,7 +670,45 @@
         }
       });
     }
+
+    // Tiến trình xử lý bóc tách và chuẩn hóa JD khi tạo job mới
+    const jobForm = document.getElementById('job-form');
+    if (jobForm) {
+      jobForm.addEventListener('submit', () => {
+        if (!jobForm.checkValidity()) return;
+        const modal = document.getElementById('jd-processing-modal');
+        const stepEl = document.getElementById('jd-processing-step');
+        if (modal) {
+          modal.style.display = 'flex';
+          const steps = [
+            'Đang phân tích cấu trúc văn bản tuyển dụng...',
+            'Đang bóc tách kỹ năng, công cụ và kinh nghiệm...',
+            'Đang chuẩn hóa tiêu chí bắt buộc và ưu tiên...',
+            'Đang thiết lập cấu hình so khớp hồ sơ...'
+          ];
+          let currentStep = 0;
+          window.setInterval(() => {
+            currentStep = (currentStep + 1) % steps.length;
+            if (stepEl) stepEl.textContent = steps[currentStep];
+          }, 1800);
+        }
+      });
+    }
   </script>
+
+  <!-- POPUP TIẾN TRÌNH XỬ LÝ VÀ CHUẨN HÓA JD -->
+  <div id="jd-processing-modal" class="app-modal-backdrop" style="display:none" role="dialog" aria-modal="true" aria-labelledby="jd-processing-title">
+    <div class="app-modal-dialog" style="text-align:center;padding:32px 24px;max-width:420px">
+      <div class="processing-spinner-ring"></div>
+      <h3 id="jd-processing-title" class="app-modal-title" style="font-size:18px;margin-bottom:8px">Đang chuẩn hóa tin tuyển dụng</h3>
+      <p class="app-modal-message" id="jd-processing-step" style="font-size:13.5px;color:#475569;margin-bottom:14px;line-height:1.5">
+        Đang phân tích và bóc tách các nhóm yêu cầu năng lực...
+      </p>
+      <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:8px 12px;font-size:12px;color:#64748b;line-height:1.45">
+        Quá trình trích xuất và chuẩn hóa JD đang chạy cục bộ. Vui lòng giữ nguyên trang.
+      </div>
+    </div>
+  </div>
 
   <!-- REUSABLE IN-APP CONFIRMATION MODAL -->
   <div id="app-modal-backdrop" class="app-modal-backdrop" style="display:none">

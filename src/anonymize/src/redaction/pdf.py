@@ -93,7 +93,7 @@ def _detection_regions(
     policy: object | None = None,
 ):
     selected = [
-        item for item in resolve_spans(detections)
+        item for item in resolve_spans(detections, policy=policy)
         if item.entity_type in SENSITIVE and should_redact(item, policy)
     ]
     regions: list[tuple[int, object, str]] = []
@@ -655,7 +655,7 @@ def repair_residual_text_layer(
 
     selected = [
         item
-        for item in resolve_spans(detections)
+        for item in resolve_spans(detections, policy=policy)
         if item.entity_type in SENSITIVE and should_redact(item, policy)
     ]
     if not pdf_path.is_file():

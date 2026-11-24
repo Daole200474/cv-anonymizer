@@ -10,7 +10,7 @@ from ..detectors.regex_rules import RegexDetector
 from ..models import Detection, ExtractedBlock, Status
 from ..normalize import normalize_text
 from ..policy import Policy
-from ..redaction import SENSITIVE, resolve_spans, should_redact
+from ..redaction import DIRECT, SENSITIVE, resolve_spans, should_redact, _is_standalone_city
 
 
 def _remove_accents(text: str) -> str:
@@ -140,8 +140,8 @@ def verify_post_redaction(
         output_words = [w for w in re.findall(r"\b[A-Za-zÀ-ỹĐđ]{2,}\b", output_text)]
         unacc_output_words = [_remove_accents(w).lower() for w in output_words]
 
-        for det in resolve_spans(detections):
-            if det.entity_type not in SENSITIVE or not should_redact(det, policy):
+        for det in resolve_spans(detections, policy=policy):
+            if det.entity_type not in SENSITIVE or not should_redact(det, policy, original_source_text):
                 continue
             raw_val = original_source_text[det.start:det.end].strip()
 
@@ -168,15 +168,32 @@ def verify_post_redaction(
 
         # Check if original direct PII strings remain
         placeholder_pattern = re.compile(r"^\[[a-z0-9_+]+\]$", re.I)
-        required_removals: Counter[str] = Counter()
-        for item in resolve_spans(detections):
-            if item.entity_type not in SENSITIVE or not should_redact(item, policy):
+        required_direct_pii: set[str] = set()
+        required_indirect_removals: Counter[str] = Counter()
+
+        for item in resolve_spans(detections, policy=policy):
+            if item.entity_type not in SENSITIVE or not should_redact(item, policy, original_source_text):
                 continue
             source_value = normalize_text(original_source_text[item.start:item.end]).casefold().strip()
-            if source_value and len(source_value) >= 3 and not placeholder_pattern.fullmatch(source_value):
-                required_removals[source_value] += 1
+            if not source_value or len(source_value) < 3 or placeholder_pattern.fullmatch(source_value):
+                continue
 
-        for source_value, removal_count in required_removals.items():
+            is_city = item.entity_type in {"LOCATION", "EXACT_ADDRESS"} and (
+                item.entity_type == "LOCATION"
+                or item.source in {"city_location", "header_city", "header_layout_city"}
+                or _is_standalone_city(source_value)
+            )
+            if not is_city and (item.entity_type in DIRECT or item.entity_type == "PERSON_NAME"):
+                required_direct_pii.add(source_value)
+            else:
+                required_indirect_removals[source_value] += 1
+
+        for source_value in required_direct_pii:
+            if source_value in normalized_output:
+                flags.add("RESIDUAL_DIRECT_PII")
+                break
+
+        for source_value, removal_count in required_indirect_removals.items():
             source_count = normalized_source.count(source_value)
             output_count = normalized_output.count(source_value)
             allowed_remaining = max(0, source_count - removal_count)
@@ -193,7 +210,8 @@ def verify_post_redaction(
 
                 # Render page 1
                 pix = doc[0].get_pixmap(dpi=150)
-                img = np.frombuffer(pix.samples, dtype=np.uint8).reshape((pix.height, pix.width, pix.n))
+                raw = np.frombuffer(pix.samples, dtype=np.uint8).reshape((pix.height, pix.stride))
+                img = np.ascontiguousarray(raw[:, : pix.width * pix.n]).reshape((pix.height, pix.width, pix.n))
                 gray = cv2.cvtColor(img, cv2.COLOR_RGBA2GRAY if pix.n == 4 else cv2.COLOR_RGB2GRAY)
                 cascade_path = cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
                 face_cascade = cv2.CascadeClassifier(cascade_path)
@@ -204,7 +222,8 @@ def verify_post_redaction(
                         flags.add("RESIDUAL_PORTRAIT_FACE_DETECTED")
                         break
             except Exception:
-                pass
+                flags.add("PORTRAIT_FACE_CHECK_FAILED")
+                unresolved_portrait_risk = True
 
         # Check portrait metadata risk flags
         if portrait_metadata:
@@ -220,6 +239,7 @@ def verify_post_redaction(
     critical_flags = {
         "RESIDUAL_DIRECT_PII",
         "RESIDUAL_PORTRAIT_FACE_DETECTED",
+        "PORTRAIT_FACE_CHECK_FAILED",
         "METADATA_PII_LEAKAGE",
         "PDF_ENGINE_UNAVAILABLE",
         "OUTPUT_FILE_MISSING",
@@ -238,5 +258,5 @@ def verify_post_redaction(
         status=status,
         risk_flags=sorted(flags),
         residual_pii_detected=has_residual_pii,
-        unresolved_portrait_risk=unresolved_portrait_risk or ("RESIDUAL_PORTRAIT_FACE_DETECTED" in flags),
+        unresolved_portrait_risk=unresolved_portrait_risk or ("RESIDUAL_PORTRAIT_FACE_DETECTED" in flags) or ("PORTRAIT_FACE_CHECK_FAILED" in flags),
     )
