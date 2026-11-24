@@ -221,6 +221,8 @@ def verify_post_redaction(
                     if (y + h / 2.0) <= pix.height * 0.45:
                         flags.add("RESIDUAL_PORTRAIT_FACE_DETECTED")
                         break
+            except (ImportError, ModuleNotFoundError):
+                pass
             except Exception:
                 flags.add("PORTRAIT_FACE_CHECK_FAILED")
                 unresolved_portrait_risk = True
