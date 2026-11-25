@@ -52,10 +52,7 @@ The home page links to two flows:
 - `/jobs/open` — public job listing; only `open` jobs within deadline and quota are shown.
 - `/recruiter/login` — recruiter workspace. For local-only testing, the default credentials are `demo` / `demo-local-only`; set `RECRUITER_USERNAME` and `RECRUITER_PASSWORD` before starting the server to change them.
 
-The Create job form has two input modes:
-
-- **Nhập từng trường:** enter the title, role, requirements and summary directly. The UI maps these fields into a validated JD JSON without an LLM call.
-- **Dán JD đầy đủ:** paste a complete recruitment post or select one `.txt`, `.md`, or normalized `.json` file. TXT/Markdown use the extraction module's Gemini JD parser and require `LLM_API_KEY` (optionally `LLM_MODEL` and `LLM_GEMINI_BASE_URL`) in the server process environment. JSON is validated directly. If parsing fails or the key is missing, the job stays in `draft`, shows the error on its detail page, and cannot be published. The `raw_text` is retained so it can be retried later.
+The Create job form accepts a complete recruitment post. The server sends its filtered text to the Gemini JD parser and requires `LLM_API_KEY` (optionally `LLM_MODEL` and `LLM_GEMINI_BASE_URL`) in the UI server environment. If parsing fails or the key is missing, the job remains in `draft`, shows the error on its detail page, and cannot be published. The raw text is retained so it can be retried later. The API retains support for structured and validated JSON JD inputs.
 
 Before a text JD is sent to Gemini, the server makes a transient filtered copy
 that excludes benefits, compensation, contact details, work schedule, location
@@ -66,11 +63,9 @@ the scoreable criteria; they never affect the deterministic suitability score.
 
 Both modes store the normalized JD in `jd_input.normalized`. After a valid CV upload, the background worker runs anonymization, coordinate-backed Gemini extraction and deterministic scoring in sequence. It requires `LLM_API_KEY` in the UI server environment.
 
-Publication settings use a score threshold from 0 to 100 to define which scored CV counts as qualified. For example, a threshold of 75 and a target of 10 means automatic intake closing after 10 active, non-superseded CVs score at least 75. The job closes immediately when processing or a recruiter score adjustment reaches the target, and the recruiter page refreshes its job status automatically. Date/time fields are entered in Vietnam local time (UTC+07:00).
+Date/time fields are entered in Vietnam local time (UTC+07:00). The initial form always creates a `draft`; the recruiter reviews the normalized JD on the detail page, confirms it, then changes the job to `open`.
 
-The create-job form and the **Chỉnh sửa cấu hình** tab on each job detail page use a segmented 100% weight bar for the six scoring criteria. Drag a divider (or focus it and use the keyboard) to move weight between adjacent criteria; the total remains 100%, and the resulting percentages are submitted to the same job configuration fields. Structured JD forms collect minimum experience as separate whole-year and month selections, then normalize it to decimal years for scoring (for example, 2 years and 5 months becomes approximately `2.416667` years); displays convert it back to years and months. Selecting zero years and zero months means no experience requirement, so the normalized JD omits that criterion.
-
-JD nhập bằng TXT/Markdown/JSON luôn ở trạng thái bản nháp cho đến khi recruiter xem JSON chuẩn hóa và bấm “Xác nhận JD đã chuẩn hóa”. Chỉ JD đã xác nhận mới được chuyển sang `open`.
+The detail page provides a segmented 100% weight bar for the active scoring criteria. By default, the system divides the score equally among criteria present in the normalized JD. A recruiter may change these weights before new applications are received; submissions already linked to an earlier JD version retain their original score snapshot.
 
 The recruiter and public job lists show the latest posting time. When a job opens without a start date, the opening time is saved in `open_at`. Closing and reopening replaces `open_at` with the new opening time. Recruiters edit JD fields/text, scoring weights and intake limits in the **Chỉnh sửa cấu hình** tab on `/jobs/{job_id}`. The old `/jobs/{job_id}/edit` page URL redirects to that tab; its POST endpoint remains the form submission target. Existing open jobs created before this field was introduced may show “Chưa ghi nhận” because their earlier opening time cannot be recovered reliably; editing the start date records a chosen value.
 
