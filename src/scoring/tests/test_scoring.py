@@ -157,12 +157,96 @@ def test_experience_choice_group_requires_dated_evidence_for_an_option():
     assert group["matched_alternatives"] == ["Python"]
 
 
-def test_project_domain_and_technology_are_scored_from_root_projects():
-    payload = jd()
-    payload["requirements"].append({"id": "project-api", "criterion": "projects", "priority": "required", "domain": "API testing"})
-    result = score_cv(cv(), payload)
-    assert result["criteria"]["projects"]["score"] == 100.0
-    assert result["criteria"]["tools"]["score"] == 100.0
+def test_regression_all_six_criteria_scored_when_jd_has_all():
+    scoring_jd = jd()
+    scoring_jd["requirements"].extend([
+        {"id": "edu-1", "criterion": "education", "priority": "required", "degree": "bachelor"},
+        {"id": "cert-1", "criterion": "certifications", "priority": "required", "name": "ISTQB"},
+        {"id": "lang-1", "criterion": "languages", "priority": "required", "language": "English"},
+    ])
+    payload = cv()
+    payload["education"] = [{"degree": "Bachelor of IT", "major": "Computer Science"}]
+    payload["certifications"] = [{"name": "ISTQB Foundation"}]
+    payload["skills"]["languages"] = [{"language": "English", "proficiency": "professional"}]
+
+    result = score_cv(payload, scoring_jd)
+    assert set(result["active_criteria"]) == {"experience", "skills", "tools", "education", "certifications", "languages"}
+    assert "projects" not in result["axis_scores"]
+    assert "projects" not in result["criteria"]
+    assert abs(sum(result["effective_weights"].values()) - 1.0) < 1e-5
+    assert result["score"] is not None
+
+
+def test_regression_missing_criteria_marked_not_applicable_and_renormalized():
+    scoring_jd = jd()
+    scoring_jd["requirements"] = [
+        {"id": "skill-api", "criterion": "skills", "priority": "required", "name": "API testing"},
+        {"id": "tool-postman", "criterion": "tools", "priority": "required", "name": "Postman"},
+    ]
+    result = score_cv(cv(), scoring_jd)
+    assert result["criteria"]["education"]["score"] is None
+    assert result["criteria"]["experience"]["score"] is None
+    assert result["criteria"]["certifications"]["score"] is None
+    assert result["criteria"]["languages"]["score"] is None
+    assert set(result["active_criteria"]) == {"skills", "tools"}
+    assert abs(sum(result["effective_weights"].values()) - 1.0) < 1e-5
+    assert result["effective_weights"]["education"] == 0.0
+    assert result["score"] == 100.0
+
+
+def test_regression_jd_with_legacy_projects_ignored():
+    scoring_jd = jd()
+    scoring_jd["requirements"].append({"id": "legacy-proj", "criterion": "projects", "priority": "required", "domain": "Fintech"})
+    result = score_cv(cv(), scoring_jd)
+    assert "projects" not in result["criteria"]
+    assert "projects" not in result["axis_scores"]
+    assert all(r["criterion"] != "projects" for r in result["requirement_results"])
+
+
+def test_regression_cv_with_projects_does_not_affect_scoring():
+    scoring_jd = jd()
+    cv_clean = cv()
+    cv_clean["projects"] = []
+    res_clean = score_cv(cv_clean, scoring_jd)
+
+    cv_with_proj = cv()
+    cv_with_proj["projects"] = [
+        {
+            "id": "proj-1",
+            "source_type": "work",
+            "work_experience_id": "work-1",
+            "label": "Massive Banking App",
+            "domains": ["Fintech"],
+            "start_date": None,
+            "end_date": None,
+            "is_current": False,
+            "date_precision": "unknown",
+            "technologies": [],
+            "responsibilities": [],
+        }
+    ]
+    res_proj = score_cv(cv_with_proj, scoring_jd)
+    assert res_clean["score"] == res_proj["score"]
+    assert res_clean["axis_scores"] == res_proj["axis_scores"]
+    assert res_clean["overall_fit_percent"] == res_proj["overall_fit_percent"]
+
+
+def test_regression_custom_weights_for_six_fields():
+    custom = {
+        "experience": 0.15,
+        "skills": 0.35,
+        "tools": 0.20,
+        "education": 0.15,
+        "certifications": 0.10,
+        "languages": 0.05,
+    }
+    scoring_jd = jd()
+    scoring_jd["weights"] = custom
+    result = score_cv(cv(), scoring_jd)
+    assert abs(sum(result["effective_weights"].values()) - 1.0) < 1e-5
+    for k in custom:
+        assert k in result["weights"]
+    assert "projects" not in result["weights"]
 
 
 def test_old_cv_contract_is_rejected_before_scoring():

@@ -225,12 +225,12 @@ def test_requirement_alternatives_reject_an_impossible_minimum():
         validate_jd(payload)
 
 
-def test_requirement_alternatives_support_project_domains_and_education_paths():
+def test_requirement_alternatives_support_certifications_and_education_paths():
     payload = jd()
     payload["requirements"].extend([
         {
-            "id": "project-domain-choice", "criterion": "projects", "priority": "preferred",
-            "alternatives": ["Financial systems", "Trading"], "minimum_matches": 1,
+            "id": "cert-choice", "criterion": "certifications", "priority": "preferred",
+            "alternatives": ["ISTQB Foundation", "ISTQB Advanced"], "minimum_matches": 1,
         },
         {
             "id": "education-major-choice", "criterion": "education", "priority": "required",
@@ -238,7 +238,7 @@ def test_requirement_alternatives_support_project_domains_and_education_paths():
         },
     ])
     normalized = validate_jd(payload)
-    assert normalized["requirements"][-2]["alternatives"] == ["Financial systems", "Trading"]
+    assert normalized["requirements"][-2]["alternatives"] == ["ISTQB Foundation", "ISTQB Advanced"]
     assert normalized["requirements"][-1]["alternatives"] == ["Computer Science", "Mathematics"]
 
 
@@ -313,9 +313,8 @@ def test_text_parser_recovers_qa_criteria_from_long_qualification_headings_only(
     assert by_name["API Testing"]["priority"] == "required"
     assert by_name["Requirements Analysis and Test Risk Assessment"]["priority"] == "required"
     assert by_name["Defect Lifecycle Management"]["priority"] == "required"
-    assert by_name["Financial Services Domain"]["priority"] == "preferred"
-    assert by_name["Real-time and Distributed Systems"]["priority"] == "preferred"
-    assert by_name["Non-functional Quality Testing"]["priority"] == "preferred"
+    assert not any(item["criterion"] == "projects" for item in normalized["requirements"])
+    assert "Financial Services Domain" not in by_name
     assert "Maintain production APIs" not in by_name
 
 
@@ -340,11 +339,8 @@ def test_text_parser_recovers_vietnamese_qa_criteria_from_qualification_sections
     by_name = {item["canonical_name"]: item for item in normalized["requirements"]}
     assert {"Functional Testing", "Integration Testing", "Regression Testing", "API Testing", "SQL"}.issubset(by_name)
     assert by_name["Issue Tracking / Defect Management Tool"]["priority"] == "required"
-    assert by_name["Financial Services Domain"]["priority"] == "preferred"
-    assert by_name["Digital Financial Workflows"]["priority"] == "preferred"
-    assert by_name["Real-time and Distributed Systems"]["priority"] == "preferred"
-    assert by_name["Test Automation"]["priority"] == "preferred"
-    assert by_name["Production Incident Analysis"]["priority"] == "preferred"
+    assert not any(item["criterion"] == "projects" for item in normalized["requirements"])
+    assert "Financial Services Domain" not in by_name
     assert not any(item["criterion"] == "languages" for item in normalized["requirements"])
     assert any(item["text"] == "Good English communication skills" for item in normalized["review_requirements"])
 
@@ -379,12 +375,43 @@ def test_text_parser_recovers_required_qa_capabilities_but_not_duty_only_testing
 def test_text_parser_normalizes_known_levels_and_marks_unknown_levels_for_review():
     payload = jd()
     payload["job_profile"]["target_level"] = "Mid"
-    assert normalize_jd_text("Requirements\n- API testing", parser=MockJDParser(payload))["job_profile"]["target_level"] == "Middle"
+    assert normalize_jd_text("Middle QA Engineer\nRequirements\n- API testing", parser=MockJDParser(payload))["job_profile"]["target_level"] == "Middle"
 
     payload["job_profile"]["target_level"] = "Nhân viên"
     normalized = normalize_jd_text("Requirements\n- API testing", parser=MockJDParser(payload))
     assert normalized["job_profile"]["target_level"] is None
     assert normalized["uncertain_fields"][-1]["reason_code"] == "UNSUPPORTED_TARGET_LEVEL"
+
+
+def test_text_parser_keeps_senior_only_when_the_jd_states_it_directly():
+    payload = jd()
+    payload["job_profile"] = {"title": "Software Tester", "role": "Tester", "target_level": "Senior"}
+
+    normalized = normalize_jd_text(
+        "Senior Software Tester\nRequirements\n- API testing",
+        parser=MockJDParser(payload),
+    )
+
+    assert normalized["job_profile"]["title"] == "Software Tester"
+    assert normalized["job_profile"]["role"] == "Tester"
+    assert normalized["job_profile"]["target_level"] == "Senior"
+
+
+def test_text_parser_does_not_infer_level_when_jd_names_only_the_role_or_years():
+    payload = jd()
+    payload["job_profile"] = {"title": "Software Tester", "role": "Tester", "target_level": "Middle"}
+
+    plain_role = normalize_jd_text(
+        "Software Tester\nRequirements\n- API testing",
+        parser=MockJDParser(payload),
+    )
+    years_only = normalize_jd_text(
+        "Software Tester\nRequirements\n- Tối thiểu 2 năm kinh nghiệm\n- API testing",
+        parser=MockJDParser(payload),
+    )
+
+    assert plain_role["job_profile"]["target_level"] is None
+    assert years_only["job_profile"]["target_level"] is None
 
 
 def test_text_parser_recovers_explicit_language_score_scoped_experience_and_education_details():

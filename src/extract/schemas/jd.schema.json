@@ -22,13 +22,13 @@
     "review_requirements": {"type": "array", "items": {"$ref": "#/$defs/reviewRequirement"}},
     "weights": {
       "type": "object", "additionalProperties": false,
-      "required": ["skills", "tools", "experience", "projects", "education_certifications", "languages"],
+      "required": ["experience", "skills", "tools", "education", "certifications", "languages"],
       "properties": {
+        "experience": {"type": "number", "minimum": 0},
         "skills": {"type": "number", "minimum": 0},
         "tools": {"type": "number", "minimum": 0},
-        "experience": {"type": "number", "minimum": 0},
-        "projects": {"type": "number", "minimum": 0},
-        "education_certifications": {"type": "number", "minimum": 0},
+        "education": {"type": "number", "minimum": 0},
+        "certifications": {"type": "number", "minimum": 0},
         "languages": {"type": "number", "minimum": 0}
       }
     },
@@ -62,7 +62,7 @@
       "required": ["id", "criterion", "priority", "name", "canonical_name", "minimum_years", "experience_scope", "domain", "language", "minimum_cefr", "score_type", "minimum_score", "degree", "major", "alternatives", "minimum_matches"],
       "properties": {
         "id": {"type": "string", "minLength": 1},
-        "criterion": {"enum": ["skills", "tools", "experience", "projects", "education", "certifications", "languages"]},
+        "criterion": {"enum": ["experience", "skills", "tools", "education", "certifications", "languages"]},
         "priority": {"enum": ["required", "preferred"]},
         "name": {"$ref": "#/$defs/nullableString"},
         "canonical_name": {"$ref": "#/$defs/nullableString"},

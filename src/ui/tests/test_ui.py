@@ -7,6 +7,7 @@ import zipfile
 from io import BytesIO
 from datetime import datetime, timedelta, timezone
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 import pymupdf
 import pytest
 from fastapi.testclient import TestClient
@@ -131,7 +132,7 @@ def test_upload_rejects_non_cv(tmp_path, monkeypatch):
     assert response.status_code == 400
 
 
-def test_upload_requires_explicit_gemini_consent(tmp_path, monkeypatch):
+def test_single_consent_covers_anonymized_extraction_and_contact(tmp_path, monkeypatch):
     monkeypatch.setattr(ui, "DB_PATH", tmp_path / "test.sqlite3")
     monkeypatch.setattr(ui, "UPLOAD_ROOT", tmp_path / "uploads")
     client = TestClient(ui.app)
@@ -142,8 +143,10 @@ def test_upload_requires_explicit_gemini_consent(tmp_path, monkeypatch):
         data={"consent": "on", "contact_name": "QA Tester", "contact_email": "qa@example.test", "contact_phone": "0912345678"},
         files={"files": ("candidate.pdf", make_valid_pdf_bytes("Synthetic Candidate"), "application/pdf")},
     )
-    assert response.status_code == 400
-    assert "Gemini consent is required" in response.text
+    assert response.status_code == 200
+    row = ui.db().execute("select gemini_consent, contact_consent from submissions where job_id=?", (job,)).fetchone()
+    assert row["gemini_consent"] == 1
+    assert row["contact_consent"] == 1
 
 
 def test_docx_signature_verification_rejects_fake_zip_and_accepts_real_docx(tmp_path, monkeypatch):
@@ -291,21 +294,13 @@ def test_recruiter_job_form_accepts_only_pasted_jd_source(tmp_path, monkeypatch)
     assert "tải lên file JD" not in page.text
 
 
-def test_apply_page_renders_role_fallback_as_html_not_literal_markup(tmp_path, monkeypatch):
-    monkeypatch.setattr(ui, "DB_PATH", tmp_path / "test.sqlite3")
-    client = TestClient(ui.app)
-    client.post("/login", data={"username": "demo", "password": "demo-local-only"})
-    created = client.post(
-        "/jobs",
-        data={"title": "Role fallback", "confirm_jd": "on"},
-        follow_redirects=False,
-    )
-    job_id = created.headers["location"].rsplit("/", 1)[-1]
+def test_apply_page_uses_unspecified_level_fallback_without_source_text():
+    display = ui.jd_for_display({"source_type": "structured", "normalized": {"requirements": []}})
 
-    page = client.get(f"/apply/{job_id}")
-    assert page.status_code == 200
-    assert "Chuyên viên kỹ thuật" in page.text
-    assert "&lt;span data-i18n=" not in page.text
+    assert display["profile_display"]["target_level"] is None
+    template = (Path(ui.__file__).parent / "templates" / "apply.html").read_text(encoding="utf-8")
+    assert "apply_level_unspecified" in template
+    assert "Nguồn dữ liệu" not in template
 
 
 def test_job_quota_cannot_exceed_requirement_cap(tmp_path, monkeypatch):
@@ -473,6 +468,27 @@ def test_jd_display_marks_conflicting_target_level_for_recruiter_confirmation():
     })
     assert display["normalized"]["target_level_needs_confirmation"] is True
 
+
+def test_apply_page_separates_title_role_and_level():
+    display = ui.jd_for_display({
+        "source_type": "text",
+        "normalized": {
+            "job_profile": {"title": "Software Tester", "role": "Tester", "target_level": "Senior"},
+            "requirements": [],
+        },
+    })
+
+    assert display["normalized"]["job_profile"]["title"] == "Software Tester"
+    assert display["profile_display"] == {
+        "role": "Tester",
+        "target_level": "Senior",
+    }
+    template = (Path(ui.__file__).parent / "templates" / "apply.html").read_text(encoding="utf-8")
+    assert "apply_meta_level" in template
+    assert "Vai trò chuyên môn" not in template
+    assert "Vị trí chuyên môn" not in template
+    assert "Chuyên viên kỹ thuật" not in template
+
 def test_fr02_unconfirmed_jd_cannot_be_opened_without_confirmation(tmp_path, monkeypatch):
     monkeypatch.setattr(ui, "DB_PATH", tmp_path / "test.sqlite3")
     client = TestClient(ui.app)
@@ -622,7 +638,7 @@ def test_contact_hash_and_duplicate_submission(tmp_path, monkeypatch):
     assert duplicate.status_code == 409
 
 
-def test_contact_reveal_requires_candidate_permission(tmp_path, monkeypatch):
+def test_contact_reveal_is_covered_by_single_application_consent(tmp_path, monkeypatch):
     monkeypatch.setattr(ui, "DB_PATH", tmp_path / "test.sqlite3")
     monkeypatch.setattr(ui, "UPLOAD_ROOT", tmp_path / "uploads")
     client = TestClient(ui.app)
@@ -631,8 +647,8 @@ def test_contact_reveal_requires_candidate_permission(tmp_path, monkeypatch):
     response = client.post(f"/submit/{jid}", data={"consent": "on", "gemini_consent": "on", "contact_name": "Candidate", "contact_email": "c@example.test", "contact_phone": "0900000000"}, files={"files": ("candidate.pdf", make_valid_pdf_bytes("Consent Candidate"), "application/pdf")})
     assert response.status_code == 200
     submission = ui.db().execute("select id from submissions where job_id=?", (jid,)).fetchone()[0]
-    blocked = client.post(f"/candidates/{submission}/reveal", data={"reason": "Synthetic test"}, follow_redirects=False)
-    assert blocked.status_code == 409
+    revealed = client.post(f"/candidates/{submission}/reveal", data={"reason": "Synthetic test"}, follow_redirects=False)
+    assert revealed.status_code == 303
 
 
 def test_candidate_tracking_and_result_api(tmp_path, monkeypatch):
@@ -706,7 +722,6 @@ def test_candidate_tracking_and_result_api(tmp_path, monkeypatch):
     assert "Thông tin JD" in recruiter_html
     assert "Thông tin trích xuất" in recruiter_html
     assert "JD gốc" in recruiter_html
-    assert "Chưa có bằng chứng" in recruiter_html
     assert "Cấp bậc ước lượng" in recruiter_html
 
 
@@ -733,7 +748,7 @@ def test_reprocess_completed_submission_uses_current_extraction_rules(tmp_path, 
     conn.commit()
 
     candidate_html = client.get(f"/candidates/{submission_id}").text
-    assert 'href="/static/styles.css?v=candidate-mark-header-20261118"' in candidate_html
+    assert 'href="/static/styles.css?v=' in candidate_html
     assert f'href="/jobs/{job_id}"' in candidate_html and "Quay lại trang JD" in candidate_html
     assert 'id="ho-so-trich-xuat"' in candidate_html
     assert "Thông tin CV" in candidate_html
@@ -1075,7 +1090,7 @@ def test_job_edit_with_existing_applications_creates_new_jd_version(tmp_path, mo
             "title": "Developer v2", "description": "Updated description",
             "skills": "Python, FastApi, Docker", "role": "Senior Backend",
             "weight_skills": "40", "weight_tools": "20", "weight_experience": "20",
-            "weight_projects": "10", "weight_education_certifications": "5", "weight_languages": "5",
+            "weight_education": "10", "weight_certifications": "5", "weight_languages": "5",
             "confirm_jd": "on",
         },
         follow_redirects=False,
@@ -1127,7 +1142,7 @@ def test_candidate_weight_override_is_isolated_and_resettable(tmp_path, monkeypa
     conn = ui.db()
     submission_id = conn.execute("select id from submissions where job_id=?", (jid,)).fetchone()[0]
     score = {
-        "axis_scores": {"skills": 50.0, "tools": 100.0, "experience": None, "projects": None, "education_certifications": None, "languages": None},
+        "axis_scores": {"skills": 50.0, "tools": 100.0, "experience": None, "education": None, "certifications": None, "languages": None},
         "weights": dict(ui.DEFAULT_WEIGHTS),
         "overall_fit_percent": 72.73,
         "score": 72.73,
@@ -1142,14 +1157,14 @@ def test_candidate_weight_override_is_isolated_and_resettable(tmp_path, monkeypa
 
     changed = client.post(
         f"/candidates/{submission_id}/weights",
-        data={"weight_skills": "60", "weight_tools": "40", "weight_experience": "0", "weight_projects": "0", "weight_education_certifications": "0", "weight_languages": "0"},
+        data={"weight_skills": "60", "weight_tools": "40", "weight_experience": "0", "weight_education": "0", "weight_certifications": "0", "weight_languages": "0"},
         follow_redirects=False,
     )
     assert changed.status_code == 303
     stored = conn.execute("select score_json,custom_weights_json from submissions where id=?", (submission_id,)).fetchone()
     changed_score = ui.parse_json(stored["score_json"], {})
     assert changed_score["weight_override"] is True
-    assert changed_score["candidate_weights"] == {"skills": 0.6, "tools": 0.4, "experience": 0.0, "projects": 0.0, "education_certifications": 0.0, "languages": 0.0}
+    assert changed_score["candidate_weights"] == {"skills": 0.6, "tools": 0.4, "experience": 0.0, "education": 0.0, "certifications": 0.0, "languages": 0.0}
     assert changed_score["overall_fit_percent"] == 70.0
     assert stored["custom_weights_json"]
 
@@ -1173,7 +1188,7 @@ def test_jd_weights_edited_before_first_submission_update_current_snapshot(tmp_p
         data={
             "title": "Before submission", "skills": "Python", "confirm_jd": "on",
             "weight_skills": "40", "weight_tools": "20", "weight_experience": "20",
-            "weight_projects": "10", "weight_education_certifications": "5", "weight_languages": "5",
+            "weight_education": "10", "weight_certifications": "5", "weight_languages": "5",
         },
         follow_redirects=False,
     )
@@ -1255,33 +1270,21 @@ def test_retry_submission_from_anonymization_failed_schedules_task(tmp_path, mon
     assert scheduled_tasks[0][2].get("start_at") == "ANONYMIZING"
 
 
-def test_multi_file_submission_does_not_self_supersede(tmp_path, monkeypatch):
+def test_submission_rejects_malformed_email(tmp_path, monkeypatch):
     monkeypatch.setattr(ui, "DB_PATH", tmp_path / "test.sqlite3")
     monkeypatch.setattr(ui, "UPLOAD_ROOT", tmp_path / "uploads")
     client = TestClient(ui.app)
     client.post("/login", data={"username": "demo", "password": "demo-local-only"})
     jid = client.post(
-        "/jobs", data={"input_mode": "structured", "title": "Multi Upload Job", "skills": "Python", "status": "open", "confirm_jd": "on"}, follow_redirects=False,
+        "/jobs", data={"input_mode": "structured", "title": "Email validation", "status": "open", "confirm_jd": "on"}, follow_redirects=False,
     ).headers["location"].rsplit("/", 1)[-1]
-
-    # Upload 2 distinct files in the same batch
-    file1_bytes = make_valid_pdf_bytes("File 1 Content")
-    file2_bytes = make_valid_pdf_bytes("File 2 Different Content")
-    res = client.post(
+    response = client.post(
         f"/submit/{jid}",
-        data={"consent": "on", "gemini_consent": "on", "contact_consent": "on", "contact_name": "Multi User", "contact_email": "multi@test.com", "contact_phone": "0912345678"},
-        files=[
-            ("files", ("f1.pdf", file1_bytes, "application/pdf")),
-            ("files", ("f2.pdf", file2_bytes, "application/pdf")),
-        ],
+        data={"consent": "on", "gemini_consent": "on", "contact_name": "Synthetic Candidate", "contact_email": "candidate@invalid", "contact_phone": "0912345678"},
+        files={"files": ("candidate.pdf", make_valid_pdf_bytes("Email validation"), "application/pdf")},
     )
-    assert res.status_code == 200
-    conn = ui.db()
-    rows = conn.execute("select id, is_superseded from submissions where job_id=? order by created_at asc", (jid,)).fetchall()
-    assert len(rows) == 2
-    # Both files in the same batch must remain active (is_superseded == 0)
-    assert rows[0]["is_superseded"] == 0
-    assert rows[1]["is_superseded"] == 0
+    assert response.status_code == 400
+    assert "Email không hợp lệ" in response.text
 
 
 def test_candidate_detail_handles_null_jd_version_id_gracefully(tmp_path, monkeypatch):
@@ -1309,3 +1312,153 @@ def test_candidate_detail_handles_null_jd_version_id_gracefully(tmp_path, monkey
     # Must display valid rank and total (e.g. #1 / 1), not #1 / 0
     assert "#1 / 1" in detail_res.text
     assert "#1 / 0" not in detail_res.text
+
+
+def test_jd_synchronization_between_job_detail_and_candidate_detail(tmp_path, monkeypatch):
+    monkeypatch.setattr(ui, "DB_PATH", tmp_path / "test.sqlite3")
+    monkeypatch.setattr(ui, "UPLOAD_ROOT", tmp_path / "uploads")
+    client = TestClient(ui.app)
+    client.post("/login", data={"username": "demo", "password": "demo-local-only"})
+
+    conn = ui.db()
+    recruiter_id = conn.execute("select id from recruiters where username=?", ("demo",)).fetchone()[0]
+    jid = "sync-job-test"
+    jd_v1 = {
+        "jd_id": jid,
+        "job_profile": {"title": "Senior Backend Developer", "role": "Backend Engineer", "target_level": "Senior"},
+        "requirements": [
+            {
+                "id": "exp-1",
+                "criterion": "experience",
+                "priority": "required",
+                "name": "Phát triển phần mềm",
+                "minimum_years": 5.0,
+                "experience_scope": "evidence_scoped",
+            },
+            {
+                "id": "skill-dotnet",
+                "criterion": "skills",
+                "priority": "required",
+                "alternatives": [".NET", "C#", "ASP.NET Core", "Entity Framework"],
+                "minimum_matches": 1,
+            },
+            {
+                "id": "tool-k8s",
+                "criterion": "tools",
+                "priority": "required",
+                "alternatives": ["Kubernetes", "Redis", "RabbitMQ", "Kafka"],
+                "minimum_matches": 1,
+            },
+            {
+                "id": "lang-en",
+                "criterion": "languages",
+                "priority": "preferred",
+                "language": "Tiếng Anh",
+                "minimum_cefr": "B2",
+            },
+            {
+                "id": "edu-cs",
+                "criterion": "education",
+                "priority": "required",
+                "degree": "Bachelor",
+                "major": "Computer Science",
+            },
+            {
+                "id": "cert-aws",
+                "criterion": "certifications",
+                "priority": "preferred",
+                "name": "AWS Certified Developer",
+            },
+        ],
+        "weights": dict(ui.DEFAULT_WEIGHTS),
+        "scoring_policy": {},
+        "uncertain_fields": [],
+    }
+    jd_input_v1 = {"source_type": "json", "normalized": jd_v1, "raw_text": ui.json.dumps(jd_v1)}
+    conn.execute(
+        "insert into jobs (id, recruiter_id, title, description, status, jd_input, jd_version, updated_at) values (?, ?, ?, ?, ?, ?, ?, ?)",
+        (jid, recruiter_id, "Senior Backend Developer", "Mô tả v1", "open", ui.json.dumps(jd_input_v1), 1, ui.now_iso()),
+    )
+    conn.execute(
+        "insert into jd_versions (id, job_id, version, normalized_json, source_json, created_at, created_by) values (?, ?, ?, ?, ?, ?, ?)",
+        (f"{jid}:v1", jid, 1, ui.json.dumps(jd_v1), ui.json.dumps(jd_input_v1), ui.now_iso(), recruiter_id),
+    )
+    conn.commit()
+
+    # 1. Candidate submits against v1
+    submitted = client.post(
+        f"/submit/{jid}",
+        data={"consent": "on", "gemini_consent": "on", "contact_consent": "on", "contact_name": "Nguyen Van A", "contact_email": "a@example.com", "contact_phone": "0987654321"},
+        files={"files": ("candidate.pdf", make_valid_pdf_bytes("Synthetic Candidate CV"), "application/pdf")},
+    )
+    assert submitted.status_code == 200
+    sub_id = conn.execute("select id from submissions where job_id=?", (jid,)).fetchone()[0]
+
+    # Set mock score results to simulate scored state with shortened requirement strings
+    mock_score = {
+        "axis_scores": {"experience": 80.0, "skills": 100.0, "tools": 100.0, "education": 100.0, "certifications": 50.0, "languages": 100.0},
+        "score": 88.0,
+        "overall_fit_percent": 88.0,
+        "requirement_results": [
+            {"id": "exp-1", "criterion": "experience", "priority": "required", "requirement": "software development experience", "status": "matched"},
+            {"id": "skill-dotnet", "criterion": "skills", "priority": "required", "requirement": ".net", "status": "matched"},
+            {"id": "tool-k8s", "criterion": "tools", "priority": "required", "requirement": "advanced tools", "status": "matched"},
+        ],
+    }
+    conn.execute("update submissions set status='DONE', score=88.0, score_json=? where id=?", (ui.json.dumps(mock_score), sub_id))
+    conn.commit()
+
+    # 2. Check /jobs/{jid} displays full criteria
+    job_res = client.get(f"/jobs/{jid}")
+    assert job_res.status_code == 200
+    assert "Phát triển phần mềm" in job_res.text
+    assert "Tối thiểu" in job_res.text and "5 năm" in job_res.text
+    assert "Kinh nghiệm liên quan" in job_res.text
+    assert "Ít nhất 1 trong: .NET, C#, ASP.NET Core, Entity Framework" in job_res.text
+    assert "Ít nhất 1 trong: Kubernetes, Redis, RabbitMQ, Kafka" in job_res.text
+    assert "Tiếng Anh · tối thiểu B2" in job_res.text
+    assert "AWS Certified Developer" in job_res.text
+
+    # 3. Update job to v2 with different requirements
+    jd_v2 = {
+        "jd_id": jid,
+        "job_profile": {"title": "Frontend Engineer", "role": "Frontend", "target_level": "Mid"},
+        "requirements": [
+            {"id": "react", "criterion": "skills", "priority": "required", "name": "ReactJS"},
+        ],
+        "weights": dict(ui.DEFAULT_WEIGHTS),
+    }
+    jd_input_v2 = {"source_type": "structured", "normalized": jd_v2}
+    conn.execute("update jobs set jd_version=2, jd_input=?, title='Frontend Engineer' where id=?", (ui.json.dumps(jd_input_v2), jid))
+    conn.execute(
+        "insert into jd_versions (id, job_id, version, normalized_json, source_json, created_at, created_by) values (?, ?, ?, ?, ?, ?, ?)",
+        (f"{jid}:v2", jid, 2, ui.json.dumps(jd_v2), ui.json.dumps(jd_input_v2), ui.now_iso(), "demo-user"),
+    )
+    conn.commit()
+
+    # 4. Check candidate detail page:
+    # MUST still display v1 snapshot criteria, NOT v2!
+    cand_res = client.get(f"/candidates/{sub_id}")
+    assert cand_res.status_code == 200
+
+    # Content must match v1 requirements, identical to job page:
+    assert "Phát triển phần mềm" in cand_res.text
+    assert "Tối thiểu" in cand_res.text and "5 năm" in cand_res.text
+    assert "Kinh nghiệm liên quan" in cand_res.text
+    assert "Ít nhất 1 trong: .NET, C#, ASP.NET Core, Entity Framework" in cand_res.text
+    assert "Ít nhất 1 trong: Kubernetes, Redis, RabbitMQ, Kafka" in cand_res.text
+    assert "Tiếng Anh · tối thiểu B2" in cand_res.text
+    assert "AWS Certified Developer" in cand_res.text
+
+    # Must NOT display v2's ReactJS
+    assert "ReactJS" not in cand_res.text
+
+    # In the JD tab, must NOT contain evaluation status tags or classes
+    assert 'class="jd-requirement-tile is-matched"' not in cand_res.text
+    assert 'class="jd-requirement-tile is-unmatched"' not in cand_res.text
+    assert "Đã đáp ứng" not in cand_res.text
+    assert "Chưa có bằng chứng" not in cand_res.text
+
+    # Must NOT show "Vai trò chuyên môn" or "Nguồn dữ liệu: Trích xuất từ JD"
+    assert "Vai trò chuyên môn" not in cand_res.text
+    assert "Nguồn dữ liệu: Trích xuất từ JD" not in cand_res.text

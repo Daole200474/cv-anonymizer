@@ -16,8 +16,8 @@ if str(_EXTRACT_SRC) not in sys.path:
     sys.path.insert(0, str(_EXTRACT_SRC))
 from cv_extraction.contract.schema import validate_payload as validate_cv_payload  # noqa: E402
 
-CRITERIA = ("skills", "tools", "experience", "projects", "education_certifications", "languages")
-JD_CRITERION_KEYS = {"education": "education_certifications", "certifications": "education_certifications"}
+CRITERIA = ("experience", "skills", "tools", "education", "certifications", "languages")
+JD_CRITERION_KEYS = {key: key for key in CRITERIA}
 LEVEL_FRAMEWORK_PATH = Path(__file__).resolve().parents[2] / "data" / "rubrics" / "candidate-level-framework.json"
 # Token-level legacy aliases only used by the Tier-4 token-subset fallback and
 # experience scoping. The broader phrase/synonym table is data-driven and lives
@@ -168,34 +168,16 @@ def _candidate_evidence(cv: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
             groups["experience"].append({"value": float(years["value"]), "path": "candidate_profile.total_years_experience", "evidence_ids": list(years.get("evidence_ids") or [])})
         except (KeyError, TypeError, ValueError):
             pass
-    for index, project in enumerate(_dicts(cv.get("projects"))):
-        path = f"projects[{index}]"
-        if not _scoring_allowed(cv, path):
-            continue
-        for field in ("label", "role", "overview"):
-            _add(groups["projects"], project.get(field), f"{path}.{field}", project)
-        for child_index, value in enumerate(project.get("domains", []) or []):
-            _add(groups["projects"], value, f"{path}.domains[{child_index}]", project)
-        for child_index, item in enumerate(_dicts(project.get("technologies"))):
-            child_path = f"{path}.technologies[{child_index}]"
-            value = item.get("canonical_name") or item.get("name")
-            _add(groups["projects"], value, child_path, item)
-            _add(groups["tools"], value, child_path, item)
-        for child_index, item in enumerate(_dicts(project.get("responsibilities"))):
-            child_path = f"{path}.responsibilities[{child_index}]"
-            _add(groups["projects"], item.get("text"), child_path, item)
-            _add(groups["skills"], item.get("text"), child_path, item)
-            _add(groups["tools"], item.get("text"), child_path, item)
     for index, item in enumerate(_dicts(cv.get("education"))):
         path = f"education[{index}]"
         if _scoring_allowed(cv, path):
-            _add(groups["education_certifications"], item.get("degree"), f"{path}.degree", item)
-            _add(groups["education_certifications"], item.get("major"), f"{path}.major", item)
+            _add(groups["education"], item.get("degree"), f"{path}.degree", item)
+            _add(groups["education"], item.get("major"), f"{path}.major", item)
     for index, item in enumerate(_dicts(cv.get("certifications"))):
         path = f"certifications[{index}]"
         if not _scoring_allowed(cv, path):
             continue
-        _add(groups["education_certifications"], item.get("name"), f"{path}.name", item)
+        _add(groups["certifications"], item.get("name"), f"{path}.name", item)
         test_name = _norm(item.get("name"))
         if "ielts" in test_name or "toeic" in test_name:
             language = _record("english", path, item)
@@ -396,24 +378,36 @@ def _language_result(requirement: dict[str, Any], items: list[dict[str, Any]]) -
 
 
 def _evaluate(requirement: dict[str, Any], candidates: dict[str, list[dict[str, Any]]]) -> dict[str, Any]:
-    if requirement["criterion"] == "experience":
-        return _experience_result(requirement, candidates["experience"])
-    if requirement["criterion"] == "languages":
-        return _language_result(requirement, candidates["languages"])
-    return _generic_result(requirement, candidates[JD_CRITERION_KEYS.get(requirement["criterion"], requirement["criterion"])])
+    criterion = requirement["criterion"]
+    if criterion == "experience":
+        return _experience_result(requirement, candidates.get("experience", []))
+    if criterion == "languages":
+        return _language_result(requirement, candidates.get("languages", []))
+    return _generic_result(requirement, candidates.get(criterion, []))
 
 
 def _criteria(results: list[dict[str, Any]], policy: dict[str, Any]) -> dict[str, dict[str, Any]]:
     output = {}
     for criterion in CRITERIA:
-        related = [item for item in results if JD_CRITERION_KEYS.get(item["criterion"], item["criterion"]) == criterion]
+        related = [item for item in results if item["criterion"] == criterion]
         if not related:
             output[criterion] = {"score": None, "status": "not_specified", "required": {"matched": [], "missing": []}, "preferred": {"matched": [], "missing": []}, "evidence": [], "missing": []}
             continue
-        denominator = sum(float(policy["required_multiplier"] if item["priority"] == "required" else policy["preferred_multiplier"]) for item in related)
-        numerator = sum(float(policy["required_multiplier"] if item["priority"] == "required" else policy["preferred_multiplier"]) for item in related if item["status"] == "matched")
+        required_items = [item for item in related if item["priority"] == "required"]
+        preferred_items = [item for item in related if item["priority"] == "preferred"]
+        required_score = sum(item["status"] == "matched" for item in required_items) / len(required_items) if required_items else None
+        preferred_score = sum(item["status"] == "matched" for item in preferred_items) / len(preferred_items) if preferred_items else None
+        # A criterion that contains both tiers reserves 70% for mandatory
+        # requirements and 30% for preferred requirements. With only one tier,
+        # that tier receives the full criterion weight.
+        if required_score is not None and preferred_score is not None:
+            criterion_score = required_score * 70 + preferred_score * 30
+        elif required_score is not None:
+            criterion_score = required_score * 100
+        else:
+            criterion_score = preferred_score * 100
         output[criterion] = {
-            "score": round(numerator / denominator * 100, 2), "status": "scored",
+            "score": round(criterion_score, 2), "status": "scored",
             "required": {"matched": [item["requirement"] for item in related if item["priority"] == "required" and item["status"] == "matched"], "missing": [item["requirement"] for item in related if item["priority"] == "required" and item["status"] != "matched"]},
             "preferred": {"matched": [item["requirement"] for item in related if item["priority"] == "preferred" and item["status"] == "matched"], "missing": [item["requirement"] for item in related if item["priority"] == "preferred" and item["status"] != "matched"]},
             "evidence": [evidence for item in related if item["status"] == "matched" for evidence in item["evidence"]],
@@ -483,16 +477,44 @@ def score_cv(cv: dict[str, Any], jd: dict[str, Any]) -> dict[str, Any]:
         raise ValueError("CV_CONTRACT_INVALID: " + "; ".join(errors))
     jd = validate_jd(jd)
     candidates = _candidate_evidence(cv)
-    results = [_evaluate(item, candidates) for item in jd["requirements"]]
+    valid_requirements = [
+        item for item in jd["requirements"]
+        if item.get("criterion") in CRITERIA and item.get("criterion") != "projects"
+    ]
+    results = [_evaluate(item, candidates) for item in valid_requirements]
     criteria = _criteria(results, jd["scoring_policy"])
     active = [key for key in CRITERIA if criteria[key]["score"] is not None]
-    active_weight = sum(jd["weights"][key] for key in active)
-    effective = {key: round(jd["weights"][key] / active_weight, 6) if key in active and active_weight else 0.0 for key in CRITERIA}
+    active_weight = sum(jd["weights"].get(key, 0.0) for key in active)
+    effective = {key: round(jd["weights"].get(key, 0.0) / active_weight, 6) if key in active and active_weight else 0.0 for key in CRITERIA}
     total = round(sum(criteria[key]["score"] * effective[key] for key in active), 2) if active else None
     matched, gaps = [item for item in results if item["status"] == "matched"], [item for item in results if item["status"] != "matched"]
-    evidence = [f"{JD_CRITERION_KEYS.get(item['criterion'], item['criterion'])}: {item['requirement']}" for item in matched]
-    missing = [f"{JD_CRITERION_KEYS.get(item['criterion'], item['criterion'])}: {item['requirement']}" for item in gaps]
-    return {"document_id": cv.get("document_id"), "jd_id": jd["jd_id"], "overall_fit_percent": total, "score": total, "axis_scores": {key: criteria[key]["score"] for key in CRITERIA}, "weights": jd["weights"], "effective_weights": effective, "active_criteria": active, "active_weight": round(active_weight, 6), "criteria": criteria, "requirement_results": results, "evidence": evidence, "evidence_items": [evidence_item for item in matched for evidence_item in item["evidence"]], "missing": missing, "gaps": [{"id": item["id"], "status": item["status"], "message": item["gap"]} for item in gaps], "uncertain": cv.get("uncertain_fields") if isinstance(cv.get("uncertain_fields"), list) else [], "estimated_level": _estimate_level(cv), "comment": {"summary": f"JD match score: {total}/100." if total is not None else "No JD criteria were specified.", "strengths": evidence[:5], "gaps": [item["gap"] for item in gaps if item["gap"]][:5], "interview_questions": [f"Hãy xác minh: {item['requirement']}." for item in gaps[:3]]}}
+    evidence = [f"{item['criterion']}: {item['requirement']}" for item in matched]
+    missing = [f"{item['criterion']}: {item['requirement']}" for item in gaps]
+    return {
+        "document_id": cv.get("document_id"),
+        "jd_id": jd["jd_id"],
+        "overall_fit_percent": total,
+        "score": total,
+        "axis_scores": {key: criteria[key]["score"] for key in CRITERIA},
+        "weights": {key: jd["weights"].get(key, 0.0) for key in CRITERIA},
+        "effective_weights": effective,
+        "active_criteria": active,
+        "active_weight": round(active_weight, 6),
+        "criteria": criteria,
+        "requirement_results": results,
+        "evidence": evidence,
+        "evidence_items": [evidence_item for item in matched for evidence_item in item["evidence"]],
+        "missing": missing,
+        "gaps": [{"id": item["id"], "status": item["status"], "message": item["gap"]} for item in gaps],
+        "uncertain": cv.get("uncertain_fields") if isinstance(cv.get("uncertain_fields"), list) else [],
+        "estimated_level": _estimate_level(cv),
+        "comment": {
+            "summary": f"JD match score: {total}/100." if total is not None else "No JD criteria were specified.",
+            "strengths": evidence[:5],
+            "gaps": [item["gap"] for item in gaps if item["gap"]][:5],
+            "interview_questions": [f"Hãy xác minh: {item['requirement']}." for item in gaps[:3]],
+        },
+    }
 
 
 def score_directory(cv_dir: Path, jd: dict[str, Any] | Path) -> list[dict[str, Any]]:

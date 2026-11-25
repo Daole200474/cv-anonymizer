@@ -25,7 +25,7 @@ from typing import Optional
 
 import bcrypt
 from cryptography.fernet import Fernet, InvalidToken
-from src.scoring.jd import JDParserBlocked, JDValidationError, normalize_jd_json, normalize_jd_text, validate_jd
+from src.scoring.jd import JDParserBlocked, JDValidationError, active_criteria, equal_active_weights, normalize_jd_json, normalize_jd_text, validate_jd
 from .database import connect as connect_database
 from .file_storage import FileStorage
 from fastapi import BackgroundTasks, FastAPI, File, Form, Request, UploadFile
@@ -495,27 +495,32 @@ def extraction_summary(payload: object) -> dict[str, object]:
 
 
 DEFAULT_WEIGHTS = {
+    "experience": 0.20,
     "skills": 0.30,
     "tools": 0.25,
-    "experience": 0.20,
-    "projects": 0.10,
-    "education_certifications": 0.10,
+    "education": 0.10,
+    "certifications": 0.10,
     "languages": 0.05,
 }
 
 WEIGHT_CRITERIA = tuple(DEFAULT_WEIGHTS)
 
 
-def parse_weight_percentages(values: dict[str, str]) -> dict[str, float]:
-    """Validate six recruiter-entered percentages and return decimal weights."""
+def parse_weight_percentages(values: dict[str, str], active: list[str] | None = None) -> dict[str, float]:
+    """Validate recruiter percentages and return decimal weights."""
+    active_keys = set(active) if active is not None else set(WEIGHT_CRITERIA)
     try:
-        percentages = {key: float(values[key]) for key in WEIGHT_CRITERIA}
-    except (KeyError, TypeError, ValueError) as exc:
+        raw_values = {key: float(values[key]) for key in WEIGHT_CRITERIA if key in values and str(values[key]).strip()}
+    except (TypeError, ValueError) as exc:
         raise ValueError("Tỷ trọng phải là số") from exc
-    if any(value < 0 or value > 100 for value in percentages.values()):
+    if any(value < 0 or value > 100 for value in raw_values.values()):
         raise ValueError("Mỗi tỷ trọng phải nằm trong khoảng 0 đến 100")
-    if abs(sum(percentages.values()) - 100) > 0.01:
-        raise ValueError("Tổng sáu tỷ trọng phải bằng 100%")
+    if abs(sum(raw_values.get(k, 0.0) for k in WEIGHT_CRITERIA) - 100) <= 0.01:
+        percentages = {key: raw_values.get(key, 0.0) for key in WEIGHT_CRITERIA}
+    elif active_keys and abs(sum(raw_values.get(k, 0.0) for k in active_keys) - 100) <= 0.01:
+        percentages = {key: raw_values.get(key, 0.0) if key in active_keys else 0.0 for key in WEIGHT_CRITERIA}
+    else:
+        raise ValueError("Tổng tỷ trọng phải bằng 100%")
     return {key: round(value / 100, 6) for key, value in percentages.items()}
 
 
@@ -523,11 +528,11 @@ def recompute_score_with_weights(score: dict[str, object], weights: dict[str, fl
     """Reweight persisted axis scores without altering extracted evidence."""
     axis_scores = score.get("axis_scores") if isinstance(score.get("axis_scores"), dict) else {}
     active = [key for key in WEIGHT_CRITERIA if isinstance(axis_scores.get(key), (int, float))]
-    active_weight = sum(weights[key] for key in active)
-    effective = {key: round(weights[key] / active_weight, 6) if key in active and active_weight else 0.0 for key in WEIGHT_CRITERIA}
+    active_weight = sum(weights.get(key, 0.0) for key in active)
+    effective = {key: round(weights.get(key, 0.0) / active_weight, 6) if key in active and active_weight else 0.0 for key in WEIGHT_CRITERIA}
     total = round(sum(float(axis_scores[key]) * effective[key] for key in active), 2) if active_weight else None
     result = dict(score)
-    result["weights"] = weights
+    result["weights"] = {key: weights.get(key, 0.0) for key in WEIGHT_CRITERIA}
     result["effective_weights"] = effective
     result["active_criteria"] = active
     result["active_weight"] = round(active_weight, 6)
@@ -561,15 +566,27 @@ def format_experience_duration(value: object) -> str:
 
 
 def jd_for_display(jd: object) -> dict[str, object]:
-    """Add non-persisted presentation groups for legacy job-page templates."""
+    """Add non-persisted presentation groups for job and candidate page displays."""
     source = jd if isinstance(jd, dict) else {}
     result = dict(source)
+    result["profile_display"] = {
+        "role": None,
+        "target_level": None,
+    }
     normalized = source.get("normalized")
     if not isinstance(normalized, dict) or not isinstance(normalized.get("requirements"), list):
-        return result
+        if isinstance(source.get("requirements"), list):
+            normalized = source
+        else:
+            return result
+    profile = normalized.get("job_profile") if isinstance(normalized.get("job_profile"), dict) else {}
+    result["profile_display"] = {
+        "role": profile.get("role"),
+        "target_level": profile.get("target_level"),
+    }
     display = {
-        "required": {"skills": [], "tools": [], "experience_requirements": [], "min_years_experience": None, "project_domains": [], "education": [], "certifications": [], "languages": []},
-        "preferred": {"skills": [], "tools": [], "experience_requirements": [], "min_years_experience": None, "project_domains": [], "education": [], "certifications": [], "languages": []},
+        "required": {"skills": [], "tools": [], "experience_requirements": [], "min_years_experience": None, "education": [], "certifications": [], "languages": []},
+        "preferred": {"skills": [], "tools": [], "experience_requirements": [], "min_years_experience": None, "education": [], "certifications": [], "languages": []},
     }
     for item in normalized["requirements"]:
         if not isinstance(item, dict):
@@ -581,13 +598,20 @@ def jd_for_display(jd: object) -> dict[str, object]:
         group = display[priority]
         alternatives = item.get("alternatives") if isinstance(item.get("alternatives"), list) else []
         minimum_matches = item.get("minimum_matches")
-        choice_value = (
-            f"Ít nhất {minimum_matches} trong: {', '.join(str(option) for option in alternatives)}"
-            if alternatives and isinstance(minimum_matches, int) else None
-        )
+        if alternatives:
+            matches_count = minimum_matches if isinstance(minimum_matches, int) and minimum_matches > 0 else 1
+            choice_value = f"Ít nhất {matches_count} trong: {', '.join(str(option) for option in alternatives)}"
+        else:
+            choice_value = None
         if criterion == "experience":
             years = item.get("minimum_years")
-            label = item.get("name") or item.get("canonical_name") or item.get("domain") or "Kinh nghiệm liên quan"
+            raw_name = item.get("name") or item.get("canonical_name") or item.get("domain")
+            if choice_value and raw_name and raw_name != choice_value:
+                label = f"{raw_name} ({choice_value})"
+            elif choice_value:
+                label = choice_value
+            else:
+                label = raw_name or "Kinh nghiệm liên quan"
             group["experience_requirements"].append({
                 "label": label,
                 "minimum_years": years,
@@ -597,12 +621,8 @@ def jd_for_display(jd: object) -> dict[str, object]:
             })
             if group["min_years_experience"] is None and years is not None:
                 group["min_years_experience"] = years
-        elif criterion == "projects":
-            value = choice_value or item.get("domain") or item.get("canonical_name") or item.get("name")
-            if value:
-                group["project_domains"].append(value)
         elif criterion == "languages":
-            value = item.get("language")
+            value = choice_value or item.get("language") or item.get("name") or item.get("canonical_name")
             if value:
                 level = item.get("minimum_cefr")
                 score_type = str(item.get("score_type") or "").strip()
@@ -614,18 +634,17 @@ def jd_for_display(jd: object) -> dict[str, object]:
                     value = f"{value} · {score_type.upper()} tối thiểu {score}"
                 group["languages"].append(value)
         elif criterion == "education":
-            label = choice_value or item.get("name") or item.get("canonical_name")
-            details = [value for value in (item.get("degree"), item.get("major")) if value]
-            if label and details:
-                normalized_label = str(label).casefold()
-                # A natural-language education label often already states the
-                # degree and field without using the exact structured values.
-                # Do not repeat them in parentheses merely because one phrase
-                # is Vietnamese and the other is English.
-                mentions_degree = any(token in normalized_label for token in ("degree", "bachelor", "master", "đại học", "cao đẳng"))
-                value = label if mentions_degree or all(str(detail).casefold() in normalized_label for detail in details) else f"{label} ({' · '.join(details)})"
+            if choice_value:
+                value = choice_value
             else:
-                value = label or " · ".join(details)
+                label = item.get("name") or item.get("canonical_name")
+                details = [value for value in (item.get("degree"), item.get("major")) if value]
+                if label and details:
+                    normalized_label = str(label).casefold()
+                    mentions_degree = any(token in normalized_label for token in ("degree", "bachelor", "master", "đại học", "cao đẳng"))
+                    value = label if mentions_degree or all(str(detail).casefold() in normalized_label for detail in details) else f"{label} ({' · '.join(details)})"
+                else:
+                    value = label or " · ".join(details)
             if value:
                 group["education"].append(value)
         elif criterion in {"skills", "tools", "certifications"}:
@@ -635,6 +654,7 @@ def jd_for_display(jd: object) -> dict[str, object]:
     normalized_view = dict(normalized)
     normalized_view["must_have"] = display["required"]
     normalized_view["nice_to_have"] = display["preferred"]
+    normalized_view["active_criteria"] = active_criteria(normalized.get("requirements"))
     normalized_view["target_level_needs_confirmation"] = any(
         isinstance(item, dict) and item.get("reason_code") == "CONFLICTING_TARGET_LEVEL"
         for item in normalized.get("uncertain_fields", [])
@@ -703,7 +723,7 @@ def normalized_jd_preview(title: str, fields: dict[str, object], raw_text: str, 
     return validate_jd({
         "jd_id": f"ui-preview-{uuid.uuid4()}",
         "job_profile": {"title": title.strip(), "role": fields.get("role") or None, "target_level": None},
-        "requirements": requirements, "responsibilities": [], "weights": weights or DEFAULT_WEIGHTS,
+        "requirements": requirements, "responsibilities": [], "weights": weights or equal_active_weights(requirements),
         "scoring_policy": {}, "uncertain_fields": [],
         "source": {"type": source_type, "parser": "structured-form", "confidence": 1.0},
     })
@@ -1050,9 +1070,9 @@ async def create_job(
     status: str = Form("open"), open_at: str = Form(""), close_at: str = Form(""),
     max_submissions: str = Form(""),
     confirm_jd: str = Form(""), jd_file: UploadFile | None = File(None),
-    weight_skills: str = Form(""), weight_tools: str = Form(""),
-    weight_experience: str = Form(""), weight_projects: str = Form(""),
-    weight_education_certifications: str = Form(""), weight_languages: str = Form(""),
+    weight_experience: str = Form(""), weight_skills: str = Form(""),
+    weight_tools: str = Form(""), weight_education: str = Form(""),
+    weight_certifications: str = Form(""), weight_languages: str = Form(""),
 ):
     rid = recruiter_id(request)
     if not rid:
@@ -1060,14 +1080,12 @@ async def create_job(
     if status not in JOB_STATUSES or input_mode not in {"structured", "text"}:
         return HTMLResponse("Invalid job status", status_code=400)
     weight_inputs = {
-        "skills": weight_skills, "tools": weight_tools, "experience": weight_experience,
-        "projects": weight_projects, "education_certifications": weight_education_certifications,
+        "experience": weight_experience, "skills": weight_skills, "tools": weight_tools,
+        "education": weight_education, "certifications": weight_certifications,
         "languages": weight_languages,
     }
-    try:
-        weights = parse_weight_percentages(weight_inputs) if any(str(value).strip() for value in weight_inputs.values()) else dict(DEFAULT_WEIGHTS)
-    except ValueError as exc:
-        return HTMLResponse(f"Invalid job weights: {exc}", status_code=400)
+    has_custom_weights = any(str(value).strip() for value in weight_inputs.values())
+    weights = dict(DEFAULT_WEIGHTS)
     try:
         open_at = local_datetime_iso(open_at)
         close_at = local_datetime_iso(close_at)
@@ -1116,15 +1134,20 @@ async def create_job(
     validation_error = None
     try:
         if input_mode == "structured":
-            normalized = normalized_jd_preview(title, fields, "", source_type, weights)
+            normalized = normalized_jd_preview(title, fields, "", source_type)
         elif source_type == "json":
             normalized = normalize_jd_json(json.loads(raw_text))
         else:
-            normalized = normalize_jd_text(raw_text, weights=weights)
+            normalized = normalize_jd_text(raw_text)
     except (JDParserBlocked, JDValidationError, ValueError, KeyError, OSError) as exc:
         validation_status = "blocked"
         validation_error = str(exc)
     if normalized:
+        active = active_criteria(normalized.get("requirements"))
+        try:
+            weights = parse_weight_percentages(weight_inputs, active) if has_custom_weights else dict(DEFAULT_WEIGHTS)
+        except ValueError as exc:
+            return HTMLResponse(f"Invalid job weights: {exc}", status_code=400)
         normalized["weights"] = weights
     if normalized:
         title = title.strip() or str(normalized["job_profile"]["title"])
@@ -1299,9 +1322,9 @@ async def edit_job(
     certifications: str = Form(""), languages: str = Form(""), jd_text: str = Form(""),
     open_at: str = Form(""), close_at: str = Form(""), max_submissions: str = Form(""),
     confirm_jd: str = Form(""),
-    weight_skills: str = Form(""), weight_tools: str = Form(""),
-    weight_experience: str = Form(""), weight_projects: str = Form(""),
-    weight_education_certifications: str = Form(""), weight_languages: str = Form(""),
+    weight_experience: str = Form(""), weight_skills: str = Form(""),
+    weight_tools: str = Form(""), weight_education: str = Form(""),
+    weight_certifications: str = Form(""), weight_languages: str = Form(""),
     version: int | None = Form(None),
 ):
     rid = recruiter_id(request)
@@ -1314,35 +1337,41 @@ async def edit_job(
     version = version or int(job["version"] or 1)
     jd = parse_json(job["jd_input"], {})
     weight_inputs = {
-        "skills": weight_skills, "tools": weight_tools, "experience": weight_experience,
-        "projects": weight_projects, "education_certifications": weight_education_certifications,
+        "experience": weight_experience, "skills": weight_skills, "tools": weight_tools,
+        "education": weight_education, "certifications": weight_certifications,
         "languages": weight_languages,
     }
+    current_normalized = jd.get("normalized") if isinstance(jd.get("normalized"), dict) else {}
+    current_active = active_criteria(current_normalized.get("requirements")) if isinstance(current_normalized, dict) else []
+    has_custom_weights = any(str(value).strip() for value in weight_inputs.values())
     try:
         start = local_datetime_iso(open_at)
         end = local_datetime_iso(close_at)
         limit = int(max_submissions) if max_submissions else None
         if limit is not None and not 1 <= limit <= MAX_SUBMISSIONS_PER_JOB:
             raise ValueError("Invalid limits")
-        if any(str(value).strip() for value in weight_inputs.values()):
-            weights = parse_weight_percentages(weight_inputs)
+        if has_custom_weights:
+            weights = parse_weight_percentages(weight_inputs, current_active)
         else:
-            normalized = jd.get("normalized") if isinstance(jd.get("normalized"), dict) else {}
-            existing_weights = normalized.get("weights") if isinstance(normalized, dict) else None
-            weights = existing_weights if isinstance(existing_weights, dict) else dict(DEFAULT_WEIGHTS)
+            weights = dict(DEFAULT_WEIGHTS)
     except ValueError as exc:
         return HTMLResponse(f"Invalid job settings: {exc}", status_code=400)
     fields = {"role": role.strip(), "skills": [x.strip() for x in skills.split(",") if x.strip()], "tools": [x.strip() for x in tools.split(",") if x.strip()], "min_years_experience": min_years_experience or None, "education": [x.strip() for x in education.split(",") if x.strip()], "certifications": [x.strip() for x in certifications.split(",") if x.strip()], "languages": [x.strip() for x in languages.split(",") if x.strip()]}
     jd_confirmed = int(job["jd_confirmed"] or 0)
     if jd.get("source_type") == "structured":
-        jd.update(fields=fields, normalized=normalized_jd_preview(title, fields, "", "structured"), validation_status="valid", validation_error=None)
+        normalized = normalized_jd_preview(title, fields, "", "structured")
+        if not has_custom_weights:
+            weights = dict(DEFAULT_WEIGHTS)
+        jd.update(fields=fields, normalized=normalized, validation_status="valid", validation_error=None)
         jd_confirmed = 1
     elif jd_text.strip() and jd_text.strip() != jd.get("raw_text"):
         jd["raw_text"] = jd_text.strip()
         jd_confirmed = 0
         try:
             normalized = (normalize_jd_json(json.loads(jd_text.strip())) if jd.get("source_type") == "json"
-                          else normalize_jd_text(jd_text.strip(), weights=DEFAULT_WEIGHTS))
+                          else normalize_jd_text(jd_text.strip()))
+            if not has_custom_weights:
+                weights = dict(DEFAULT_WEIGHTS)
             jd.update(normalized=normalized, validation_status="valid", validation_error=None)
         except (JDParserBlocked, JDValidationError, ValueError, KeyError, OSError) as exc:
             jd.update(normalized=None, validation_status="blocked", validation_error=str(exc))
@@ -1400,12 +1429,15 @@ def retry_jd(request: Request, job_id: str):
 PHONE_REGEX = re.compile(
     r"^(?:(?:\+?84|0|\(\+?84\))[\s.-]?[235789](?:[\s.-]?\d){8,9}|\+?[1-9](?:[\s.-]?\d){8,14})$"
 )
+EMAIL_REGEX = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 SUBMIT_ERROR_MESSAGES = {
     "sub_err_consent": "Consent is required",
     "sub_err_gemini": "Gemini consent is required: only the CV text after PII anonymization is sent for extraction.",
     "sub_err_contact": "Name, valid email and phone are required",
+    "sub_err_email": "Valid email address is required",
     "sub_err_phone": "Valid phone number is required",
+    "sub_err_file_count": "Submit exactly one CV file at a time",
     "sub_err_format": "Only PDF and DOCX are accepted",
     "sub_err_size": "File exceeds 10MB",
     "sub_err_signature": "File content does not match its extension",
@@ -1485,8 +1517,6 @@ async def submit_cv(
     request: Request,
     background_tasks: BackgroundTasks,
     consent: str = Form(...),
-    gemini_consent: str = Form(""),
-    contact_consent: str = Form(""),
     contact_name: str = Form(""),
     contact_email: str = Form(""),
     contact_phone: str = Form(""),
@@ -1494,13 +1524,14 @@ async def submit_cv(
 ):
     if consent != "on":
         return _submit_error_response(request, "sub_err_consent", 400, job_id=job_id)
-    if gemini_consent != "on":
-        return _submit_error_response(request, "sub_err_gemini", 400, job_id=job_id)
+    # The single application consent covers anonymized extraction and recruiter contact.
     contact_name = contact_name.strip()
     contact_email = contact_email.strip().lower()
     contact_phone = contact_phone.strip()
-    if not contact_name or not contact_email or not contact_phone or "@" not in contact_email:
+    if not contact_name or not contact_email or not contact_phone:
         return _submit_error_response(request, "sub_err_contact", 400, job_id=job_id)
+    if not EMAIL_REGEX.fullmatch(contact_email):
+        return _submit_error_response(request, "sub_err_email", 400, job_id=job_id)
     if not PHONE_REGEX.match(contact_phone):
         return _submit_error_response(request, "sub_err_phone", 400, job_id=job_id)
 
@@ -1600,7 +1631,7 @@ async def submit_cv(
             contact_json = encrypt_contact({"name": contact_name, "email": contact_email, "phone": contact_phone})
             conn.execute(
                 "insert into submissions (id,job_id,filename,path,status,file_sha256,email_hash,contact_json,contact_consent,gemini_consent,jd_version_id,possible_duplicate,created_at,updated_at) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                (sid, job_id, orig_filename or stored.name, stored_ref, "RECEIVED", file_hash, email_hash, contact_json, 1 if contact_consent == "on" else 0, 1, f"{job_id}:v{int(job['jd_version'] or 1)}", possible_duplicate, created, created),
+                (sid, job_id, orig_filename or stored.name, stored_ref, "RECEIVED", file_hash, email_hash, contact_json, 1, 1, f"{job_id}:v{int(job['jd_version'] or 1)}", possible_duplicate, created, created),
             )
             raw_token = secrets.token_urlsafe(32)
             conn.execute("insert into candidate_access_tokens (token_hash,submission_id,expires_at,created_at) values (?,?,?,?)", (token_hash(raw_token), sid, (datetime.now(timezone.utc) + timedelta(days=30)).isoformat(), created))
@@ -1644,16 +1675,47 @@ def candidate_detail(request: Request, submission_id: str):
     score = parse_json(row["score_json"], {})
     extracted = parse_json(row["extracted_json"], {})
     matched_cv_values = set()
+    matched_jd_values = set()
+    unmatched_jd_values = set()
+    matched_language_evidence: list[dict[str, object]] = []
     if isinstance(score, dict):
         for requirement in score.get("requirement_results", []):
-            if not isinstance(requirement, dict) or requirement.get("status") != "matched":
+            if not isinstance(requirement, dict):
+                continue
+            status = requirement.get("status")
+            if status not in {"matched", "not_matched", "not_evidenced"}:
+                continue
+            jd_values = matched_jd_values if status == "matched" else unmatched_jd_values
+            requirement_value = requirement.get("requirement")
+            if requirement_value is not None:
+                jd_values.add(str(requirement_value).strip().casefold())
+            for alternative in requirement.get("matched_alternatives", []) or []:
+                if alternative is not None:
+                    jd_values.add(str(alternative).strip().casefold())
+            if status != "matched":
                 continue
             for evidence in requirement.get("evidence", []):
                 if isinstance(evidence, dict):
                     value = evidence.get("value")
                     if value is not None:
                         matched_cv_values.add(str(value).strip().casefold())
-    jd_version = conn.execute("select source_json, normalized_json from jd_versions where id=?", (row["jd_version_id"],)).fetchone()
+                        if requirement.get("criterion") == "languages":
+                            matched_language_evidence.append({
+                                "value": str(value).strip(),
+                                "cefr": evidence.get("cefr"),
+                                "proficiency": evidence.get("proficiency"),
+                                "test_type": evidence.get("test_type"),
+                                "score": evidence.get("score"),
+                            })
+    jd_version = conn.execute("select source_json, normalized_json from jd_versions where id=?", (row["jd_version_id"],)).fetchone() if row["jd_version_id"] else None
+    if not jd_version and "job_id" in row.keys() and row["job_id"]:
+        jd_version = conn.execute(
+            "select source_json, normalized_json from jd_versions where job_id=? and created_at<=? order by version desc limit 1",
+            (row["job_id"], row["created_at"] or now_iso()),
+        ).fetchone() or conn.execute(
+            "select source_json, normalized_json from jd_versions where job_id=? order by version asc limit 1",
+            (row["job_id"],),
+        ).fetchone()
     source_snapshot = parse_json(jd_version["source_json"], {}) if jd_version and jd_version["source_json"] else {}
     normalized_jd = parse_json(jd_version["normalized_json"], None) if jd_version and jd_version["normalized_json"] else None
     if isinstance(source_snapshot, dict) and isinstance(source_snapshot.get("jd_input"), dict):
@@ -1663,12 +1725,22 @@ def candidate_detail(request: Request, submission_id: str):
             str(source_snapshot.get("description") or ""),
         )
         jd_source["is_version_snapshot"] = True
+    elif jd_version and source_snapshot:
+        jd_source = jd_source_for_display(
+            source_snapshot,
+            str(source_snapshot.get("title") or ""),
+            str(source_snapshot.get("description") or ""),
+        )
+        jd_source["is_version_snapshot"] = True
     else:
         jd_input_obj = parse_json(row["jd_input"], {})
         jd_source = jd_source_for_display(jd_input_obj, str(row["title"] or ""), str(row["job_description"] or ""))
-        jd_source["is_version_snapshot"] = False
+        jd_source["is_version_snapshot"] = bool(jd_version)
         if not normalized_jd and isinstance(jd_input_obj, dict):
             normalized_jd = jd_input_obj.get("normalized")
+
+    displayed_jd = jd_for_display(normalized_jd) if normalized_jd else {}
+    candidate_jd = displayed_jd.get("normalized") if isinstance(displayed_jd, dict) else None
 
     normalized_jd_pretty = (
         json.dumps(normalized_jd, ensure_ascii=False, indent=2)
@@ -1685,7 +1757,45 @@ def candidate_detail(request: Request, submission_id: str):
         if isinstance(extracted, (dict, list))
         else (row["extracted_json"] or "")
     )
-    return templates.TemplateResponse(request=request, name="candidate.html", context={"candidate": cand_dict, "rank": rank, "total": total, "score": score if isinstance(score, dict) else {}, "extracted": extraction_summary(extracted), "extracted_raw": extracted if isinstance(extracted, dict) else {}, "normalized_jd": normalized_jd, "normalized_jd_pretty": normalized_jd_pretty, "matched_cv_values": matched_cv_values, "jd_source": jd_source, "reviews": reviews, "contact": contact if revealed and isinstance(contact, dict) else None, "revealed": revealed})
+    extracted_summary = extraction_summary(extracted)
+    comparison_summary = {"position": "unknown", "experience": "unknown", "experience_reason": None}
+    job_profile = candidate_jd.get("job_profile", {}) if isinstance(candidate_jd, dict) else {}
+    jd_position = job_profile.get("role") or job_profile.get("title") if isinstance(job_profile, dict) else None
+    cv_position = extracted_summary.get("target_role")
+    if isinstance(cv_position, str) and cv_position.strip() and isinstance(jd_position, str) and jd_position.strip():
+        ignored_role_tokens = {"junior", "middle", "mid", "senior", "lead", "intern"}
+        cv_role_tokens = set(re.findall(r"[a-z0-9]+", cv_position.casefold())) - ignored_role_tokens
+        jd_role_tokens = set(re.findall(r"[a-z0-9]+", jd_position.casefold())) - ignored_role_tokens
+        if cv_role_tokens and jd_role_tokens:
+            comparison_summary["position"] = "matched" if cv_role_tokens & jd_role_tokens else "unmatched"
+    experience_statuses = [
+        item.get("status")
+        for item in score.get("requirement_results", []) if isinstance(item, dict) and item.get("criterion") == "experience"
+    ] if isinstance(score, dict) else []
+    if comparison_summary["position"] == "matched" and experience_statuses:
+        comparison_summary["experience"] = "matched" if all(status == "matched" for status in experience_statuses) else "unmatched"
+    elif comparison_summary["position"] == "unmatched":
+        comparison_summary["experience_reason"] = "position_mismatch"
+    language_evidence: list[dict[str, object]] = []
+    displayed_languages: set[str] = set()
+    for label in extracted_summary.get("languages", []):
+        if not isinstance(label, str) or not label.strip():
+            continue
+        value = label.split(" · ", 1)[0].strip()
+        displayed_languages.add(value.casefold())
+        language_evidence.append({"label": label, "matched": value.casefold() in matched_cv_values})
+    for evidence in matched_language_evidence:
+        value = str(evidence["value"] or "").strip()
+        if not value or value.casefold() in displayed_languages:
+            continue
+        details = [
+            str(evidence[key]).strip()
+            for key in ("cefr", "proficiency", "test_type", "score")
+            if evidence.get(key) not in (None, "")
+        ]
+        language_evidence.append({"label": " · ".join([value, *details]), "matched": True})
+        displayed_languages.add(value.casefold())
+    return templates.TemplateResponse(request=request, name="candidate.html", context={"candidate": cand_dict, "rank": rank, "total": total, "score": score if isinstance(score, dict) else {}, "extracted": extracted_summary, "extracted_raw": extracted if isinstance(extracted, dict) else {}, "language_evidence": language_evidence, "comparison_summary": comparison_summary, "candidate_jd": candidate_jd, "normalized_jd": normalized_jd, "normalized_jd_pretty": normalized_jd_pretty, "matched_cv_values": matched_cv_values, "matched_jd_values": sorted(matched_jd_values), "unmatched_jd_values": sorted(unmatched_jd_values), "jd_source": jd_source, "reviews": reviews, "contact": contact if revealed and isinstance(contact, dict) else None, "revealed": revealed})
 
 
 @app.get("/candidates/{submission_id}/progress")
@@ -1961,7 +2071,7 @@ def update_trust(request: Request, submission_id: str, field: str = Form(...), v
     row = conn.execute("select score_json from submissions where id=?", (submission_id,)).fetchone()
     score = parse_json(row["score_json"], {}) if row else {}
     if isinstance(score, dict) and isinstance(score.get("criteria"), dict):
-        criterion = next((key for key in ("skills", "tools", "experience", "projects", "education_certifications", "languages") if field.casefold().startswith(key)), None)
+        criterion = next((key for key in WEIGHT_CRITERIA if field.casefold().startswith(key)), None)
         if criterion:
             overrides = dict(score.get("confidence_overrides") or {})
             overrides[criterion] = float(confidence)
@@ -1989,11 +2099,11 @@ def update_trust(request: Request, submission_id: str, field: str = Form(...), v
 def update_candidate_weights(
     request: Request,
     submission_id: str,
+    weight_experience: str = Form(""),
     weight_skills: str = Form(""),
     weight_tools: str = Form(""),
-    weight_experience: str = Form(""),
-    weight_projects: str = Form(""),
-    weight_education_certifications: str = Form(""),
+    weight_education: str = Form(""),
+    weight_certifications: str = Form(""),
     weight_languages: str = Form(""),
     reset_weights: str = Form(""),
 ):
@@ -2011,6 +2121,7 @@ def update_candidate_weights(
     score = parse_json(row["score_json"], {})
     if not isinstance(score, dict) or not isinstance(score.get("axis_scores"), dict):
         return HTMLResponse("Chưa có điểm để điều chỉnh tỷ trọng", status_code=409)
+    active = [key for key in WEIGHT_CRITERIA if isinstance(score["axis_scores"].get(key), (int, float))]
     fallback = dict(DEFAULT_WEIGHTS)
     jd_weights = score.get("jd_weights") or score.get("weights") or fallback
     if not isinstance(jd_weights, dict) or set(jd_weights) != set(WEIGHT_CRITERIA):
@@ -2027,10 +2138,10 @@ def update_candidate_weights(
     else:
         try:
             candidate_weights = parse_weight_percentages({
-                "skills": weight_skills, "tools": weight_tools, "experience": weight_experience,
-                "projects": weight_projects, "education_certifications": weight_education_certifications,
+                "experience": weight_experience, "skills": weight_skills, "tools": weight_tools,
+                "education": weight_education, "certifications": weight_certifications,
                 "languages": weight_languages,
-            })
+            }, active)
         except ValueError as exc:
             return HTMLResponse(str(exc), status_code=400)
         result = recompute_score_with_weights(score, candidate_weights)
@@ -2178,15 +2289,22 @@ async def api_submit_application(
     request: Request,
     background_tasks: BackgroundTasks,
     consent: str = Form(""),
-    gemini_consent: str = Form(""),
-    contact_consent: str = Form(""),
     contact_name: str = Form(""),
     contact_email: str = Form(""),
     contact_phone: str = Form(""),
     files: list[UploadFile] = File(...),
 ):
     accept = request.headers.get("accept", "")
-    res = await submit_cv(job_id, request, background_tasks, consent, gemini_consent, contact_consent, contact_name, contact_email, contact_phone, files)
+    res = await submit_cv(
+        job_id,
+        request,
+        background_tasks,
+        consent=consent,
+        contact_name=contact_name,
+        contact_email=contact_email,
+        contact_phone=contact_phone,
+        files=files,
+    )
     if isinstance(res, HTMLResponse) and res.status_code >= 400:
         message = getattr(res, "_error_text", None) or res.body.decode("utf-8")
         return JSONResponse({"error": message}, status_code=res.status_code)
@@ -2206,9 +2324,9 @@ async def api_recruiter_create_job(
     status: str = Form("draft"), open_at: str = Form(""), close_at: str = Form(""),
     max_submissions: str = Form(""),
     confirm_jd: str = Form(""), jd_file: UploadFile | None = File(None),
-    weight_skills: str = Form(""), weight_tools: str = Form(""),
-    weight_experience: str = Form(""), weight_projects: str = Form(""),
-    weight_education_certifications: str = Form(""), weight_languages: str = Form(""),
+    weight_experience: str = Form(""), weight_skills: str = Form(""),
+    weight_tools: str = Form(""), weight_education: str = Form(""),
+    weight_certifications: str = Form(""), weight_languages: str = Form(""),
 ):
     rid = recruiter_id(request)
     if not rid:
@@ -2218,10 +2336,9 @@ async def api_recruiter_create_job(
         education, certifications, languages, input_mode, jd_text, status, open_at,
         close_at, max_submissions,
         confirm_jd, jd_file,
-        weight_skills=weight_skills, weight_tools=weight_tools,
-        weight_experience=weight_experience, weight_projects=weight_projects,
-        weight_education_certifications=weight_education_certifications,
-        weight_languages=weight_languages,
+        weight_experience=weight_experience, weight_skills=weight_skills,
+        weight_tools=weight_tools, weight_education=weight_education,
+        weight_certifications=weight_certifications, weight_languages=weight_languages,
     )
     if isinstance(res, RedirectResponse):
         jid = res.headers["location"].rsplit("/", 1)[-1]
@@ -2242,9 +2359,9 @@ async def api_recruiter_edit_job(
     certifications: str = Form(""), languages: str = Form(""), jd_text: str = Form(""),
     open_at: str = Form(""), close_at: str = Form(""), max_submissions: str = Form(""),
     confirm_jd: str = Form(""),
-    weight_skills: str = Form(""), weight_tools: str = Form(""),
-    weight_experience: str = Form(""), weight_projects: str = Form(""),
-    weight_education_certifications: str = Form(""), weight_languages: str = Form(""),
+    weight_experience: str = Form(""), weight_skills: str = Form(""),
+    weight_tools: str = Form(""), weight_education: str = Form(""),
+    weight_certifications: str = Form(""), weight_languages: str = Form(""),
     version: int = Form(...),
 ):
     rid = recruiter_id(request)
@@ -2256,10 +2373,10 @@ async def api_recruiter_edit_job(
         education=education, certifications=certifications, languages=languages,
         jd_text=jd_text, open_at=open_at, close_at=close_at, max_submissions=max_submissions,
         confirm_jd=confirm_jd,
-        weight_skills=weight_skills, weight_tools=weight_tools,
-        weight_experience=weight_experience, weight_projects=weight_projects,
-        weight_education_certifications=weight_education_certifications,
-        weight_languages=weight_languages, version=version,
+        weight_experience=weight_experience, weight_skills=weight_skills,
+        weight_tools=weight_tools, weight_education=weight_education,
+        weight_certifications=weight_certifications, weight_languages=weight_languages,
+        version=version,
     )
     if isinstance(res, HTMLResponse) and res.status_code == 409:
         return JSONResponse({"error": "CONFLICT", "message": "JD version outdated"}, status_code=409)

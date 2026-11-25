@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title data-i18n="title_apply">Ứng tuyển: {{ job.title }} · CV Anonymizer</title>
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v=1">
-  <link rel="stylesheet" href="/static/styles.css?v=buttons-indigo-20261118">
+  <link rel="stylesheet" href="/static/styles.css?v=jd-chip-indigo-20261124">
   <style>
     .req-section {
       display: flex;
@@ -48,17 +48,17 @@
       padding: 4px 10px;
       font-size: 12.5px;
       font-weight: 600;
-      color: #1d4ed8;
-      background: #eff6ff;
-      border: 1px solid #bfdbfe;
+      color: #4338ca;
+      background: #eef2ff;
+      border: 1px solid #c7d2fe;
       border-radius: 999px;
       line-height: 1.45;
       overflow-wrap: anywhere;
     }
     .req-tag-nice {
-      color: #1d4ed8;
-      background: #eff6ff;
-      border: 1px solid #bfdbfe;
+      color: #4338ca;
+      background: #eef2ff;
+      border: 1px solid #c7d2fe;
     }
     .req-experience-card {
       display: flex;
@@ -67,16 +67,16 @@
       gap: 4px;
       width: min(100%, 420px);
       padding: 9px 12px;
-      border: 1px solid #bfdbfe;
+      border: 1px solid #c7d2fe;
       border-radius: 12px;
-      background: #eff6ff;
-      color: #1e40af;
+      background: #eef2ff;
+      color: #4338ca;
       line-height: 1.45;
       overflow-wrap: anywhere;
     }
     .req-experience-card strong { font-size: 12.5px; }
     .req-experience-card span { font-size: 12px; }
-    .req-experience-card-nice { border-color: #bfdbfe; background: #eff6ff; color: #1e40af; }
+    .req-experience-card-nice { border-color: #c7d2fe; background: #eef2ff; color: #4338ca; }
     .req-priority-meta {
       display: flex;
       align-items: center;
@@ -109,8 +109,8 @@
 
         <div class="card job-config apply-config" style="margin:0 0 24px">
           <div>
-            <strong data-i18n="apply_meta_role">Vị trí chuyên môn</strong>
-            <span>{% if jd.normalized.role or jd.fields.role %}{{ jd.normalized.role or jd.fields.role }}{% else %}<span data-i18n="apply_role_default">Chuyên viên kỹ thuật</span>{% endif %}</span>
+            <strong data-i18n="apply_meta_level">Cấp bậc</strong>
+            <span>{% if jd.profile_display.target_level %}{{ jd.profile_display.target_level }}{% else %}<span data-i18n="apply_level_unspecified">Chưa xác định</span>{% endif %}</span>
           </div>
           <div>
             <strong data-i18n="apply_meta_deadline">Hạn nộp hồ sơ</strong>
@@ -210,18 +210,7 @@
                 </div>
                 {% endif %}
 
-                {% if jd.normalized and jd.normalized.must_have.project_domains %}
-                <div class="req-group">
-                  <div class="req-group-title" data-i18n="apply_group_proj">Lĩnh vực & Dự án</div>
-                  <div class="req-tags">
-                    {% for item in jd.normalized.must_have.project_domains %}
-                    <span class="req-tag">{{ item }}</span>
-                    {% endfor %}
-                  </div>
-                </div>
-                {% endif %}
-
-                {% if not (jd.normalized and (jd.normalized.must_have.experience_requirements or jd.normalized.must_have.skills or jd.normalized.must_have.tools or jd.normalized.must_have.education or jd.normalized.must_have.certifications or jd.normalized.must_have.languages or jd.normalized.must_have.project_domains)) %}
+                {% if not (jd.normalized and (jd.normalized.must_have.experience_requirements or jd.normalized.must_have.skills or jd.normalized.must_have.tools or jd.normalized.must_have.education or jd.normalized.must_have.certifications or jd.normalized.must_have.languages)) %}
                 <p class="muted" style="font-size:14px;margin-top:8px" data-i18n="apply_no_must">Không có yêu cầu bắt buộc cụ thể.</p>
                 {% endif %}
               </div>
@@ -300,18 +289,7 @@
                 </div>
                 {% endif %}
 
-                {% if jd.normalized and jd.normalized.nice_to_have.project_domains %}
-                <div class="req-group">
-                  <div class="req-group-title" data-i18n="apply_group_proj">Lĩnh vực & Dự án</div>
-                  <div class="req-tags">
-                    {% for item in jd.normalized.nice_to_have.project_domains %}
-                    <span class="req-tag req-tag-nice">{{ item }}</span>
-                    {% endfor %}
-                  </div>
-                </div>
-                {% endif %}
-
-                {% if not (jd.normalized and (jd.normalized.nice_to_have.experience_requirements or jd.normalized.nice_to_have.skills or jd.normalized.nice_to_have.tools or jd.normalized.nice_to_have.education or jd.normalized.nice_to_have.certifications or jd.normalized.nice_to_have.languages or jd.normalized.nice_to_have.project_domains)) %}
+                {% if not (jd.normalized and (jd.normalized.nice_to_have.experience_requirements or jd.normalized.nice_to_have.skills or jd.normalized.nice_to_have.tools or jd.normalized.nice_to_have.education or jd.normalized.nice_to_have.certifications or jd.normalized.nice_to_have.languages)) %}
                 <p class="muted" style="font-size:14px;margin-top:8px" data-i18n="apply_no_nice">Không có yêu cầu phụ thêm.</p>
                 {% endif %}
               </div>
@@ -350,21 +328,20 @@
       <div class="apply-sidebar">
         <div class="card form-card" style="padding:30px">
           <h2 style="font-size:22px;margin-bottom:6px" data-i18n="apply_form_title">Nộp hồ sơ ứng tuyển</h2>
-          <p class="muted" style="margin-bottom:20px" data-i18n="apply_form_desc">Định dạng hỗ trợ: <strong>PDF</strong> hoặc <strong>DOCX</strong> (Tối đa 10MB/file).</p>
 
           <form method="post" enctype="multipart/form-data" action="/submit/{{ job.id }}" id="apply-form">
             <div class="split">
               <div class="field"><label for="contact-name" data-i18n="apply_contact_name">Họ và tên</label><input id="contact-name" name="contact_name" maxlength="200" required></div>
               <div class="field"><label for="contact-phone" data-i18n="apply_contact_phone">Số điện thoại</label><input id="contact-phone" name="contact_phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="25" placeholder="0912 345 678" data-i18n-placeholder="apply_phone_placeholder" pattern="(?:\+?84|0|\(\+?84\))[\s.-]?[235789](?:[\s.-]?[0-9]){8,9}|\+?[1-9](?:[\s.-]?[0-9]){8,14}" title="Số điện thoại hợp lệ (ví dụ: 0912 345 678 hoặc +84 912 345 678)" data-i18n-title="apply_phone_title" required></div>
             </div>
-            <div class="field"><label for="contact-email" data-i18n="apply_contact_email">Email</label><input id="contact-email" name="contact_email" type="email" maxlength="320" required></div>
+            <div class="field"><label for="contact-email" data-i18n="apply_contact_email">Email</label><input id="contact-email" name="contact_email" type="email" inputmode="email" autocomplete="email" maxlength="320" placeholder="name@example.com" data-i18n-placeholder="apply_email_placeholder" title="Email hợp lệ, ví dụ: name@example.com" data-i18n-title="apply_email_title" required></div>
             <!-- VÙNG KÉO THẢ FILE (DRAG & DROP) -->
             <div class="dropzone" id="drop-zone" role="button" tabindex="0" aria-controls="file-input" aria-describedby="apply-file-help">
               <div class="dropzone-title" data-i18n="apply_drop_title">Kéo & thả CV vào đây</div>
               <div class="dropzone-hint" id="apply-file-help" data-i18n="apply_drop_hint">hoặc <span style="color:#4f46e5;font-weight:700">bấm để chọn file từ máy</span></div>
-              <input type="file" name="files" id="file-input" multiple accept=".pdf,.docx" style="display:none">
+              <input type="file" name="files" id="file-input" accept=".pdf,.docx" style="display:none">
             </div>
-            <p class="dropzone-required" id="file-required-hint" style="margin-top:8px;font-size:12.5px" data-i18n="apply_file_required">Cần ít nhất 1 file CV (PDF hoặc DOCX, tối đa 10MB).</p>
+            <p class="dropzone-required" id="file-required-hint" style="margin-top:8px;font-size:12.5px" data-i18n="apply_file_required">Cần 1 file CV (PDF hoặc DOCX, tối đa 10MB).</p>
 
             <!-- DANH SÁCH FILE ĐÃ CHỌN -->
             <div id="file-list" class="file-list" style="display:none"></div>
@@ -372,26 +349,15 @@
             <!-- CẢNH BÁO LỖI CLIENT-SIDE -->
             <div id="upload-error" class="notice" role="alert" aria-live="assertive" style="display:none;background:#fef2f2;border-color:#fecaca;color:#991b1b;margin:10px 0"></div>
 
-            <label class="check" style="margin:20px 0 24px">
+            <label class="check" style="margin:20px 0 8px">
               <input type="checkbox" name="consent" id="consent-check" required>
               <span style="font-size:13px;line-height:1.5" data-i18n="apply_consent_text">
-                Tôi xác nhận nộp CV này và đồng ý cho hệ thống xử lý ẩn danh dữ liệu phục vụ tuyển dụng công bằng.
+                Tôi xác nhận CV là của tôi và đồng ý để hệ thống xử lý dữ liệu phục vụ tuyển dụng. CV được ẩn danh trước khi đánh giá tự động; nhà tuyển dụng có thể xem thông tin liên hệ để liên lạc về vị trí này.
               </span>
             </label>
-
-            <label class="check" style="margin:0 0 24px">
-              <input type="checkbox" name="gemini_consent" id="gemini-consent-check" required>
-              <span style="font-size:13px;line-height:1.5" data-i18n="apply_gemini_consent">
-                Tôi đồng ý cho hệ thống gửi nội dung CV đã ẩn danh tới Google Gemini để trích xuất và đánh giá theo JD.
-              </span>
-            </label>
-
-            <label class="check" style="margin:0 0 24px">
-              <input type="checkbox" name="contact_consent" id="contact-consent-check">
-              <span style="font-size:13px;line-height:1.5" data-i18n="apply_contact_consent">
-                Tôi đồng ý cho nhà tuyển dụng xem tên, email và số điện thoại nếu hồ sơ được chọn vào vòng liên hệ.
-              </span>
-            </label>
+            <p class="muted" style="margin:0 0 24px;padding-left:28px;font-size:12.5px">
+              <a href="#privacy-policy" data-i18n="apply_privacy_link">Xem chính sách xử lý dữ liệu</a>
+            </p>
 
             <button class="btn primary full" id="submit-btn" style="padding:14px;font-size:15px" data-i18n="apply_btn_submit">
               Gửi hồ sơ an toàn
@@ -400,9 +366,9 @@
         </div>
 
         <!-- CAM KẾT BẢO VỆ QUYỀN RIÊNG TƯ ĐẶT NGAY DƯỚI FORM -->
-        <div class="notice" style="background:#eff6ff;border-color:#bfdbfe;color:#1e40af;margin-top:16px;font-size:13px;line-height:1.6">
+        <div class="notice" id="privacy-policy" style="background:#eff6ff;border-color:#bfdbfe;color:#1e40af;margin-top:16px;font-size:13px;line-height:1.6">
           <strong data-i18n="apply_privacy_title">Cam kết bảo vệ quyền riêng tư:</strong>
-          <span data-i18n="apply_privacy_desc">CV của bạn sẽ được ẩn danh trước khi đánh giá. Nhà tuyển dụng chỉ đánh giá dựa trên kỹ năng, kinh nghiệm và năng lực thực tế.</span>
+          <span data-i18n="apply_privacy_desc">CV của bạn sẽ được ẩn danh trước khi đánh giá. Chỉ nội dung CV đã ẩn danh được gửi tới Google Gemini để trích xuất thông tin theo JD; PDF gốc và thông tin liên hệ không được gửi. Nhà tuyển dụng chỉ đánh giá dựa trên kỹ năng, kinh nghiệm và năng lực thực tế.</span>
         </div>
       </div>
     </div>
@@ -450,7 +416,13 @@
     });
 
     dropZone.addEventListener('drop', (e) => {
-      if (e.dataTransfer.files.length > 0) {
+      if (e.dataTransfer.files.length > 1) {
+        showError(typeof getCurrentLang === 'function' && getCurrentLang() === 'en'
+          ? 'Please submit one CV file at a time.'
+          : 'Vui lòng nộp một file CV cho mỗi lần gửi.');
+        return;
+      }
+      if (e.dataTransfer.files.length === 1) {
         fileInput.files = e.dataTransfer.files;
         renderFiles();
       }
@@ -466,6 +438,7 @@
       if (files.length === 0) {
         fileList.style.display = 'none';
         fileList.innerHTML = '';
+        submitBtn.disabled = false;
         return;
       }
 
@@ -497,7 +470,18 @@
         size.className = 'file-item-size';
         size.textContent = `${sizeKb} KB`;
         nameWrap.append(name);
-        item.append(nameWrap, size);
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.className = 'btn light';
+        remove.style.padding = '6px 10px';
+        remove.style.fontSize = '12px';
+        remove.textContent = isEn ? 'Remove' : 'Xóa file';
+        remove.setAttribute('aria-label', isEn ? `Remove ${file.name}` : `Xóa ${file.name}`);
+        remove.addEventListener('click', () => {
+          fileInput.value = '';
+          renderFiles();
+        });
+        item.append(nameWrap, size, remove);
         fileList.appendChild(item);
       });
 

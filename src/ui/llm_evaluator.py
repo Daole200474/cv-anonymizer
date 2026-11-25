@@ -30,11 +30,11 @@ from src.common.key_rotator import KeyRotator, get_global_rotator
 
 
 CORE_CRITERIA = (
+    "experience",
     "skills",
     "tools",
-    "experience",
-    "projects",
-    "education_certifications",
+    "education",
+    "certifications",
     "languages",
 )
 
@@ -61,7 +61,6 @@ Nhiệm vụ của bạn là đối chiếu thông tin giữa:
      + Ngoại ngữ: Chỉ đánh giá IELTS/TOEIC khi CV ghi rõ loại kỳ thi và điểm số; cận trên của band không phải điểm trần.
 
 Lưu ý nghiệp vụ đặc thù:
-- Tiêu chí 'projects' đối chiếu các requirement có criterion=projects với `projects[]` của CV.
 - Chỉ đánh giá dựa trên bằng chứng kỹ thuật có trong CV, không suy đoán dữ liệu thiếu.
 - Bỏ qua các thông tin mềm không có bằng chứng kỹ thuật.
 - candidate_level chỉ là estimated_level tham khảo, không phải quyết định tuyển dụng hoặc xác nhận cấp bậc nội bộ.
@@ -84,11 +83,11 @@ BẮT BUỘC: Chỉ trả về một đối tượng JSON duy nhất theo đúng
   "overall_fit_percent": 82.5,
   "level_fit_percent": 90.0,
   "axis_scores": {
+    "experience": 80.0,
     "skills": 85.0,
     "tools": 80.0,
-    "experience": 80.0,
-    "projects": 85.0,
-    "education_certifications": 90.0,
+    "education": 90.0,
+    "certifications": 85.0,
     "languages": 75.0
   },
   "evidence": [
@@ -497,11 +496,11 @@ def _build_user_prompt(
         "requirements": jd_data.get("requirements", []),
         "responsibilities": jd_data.get("responsibilities", []),
         "weights": jd_data.get("weights", {
+            "experience": 0.2,
             "skills": 0.3,
             "tools": 0.25,
-            "experience": 0.2,
-            "projects": 0.1,
-            "education_certifications": 0.1,
+            "education": 0.1,
+            "certifications": 0.1,
             "languages": 0.05,
         }),
         "scoring_policy": jd_data.get("scoring_policy", {}),
@@ -734,11 +733,11 @@ def generate_mock_assessment(
         "overall_fit_percent": fit,
         "level_fit_percent": 88.0,
         "axis_scores": {
+            "experience": 85.0,
             "skills": 85.0,
             "tools": 80.0,
-            "experience": 85.0,
-            "projects": 80.0,
-            "education_certifications": 90.0,
+            "education": 90.0,
+            "certifications": 80.0,
             "languages": 75.0,
         },
         "evidence": [
@@ -989,7 +988,6 @@ def get_available_samples(*, include_local: bool = True) -> Dict[str, Any]:
                 "education": ["Bachelor"],
                 "certifications": [],
                 "languages": ["English"],
-                "project_domains": ["Web Application", "E-commerce"],
             },
             "nice_to_have": {
                 "skills": ["Component Design", "Design Systems"],
@@ -997,7 +995,6 @@ def get_available_samples(*, include_local: bool = True) -> Dict[str, Any]:
                 "education": [],
                 "certifications": [],
                 "languages": [],
-                "project_domains": ["Design System"],
             },
             "responsibilities": [
                 "Xây dựng và tối ưu giao diện web responsive bằng React và TypeScript",
@@ -1005,11 +1002,11 @@ def get_available_samples(*, include_local: bool = True) -> Dict[str, Any]:
                 "Viết kiểm thử tự động và đảm bảo chất lượng giao diện",
             ],
             "weights": {
+                "experience": 0.2,
                 "skills": 0.3,
                 "tools": 0.25,
-                "experience": 0.2,
-                "projects": 0.1,
-                "education_certifications": 0.1,
+                "education": 0.1,
+                "certifications": 0.1,
                 "languages": 0.05,
             },
             "scoring_rules": {
@@ -1031,10 +1028,9 @@ def get_available_samples(*, include_local: bool = True) -> Dict[str, Any]:
             {"id": "tool-react", "criterion": "tools", "priority": "required", "name": "React"},
             {"id": "experience-1", "criterion": "experience", "priority": "required", "minimum_years": 1.5},
             {"id": "language-english", "criterion": "languages", "priority": "preferred", "language": "English"},
-            {"id": "project-web", "criterion": "projects", "priority": "preferred", "domain": "Web Application"},
         ],
         "responsibilities": ["Build responsive web interfaces."],
-        "weights": {"skills": 0.3, "tools": 0.25, "experience": 0.2, "projects": 0.1, "education_certifications": 0.1, "languages": 0.05},
+        "weights": {"experience": 0.2, "skills": 0.3, "tools": 0.25, "education": 0.1, "certifications": 0.1, "languages": 0.05},
         "scoring_policy": {"required_multiplier": 1.0, "preferred_multiplier": 0.5, "experience_mode": "proportional", "empty_criterion_rule": "exclude_and_renormalize", "match_mode": "case_insensitive_and_normalized"},
         "uncertain_fields": [], "source": {"type": "synthetic", "parser": "manual", "confidence": 1.0},
     }

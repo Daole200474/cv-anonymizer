@@ -2,6 +2,8 @@
 
 from .parser import (
     DEFAULT_WEIGHTS,
+    active_criteria,
+    equal_active_weights,
     GeminiJDParser,
     JDParser,
     JDParserBlocked,
@@ -15,6 +17,8 @@ from .parser import (
 
 __all__ = [
     "DEFAULT_WEIGHTS",
+    "active_criteria",
+    "equal_active_weights",
     "GeminiJDParser",
     "JDParser",
     "JDParserBlocked",

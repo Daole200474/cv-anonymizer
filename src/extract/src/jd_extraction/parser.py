@@ -18,11 +18,16 @@ from jsonschema import Draft202012Validator
 from src.common.key_rotator import KeyRotator, get_global_rotator
 
 DEFAULT_WEIGHTS = {
-    "skills": 0.30, "tools": 0.25, "experience": 0.20,
-    "projects": 0.10, "education_certifications": 0.10, "languages": 0.05,
+    "experience": 0.20,
+    "skills": 0.30,
+    "tools": 0.25,
+    "education": 0.10,
+    "certifications": 0.10,
+    "languages": 0.05,
 }
-CRITERIA = {"skills", "tools", "experience", "projects", "education", "certifications", "languages"}
-ALTERNATIVE_CRITERIA = {"skills", "tools", "experience", "projects", "education", "certifications"}
+CRITERIA = {"experience", "skills", "tools", "education", "certifications", "languages"}
+CRITERIA_ORDER = ("experience", "skills", "tools", "education", "certifications", "languages")
+ALTERNATIVE_CRITERIA = {"experience", "skills", "tools", "education", "certifications"}
 PRIORITIES = {"required", "preferred"}
 EXPERIENCE_SCOPES = {"overall", "evidence_scoped"}
 EXPERIENCE_SCOPE_ALIASES = {
@@ -46,6 +51,30 @@ TOOL_ALIASES = {
     "microsoft sql server": "SQL Server",
 }
 REVIEW_CATEGORIES = {"soft_skill", "qualitative_experience", "work_style", "domain_context"}
+
+
+def active_criteria(requirements: object) -> list[str]:
+    """Return scoreable criteria that actually occur in a normalized JD."""
+    if not isinstance(requirements, list):
+        return []
+    present = {
+        item.get("criterion")
+        for item in requirements
+        if isinstance(item, dict) and item.get("criterion") in CRITERIA
+    }
+    return [criterion for criterion in CRITERIA_ORDER if criterion in present]
+
+
+def equal_active_weights(requirements: object) -> dict[str, float]:
+    """Allocate 100% across only the criteria present in the JD."""
+    active = active_criteria(requirements)
+    if not active:
+        return dict(DEFAULT_WEIGHTS)
+    share = round(1.0 / len(active), 6)
+    weights = {criterion: (share if criterion in active else 0.0) for criterion in CRITERIA_ORDER}
+    # Assign the rounding remainder to the first active criterion.
+    weights[active[0]] = round(1.0 - sum(weights[key] for key in active[1:]), 6)
+    return weights
 _TITLE_LEVELS = {
     "junior": "Junior", "middle": "Middle", "mid": "Middle", "senior": "Senior",
     "lead": "Lead", "manager": "Manager",
@@ -68,6 +97,11 @@ _EMBEDDED_TARGET_LEVEL_RE = re.compile(
     r"\b(?:looking\s+for|hiring|seeking|position\s*(?:is|:)?|vị\s*trí)\s+"
     r"(?:a|an)?\s*(?P<level>junior|middle|mid|senior|lead|manager)\b"
     r".{0,45}\b(developer|engineer|tester|designer|analyst|manager)\b",
+    re.IGNORECASE,
+)
+_LABELED_TARGET_LEVEL_RE = re.compile(
+    r"\b(?:career\s+level|seniority|target\s+level|level|cấp\s*bậc|cấp\s*độ)\s*(?:is|:)?\s*"
+    r"(?P<level>intern|internship|fresher|junior|jr|middle|mid|senior|sr|lead|manager)\b",
     re.IGNORECASE,
 )
 _CHOICE_GROUP_RE = re.compile(
@@ -125,10 +159,6 @@ _TECHNICAL_LINE_FALLBACKS = (
     (re.compile(r"\b(?:azure\s+devops|azure\s+test\s+plans|confluence)\b.*\b(?:comparable|test\s+management|collaboration\s+tools?)\b", re.IGNORECASE), "tools", "Test Management and Collaboration Tool"),
     (re.compile(r"\b(?:non-functional\s+quality|performance|reliability|usability|accessibility|security)\b", re.IGNORECASE), "skills", "Non-functional Quality Testing"),
     (re.compile(r"\bsql\b", re.IGNORECASE), "skills", "SQL"),
-    (re.compile(r"\b(?:securities|fintech|financial\s+services|digital\s+banking)\b", re.IGNORECASE), "projects", "Financial Services Domain"),
-    (re.compile(r"(?:chứng\s*khoán|fintech|ngân\s*hàng\s*số|hệ\s*thống\s*tài\s*chính)", re.IGNORECASE), "projects", "Financial Services Domain"),
-    (re.compile(r"\b(?:ekyc|account\s+opening|order\s+status|portfolio|margin)\b", re.IGNORECASE), "projects", "Digital Financial Workflows"),
-    (re.compile(r"(?:mở\s*tài\s*khoản|ekyc|đặt\s*lệnh|trạng\s*thái\s*lệnh|danh\s*mục\s*đầu\s*tư|giao\s*dịch\s*ký\s*quỹ)", re.IGNORECASE), "projects", "Digital Financial Workflows"),
     (re.compile(r"\b(?:real[ -]?time|event[ -]?driven|multi[ -]?service|high[- ]traffic)\b", re.IGNORECASE), "skills", "Real-time and Distributed Systems"),
     (re.compile(r"(?:thời\s*gian\s*thực|nhiều\s*dịch\s*vụ|lượng\s*truy\s*cập\s*biến\s*động)", re.IGNORECASE), "skills", "Real-time and Distributed Systems"),
     (re.compile(r"\bproduction\s+incidents?\b", re.IGNORECASE), "skills", "Production Incident Analysis"),
@@ -375,8 +405,6 @@ def _requirement(raw: Any, index: int) -> dict[str, Any]:
         raise JDValidationError(f"requirement {index} needs name or alternatives")
     if criterion == "certifications" and not name and not alternatives:
         raise JDValidationError(f"requirement {index} needs name")
-    if criterion == "projects" and not (domain or name or alternatives):
-        raise JDValidationError(f"requirement {index} needs domain or name")
     if criterion == "experience" and minimum_years is None:
         raise JDValidationError(f"requirement {index} needs minimum_years")
     if experience_scope and experience_scope not in EXPERIENCE_SCOPES:
@@ -476,10 +504,26 @@ def validate_jd(payload: dict[str, Any]) -> dict[str, Any]:
         raise JDValidationError("job_profile.title is required")
     if not isinstance(payload.get("requirements"), list):
         raise JDValidationError("requirements must be an array")
-    requirements = [_requirement(item, index) for index, item in enumerate(payload["requirements"], start=1)]
+    raw_requirements = [
+        item for item in payload["requirements"]
+        if not (isinstance(item, dict) and item.get("criterion") == "projects")
+    ]
+    requirements = [_requirement(item, index) for index, item in enumerate(raw_requirements, start=1)]
     if len({item["id"] for item in requirements}) != len(requirements):
         raise JDValidationError("requirement ids must be unique")
     weights = payload.get("weights")
+    if isinstance(weights, dict) and ("education_certifications" in weights or "projects" in weights):
+        legacy = dict(weights)
+        edu_cert = float(legacy.pop("education_certifications", 0.10) or 0.10)
+        legacy.pop("projects", None)
+        if "education" not in legacy:
+            legacy["education"] = round(edu_cert / 2, 4)
+        if "certifications" not in legacy:
+            legacy["certifications"] = round(edu_cert / 2, 4)
+        total_w = sum(float(legacy.get(k, DEFAULT_WEIGHTS[k])) for k in DEFAULT_WEIGHTS)
+        weights = {k: round(float(legacy.get(k, DEFAULT_WEIGHTS[k])) / total_w, 4) for k in DEFAULT_WEIGHTS}
+        diff = round(1.0 - sum(weights.values()), 4)
+        weights["skills"] = round(weights["skills"] + diff, 4)
     if not isinstance(weights, dict) or set(weights) != set(DEFAULT_WEIGHTS):
         raise JDValidationError(f"weights must contain exactly: {', '.join(DEFAULT_WEIGHTS)}")
     normalized_weights = {key: _number(value, field=f"weight {key}") for key, value in weights.items()}
@@ -524,13 +568,15 @@ class GeminiJDParser:
             "responsibilities, review_requirements, weights, scoring_policy, uncertain_fields, source. "
             "job_profile MUST be an object with title, role and target_level. "
             "job_profile.title is REQUIRED: copy the explicit job/position title from the "
-            "source, never leave it null or empty. Use null only for unknown role or "
-            "target_level. "
-            "Each requirement has criterion (skills|tools|experience|projects|education|"
+            "source, never leave it null or empty. job_profile.role is the specialist role, "
+            "not the seniority. Set target_level only when Junior, Middle, Senior, or another "
+            "supported level is directly stated in the JD title or an explicit level field; "
+            "never infer it from years of experience. Use null for an unknown role or target_level. "
+            "Each requirement has criterion (experience|skills|tools|education|"
             "certifications|languages), priority (required|preferred), name, canonical_name, "
             "minimum_years, experience_scope, domain, language, minimum_cefr, score_type, minimum_score, degree, "
             "major, alternatives and minimum_matches. Extract only explicit requirements. Create one requirement for every "
-            "skill, tool, language, certificate and project domain. minimum_years is decimal "
+            "skill, tool, language, certificate and education degree/major. minimum_years is decimal "
             "years: explicit '2 years 5 months' equals 2 + 5/12; a decimal such as 2.5 years "
             "(or 2,5 years) means 2.5 years, not 2 years 5 months. Do not infer from a title "
             "or include salary, location, benefits, contact data or application instructions. Never create an "
@@ -1002,27 +1048,48 @@ def _level_key(value: str) -> str:
     return " ".join("".join(character for character in decomposed if not unicodedata.combining(character)).replace("/", " ").replace("-", " ").replace("_", " ").split())
 
 
-def _normalize_target_level(payload: dict[str, Any]) -> None:
-    """Normalize only known seniority labels; preserve ambiguity as review data."""
+def _explicit_target_levels(source_text: str) -> set[str]:
+    """Return seniority labels stated directly in a job title or level field."""
+    levels: set[str] = set()
+    for line in source_text.splitlines():
+        match = (
+            _TITLE_LEVEL_RE.match(line.strip())
+            or _EMBEDDED_TARGET_LEVEL_RE.search(line)
+            or _LABELED_TARGET_LEVEL_RE.search(line)
+        )
+        if not match:
+            continue
+        canonical = _TARGET_LEVEL_ALIASES.get(_level_key(match.group("level")))
+        if canonical:
+            levels.add(canonical)
+    return levels
+
+
+def _normalize_target_level(payload: dict[str, Any], source_text: str) -> None:
+    """Keep only a supported seniority label with direct JD evidence."""
     profile = payload.get("job_profile")
     if not isinstance(profile, dict):
         return
     raw_level = _text(profile.get("target_level"))
-    if not raw_level:
-        return
-    canonical = _TARGET_LEVEL_ALIASES.get(_level_key(raw_level))
-    if canonical:
+    explicit_levels = _explicit_target_levels(source_text)
+    canonical = _TARGET_LEVEL_ALIASES.get(_level_key(raw_level)) if raw_level else None
+    if canonical and canonical in explicit_levels:
         profile["target_level"] = canonical
         return
+    if not canonical and len(explicit_levels) == 1:
+        profile["target_level"] = next(iter(explicit_levels))
+        return
     profile["target_level"] = None
+    if canonical or not raw_level:
+        return
     uncertain = payload.get("uncertain_fields")
     if not isinstance(uncertain, list):
         uncertain = []
         payload["uncertain_fields"] = uncertain
     uncertain.append({
         "path": "job_profile.target_level",
-        "reason_code": "UNSUPPORTED_TARGET_LEVEL",
-        "note": "The source level is not a supported seniority label; recruiter confirmation is required.",
+        "reason_code": "TARGET_LEVEL_NOT_EXPLICIT" if canonical else "UNSUPPORTED_TARGET_LEVEL",
+        "note": "The target level is shown only when it is directly stated in the JD; recruiter confirmation is required.",
     })
 
 
@@ -1046,11 +1113,7 @@ def _flag_missing_scoreable_requirements(payload: dict[str, Any]) -> None:
 
 def _flag_conflicting_target_levels(payload: dict[str, Any], source_text: str) -> None:
     """Do not let a model choose a level when title-like source lines conflict."""
-    levels = set()
-    for line in source_text.splitlines():
-        match = _TITLE_LEVEL_RE.match(line.strip()) or _EMBEDDED_TARGET_LEVEL_RE.search(line)
-        if match:
-            levels.add(_TITLE_LEVELS[match.group("level").casefold()])
+    levels = _explicit_target_levels(source_text)
     if len(levels) < 2:
         return
     profile = payload.get("job_profile")
@@ -1108,7 +1171,7 @@ def normalize_jd_text(
     _recover_explicit_choice_groups(parsed, sanitized_text)
     _recover_equivalent_issue_tracking_tool(parsed, sanitized_text)
     _recover_explicit_technical_requirements(parsed, sanitized_text)
-    _normalize_target_level(parsed)
+    _normalize_target_level(parsed, sanitized_text)
     _flag_conflicting_target_levels(parsed, sanitized_text)
     _flag_missing_scoreable_requirements(parsed)
     profile = parsed.get("job_profile")

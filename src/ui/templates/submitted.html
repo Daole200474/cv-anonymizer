@@ -87,9 +87,7 @@
             'skills': 'Kỹ năng chuyên môn',
             'tools': 'Công cụ và công nghệ',
             'experience': 'Kinh nghiệm làm việc',
-            'projects': 'Lĩnh vực và dự án',
             'education': 'Học vấn',
-            'education_certifications': 'Học vấn và chứng chỉ',
             'certifications': 'Chứng chỉ',
             'languages': 'Ngoại ngữ'
           } %}
@@ -110,6 +108,8 @@
                 <strong>{{ axis_labels.get(name, name|replace('_', ' ')|capitalize) }}</strong>
                 {% if criterion.get('score') is not none %}
                 <span>{{ criterion.get('score') }}%</span>
+                {% else %}
+                <span class="muted" data-i18n="score_axis_not_applicable">Không áp dụng</span>
                 {% endif %}
               </div>
               {% if criterion.get('score') is not none %}
@@ -246,9 +246,7 @@
         skills: 'Kỹ năng chuyên môn',
         tools: 'Công cụ và công nghệ',
         experience: 'Kinh nghiệm làm việc',
-        projects: 'Lĩnh vực và dự án',
         education: 'Học vấn',
-        education_certifications: 'Học vấn và chứng chỉ',
         certifications: 'Chứng chỉ',
         languages: 'Ngoại ngữ'
       };
@@ -256,9 +254,7 @@
         skills: 'Technical Skills',
         tools: 'Tools & Technologies',
         experience: 'Work Experience',
-        projects: 'Projects & Domains',
         education: 'Education',
-        education_certifications: 'Education & Certifications',
         certifications: 'Certifications',
         languages: 'Languages'
       };
@@ -292,6 +288,8 @@
             const critScore = (criterion && criterion.score !== null && criterion.score !== undefined) ? Number(criterion.score) : null;
             if (critScore !== null && Number.isFinite(critScore)) {
               addText(heading, 'span', '', `${critScore}%`);
+            } else {
+              addText(heading, 'span', 'muted', isEn ? 'Not applicable' : 'Không áp dụng');
             }
             if (critScore !== null && Number.isFinite(critScore)) {
               const prog = addText(item, 'div', 'application-criterion-progress', '');
