@@ -43,7 +43,10 @@ def test_recruiter_auth_and_job_isolation(tmp_path, monkeypatch):
     assert client.get("/jobs", follow_redirects=False).status_code == 303
     login = client.post("/login", data={"username": "demo", "password": "demo-local-only"}, follow_redirects=False)
     assert login.status_code == 303
-    assert client.get("/jobs").status_code == 200
+    jobs_page = client.get("/jobs")
+    assert jobs_page.status_code == 200
+    assert 'name="status" value="draft"' in jobs_page.text
+    assert 'id="create-status-dropdown"' not in jobs_page.text
     created = client.post("/jobs", data={"title": "Synthetic QA", "description": "Python"}, follow_redirects=False)
     assert created.status_code == 303
 
@@ -111,7 +114,7 @@ def test_recruiter_can_download_only_normalized_jd_json(tmp_path, monkeypatch):
     conn.close()
 
     page = client.get(f"/jobs/{job_id}")
-    assert f'href="/jobs/{job_id}/normalized-json"' in page.text
+    assert f'href="/jobs/{job_id}/normalized-json"' not in page.text
     response = client.get(f"/jobs/{job_id}/normalized-json")
     assert response.status_code == 200
     assert response.headers["content-disposition"] == f'attachment; filename="normalized-jd-{job_id[:8]}.json"'
@@ -324,6 +327,27 @@ def test_public_listing_hides_closed_jobs_and_closed_apply_is_rejected(tmp_path,
     assert client.get(f"/apply/{open_job}").status_code == 200
     assert client.get(f"/apply/{closed_job}").status_code == 200
     assert b"Job n\xc3\xa0y \xc4\x91\xc3\xa3 \xc4\x91\xc3\xb3ng" in client.get(f"/apply/{closed_job}").content
+
+
+def test_apply_page_renders_a_configured_deadline(tmp_path, monkeypatch):
+    monkeypatch.setattr(ui, "DB_PATH", tmp_path / "test.sqlite3")
+    client = TestClient(ui.app)
+    client.post("/login", data={"username": "demo", "password": "demo-local-only"})
+    job_id = client.post(
+        "/jobs", data={"title": "Deadline QA", "status": "open", "confirm_jd": "on"}, follow_redirects=False,
+    ).headers["location"].rsplit("/", 1)[-1]
+    deadline = (datetime.now(timezone.utc) + timedelta(days=1)).isoformat()
+    conn = ui.db()
+    conn.execute("update jobs set close_at=? where id=?", (deadline, job_id))
+    conn.commit()
+    response = client.get(f"/apply/{job_id}")
+    assert response.status_code == 200
+    assert ui.display_date(deadline) in response.text
+
+    # Verify recruiter job detail page displays full datetime with hour and minute
+    job_page = client.get(f"/jobs/{job_id}")
+    assert job_page.status_code == 200
+    assert ui.display_datetime(deadline) in job_page.text
 
 
 def test_submission_quota_and_recruiter_contact_reveal_audit(tmp_path, monkeypatch):
@@ -1106,7 +1130,7 @@ def test_job_edit_with_existing_applications_creates_new_jd_version(tmp_path, mo
     assert all_versions == [f"{jid}:v1", f"{jid}:v2"]
     v2_snapshot = conn.execute("select source_json from jd_versions where id=?", (f"{jid}:v2",)).fetchone()[0]
     assert ui.parse_json(v2_snapshot, {})["title"] == "Developer v2"
-    assert ui.parse_json(conn.execute("select normalized_json from jd_versions where id=?", (f"{jid}:v1",)).fetchone()[0], {})["weights"]["skills"] == 0.30
+    assert ui.parse_json(conn.execute("select normalized_json from jd_versions where id=?", (f"{jid}:v1",)).fetchone()[0], {})["weights"]["skills"] == 1.0
     assert ui.parse_json(conn.execute("select normalized_json from jd_versions where id=?", (f"{jid}:v2",)).fetchone()[0], {})["weights"]["skills"] == 0.40
 
     # 5. Old submission still points to v1

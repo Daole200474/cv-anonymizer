@@ -1,4 +1,3 @@
-{% from "macros/weight_editor.html" import jd_weight_editor %}
 <!doctype html>
 <html lang="vi">
 <head>
@@ -9,7 +8,6 @@
   <link rel="stylesheet" href="/static/styles.css?v=job-status-tab-colors-20261118">
   <link rel="stylesheet" href="/static/job-form.css?v=experience-education-align-20261118">
   <link rel="stylesheet" href="/static/open-jobs.css">
-  <script src="/static/weight-editor.js?v=jd-weights-i18n-20261118" defer></script>
   <script src="/static/experience-duration.js?v=years-months-20261118" defer></script>
 </head>
 <body>
@@ -19,11 +17,10 @@
       <span data-i18n="nav_brand_recruiter">Recruiter Workspace</span>
     </a>
     <div class="navlinks" style="display:flex;align-items:center;gap:12px">
-      <a href="/evaluation-lab" style="font-size:13.5px;font-weight:700;color:#4f46e5;text-decoration:none;margin-right:6px" data-i18n="nav_eval_lab">Phòng Đánh giá LLM</a>
-      <div class="nav-user-badge" style="display:inline-flex;align-items:center;gap:8px;background:#f8fafc;border:1px solid #e2e8f0;padding:4px 12px 4px 6px;border-radius:999px;font-size:13px">
-        <span style="width:26px;height:26px;border-radius:50%;background:#4f46e5;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:700;font-size:12px">R</span>
-        <span class="nav-user-text" style="font-weight:600;color:#1e293b" data-i18n="nav_recruiter_profile">Nhà tuyển dụng</span>
-      </div>
+      <a href="/account" class="nav-user-badge" style="display:inline-flex;align-items:center;gap:8px;background:#f8fafc;border:1px solid #e2e8f0;padding:4px 12px 4px 6px;border-radius:999px;font-size:13px;text-decoration:none" title="Tài khoản và Bảo mật">
+        <span style="width:26px;height:26px;border-radius:50%;background:#4f46e5;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:700;font-size:12px">{{ recruiter_initial or 'R' }}</span>
+        <span class="nav-user-text" style="font-weight:600;color:#1e293b">{{ recruiter_display_name or 'Nhà tuyển dụng' }}</span>
+      </a>
       <a href="/logout" class="btn light" style="padding:7px 14px;font-size:13px" data-i18n="nav_logout">Đăng xuất</a>
     </div>
   </nav>
@@ -198,43 +195,13 @@
           </div>
         </section>
 
-        {{ jd_weight_editor(default_weights) }}
-
         <!-- CẤU HÌNH THỜI HẠN & QUY TẮC NHẬN CV -->
         <h3 style="margin:32px 0 18px;font-size:18px" data-i18n="f_rules_title">Cài đặt quy tắc nhận hồ sơ</h3>
 
+        <input type="hidden" name="status" value="draft">
+        <p class="muted" data-i18n="f_create_draft_notice">Tin tuyển dụng được tạo ở trạng thái bản nháp. Hãy kiểm tra JD đã chuẩn hóa, xác nhận rồi mở nhận CV.</p>
+
         <div class="split">
-          <div class="field">
-            <label for="create-status-trigger" data-i18n="f_status_label">Trạng thái ban đầu</label>
-            <div class="custom-status-dropdown" id="create-status-dropdown" style="display:block;width:100%;position:relative">
-              <button type="button"
-                      class="custom-status-trigger status-pill-draft"
-                      id="create-status-trigger"
-                      aria-haspopup="listbox"
-                      aria-expanded="false"
-                      aria-label="Chọn trạng thái ban đầu"
-                      style="width:100%;justify-content:space-between">
-                <span class="status-label" id="create-status-label" data-i18n="f_status_draft">Bản nháp — Chưa hiển thị công khai</span>
-                <span class="status-chevron" aria-hidden="true">
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="6 9 12 15 18 9"></polyline>
-                  </svg>
-                </span>
-              </button>
-              <div class="custom-status-menu" id="create-status-menu" role="listbox" aria-labelledby="create-status-trigger" style="width:100%;box-sizing:border-box">
-                <div class="custom-status-option option-draft is-selected" role="option" tabindex="0" data-value="draft" onclick="selectCreateStatus('draft')">
-                  <span class="option-text" data-i18n="f_status_draft">Bản nháp — Chưa hiển thị công khai</span>
-                </div>
-                <div class="custom-status-option option-open" role="option" tabindex="0" data-value="open" onclick="selectCreateStatus('open')">
-                  <span class="option-text" data-i18n="f_status_open">Đang tuyển — Mở nhận CV ngay</span>
-                </div>
-              </div>
-            </div>
-            <select id="create-job-status" name="status" style="display:none" aria-hidden="true" tabindex="-1">
-              <option value="draft" data-i18n="f_status_draft" selected>Bản nháp — Chưa hiển thị công khai</option>
-              <option value="open" data-i18n="f_status_open">Đang tuyển — Mở nhận CV ngay</option>
-            </select>
-          </div>
           <div class="field">
             <label for="create-job-quota" data-i18n="f_quota_label">Số lượng CV tối đa tiếp nhận</label>
             <input id="create-job-quota" name="max_submissions" type="number" min="1" max="100" placeholder="Ví dụ: 50 (tối đa 100 CV; để trống nếu không giới hạn)" data-i18n-placeholder="f_quota_ph">
@@ -253,11 +220,6 @@
             <small class="muted" data-i18n="f_close_hint">Để trống nếu tuyển liên tục.</small>
           </div>
         </div>
-
-        <label class="check" style="margin:8px 0 24px">
-          <input type="checkbox" name="confirm_jd" value="on">
-          <span data-i18n="f_confirm_jd_label">Xác nhận đã xem và đồng ý với JD chuẩn hóa.</span>
-        </label>
 
         <button class="btn primary" style="padding:14px 28px;font-size:15px" data-i18n="f_submit_btn">
           Tạo tin tuyển dụng
@@ -435,78 +397,6 @@
         closeAllCardStatusDropdowns();
       }
     });
-
-    function initCreateStatusDropdown() {
-      const dropdown = document.getElementById('create-status-dropdown');
-      if (!dropdown) return;
-      const trigger = document.getElementById('create-status-trigger');
-      const label = document.getElementById('create-status-label');
-      const select = document.getElementById('create-job-status');
-
-      function closeMenu() {
-        dropdown.classList.remove('is-open');
-        trigger.setAttribute('aria-expanded', 'false');
-      }
-
-      function openMenu() {
-        dropdown.classList.add('is-open');
-        trigger.setAttribute('aria-expanded', 'true');
-      }
-
-      trigger.addEventListener('click', (e) => {
-        e.stopPropagation();
-        if (dropdown.classList.contains('is-open')) {
-          closeMenu();
-        } else {
-          openMenu();
-        }
-      });
-
-      document.addEventListener('click', (e) => {
-        if (!dropdown.contains(e.target)) {
-          closeMenu();
-        }
-      });
-
-      document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && dropdown.classList.contains('is-open')) {
-          closeMenu();
-          trigger.focus();
-        }
-      });
-
-      window.selectCreateStatus = function(val) {
-        if (select) {
-          select.value = val;
-          select.dispatchEvent(new Event('change', { bubbles: true }));
-        }
-        trigger.classList.remove('status-pill-draft', 'status-pill-open');
-        trigger.classList.add('status-pill-' + val);
-        const selectedOpt = dropdown.querySelector(`.custom-status-option[data-value="${val}"]`);
-        if (selectedOpt && label) {
-          const optText = selectedOpt.querySelector('.option-text');
-          if (optText) {
-            label.textContent = optText.textContent;
-            label.setAttribute('data-i18n', optText.getAttribute('data-i18n') || '');
-          }
-        }
-        dropdown.querySelectorAll('.custom-status-option').forEach(opt => {
-          opt.classList.toggle('is-selected', opt.dataset.value === val);
-        });
-        closeMenu();
-      };
-
-      dropdown.querySelectorAll('.custom-status-option').forEach(opt => {
-        opt.addEventListener('keydown', (e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            selectCreateStatus(opt.dataset.value);
-            trigger.focus();
-          }
-        });
-      });
-    }
-    initCreateStatusDropdown();
 
     document.querySelectorAll('.custom-status-dropdown.compact .custom-status-option').forEach(option => {
       option.addEventListener('keydown', (event) => {
