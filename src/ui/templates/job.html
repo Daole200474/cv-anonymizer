@@ -154,11 +154,11 @@
       </div>
       <div>
         <strong data-i18n="job_cfg_start">Bắt đầu nhận CV</strong>
-        <span>{% if job.open_at %}{{ display_date(job.open_at) }}{% elif job_created_at %}{{ display_date(job_created_at) }}{% elif job.last_opened_at %}{{ display_date(job.last_opened_at) }}{% else %}<span data-i18n="job_tag_immediate">Nhận ngay khi mở</span>{% endif %}</span>
+        <span>{% if job.open_at %}{{ display_datetime(job.open_at) }}{% elif job_created_at %}{{ display_datetime(job_created_at) }}{% elif job.last_opened_at %}{{ display_datetime(job.last_opened_at) }}{% else %}<span data-i18n="job_tag_immediate">Nhận ngay khi mở</span>{% endif %}</span>
       </div>
       <div>
         <strong data-i18n="job_cfg_deadline">Hạn nộp hồ sơ</strong>
-        <span>{% if job.close_at %}{{ display_date(job.close_at) }}{% else %}<span data-i18n="job_tag_continuous">Tuyển liên tục</span>{% endif %}</span>
+        <span>{% if job.close_at %}{{ display_datetime(job.close_at) }}{% else %}<span data-i18n="job_tag_continuous">Tuyển liên tục</span>{% endif %}</span>
       </div>
       <div>
         <strong data-i18n="job_cfg_quota">Số CV tối đa</strong>
@@ -175,11 +175,6 @@
             <h2 data-i18n="job_jd_input_title" style="margin:0">Cấu hình yêu cầu JD</h2>
           </div>
           <div class="segmented-control" role="tablist" aria-label="Chế độ xem JD">
-            {% if jd.normalized %}
-            <a class="segmented-btn" href="/jobs/{{ job.id }}/normalized-json" download data-i18n="job_download_normalized_json">
-              Tải JSON chuẩn hóa
-            </a>
-            {% endif %}
             <button type="button" class="segmented-btn jd-view-tab active" id="tab-jd-visual" onclick="switchJdView('visual')" role="tab" aria-selected="true" aria-pressed="true" data-i18n="job_tab_visual">
               Xem tiêu chí
             </button>

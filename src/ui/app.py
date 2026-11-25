@@ -26,6 +26,20 @@ from typing import Optional
 import bcrypt
 from cryptography.fernet import Fernet, InvalidToken
 from src.scoring.jd import JDParserBlocked, JDValidationError, active_criteria, equal_active_weights, normalize_jd_json, normalize_jd_text, validate_jd
+from .auth import (
+    LOGIN_LOCKOUT_MINUTES,
+    MAX_FAILED_LOGIN_ATTEMPTS,
+    RESET_TOKEN_EXPIRE_MINUTES,
+    generate_reset_token,
+    hash_token,
+    normalize_email,
+    normalize_username,
+    send_password_reset_email,
+    smtp_is_configured,
+    validate_email,
+    validate_password_strength,
+    validate_username,
+)
 from .database import connect as connect_database
 from .file_storage import FileStorage
 from fastapi import BackgroundTasks, FastAPI, File, Form, Request, UploadFile
@@ -152,6 +166,24 @@ def datetime_local_value(value: str | None) -> str:
 def db() -> sqlite3.Connection:
     conn = connect_database(DATABASE_URL or None, DB_PATH)
     conn.execute("create table if not exists recruiters (id text primary key, username text unique, password_hash text not null)")
+    recruiter_columns = {row[1] for row in conn.execute("pragma table_info(recruiters)").fetchall()}
+    for name, definition in {
+        "email": "text",
+        "full_name": "text",
+        "created_at": "text",
+        "updated_at": "text",
+        "password_changed_at": "text",
+        "failed_login_attempts": "integer not null default 0",
+        "locked_until": "text",
+    }.items():
+        if name not in recruiter_columns:
+            conn.execute(f"alter table recruiters add column {name} {definition}")
+    conn.execute(
+        """create table if not exists password_reset_tokens (
+            token_hash text primary key, recruiter_id text not null,
+            expires_at text not null, used_at text, created_at text not null
+        )"""
+    )
     conn.execute("""create table if not exists sessions (
         id text primary key, recruiter_id text not null, created_at text not null,
         last_seen_at text not null, expires_at text not null, ip text
@@ -987,26 +1019,428 @@ def recruiter_login(request: Request):
 @app.post("/login")
 def login(request: Request, username: str = Form(...), password: str = Form(...)):
     conn = db()
-    row = conn.execute("select * from recruiters where username=?", (username,)).fetchone()
+    identifier = username.strip()
+    row = conn.execute(
+        "select * from recruiters where lower(username)=lower(?) or (email is not null and lower(email)=lower(?))",
+        (identifier, identifier),
+    ).fetchone()
     if row is None:
         initial_user = os.getenv("RECRUITER_USERNAME", "demo")
         initial_password = os.getenv("RECRUITER_PASSWORD", "demo-local-only")
-        if username == initial_user and password == initial_password:
+        if identifier == initial_user and password == initial_password:
             rid = str(uuid.uuid4())
-            conn.execute("insert or ignore into recruiters values (?,?,?)", (rid, username, hash_password(password)))
+            conn.execute(
+                "insert or ignore into recruiters (id, username, password_hash, full_name, created_at) values (?,?,?,?,?)",
+                (rid, identifier, hash_password(password), "Nhà tuyển dụng", now_iso()),
+            )
             conn.commit()
-            row = conn.execute("select * from recruiters where username=?", (username,)).fetchone()
-    if row is None or not check_password(password, row["password_hash"]):
+            row = conn.execute("select * from recruiters where username=?", (identifier,)).fetchone()
+    if row is None:
+        audit_event(conn, request, "login_failed", "recruiter", identifier, result="invalid")
+        conn.commit()
         return RedirectResponse("/recruiter/login?error=invalid", status_code=303)
+
+    locked_until = row["locked_until"]
+    if locked_until:
+        try:
+            if datetime.fromisoformat(locked_until) > datetime.now(timezone.utc):
+                audit_event(conn, request, "login_locked", "recruiter", row["id"], actor=row["id"], result="blocked")
+                conn.commit()
+                return RedirectResponse("/recruiter/login?error=locked", status_code=303)
+        except ValueError:
+            pass
+
+    if not check_password(password, row["password_hash"]):
+        attempts = int(row["failed_login_attempts"] or 0) + 1
+        next_locked_until = None
+        redirect_error = "invalid"
+        if attempts >= MAX_FAILED_LOGIN_ATTEMPTS:
+            next_locked_until = (datetime.now(timezone.utc) + timedelta(minutes=LOGIN_LOCKOUT_MINUTES)).isoformat()
+            redirect_error = "locked"
+        conn.execute(
+            "update recruiters set failed_login_attempts=?, locked_until=? where id=?",
+            (attempts, next_locked_until, row["id"]),
+        )
+        audit_event(conn, request, "login_failed", "recruiter", row["id"], actor=row["id"], result=redirect_error)
+        conn.commit()
+        return RedirectResponse(f"/recruiter/login?error={redirect_error}", status_code=303)
+
+    conn.execute("update recruiters set failed_login_attempts=0, locked_until=null where id=?", (row["id"],))
     response = RedirectResponse("/jobs", status_code=303)
     token = str(uuid.uuid4())
     created = now_iso()
-    conn.execute("insert into sessions values (?,?,?,?,?,?)", (token, row["id"], created, created, (datetime.now(timezone.utc) + timedelta(hours=8)).isoformat(), None))
+    conn.execute("insert into sessions values (?,?,?,?,?,?)", (token, row["id"], created, created, (datetime.now(timezone.utc) + timedelta(hours=8)).isoformat(), request.client.host if request.client else None))
     conn.execute("delete from sessions where recruiter_id=? and id not in (select id from sessions where recruiter_id=? order by created_at desc limit 5)", (row["id"], row["id"]))
     audit_event(conn, request, "login", "session", token, actor=row["id"])
     conn.commit()
     response.set_cookie("session_id", token, httponly=True, secure=request.url.scheme == "https", samesite="lax", max_age=8 * 60 * 60)
     return response
+
+
+@app.get("/recruiter/register", response_class=HTMLResponse)
+def recruiter_register_page(request: Request):
+    if recruiter_id(request):
+        return RedirectResponse("/jobs", status_code=303)
+    return templates.TemplateResponse(request=request, name="register.html", context={"error": None, "form": {}})
+
+
+@app.post("/recruiter/register", response_class=HTMLResponse)
+def recruiter_register(
+    request: Request,
+    full_name: str = Form(""),
+    username: str = Form(...),
+    email: str = Form(...),
+    password: str = Form(...),
+    confirm_password: str = Form(...),
+):
+    clean_name = full_name.strip()
+    clean_username = normalize_username(username)
+    clean_email = normalize_email(email)
+    form_data = {"full_name": clean_name, "username": clean_username, "email": clean_email}
+
+    error = (
+        ("Vui lòng nhập họ và tên." if not clean_name else None)
+        or validate_username(clean_username)
+        or validate_email(clean_email)
+        or validate_password_strength(password)
+        or ("Mật khẩu xác nhận không khớp." if password != confirm_password else None)
+    )
+    conn = db()
+    if not error:
+        existing_user = conn.execute(
+            "select id from recruiters where lower(username)=lower(?)", (clean_username,)
+        ).fetchone()
+        if existing_user:
+            error = "Tên đăng nhập đã được sử dụng."
+    if not error:
+        existing_email = conn.execute(
+            "select id from recruiters where email is not null and lower(email)=lower(?)", (clean_email,)
+        ).fetchone()
+        if existing_email:
+            error = "Địa chỉ email đã được sử dụng."
+
+    if error:
+        return templates.TemplateResponse(
+            request=request,
+            name="register.html",
+            context={"error": error, "form": form_data},
+            status_code=400,
+        )
+
+    rid = str(uuid.uuid4())
+    now = now_iso()
+    conn.execute(
+        "insert into recruiters (id, username, password_hash, email, full_name, created_at, updated_at, password_changed_at) values (?,?,?,?,?,?,?,?)",
+        (rid, clean_username, hash_password(password), clean_email, clean_name, now, now, now),
+    )
+    audit_event(conn, request, "register", "recruiter", rid, actor=rid)
+    conn.commit()
+    return RedirectResponse("/recruiter/login?registered=1", status_code=303)
+
+
+@app.get("/recruiter/forgot-password", response_class=HTMLResponse)
+def forgot_password_page(request: Request):
+    return templates.TemplateResponse(
+        request=request,
+        name="forgot_password.html",
+        context={"error": None, "notice": None, "smtp_ready": smtp_is_configured(), "email": ""},
+    )
+
+
+@app.post("/recruiter/forgot-password", response_class=HTMLResponse)
+def forgot_password_submit(request: Request, email: str = Form(...)):
+    clean_email = normalize_email(email)
+    email_err = validate_email(clean_email)
+    if email_err:
+        return templates.TemplateResponse(
+            request=request,
+            name="forgot_password.html",
+            context={"error": email_err, "notice": None, "smtp_ready": smtp_is_configured(), "email": clean_email},
+            status_code=400,
+        )
+
+    conn = db()
+    row = conn.execute(
+        "select id, username, email from recruiters where email is not null and lower(email)=lower(?)",
+        (clean_email,),
+    ).fetchone()
+
+    generic_notice = "Nếu địa chỉ email tồn tại trong hệ thống, liên kết đặt lại mật khẩu đã được gửi. Vui lòng kiểm tra hộp thư của bạn."
+    if row is not None:
+        raw_token, token_hash = generate_reset_token()
+        now = now_iso()
+        expires_at = (datetime.now(timezone.utc) + timedelta(minutes=RESET_TOKEN_EXPIRE_MINUTES)).isoformat()
+        conn.execute(
+            "update password_reset_tokens set used_at=? where recruiter_id=? and used_at is null",
+            (now, row["id"]),
+        )
+        conn.execute(
+            "insert into password_reset_tokens (token_hash, recruiter_id, expires_at, used_at, created_at) values (?,?,?,?,?)",
+            (token_hash, row["id"], expires_at, None, now),
+        )
+        base_url = os.getenv("APP_BASE_URL", "").strip().rstrip("/") or str(request.base_url).rstrip("/")
+        reset_url = f"{base_url}/recruiter/reset-password?token={raw_token}"
+        try:
+            sent = send_password_reset_email(row["email"], reset_url, row["username"])
+        except RuntimeError as exc:
+            conn.rollback()
+            return templates.TemplateResponse(
+                request=request,
+                name="forgot_password.html",
+                context={"error": str(exc), "notice": None, "smtp_ready": smtp_is_configured(), "email": clean_email},
+                status_code=503,
+            )
+        audit_event(
+            conn,
+            request,
+            "password_reset_requested",
+            "recruiter",
+            row["id"],
+            actor=row["id"],
+            result="sent" if sent else "smtp_unconfigured",
+        )
+        conn.commit()
+        if not sent:
+            return templates.TemplateResponse(
+                request=request,
+                name="forgot_password.html",
+                context={
+                    "error": "Hệ thống chưa cấu hình máy chủ email (SMTP_HOST). Vui lòng cấu hình biến môi trường SMTP để gửi email đặt lại mật khẩu.",
+                    "notice": None,
+                    "smtp_ready": False,
+                    "email": clean_email,
+                },
+                status_code=503,
+            )
+
+    return templates.TemplateResponse(
+        request=request,
+        name="forgot_password.html",
+        context={"error": None, "notice": generic_notice, "smtp_ready": smtp_is_configured(), "email": ""},
+    )
+
+
+def _valid_reset_token_row(conn: sqlite3.Connection, raw_token: str):
+    if not raw_token or not raw_token.strip():
+        return None
+    row = conn.execute(
+        "select token_hash, recruiter_id, expires_at, used_at from password_reset_tokens where token_hash=?",
+        (hash_token(raw_token.strip()),),
+    ).fetchone()
+    if row is None or row["used_at"]:
+        return None
+    try:
+        if datetime.fromisoformat(row["expires_at"]) <= datetime.now(timezone.utc):
+            return None
+    except ValueError:
+        return None
+    return row
+
+
+@app.get("/recruiter/reset-password", response_class=HTMLResponse)
+def reset_password_page(request: Request, token: str = ""):
+    conn = db()
+    valid_row = _valid_reset_token_row(conn, token)
+    return templates.TemplateResponse(
+        request=request,
+        name="reset_password.html",
+        context={
+            "token": token,
+            "token_valid": valid_row is not None,
+            "error": None if valid_row is not None else "Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn.",
+        },
+        status_code=200 if valid_row is not None else 400,
+    )
+
+
+@app.post("/recruiter/reset-password", response_class=HTMLResponse)
+def reset_password_submit(
+    request: Request,
+    token: str = Form(...),
+    new_password: str = Form(...),
+    confirm_password: str = Form(...),
+):
+    conn = db()
+    token_row = _valid_reset_token_row(conn, token)
+    if token_row is None:
+        return templates.TemplateResponse(
+            request=request,
+            name="reset_password.html",
+            context={"token": "", "token_valid": False, "error": "Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn."},
+            status_code=400,
+        )
+
+    error = validate_password_strength(new_password) or (
+        "Mật khẩu xác nhận không khớp." if new_password != confirm_password else None
+    )
+    if error:
+        return templates.TemplateResponse(
+            request=request,
+            name="reset_password.html",
+            context={"token": token, "token_valid": True, "error": error},
+            status_code=400,
+        )
+
+    now = now_iso()
+    rid = token_row["recruiter_id"]
+    conn.execute(
+        "update recruiters set password_hash=?, password_changed_at=?, updated_at=?, failed_login_attempts=0, locked_until=null where id=?",
+        (hash_password(new_password), now, now, rid),
+    )
+    conn.execute("update password_reset_tokens set used_at=? where token_hash=?", (now, token_row["token_hash"]))
+    conn.execute("delete from sessions where recruiter_id=?", (rid,))
+    audit_event(conn, request, "password_reset_completed", "recruiter", rid, actor=rid)
+    conn.commit()
+    return RedirectResponse("/recruiter/login?reset=1", status_code=303)
+
+
+@app.get("/account", response_class=HTMLResponse)
+def account_page(request: Request):
+    rid = recruiter_id(request)
+    if not rid:
+        return RedirectResponse("/recruiter/login", status_code=303)
+    conn = db()
+    recruiter = conn.execute(
+        "select id, username, email, full_name, created_at, password_changed_at from recruiters where id=?",
+        (rid,),
+    ).fetchone()
+    if recruiter is None:
+        return RedirectResponse("/logout", status_code=303)
+    active_sessions = conn.execute(
+        "select count(*) from sessions where recruiter_id=?", (rid,)
+    ).fetchone()[0]
+    return templates.TemplateResponse(
+        request=request,
+        name="account.html",
+        context={
+            "recruiter": dict(recruiter),
+            "active_sessions": active_sessions,
+            "display_datetime": display_datetime,
+            "profile_error": None,
+            "profile_notice": "Đã cập nhật thông tin tài khoản." if request.query_params.get("profile_saved") == "1" else None,
+            "password_error": None,
+            "password_notice": "Đổi mật khẩu thành công. Các phiên đăng nhập trên thiết bị khác đã được đăng xuất." if request.query_params.get("password_changed") == "1" else None,
+        },
+    )
+
+
+@app.post("/account/profile", response_class=HTMLResponse)
+def account_update_profile(
+    request: Request,
+    full_name: str = Form(""),
+    email: str = Form(""),
+):
+    rid = recruiter_id(request)
+    if not rid:
+        return RedirectResponse("/recruiter/login", status_code=303)
+    conn = db()
+    recruiter = conn.execute(
+        "select id, username, email, full_name, created_at, password_changed_at from recruiters where id=?",
+        (rid,),
+    ).fetchone()
+    if recruiter is None:
+        return RedirectResponse("/logout", status_code=303)
+
+    clean_name = full_name.strip()
+    clean_email = normalize_email(email) if email.strip() else ""
+    error = None
+    if not clean_name:
+        error = "Vui lòng nhập họ và tên."
+    elif clean_email:
+        error = validate_email(clean_email)
+        if not error:
+            dup = conn.execute(
+                "select id from recruiters where email is not null and lower(email)=lower(?) and id != ?",
+                (clean_email, rid),
+            ).fetchone()
+            if dup:
+                error = "Địa chỉ email này đã được sử dụng bởi tài khoản khác."
+
+    if error:
+        active_sessions = conn.execute("select count(*) from sessions where recruiter_id=?", (rid,)).fetchone()[0]
+        recruiter_view = dict(recruiter)
+        recruiter_view["full_name"] = clean_name
+        recruiter_view["email"] = clean_email
+        return templates.TemplateResponse(
+            request=request,
+            name="account.html",
+            context={
+                "recruiter": recruiter_view,
+                "active_sessions": active_sessions,
+                "display_datetime": display_datetime,
+                "profile_error": error,
+                "profile_notice": None,
+                "password_error": None,
+                "password_notice": None,
+            },
+            status_code=400,
+        )
+
+    conn.execute(
+        "update recruiters set full_name=?, email=?, updated_at=? where id=?",
+        (clean_name, clean_email or None, now_iso(), rid),
+    )
+    audit_event(conn, request, "profile_update", "recruiter", rid, actor=rid)
+    conn.commit()
+    return RedirectResponse("/account?profile_saved=1", status_code=303)
+
+
+@app.post("/account/password", response_class=HTMLResponse)
+def account_change_password(
+    request: Request,
+    current_password: str = Form(...),
+    new_password: str = Form(...),
+    confirm_password: str = Form(...),
+):
+    rid = recruiter_id(request)
+    if not rid:
+        return RedirectResponse("/recruiter/login", status_code=303)
+    conn = db()
+    recruiter = conn.execute(
+        "select id, username, email, full_name, password_hash, created_at, password_changed_at from recruiters where id=?",
+        (rid,),
+    ).fetchone()
+    if recruiter is None:
+        return RedirectResponse("/logout", status_code=303)
+
+    error = None
+    if not check_password(current_password, recruiter["password_hash"]):
+        error = "Mật khẩu hiện tại không chính xác."
+    elif current_password == new_password:
+        error = "Mật khẩu mới phải khác mật khẩu hiện tại."
+    else:
+        error = validate_password_strength(new_password) or (
+            "Mật khẩu xác nhận không khớp." if new_password != confirm_password else None
+        )
+
+    if error:
+        active_sessions = conn.execute("select count(*) from sessions where recruiter_id=?", (rid,)).fetchone()[0]
+        return templates.TemplateResponse(
+            request=request,
+            name="account.html",
+            context={
+                "recruiter": dict(recruiter),
+                "active_sessions": active_sessions,
+                "display_datetime": display_datetime,
+                "profile_error": None,
+                "profile_notice": None,
+                "password_error": error,
+                "password_notice": None,
+            },
+            status_code=400,
+        )
+
+    now = now_iso()
+    current_token = request.cookies.get("session_id")
+    conn.execute(
+        "update recruiters set password_hash=?, password_changed_at=?, updated_at=?, failed_login_attempts=0, locked_until=null where id=?",
+        (hash_password(new_password), now, now, rid),
+    )
+    if current_token:
+        conn.execute("delete from sessions where recruiter_id=? and id != ?", (rid, current_token))
+    audit_event(conn, request, "password_change", "recruiter", rid, actor=rid)
+    conn.commit()
+    return RedirectResponse("/account?password_changed=1", status_code=303)
 
 
 @app.get("/logout")
@@ -1057,7 +1491,22 @@ def jobs(request: Request):
         "total": len(rows),
         "submissions": sum(sub_counts.get(r["id"], 0) for r in rows)
     }
-    return templates.TemplateResponse(request=request, name="jobs.html", context={"jobs": rows, "counts": counts, "sub_counts": sub_counts, "display_date": display_date, "default_weights": DEFAULT_WEIGHTS})
+    rec = conn.execute("select username, full_name from recruiters where id=?", (rid,)).fetchone()
+    recruiter_display_name = ((rec["full_name"] or "").strip() or rec["username"]) if rec else "Nhà tuyển dụng"
+    recruiter_initial = recruiter_display_name[0].upper() if recruiter_display_name else "R"
+    return templates.TemplateResponse(
+        request=request,
+        name="jobs.html",
+        context={
+            "jobs": rows,
+            "counts": counts,
+            "sub_counts": sub_counts,
+            "display_date": display_date,
+            "default_weights": DEFAULT_WEIGHTS,
+            "recruiter_display_name": recruiter_display_name,
+            "recruiter_initial": recruiter_initial,
+        },
+    )
 
 
 @app.post("/jobs")
@@ -1145,7 +1594,7 @@ async def create_job(
     if normalized:
         active = active_criteria(normalized.get("requirements"))
         try:
-            weights = parse_weight_percentages(weight_inputs, active) if has_custom_weights else dict(DEFAULT_WEIGHTS)
+            weights = parse_weight_percentages(weight_inputs, active) if has_custom_weights else equal_active_weights(normalized.get("requirements"))
         except ValueError as exc:
             return HTMLResponse(f"Invalid job weights: {exc}", status_code=400)
         normalized["weights"] = weights
@@ -1353,7 +1802,7 @@ async def edit_job(
         if has_custom_weights:
             weights = parse_weight_percentages(weight_inputs, current_active)
         else:
-            weights = dict(DEFAULT_WEIGHTS)
+            weights = equal_active_weights(current_normalized.get("requirements"))
     except ValueError as exc:
         return HTMLResponse(f"Invalid job settings: {exc}", status_code=400)
     fields = {"role": role.strip(), "skills": [x.strip() for x in skills.split(",") if x.strip()], "tools": [x.strip() for x in tools.split(",") if x.strip()], "min_years_experience": min_years_experience or None, "education": [x.strip() for x in education.split(",") if x.strip()], "certifications": [x.strip() for x in certifications.split(",") if x.strip()], "languages": [x.strip() for x in languages.split(",") if x.strip()]}
@@ -1361,7 +1810,7 @@ async def edit_job(
     if jd.get("source_type") == "structured":
         normalized = normalized_jd_preview(title, fields, "", "structured")
         if not has_custom_weights:
-            weights = dict(DEFAULT_WEIGHTS)
+            weights = equal_active_weights(normalized.get("requirements"))
         jd.update(fields=fields, normalized=normalized, validation_status="valid", validation_error=None)
         jd_confirmed = 1
     elif jd_text.strip() and jd_text.strip() != jd.get("raw_text"):
@@ -1371,7 +1820,7 @@ async def edit_job(
             normalized = (normalize_jd_json(json.loads(jd_text.strip())) if jd.get("source_type") == "json"
                           else normalize_jd_text(jd_text.strip()))
             if not has_custom_weights:
-                weights = dict(DEFAULT_WEIGHTS)
+                weights = equal_active_weights(normalized.get("requirements"))
             jd.update(normalized=normalized, validation_status="valid", validation_error=None)
         except (JDParserBlocked, JDValidationError, ValueError, KeyError, OSError) as exc:
             jd.update(normalized=None, validation_status="blocked", validation_error=str(exc))
@@ -1508,6 +1957,8 @@ def apply_page(request: Request, job_id: str):
         "job_display_description": job_description_for_display(job["description"], jd_input),
         "jd": jd_for_display(jd_input),
         "jd_source": jd_source_for_display(jd_input, str(job["title"] or ""), str(job["description"] or "")),
+        "display_date": display_date,
+        "display_datetime": display_datetime,
     })
 
 
@@ -2491,101 +2942,3 @@ def api_recruiter_reveal_contact(request: Request, application_id: str, reason: 
         return JSONResponse({"error": res.body.decode("utf-8")}, status_code=res.status_code)
     contact = decrypt_contact(db().execute("select contact_json from submissions where id=?", (application_id,)).fetchone()["contact_json"])
     return JSONResponse({"application_id": application_id, "contact": contact})
-
-
-# --- LLM EVALUATION LAB ROUTES ---
-@app.get("/evaluation-lab", response_class=HTMLResponse)
-def evaluation_lab_page(request: Request):
-    if not recruiter_id(request):
-        return RedirectResponse("/recruiter/login", status_code=303)
-    return templates.TemplateResponse(request=request, name="evaluation_lab.html", context={})
-
-
-@app.get("/api/evaluation-lab/samples")
-def api_evaluation_lab_samples(request: Request):
-    if not recruiter_id(request):
-        return JSONResponse({"error": "UNAUTHORIZED"}, status_code=401)
-    from src.ui.llm_evaluator import get_available_samples
-    return JSONResponse(get_available_samples())
-
-
-@app.post("/api/evaluation-lab/evaluate")
-async def api_evaluation_lab_evaluate(request: Request):
-    if not recruiter_id(request):
-        return JSONResponse({"error": "UNAUTHORIZED"}, status_code=401)
-    from src.ui.llm_evaluator import evaluate_all_selected
-    try:
-        payload = await request.json()
-    except Exception as exc:
-        return JSONResponse({"detail": f"Dữ liệu JSON không hợp lệ: {str(exc)}"}, status_code=400)
-
-    cv_data = payload.get("cv_data") or {}
-    jd_data = payload.get("jd_data") or {}
-    rubric_data = payload.get("rubric_data") or {}
-    selected_providers = payload.get("selected_providers") or []
-    provider_configs = payload.get("provider_configs") or {}
-    use_mock = bool(payload.get("use_mock", False))
-
-    if not cv_data or not jd_data or not rubric_data:
-        return JSONResponse({"detail": "Thiếu dữ liệu CV, JD hoặc Rubric."}, status_code=400)
-    if not selected_providers:
-        return JSONResponse({"detail": "Vui lòng chọn ít nhất 1 mô hình."}, status_code=400)
-
-    results = evaluate_all_selected(
-        selected_providers=selected_providers,
-        provider_configs=provider_configs,
-        cv_data=cv_data,
-        jd_data=jd_data,
-        rubric_data=rubric_data,
-        use_mock=use_mock,
-    )
-
-    return JSONResponse({"results": results})
-
-
-@app.post("/api/evaluation-lab/batch-evaluate")
-async def api_evaluation_lab_batch_evaluate(request: Request):
-    if not recruiter_id(request):
-        return JSONResponse({"error": "UNAUTHORIZED"}, status_code=401)
-    from src.ui.llm_evaluator import run_saved_evaluation_batch
-    try:
-        payload = await request.json()
-    except Exception as exc:
-        return JSONResponse({"detail": f"Dữ liệu JSON không hợp lệ: {str(exc)}"}, status_code=400)
-
-    jd_option_id = str(payload.get("jd_option_id") or "")
-    selected_providers = payload.get("selected_providers") or []
-    provider_configs = payload.get("provider_configs") or {}
-    if not jd_option_id:
-        return JSONResponse({"detail": "Cần chọn một JD local trước khi chạy batch."}, status_code=400)
-    if not selected_providers:
-        return JSONResponse({"detail": "Vui lòng chọn ít nhất một mô hình."}, status_code=400)
-    try:
-        batch = await asyncio.to_thread(
-            run_saved_evaluation_batch,
-            jd_option_id=jd_option_id,
-            selected_providers=selected_providers,
-            provider_configs=provider_configs,
-        )
-    except (OSError, ValueError, RuntimeError) as exc:
-        return JSONResponse({"detail": str(exc)}, status_code=400)
-    return JSONResponse({"batch": batch})
-
-
-@app.get("/api/evaluation-lab/history")
-def api_evaluation_lab_history(request: Request):
-    if not recruiter_id(request):
-        return JSONResponse({"error": "UNAUTHORIZED"}, status_code=401)
-    from src.ui.llm_evaluator import list_saved_evaluation_batches
-    return JSONResponse({"batches": list_saved_evaluation_batches()})
-
-
-@app.get("/api/evaluation-lab/history/{batch_id}")
-def api_evaluation_lab_history_detail(request: Request, batch_id: str):
-    if not recruiter_id(request):
-        return JSONResponse({"error": "UNAUTHORIZED"}, status_code=401)
-    from src.ui.llm_evaluator import load_saved_evaluation_batch
-    try:
-        return JSONResponse({"batch": load_saved_evaluation_batch(batch_id)})
-    except (FileNotFoundError, ValueError) as exc:
-        return JSONResponse({"detail": str(exc)}, status_code=404)

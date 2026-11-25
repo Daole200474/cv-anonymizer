@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Đăng ký tài khoản Nhà tuyển dụng · CV Anonymizer</title>
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v=1">
+  <link rel="stylesheet" href="/static/styles.css?v=buttons-indigo-20261118">
+</head>
+<body>
+  <nav class="nav">
+    <a class="brand" href="/">
+      <span class="mark">CV</span>
+      <span data-i18n="nav_brand_sub">CV Anonymizer</span>
+    </a>
+    <div class="navlinks">
+      <a class="btn light" href="/recruiter/login" style="padding:8px 14px;font-size:13px">Đăng nhập</a>
+    </div>
+  </nav>
+
+  <main class="container page">
+    <div class="card form-card" style="margin:40px auto;max-width:500px;padding:36px">
+      <div class="eyebrow" style="margin-bottom:8px">Không gian Nhà tuyển dụng</div>
+      <h1 style="font-size:28px;margin-bottom:8px">Tạo tài khoản mới</h1>
+      <p class="muted" style="margin-bottom:24px">Đăng ký tài khoản quản trị để tạo tin tuyển dụng và đánh giá hồ sơ ứng viên ẩn danh.</p>
+
+      {% if error %}
+      <div class="notice" style="background:#fef2f2;border-color:#fecaca;color:#991b1b;margin-bottom:20px" role="alert">
+        {{ error }}
+      </div>
+      {% endif %}
+
+      <form method="post" action="/recruiter/register">
+        <div class="field">
+          <label for="reg-fullname">Họ và tên</label>
+          <input id="reg-fullname" name="full_name" value="{{ form.get('full_name', '') }}" autocomplete="name" placeholder="Nhập họ và tên" required>
+        </div>
+
+        <div class="field">
+          <label for="reg-username">Tên đăng nhập</label>
+          <input id="reg-username" name="username" value="{{ form.get('username', '') }}" autocomplete="username" placeholder="3-32 ký tự (chữ cái, số, _, ., -)" required>
+        </div>
+
+        <div class="field">
+          <label for="reg-email">Địa chỉ email</label>
+          <input id="reg-email" name="email" type="email" value="{{ form.get('email', '') }}" autocomplete="email" placeholder="Dùng để đăng nhập và khôi phục mật khẩu" required>
+        </div>
+
+        <div class="field">
+          <label for="reg-password">Mật khẩu</label>
+          <input id="reg-password" name="password" type="password" autocomplete="new-password" placeholder="Tối thiểu 8 ký tự, gồm chữ hoa, chữ thường và số" required>
+        </div>
+
+        <div class="field">
+          <label for="reg-confirm-password">Xác nhận mật khẩu</label>
+          <input id="reg-confirm-password" name="confirm_password" type="password" autocomplete="new-password" placeholder="Nhập lại mật khẩu" required>
+        </div>
+
+        <button class="btn primary full" type="submit" style="padding:13px;font-size:15px;margin-top:10px">
+          Đăng ký tài khoản
+        </button>
+      </form>
+
+      <div style="margin-top:20px;padding-top:18px;border-top:1px solid var(--line);text-align:center;font-size:14px">
+        <span class="muted">Đã có tài khoản?</span>
+        <a href="/recruiter/login" style="font-weight:700;color:#4f46e5;text-decoration:none;margin-left:6px">Đăng nhập ngay</a>
+      </div>
+    </div>
+  </main>
+
+  <footer class="app-footer">
+    <div class="container app-footer-inner">
+      <span data-i18n="footer_copyright">© 2026 – 2027 CV Anonymizer · KLTN Khoa học Máy tính – ĐH Công Nghiệp TP.HCM</span>
+      <span class="muted" data-i18n="footer_runtime_status">Mô hình nghiên cứu vận hành cục bộ</span>
+    </div>
+  </footer>
+</body>
+</html>

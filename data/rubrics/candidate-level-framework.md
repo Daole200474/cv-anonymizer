@@ -12,9 +12,8 @@ Tài liệu này giải thích chi tiết mục đích, nguyên tắc đánh gi�
 Khi hệ thống phân tích một CV đã ẩn danh, thuật toán đối chiếu dữ liệu trong CV với khung này để đưa ra một nhãn cấp bậc ước lượng (`estimated_level`).
 
 ### 1.2. Vị trí trong hệ thống
-File được lưu tại `data/rubrics/candidate-level-framework.json` và được tiêu thụ bởi 2 module:
+File được lưu tại `data/rubrics/candidate-level-framework.json` và được tiêu thụ bởi:
 - Module chấm điểm thuật toán: [src/scoring/rubric.py](file:///c:/Users/DaoLe/Documents/KLTN/cv-anonymizer/src/scoring/rubric.py).
-- Màn hình thẩm định đánh giá: [src/ui/llm_evaluator.py](file:///c:/Users/DaoLe/Documents/KLTN/cv-anonymizer/src/ui/llm_evaluator.py).
 
 ---
 

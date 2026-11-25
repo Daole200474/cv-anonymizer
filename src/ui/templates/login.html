@@ -27,15 +27,22 @@
       <div id="error-box" class="notice" style="display:none;background:#fef2f2;border-color:#fecaca;color:#991b1b;margin-bottom:20px" data-i18n="login_error">
         Tên đăng nhập hoặc mật khẩu không chính xác. Vui lòng kiểm tra lại.
       </div>
+      <div id="locked-box" class="notice" style="display:none;background:#fef2f2;border-color:#fecaca;color:#991b1b;margin-bottom:20px">
+        Tài khoản tạm thời bị khóa 15 phút do đăng nhập sai nhiều lần. Vui lòng thử lại sau hoặc đặt lại mật khẩu.
+      </div>
+      <div id="success-box" class="notice" style="display:none;background:#ecfdf5;border-color:#a7f3d0;color:#065f46;margin-bottom:20px"></div>
 
       <form method="post" action="/login" id="login-form">
         <div class="field">
-          <label for="username-input" data-i18n="login_label_username">Tên đăng nhập</label>
-          <input name="username" id="username-input" autocomplete="username" placeholder="Nhập tên đăng nhập" data-i18n-placeholder="login_ph_username" required>
+          <label for="username-input" data-i18n="login_label_username">Tên đăng nhập hoặc Email</label>
+          <input name="username" id="username-input" autocomplete="username" placeholder="Nhập tên đăng nhập hoặc email" data-i18n-placeholder="login_ph_username" required>
         </div>
 
         <div class="field">
-          <label for="password-input" data-i18n="login_label_password">Mật khẩu</label>
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <label for="password-input" data-i18n="login_label_password">Mật khẩu</label>
+            <a href="/recruiter/forgot-password" style="font-size:13px;font-weight:600;color:#4f46e5;text-decoration:none">Quên mật khẩu?</a>
+          </div>
           <input name="password" id="password-input" type="password" autocomplete="current-password" placeholder="Nhập mật khẩu" data-i18n-placeholder="login_ph_password" required>
         </div>
 
@@ -43,6 +50,11 @@
           Đăng nhập hệ thống
         </button>
       </form>
+
+      <div style="margin-top:18px;text-align:center;font-size:14px">
+        <span class="muted">Chưa có tài khoản?</span>
+        <a href="/recruiter/register" style="font-weight:700;color:#4f46e5;text-decoration:none;margin-left:6px">Tạo tài khoản mới</a>
+      </div>
 
       <!-- NÚT ĐIỀN NHANH DEMO CHO BUỔI THUYẾT TRÌNH KLTN -->
       <div style="margin-top:24px;padding-top:20px;border-top:1px solid var(--line);text-align:center">
@@ -65,10 +77,20 @@
   </footer>
 
   <script>
-    // Kiểm tra thông báo lỗi trên URL ?error=invalid
+    // Kiểm tra thông báo trạng thái trên URL
     const urlParams = new URLSearchParams(window.location.search);
     if (urlParams.get('error') === 'invalid') {
       document.getElementById('error-box').style.display = 'block';
+    } else if (urlParams.get('error') === 'locked') {
+      document.getElementById('locked-box').style.display = 'block';
+    }
+    const successBox = document.getElementById('success-box');
+    if (urlParams.get('registered') === '1') {
+      successBox.textContent = 'Đăng ký tài khoản thành công. Vui lòng đăng nhập.';
+      successBox.style.display = 'block';
+    } else if (urlParams.get('reset') === '1') {
+      successBox.textContent = 'Đặt lại mật khẩu thành công. Vui lòng đăng nhập bằng mật khẩu mới.';
+      successBox.style.display = 'block';
     }
 
     // Xử lý nút điền nhanh tài khoản Demo
