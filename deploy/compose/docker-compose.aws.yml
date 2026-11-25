@@ -1,20 +1,22 @@
 # AWS EC2 production override.
 #
-# Use only with a server-local .env file whose permissions are restricted to
-# the deploy user. AWS credentials are intentionally absent: the EC2 instance
-# role supplies temporary credentials for the private S3 bucket.
+# Use only with a server-local .env.aws file whose permissions are restricted
+# to the deploy user. This override is for the Recruiter UI on EC2; the
+# anonymizer and Viewer use their own local .env configuration. AWS credentials
+# are intentionally absent: the EC2 instance role supplies temporary
+# credentials for the private S3 bucket.
 #
-# docker compose --env-file .env \
+# docker compose --env-file .env.aws \
 #   -f deploy/compose/docker-compose.yml \
 #   -f deploy/compose/docker-compose.aws.yml up -d --build
 services:
   web:
     environment:
       APP_ENV: production
-      RECRUITER_USERNAME: ${RECRUITER_USERNAME:?Set RECRUITER_USERNAME in the server-only .env file}
-      RECRUITER_PASSWORD: ${RECRUITER_PASSWORD:?Set RECRUITER_PASSWORD in the server-only .env file}
+      RECRUITER_USERNAME: ${RECRUITER_USERNAME:?Set RECRUITER_USERNAME in the server-only .env.aws file}
+      RECRUITER_PASSWORD: ${RECRUITER_PASSWORD:?Set RECRUITER_PASSWORD in the server-only .env.aws file}
       OBJECT_STORAGE_BACKEND: s3
-      S3_BUCKET: ${S3_BUCKET:?Set S3_BUCKET in the server-only .env file}
+      S3_BUCKET: ${S3_BUCKET:?Set S3_BUCKET in the server-only .env.aws file}
       AWS_REGION: ${AWS_REGION:-ap-southeast-2}
       # Compose only forwards variables explicitly listed under environment.
       LLM_API_KEYS: ${LLM_API_KEYS:-}

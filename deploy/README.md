@@ -13,7 +13,12 @@ Thư mục này chứa toàn bộ cấu hình phục vụ việc triển khai (d
   - `docker-compose.viewer.yml`: Khởi chạy giao diện PDF Viewer tách biệt (service `viewer` trên port `8002`, không xung đột với service `web` trên port `8001`).
 - `nginx/`: File cấu hình Reverse Proxy và HTTPS (Certbot) cho domain triển khai.
 
-Secrets được quản lý bằng file `.env` (bị Git ignore) hoặc `.env.aws` trên server; không còn dùng HashiCorp Vault.
+## Phân tách file cấu hình bí mật
+
+- `.env` là file local bị Git ignore, dùng cho stack anonymizer nội bộ và PDF Viewer. Không dùng file này để chạy Recruiter UI trên EC2.
+- `.env.aws` là file chỉ có trên EC2, bị Git ignore và chỉ dùng cho Recruiter UI cùng PostgreSQL/S3. Workflow deploy production luôn truyền file này bằng `--env-file .env.aws`.
+
+Không truyền đồng thời hai file vào cùng một lệnh Docker Compose: mỗi stack chỉ dùng file cấu hình của chính nó.
 
 ## Cách chạy thông dụng
 

@@ -1,25 +1,23 @@
 # Mô hình dữ liệu
 
-Mô hình tách riêng vòng đời job, xử lý application, evidence trích xuất và kết quả scoring.
+Mô hình dữ liệu dưới đây phản ánh các bảng đang được UI sử dụng. CV, dữ liệu liên hệ và artifact chỉ được lưu trong vùng runtime local hoặc storage đã cấu hình; không được đưa vào Git.
 
 ## Entity chính
 
 | Entity | Trường chính | Quan hệ |
 |---|---|---|
-| `recruiter` | `id`, `username`, `role` | Một tài khoản được cấu hình trong MVP. |
-| `session` | `session_id`, `recruiter_id`, `created_at`, `last_seen_at`, `expires_at`, `revoked_at` | Tối đa năm session đang hoạt động. |
-| `job` | `job_id`, `status`, `visibility`, `open_at`, `close_at`, `max_submissions`, `version`, `updated_by` | Sở hữu các version JD và application. |
-| `jd_version` | `jd_version_id`, `job_id`, `version_label`, `normalized_json`, `weights_source`, `created_at` | Bất biến sau khi application sử dụng. |
-| `application` | `application_id`, `job_id`, `jd_version_id`, `candidate_id`, `file_sha256`, `email_hash`, `processing_status`, `superseded_at` | Một lần nộp cho một version JD. |
-| `cv_artifact` | `application_id`, `anonymized_uri`, `extracted_json_uri`, `raw_uri`, `raw_delete_at` | CV gốc tạm thời; downstream dùng artifact đã che. |
-| `score_result` | `application_id`, `jd_version_id`, `total_score`, `breakdown_json`, `rank_snapshot` | Một kết quả cho mỗi cặp CV và version JD. |
-| `trust_review` | `application_id`, `field`, `model_confidence`, `recruiter_confidence`, `effective_confidence`, `review_status`, `reviewed_at` | Override ở cấp field/entity. |
-| `contact_secret` | `candidate_id`, `ciphertext`, `key_reference`, `email_hash` | Lưu tên, điện thoại và email đã mã hóa. |
-| `audit_event` | `id`, `session_id`, `actor`, `action`, `object_type`, `object_id`, `reason`, `ip`, `created_at` | Gồm reveal contact và các lần sửa. |
+| `recruiters` | `id`, `username`, `password_hash` | Tài khoản recruiter local. |
+| `sessions` | `id`, `recruiter_id`, `created_at`, `last_seen_at`, `expires_at`, `ip` | Cookie `session_id` trỏ đến phiên đăng nhập. |
+| `jobs` | `id`, `recruiter_id`, `jd_input`, `status`, `open_at`, `close_at`, `max_submissions`, `version`, `jd_version`, `jd_confirmed` | Sở hữu version JD và submission. |
+| `jd_versions` | `id`, `job_id`, `version`, `normalized_json`, `source_json`, `created_at`, `created_by` | Snapshot JD dùng để tái hiện score tại thời điểm nộp. |
+| `submissions` | `id`, `job_id`, `jd_version_id`, `path`, `anonymized_path`, `extracted_path`, `extracted_json`, `score_json`, `status` | Một CV nộp cho một job; giữ artifact và kết quả pipeline. |
+| `field_reviews` | `id`, `submission_id`, `field`, `value`, `model_confidence`, `recruiter_confidence`, `effective_confidence`, `review_status` | Review độ tin cậy theo field. |
+| `contact_reveal_audits` | `id`, `submission_id`, `recruiter_id`, `reason`, `revealed_at`, `session_id`, `ip` | Audit riêng cho thao tác mở contact. |
+| `audit_events` | `id`, `actor`, `session_id`, `ip`, `action`, `object_type`, `object_id`, `result`, `created_at` | Audit cho các thao tác nghiệp vụ. |
 
 ## Chủ sở hữu trạng thái
 
-`job.status` chỉ nhận `DRAFT`, `OPEN` hoặc `CLOSED`. `application.processing_status` quản lý các trạng thái như `EXTRACTING`, `DONE`, `EXTRACT_FAILED` và `REVIEW_REQUIRED`.
+`jobs.status` dùng các giá trị chữ thường `draft`, `open`, `closed` và `archived`. `submissions.status` đi qua `RECEIVED`, `ANONYMIZING`, `ANONYMIZED`, `EXTRACTING`, `EXTRACTED`, `SCORING`, `DONE`; lỗi dừng ở `ANONYMIZATION_FAILED`, `EXTRACT_FAILED`, `SCORING_FAILED` hoặc `REVIEW_REQUIRED`.
 
 ## Version và đồng thời
 
