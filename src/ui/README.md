@@ -9,6 +9,7 @@ Module này cung cấp giao diện candidate và dashboard recruiter local cho v
 ## 2. What does this directory contain? / Thư mục này chứa những gì?
 
 - [app.py](app.py) — FastAPI routes and local persistence / route FastAPI và lưu trữ local.
+- [auth.py](auth.py) — Password policy, lockout constants, reset tokens, and SMTP email delivery / chính sách mật khẩu, token đặt lại mật khẩu và gửi email SMTP.
 - [templates/](templates/) — Jinja HTML pages / các trang HTML Jinja.
 - [static/](static/) — browser styles and assets / style và asset trình duyệt.
 - [Dockerfile](Dockerfile) — local UI container / container UI local.
@@ -50,7 +51,7 @@ Open `http://127.0.0.1:8001/` in a browser. Stop the server with `Ctrl+C`.
 The home page links to two flows:
 
 - `/jobs/open` — public job listing; only `open` jobs within deadline and quota are shown.
-- `/recruiter/login` — recruiter workspace. For local-only testing, the default credentials are `demo` / `demo-local-only`; set `RECRUITER_USERNAME` and `RECRUITER_PASSWORD` before starting the server to change them.
+- `/recruiter/register` — create a recruiter account, then sign in at `/recruiter/login`. For local-only testing, the default credentials are `demo` / `demo-local-only`.
 
 The Create job form accepts a complete recruitment post. The server sends its filtered text to the Gemini JD parser and requires `LLM_API_KEY` (optionally `LLM_MODEL` and `LLM_GEMINI_BASE_URL`) in the UI server environment. If parsing fails or the key is missing, the job remains in `draft`, shows the error on its detail page, and cannot be published. The raw text is retained so it can be retried later. The API retains support for structured and validated JSON JD inputs.
 
@@ -63,7 +64,7 @@ the scoreable criteria; they never affect the deterministic suitability score.
 
 Both modes store the normalized JD in `jd_input.normalized`. After a valid CV upload, the background worker runs anonymization, coordinate-backed Gemini extraction and deterministic scoring in sequence. It requires `LLM_API_KEY` in the UI server environment.
 
-Date/time fields are entered in Vietnam local time (UTC+07:00). The initial form always creates a `draft`; the recruiter reviews the normalized JD on the detail page, confirms it, then changes the job to `open`.
+Date/time fields are entered in Vietnam local time (UTC+07:00). The creation form lets the recruiter choose `draft` or `open` directly (when normalized JD validation succeeds); jobs created in `draft` require explicit JD confirmation on the detail page before opening.
 
 The detail page provides a segmented 100% weight bar for the active scoring criteria. By default, the system divides the score equally among criteria present in the normalized JD. A recruiter may change these weights before new applications are received; submissions already linked to an earlier JD version retain their original score snapshot.
 
@@ -85,7 +86,7 @@ Contact được mã hóa bằng Fernet trước khi lưu vào `contact_json`. D
 
 Tạo khóa một lần bằng lệnh: `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`, sau đó lưu vào secret/environment của máy chạy web.
 
-Mỗi JD có sáu tỷ trọng chấm điểm mặc định: skills, tools, experience, projects, education/certifications và languages; tổng luôn bằng 100%. Khi recruiter sửa tỷ trọng JD sau khi đã có hồ sơ, hệ thống tạo `jd_version` mới. Chỉ CV nộp sau thời điểm đó nhận phiên bản mới; CV cũ giữ snapshot JD và điểm đã chấm. Trong trang ứng viên, recruiter có thể đặt tỷ trọng riêng cho duy nhất một CV, thao tác này lưu audit và có thể khôi phục về tỷ trọng của phiên bản JD đã dùng để chấm CV đó.
+Mỗi JD dùng đúng sáu nhóm tiêu chí chấm điểm: `experience` (Kinh nghiệm), `skills` (Kỹ năng), `tools` (Công cụ), `education` (Học vấn), `certifications` (Chứng chỉ) và `languages` (Ngoại ngữ). Mặc định hệ thống chia đều tổng 100% cho các nhóm thực sự có trong JD. Khi recruiter sửa tỷ trọng JD sau khi đã có hồ sơ, hệ thống tạo `jd_version` mới. Chỉ CV nộp sau thời điểm đó nhận phiên bản mới; CV cũ giữ snapshot JD và điểm đã chấm. Trong trang ứng viên, recruiter có thể đặt tỷ trọng riêng cho duy nhất một CV, thao tác này lưu audit và có thể khôi phục về tỷ trọng của phiên bản JD đã dùng để chấm CV đó.
 
 Nếu cùng email nộp một CV khác cho cùng job, hồ sơ cũ được đánh dấu `is_superseded=1` và không tham gia xếp hạng hiện tại; hồ sơ cũ vẫn được giữ để audit. Cùng email, cùng hash CV và cùng job trong 24 giờ sẽ bị từ chối là nộp trùng. Nếu cùng hash file xuất hiện với email khác, submission mới được đánh dấu `possible_duplicate=1` để recruiter kiểm tra thủ công, không bị tự động từ chối.
 
@@ -97,7 +98,7 @@ Khung trái của phần đối chiếu có hai tab: **Hồ sơ trích xuất** 
 
 Khung phải có hai tab: **Thông tin trích xuất** hiển thị các yêu cầu JD đã chuẩn hóa để chấm điểm; **JD gốc** hiển thị nguyên nội dung JD được nhập từ text/Markdown hoặc JSON. Với JD nhập từng trường, hệ thống hiển thị dữ liệu đã nhập dưới dạng JSON có định dạng. JD gốc được lưu theo từng phiên bản JD và trang ứng viên ưu tiên hiển thị đúng snapshot đã dùng để chấm hồ sơ; dữ liệu cũ chưa có snapshot được gắn nhãn bản hiện tại.
 
-Trang chi tiết JD và trang nộp CV hiển thị riêng tiêu chí bắt buộc/ưu tiên, bao gồm từng điều kiện kinh nghiệm, kỹ năng, công cụ, học vấn, chứng chỉ, ngoại ngữ và lĩnh vực/dự án. Ngoại ngữ có ngưỡng CEFR thì hiển thị kèm mức tối thiểu; nhiều tiêu chí kinh nghiệm không bị gộp thành một số năm.
+Trang chi tiết JD và trang nộp CV hiển thị riêng tiêu chí bắt buộc/ưu tiên, bao gồm từng điều kiện kinh nghiệm, kỹ năng, công cụ, học vấn, chứng chỉ và ngoại ngữ. Ngoại ngữ có ngưỡng CEFR thì hiển thị kèm mức tối thiểu; nhiều tiêu chí kinh nghiệm không bị gộp thành một số năm.
 
 Nếu JD JSON chuẩn hóa bị lưu trong trường mô tả hiển thị, các trang recruiter và candidate sẽ ẩn phần JSON kỹ thuật khỏi khu vực mô tả. JSON nguồn vẫn được giữ trong dữ liệu JD để phục vụ xem và chuẩn hóa.
 

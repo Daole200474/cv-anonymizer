@@ -225,6 +225,30 @@
           Tạo tin tuyển dụng
         </button>
       </form>
+      <script>
+        (function () {
+          const openEl = document.getElementById('create-job-open-at');
+          const closeEl = document.getElementById('create-job-close-at');
+          if (!openEl || !closeEl) return;
+          function syncDeadlineBounds() {
+            if (openEl.value) {
+              closeEl.min = openEl.value;
+            } else {
+              closeEl.removeAttribute('min');
+            }
+            if (openEl.value && closeEl.value && closeEl.value <= openEl.value) {
+              closeEl.setCustomValidity('Hạn chót nhận CV phải sau thời điểm bắt đầu nhận CV.');
+            } else {
+              closeEl.setCustomValidity('');
+            }
+          }
+          openEl.addEventListener('change', syncDeadlineBounds);
+          openEl.addEventListener('input', syncDeadlineBounds);
+          closeEl.addEventListener('change', syncDeadlineBounds);
+          closeEl.addEventListener('input', syncDeadlineBounds);
+          syncDeadlineBounds();
+        })();
+      </script>
     </div>
   </main>
 

@@ -1,24 +1,23 @@
-# Quy định trích xuất CV và JD (CV and JD Extraction Policy)
+# Quy định trích xuất CV và JD
 
 > [!IMPORTANT]
-> **Phân định vai trò:** Đây là tài liệu **đặc tả trường dữ liệu và quy tắc trích xuất** cho module Extract. Hướng dẫn cài đặt, cấu hình reader và lệnh chạy nằm tại [`src/extract/README.md`](../../src/extract/README.md).
+> **Phân định vai trò:** Đây là tài liệu **đặc tả trường dữ liệu và quy tắc trích xuất** cho module Extract, chia rõ thành hai luồng độc lập: **Phần A (Trích xuất CV)** và **Phần B (Chuẩn hóa và trích xuất JD)**.
+> Hướng dẫn cài đặt và lệnh chạy nằm tại [`src/extract/README.md`](../../src/extract/README.md). Giải thích các thuật ngữ kỹ thuật xem tại [Từ điển dữ liệu](../architecture/04-data-dictionary.md).
 
-Module chỉ đọc **CV đã che** từ `data/private/cv/anonymized/`; không được đọc CV gốc, mapping hoặc PII. Mục tiêu là tạo CV JSON chuẩn để dùng cho scoring, review tuyển dụng và dữ liệu huấn luyện đã được phê duyệt.
+---
 
-## Các bước làm / Processing steps
+# Phần A: Trích xuất Hồ sơ ứng viên (CV Extraction)
 
-1. Đọc PDF CV đã che và tái tạo bố cục trang.
-2. Xác định grid zone, lane/cột và heading trong từng lane.
-3. Khoanh vùng theo heading; heading chỉ bao nội dung trong cùng lane, đến heading hợp lệ tiếp theo.
-4. Gán vùng vào một trong các trường CV chuẩn. Vùng không đủ chắc chắn luôn là `other`.
-5. Đưa từng vùng `other` đã che sang LLM để phân loại có evidence; LLM chỉ được map vào trường chuẩn hoặc loại bỏ.
-6. Chuẩn hóa, validate theo schema và ghi CV JSON. Không đủ evidence thì ghi `uncertain_fields`, không biến suy luận thành dữ kiện.
+Luồng trích xuất CV chỉ đọc **CV đã ẩn danh** từ `data/private/cv/anonymized/`; tuyệt đối không đọc CV gốc, bảng ánh xạ hay [PII](../architecture/04-data-dictionary.md). Mục tiêu là tạo CV JSON chuẩn để dùng cho chấm điểm và kiểm tra hồ sơ.
 
-### Xử lý Gemini cho reader mặc định
+## A.1. Các bước xử lý CV (theo 4 stage trong mã nguồn)
 
-Reader `layout-gemini` gửi **chỉ text CV đã anonymize** cùng evidence section/toạ độ deterministic tới Google Gemini để chuẩn hoá và sửa gán field. Không gửi PDF gốc, mapping hay CV chưa che. Cần có `LLM_API_KEY`; nếu Gemini timeout, hết quota hoặc trả JSON không qua validation, document bị `BLOCKED` và không có JSON cho scoring.
+Luồng mã nguồn được tổ chức tại `src/extract/src/cv_extraction/stages/` gồm 3 bước chạy chính (pipeline `layout-gemini`) và 1 bước rà soát độc lập:
 
-Luồng source được tổ chức trong `src/cv_extraction/stages/`: `stage_01_coordinate_extraction` (evidence deterministic), `stage_02_gemini_enrichment` (Gemini chỉ sửa cấu trúc có evidence), `stage_03_contract_validation` (schema, placeholder và timeline), và `stage_04_grid_zone_review` (review độc lập).
+1. **Bước 1 — Trích xuất tọa độ và quy tắc (`stage_01_coordinate_extraction`):** Đọc tệp PDF CV đã ẩn danh, trích xuất văn bản kèm tọa độ, phân tích bố cục/mục (section) và tạo bản trích xuất sơ bộ cùng bằng chứng (`evidence`) một cách tất định (deterministic).
+2. **Bước 2 — Chuẩn hóa cấu trúc bằng Gemini (`stage_02_gemini_enrichment`):** Gửi **chỉ văn bản CV đã ẩn danh** cùng bằng chứng mục/tọa độ từ Bước 1 sang Google Gemini để chuẩn hóa cấu trúc và sửa gán trường. Không gửi PDF gốc, bảng ánh xạ hay CV chưa ẩn danh. Cần có `LLM_API_KEY` (hoặc `LLM_API_KEYS`); nếu Gemini hết thời gian chờ, hết hạn mức hoặc trả JSON không hợp lệ, hồ sơ bị dừng (`BLOCKED` / `EXTRACT_FAILED`) và không tạo dữ liệu chấm điểm.
+3. **Bước 3 — Kiểm tra hợp đồng dữ liệu (`stage_03_contract_validation`):** Kiểm tra nghiêm ngặt JSON đầu ra theo `cv.schema.json`, kiểm tra placeholder, tính hợp lệ của mốc thời gian và ghi nhận `uncertain_fields` cho các trường thiếu bằng chứng trước khi lưu CV JSON chuẩn dùng cho bước chấm điểm.
+4. **Bước 4 — Rà soát phân vùng lưới độc lập (`stage_04_grid_zone_review`):** Công cụ tách vùng lưới (`grid zone`) độc lập phục vụ kiểm tra, đánh giá chất lượng nhận diện bố cục CV (không nằm trên đường chạy chính sang Gemini).
 
 ---
 
@@ -101,10 +100,10 @@ Bảng dưới đây mô tả các field nội dung chính của contract:
 
 ### `other`
 
-- Là hàng chờ cục bộ, không phải field của CV JSON chính và không đi thẳng vào scoring hoặc training.
-- Chỉ gửi nội dung **đã che** của vùng này cho LLM cùng danh sách field của contract.
-- LLM phải trả về một trong ba kết quả: map vào một field chuẩn kèm evidence, giữ để human review, hoặc `discard`.
-- Nếu không có evidence, hệ thống loại bỏ nội dung; không cho phép LLM tạo field mới hoặc bịa dữ kiện.
+- Là vùng chứa tạm các nội dung chưa đủ chắc chắn ở Bước 1, không phải trường chính của CV JSON và không đi thẳng vào chấm điểm.
+- Ở Bước 2 (`stage_02_gemini_enrichment`), nội dung đã ẩn danh của vùng này được gửi cùng bản trích xuất sơ bộ sang Gemini để đối chiếu với danh sách trường chuẩn.
+- Gemini chỉ được trả về một trong ba kết quả: ánh xạ vào một trường chuẩn kèm bằng chứng, giữ lại để người dùng xem xét, hoặc loại bỏ (`discard`).
+- Nếu không có bằng chứng, hệ thống loại bỏ nội dung; không cho phép LLM tự tạo trường mới hoặc suy diễn dữ kiện.
 
 ---
 
@@ -119,15 +118,44 @@ Bảng dưới đây mô tả các field nội dung chính của contract:
 
 ---
 
-## 4. Schema và đầu ra
+---
+
+# Phần B: Chuẩn hóa và trích xuất Mô tả công việc (JD Normalization)
+
+## B.1. Mục đích và ranh giới dữ liệu
+
+- Chuyển đổi nội dung mô tả công việc ([JD](../architecture/04-data-dictionary.md)) dạng văn bản tự do do nhà tuyển dụng nhập thành cấu trúc dữ liệu chuẩn dùng cho bộ chấm điểm CV tất định (deterministic).
+- Trước khi gửi sang bộ phân tích [LLM](../architecture/04-data-dictionary.md) (Gemini), hệ thống tạo một bản sao tạm đã lọc bỏ các thông tin không liên quan đến chấm điểm: phúc lợi, lương thưởng, thông tin liên hệ, lịch làm việc, địa điểm và hướng dẫn nộp hồ sơ. Nội dung JD gốc vẫn được giữ nguyên trong quy trình nhà tuyển dụng.
+- Quá trình này không làm thay đổi luồng trích xuất CV, và LLM không bao giờ trực tiếp quyết định điểm số cuối cùng.
+
+## B.2. Phân loại yêu cầu trích xuất từ JD
+
+- **`requirements[]` (dùng để chấm điểm):** Chỉ chứa các tiêu chí rõ ràng, đo đếm được thuộc đúng 6 nhóm:
+  1. `experience` (Kinh nghiệm làm việc — bắt buộc có ngưỡng số năm cụ thể `minimum_years`)
+  2. `skills` (Kỹ năng chuyên môn)
+  3. `tools` (Công cụ và công nghệ)
+  4. `education` (Học vấn)
+  5. `certifications` (Chứng chỉ)
+  6. `languages` (Ngoại ngữ — có ngưỡng CEFR hoặc chứng chỉ cụ thể)
+  Thuật toán chấm điểm chỉ đọc duy nhất mảng này.
+- **`review_requirements[]` (chỉ hiển thị tham khảo, không chấm điểm):** Chứa các yêu cầu định tính như làm việc nhóm, giao tiếp, giải quyết vấn đề, hoặc yêu cầu kinh nghiệm/ngoại ngữ không có ngưỡng định lượng (ví dụ *"có kinh nghiệm SQL"*, *"tiếng Anh tốt"*). Hệ thống tuyệt đối không tự suy diễn ra số năm hay mức điểm cho nhóm này.
+- **`responsibilities[]`:** Chứa mô tả nhiệm vụ công việc của vị trí, không phải tiêu chí đánh giá ứng viên.
+- **Nhóm lựa chọn thay thế:** Khi JD nêu rõ nhiều lựa chọn kèm số năm (ví dụ *"2 năm kinh nghiệm Java hoặc .NET"*), hệ thống giữ nguyên thành một nhóm lựa chọn; khi chấm điểm chỉ chấp nhận bằng chứng kinh nghiệm có mốc thời gian khớp đúng lựa chọn đó.
+
+## B.3. Đánh giá trên tập dữ liệu JD (Corpus Evaluation)
+
+Script `src/extract/scripts/normalize_jd_corpus.py` chia tập dữ liệu JD theo tỷ lệ cố định 75/25 (development/holdout) dựa trên mã băm [SHA-256](../architecture/04-data-dictionary.md) đã sắp xếp. Tệp thống kê và kết quả chuẩn hóa được ghi vào `data/private/jd/` và không được commit lên Git.
+
+---
+
+## Schema và đầu ra
 
 - CV schema: [`src/extract/schemas/cv.schema.json`](../../src/extract/schemas/cv.schema.json)
 - JD schema: [`src/extract/schemas/jd.schema.json`](../../src/extract/schemas/jd.schema.json)
-- JD parser: [`src/extract/src/jd_extraction/`](../../src/extract/src/jd_extraction/)
+- Bộ xử lý JD: [`src/extract/src/jd_extraction/`](../../src/extract/src/jd_extraction/)
 
-Output local-only:
+Đầu ra chỉ lưu cục bộ (không commit):
 
 - CV JSON: `data/private/cv/extracted/`
-- Layout review và vùng `other`: `data/private/cv/reviews/` hoặc `data/private/cv/layout-reviews/`
-
-Không commit file trong `data/private/`.
+- Kết quả chuẩn hóa JD: `data/private/jd/`
+- Dữ liệu kiểm tra bố cục và vùng `other`: `data/private/cv/reviews/` hoặc `data/private/cv/layout-reviews/`

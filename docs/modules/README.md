@@ -6,9 +6,9 @@ Thư mục này chứa tài liệu chi tiết về thiết kế, kiến trúc v�
 
 | Thứ tự | Tài liệu | Module | Vai trò chính |
 |---|---|---|---|
-| 01 | [01-anonymize.md](01-anonymize.md) | Anonymize | Nhận diện và che các thông tin định danh cá nhân (PII), khuôn mặt và metadata trên CV gốc. |
-| 02 | [02-extract.md](02-extract.md) | Extract | Bóc tách cấu trúc và trích xuất thông tin năng lực, kinh nghiệm, học vấn từ CV đã che. |
-| 03 | [03-scoring.md](03-scoring.md) | Scoring | Chấm điểm và so khớp năng lực ứng viên với yêu cầu công việc (JD) theo tiêu chí minh bạch. |
-| 04 | [04-ui.md](04-ui.md) | UI & Dashboard | Giao diện nộp hồ sơ, quản trị tuyển dụng và bảng điều khiển đánh giá chất lượng. |
+| 01 | [01-anonymize.md](01-anonymize.md) | Anonymize | Cách nhận diện, che thông tin định danh cá nhân (PII), khung ảnh chân dung và hậu kiểm fail-closed. |
+| 02 | [02-extract.md](02-extract.md) | Extract | Quy trình 4 stage trích xuất CV đã ẩn danh (Phần A) và chính sách chuẩn hóa JD (Phần B). |
+| 03 | [03-scoring.md](03-scoring.md) | Scoring | Cấu trúc mã nguồn, cơ chế so khớp 6 tiêu chí và công thức tính điểm tổng tất định. |
+| 04 | [04-ui.md](04-ui.md) | UI | Kiến trúc giao diện nộp hồ sơ ứng viên, quản trị tuyển dụng, xác thực tài khoản và nhật ký kiểm toán. |
 
 Mọi thay đổi liên quan đến API hoặc hợp đồng dữ liệu giữa các module cần tuân theo các tài liệu kiến trúc tại `../architecture/`.

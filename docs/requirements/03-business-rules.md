@@ -30,7 +30,7 @@ Trạng thái lỗi là `EXTRACT_FAILED`, `SCORING_FAILED`, sau đó là `REVIEW
 ## Chấm điểm và bằng chứng
 
 - Scoring chỉ đọc CV JSON và JD JSON đã được kiểm tra hợp lệ.
-- Sáu nhóm là skills, tools, experience, projects, education/certifications và languages.
+- Sáu nhóm tiêu chí chấm điểm là `experience` (Kinh nghiệm), `skills` (Kỹ năng), `tools` (Công cụ), `education` (Học vấn), `certifications` (Chứng chỉ) và `languages` (Ngoại ngữ). `projects` chỉ dùng để hiển thị ngữ cảnh CV, không tham gia chấm điểm.
 - So khớp không phân biệt hoa thường và dùng alias đã cấu hình. Bằng chứng có thể lấy từ skills và responsibilities.
 - `missing_evidence`, `redacted`, `uncertain` và `not_required_by_jd` là bốn trạng thái khác nhau.
 - Contact, tuổi, giới tính, ảnh và địa điểm không bao giờ ảnh hưởng điểm.

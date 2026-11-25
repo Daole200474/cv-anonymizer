@@ -1,6 +1,6 @@
 # Đặc tả API
 
-Đây là hợp đồng logic của API. Chi tiết OpenAPI có thể được sinh từ FastAPI đang chạy, nhưng hành vi phải tuân theo các quy tắc dưới đây.
+Đây là hợp đồng logic của [API](./04-data-dictionary.md). Chi tiết OpenAPI có thể được sinh từ FastAPI đang chạy, nhưng hành vi phải tuân theo các quy tắc dưới đây. Các thuật ngữ kỹ thuật được giải thích tại [Từ điển dữ liệu](./04-data-dictionary.md).
 
 ## Tài nguyên công khai cho ứng viên
 
@@ -12,11 +12,23 @@
 | GET | `/applications/{application_id}/status` | Trả trạng thái xử lý của chính ứng viên qua token riêng. |
 | GET | `/applications/{application_id}/result` | Trả điểm tổng, điểm theo nhóm tiêu chí, từng yêu cầu JD, evidence và thông tin còn thiếu của chính ứng viên sau `DONE`. |
 
+## Tài nguyên xác thực và tài khoản recruiter
+
+| Method | Tài nguyên | Mục đích |
+|---|---|---|
+| GET / POST | `/recruiter/register` | Đăng ký tài khoản nhà tuyển dụng mới (hỗ trợ mã mời `REGISTRATION_INVITE_CODE` tùy chọn). |
+| GET / POST | `/recruiter/login`, `/login` | Đăng nhập bằng username hoặc email; khóa tạm thời 15 phút sau 5 lần sai liên tiếp. |
+| GET / POST | `/logout` | Đăng xuất phiên hiện tại và xóa cookie `session_id`. |
+| GET / POST | `/recruiter/forgot-password` | Yêu cầu gửi liên kết đặt lại mật khẩu qua email SMTP (hiệu lực 15 phút). |
+| GET / POST | `/recruiter/reset-password` | Đặt lại mật khẩu mới bằng token dùng 1 lần và thu hồi toàn bộ phiên cũ. |
+| GET | `/account` | Xem thông tin tài khoản, đổi mật khẩu và 20 nhật ký hoạt động bảo mật gần nhất. |
+| POST | `/account/profile`, `/account/password` | Cập nhật họ tên/email hoặc đổi mật khẩu (thu hồi phiên trên thiết bị khác). |
+
 ## Tài nguyên cho recruiter
 
 | Method | Tài nguyên | Mục đích |
 |---|---|---|
-| POST | `/recruiter/jobs` | Tạo job bản nháp từ form, text hoặc JSON. |
+| POST | `/recruiter/jobs` | Tạo job (`draft` hoặc `open`) từ nội dung JD văn bản tự do. |
 | PUT | `/recruiter/jobs/{job_id}` | Sửa job hoặc tạo version JD mới bằng optimistic locking. |
 | POST | `/recruiter/jobs/{job_id}/publish` | Xác nhận JD hợp lệ và mở job. |
 | POST | `/recruiter/jobs/{job_id}/close` | Đóng job hoặc version hiện tại. |
@@ -26,7 +38,7 @@
 | POST | `/recruiter/applications/{application_id}/trust` | Lưu confidence do recruiter chỉnh ở cấp field/entity. |
 | POST | `/recruiter/applications/{application_id}/reveal-contact` | Hiện ba trường contact và tạo audit event. |
 
-`POST /recruiter/jobs` và `PUT /recruiter/jobs/{job_id}` nhận sáu tỷ trọng dạng phần trăm: `weight_experience`, `weight_skills`, `weight_tools`, `weight_education`, `weight_certifications`, `weight_languages`. Tổng phải bằng 100%; UI tạo/sửa job gửi giá trị đã được phân bổ bằng thanh tỷ trọng tương tác.
+`POST /recruiter/jobs` và `PUT /recruiter/jobs/{job_id}` hỗ trợ nhận sáu tỷ trọng dạng phần trăm: `weight_experience`, `weight_skills`, `weight_tools`, `weight_education`, `weight_certifications`, `weight_languages` (tổng bằng 100%). Khi tạo job mới mà không truyền tỷ trọng tùy chỉnh, hệ thống tự động chia đều 100% cho các tiêu chí có mặt trong JD; thanh tỷ trọng tương tác được dùng ở trang chi tiết/sửa job và trang ứng viên.
 
 ## Quy tắc hợp đồng
 
@@ -39,4 +51,4 @@
 - Response `GET /applications/{application_id}/result` dùng `overall_fit_percent` làm điểm chính; `score` được giữ tạm thời để tương thích client cũ. Response cũng có `axis_scores`, `criteria`, `requirement_results`, `gaps` và `missing`. Không trả ranking, contact, hoặc đánh giá cấp bậc nội bộ.
 - Response lỗi có mã lỗi ổn định, thông báo dễ hiểu và request identifier.
 
-Endpoint gửi email, backup và SLA xử lý chưa thuộc hợp đồng MVP.
+Backup/restore tự động và SLA xử lý chưa thuộc hợp đồng MVP.

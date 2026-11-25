@@ -40,6 +40,16 @@ Khi thêm trường dữ liệu, trạng thái mới hoặc thuật ngữ kỹ t
 | API | Giao diện lập trình ứng dụng | Application Programming Interface | Tập hợp các định nghĩa và giao thức cho phép các module phần mềm trao đổi dữ liệu với nhau. | Backend, Deploy |
 | HMAC | Mã xác thực thông điệp dựa trên băm | Hash-based Message Authentication Code | Kỹ thuật băm có kèm khóa bí mật nhằm kiểm tra tính toàn vẹn và xác thực nguồn gốc dữ liệu. | Security |
 | RBAC | Kiểm soát truy cập dựa trên vai trò | Role-Based Access Control | Cơ chế phân quyền người dùng (quản trị viên, chuyên viên tuyển dụng) dựa trên vai trò được chỉ định. | UI, Backend |
+| SMTP | Giao thức gửi thư điện tử | Simple Mail Transfer Protocol | Giao thức dùng để gửi email đặt lại mật khẩu từ máy chủ ứng dụng. | UI, Deploy |
+| SHA-256 | Hàm băm mật mã một chiều 256-bit | Secure Hash Algorithm 256-bit | Thuật toán băm một chiều dùng để băm token đặt lại mật khẩu, email chống trùng và kiểm tra tệp CV. | Security, UI |
+| bcrypt | Thuật toán băm mật khẩu | bcrypt | Thuật toán băm mật khẩu chậm kèm muối ngẫu nhiên (salt), dùng để lưu trữ an toàn mật khẩu nhà tuyển dụng. | Security, UI |
+| Fernet | Mã hóa đối xứng xác thực | Fernet Symmetric Encryption | Cơ chế mã hóa dùng khóa bí mật (`CONTACT_ENCRYPTION_KEY`) để bảo vệ thông tin liên hệ ứng viên trong cơ sở dữ liệu. | Security, UI |
+| Session | Phiên đăng nhập | Session | Trạng thái đăng nhập của nhà tuyển dụng, định danh bằng cookie `HttpOnly` và hết hạn sau 8 giờ không hoạt động. | UI, Security |
+| Token | Mã xác thực tạm thời | Token | Chuỗi ngẫu nhiên có thời hạn dùng cho việc tra cứu kết quả ứng viên hoặc đặt lại mật khẩu dùng 1 lần. | UI, Security |
+| Audit Log | Nhật ký kiểm toán | Audit Log | Bản ghi lịch sử các thao tác quan trọng (đăng nhập, đổi mật khẩu, mở thông tin liên hệ) gồm người thực hiện, thời gian và IP. | UI, Security |
+| Snapshot | Bản chụp cố định theo phiên bản | Snapshot | Bản lưu giữ nguyên trạng dữ liệu JD tại thời điểm ứng viên nộp hồ sơ để điểm số cũ không bị thay đổi khi JD được chỉnh sửa. | UI, Scoring |
+| Optimistic Locking | Khóa lạc quan chống ghi đè | Optimistic Locking | Kỹ thuật kiểm tra số phiên bản (`version`) khi cập nhật dữ liệu; trả về lỗi `409 Conflict` nếu dữ liệu đã bị sửa bởi phiên khác. | UI, Database |
+| Multi-tenant | Kiến trúc đa tổ chức | Multi-tenant | Mô hình cho phép nhiều doanh nghiệp dùng chung hệ thống với không gian làm việc nhóm và phân quyền nội bộ riêng biệt. | Architecture |
 
 ---
 

@@ -1,5 +1,7 @@
 # Tài liệu yêu cầu nghiệp vụ
 
+*(Giải thích các thuật ngữ kỹ thuật và từ viết tắt xem tại [Từ điển dữ liệu](../architecture/04-data-dictionary.md)).*
+
 ## Mục đích
 
 Xây dựng hệ thống tuyển dụng ưu tiên bảo vệ quyền riêng tư cho một công ty. Hệ thống giảm công sức xem CV và hiển thị rõ bằng chứng dùng để so sánh CV với JD. Hệ thống không tự quyết định tuyển hay loại ứng viên.
@@ -14,8 +16,8 @@ Xây dựng hệ thống tuyển dụng ưu tiên bảo vệ quyền riêng tư 
 
 ### Trong phạm vi
 
-- Một công ty và một tài khoản nhà tuyển dụng được cấu hình sẵn.
-- Nhập JD bằng form hoặc bằng văn bản TXT/Markdown/JSON.
+- Quản lý tài khoản nhà tuyển dụng: đăng ký tài khoản (hỗ trợ mã mời `REGISTRATION_INVITE_CODE` tùy chọn), đăng nhập bằng tên đăng nhập hoặc email, đổi mật khẩu, đặt lại mật khẩu qua email SMTP và xem nhật ký hoạt động bảo mật.
+- Nhập trực tiếp nội dung mô tả công việc (JD) dạng văn bản tự do; hệ thống tự động chuẩn hóa về schema 6 tiêu chí chấm điểm (`experience`, `skills`, `tools`, `education`, `certifications`, `languages`).
 - Trang tuyển dụng công khai và link nộp CV riêng.
 - Kiểm tra file PDF/DOCX, che thông tin, trích xuất, chấm điểm deterministic và xếp hạng.
 - Ứng viên xem kết quả của mình; nhà tuyển dụng xem bằng chứng.
@@ -24,9 +26,9 @@ Xây dựng hệ thống tuyển dụng ưu tiên bảo vệ quyền riêng tư 
 
 ### Chưa làm trong MVP
 
-- Nhiều công ty, đăng ký nhà tuyển dụng công khai và phân quyền quản trị nâng cao.
+- Quản lý không gian làm việc nhóm theo tổ chức (multi-tenant cho nhiều HR dùng chung trong một công ty) và phân quyền quản trị nâng cao.
 - Fine-tuning, tự động quyết định tuyển hoặc tự động loại ứng viên.
-- Tích hợp email, tự động backup/restore và SLA thời gian xử lý. Các phần này để giai đoạn sau.
+- Tự động backup/restore và SLA thời gian xử lý. Các phần này để giai đoạn sau.
 
 ## Kết quả mong muốn
 
