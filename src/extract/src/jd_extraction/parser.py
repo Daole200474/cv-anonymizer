@@ -653,7 +653,7 @@ def provider_from_environment() -> JDParser:
     if not rotator.has_keys():
         raise JDParserBlocked("LLM_API_KEY is not set; provide JD JSON or configure the parser key in .env")
     return GeminiJDParser(
-        rotator.get_current_key(),
+        "",
         model=os.getenv("LLM_MODEL") or os.getenv("GEMINI_MODEL") or "gemini-2.0-flash",
         base_url=os.getenv("LLM_GEMINI_BASE_URL", "https://generativelanguage.googleapis.com/v1beta"),
         timeout=float(os.getenv("LLM_TIMEOUT_SECONDS", "120")),
