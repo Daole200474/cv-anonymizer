@@ -56,6 +56,13 @@
           <input id="reg-confirm-password" name="confirm_password" type="password" autocomplete="new-password" placeholder="Nhập lại mật khẩu" required>
         </div>
 
+        {% if invite_required %}
+        <div class="field">
+          <label for="reg-invite-code">Mã mời đăng ký</label>
+          <input id="reg-invite-code" name="invite_code" autocomplete="off" placeholder="Nhập mã mời do quản trị viên cung cấp" required>
+        </div>
+        {% endif %}
+
         <button class="btn primary full" type="submit" style="padding:13px;font-size:15px;margin-top:10px">
           Đăng ký tài khoản
         </button>

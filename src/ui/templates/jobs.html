@@ -180,28 +180,28 @@
 
     <!-- FORM TẠO TIN TUYỂN DỤNG MỚI -->
     <div class="card form-card create-job" id="create-job-section" style="max-width:100%;padding:36px">
-      <h2 style="font-size:26px;margin:0 0 8px" data-i18n="form_title">Tạo tin tuyển dụng mới</h2>
-      <p class="muted" style="margin-bottom:24px" data-i18n="form_desc">
-        Dán nguyên văn nội dung tuyển dụng. Hệ thống sẽ tự động bóc tách các tiêu chí dùng để so khớp hồ sơ.
-      </p>
+      <h2 style="font-size:26px;margin:0 0 24px" data-i18n="form_title">Tạo tin tuyển dụng mới</h2>
 
       <form method="post" action="/jobs" id="job-form">
         <input type="hidden" name="input_mode" value="text">
-        <section class="mode-panel" aria-labelledby="jd-source-heading">
-          <div class="field">
-            <label id="jd-source-heading" for="create-job-jd-text">Nội dung tin tuyển dụng</label>
-            <textarea id="create-job-jd-text" name="jd_text" required aria-describedby="jd-source-help" placeholder="Dán nguyên văn mô tả công việc, yêu cầu bắt buộc, yêu cầu ưu tiên và các thông tin liên quan tại đây."></textarea>
-            <small id="jd-source-help" class="muted">Không cần biết cấu trúc JSON. Hệ thống sẽ tự chuẩn hóa nội dung và cho phép Đạo kiểm tra tiêu chí trước khi mở tin tuyển dụng.</small>
+        <section class="mode-panel" aria-labelledby="jd-source-heading" style="margin-bottom:0">
+          <div class="field" style="margin-bottom:0">
+            <label id="jd-source-heading" for="create-job-jd-text" style="font-size:18px;font-weight:700;margin-bottom:10px">Nội dung tin tuyển dụng</label>
+            <textarea id="create-job-jd-text" name="jd_text" required placeholder="Dán nguyên văn mô tả công việc, yêu cầu bắt buộc, yêu cầu ưu tiên và các thông tin liên quan tại đây."></textarea>
           </div>
         </section>
 
         <!-- CẤU HÌNH THỜI HẠN & QUY TẮC NHẬN CV -->
-        <h3 style="margin:32px 0 18px;font-size:18px" data-i18n="f_rules_title">Cài đặt quy tắc nhận hồ sơ</h3>
-
-        <input type="hidden" name="status" value="draft">
-        <p class="muted" data-i18n="f_create_draft_notice">Tin tuyển dụng được tạo ở trạng thái bản nháp. Hãy kiểm tra JD đã chuẩn hóa, xác nhận rồi mở nhận CV.</p>
+        <h3 style="margin:16px 0 14px;font-size:18px" data-i18n="f_rules_title">Cài đặt quy tắc nhận hồ sơ</h3>
 
         <div class="split">
+          <div class="field">
+            <label for="create-job-status" data-i18n="f_status_label">Trạng thái ban đầu</label>
+            <select id="create-job-status" name="status">
+              <option value="draft" data-i18n="f_status_draft" selected>Bản nháp — Chưa hiển thị công khai</option>
+              <option value="open" data-i18n="f_status_open">Đang tuyển — Mở nhận CV ngay</option>
+            </select>
+          </div>
           <div class="field">
             <label for="create-job-quota" data-i18n="f_quota_label">Số lượng CV tối đa tiếp nhận</label>
             <input id="create-job-quota" name="max_submissions" type="number" min="1" max="100" placeholder="Ví dụ: 50 (tối đa 100 CV; để trống nếu không giới hạn)" data-i18n-placeholder="f_quota_ph">

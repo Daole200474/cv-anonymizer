@@ -42,6 +42,7 @@ services:
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       SMTP_FROM: ${SMTP_FROM:-}
       SMTP_USE_TLS: ${SMTP_USE_TLS:-true}
+      REGISTRATION_INVITE_CODE: ${REGISTRATION_INVITE_CODE:-}
     ports:
       # Publish only to the host loopback interface. A reverse proxy/VPN is
       # responsible for authenticated access; the app is never exposed by a

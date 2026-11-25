@@ -109,6 +109,41 @@
         </button>
       </form>
     </div>
+
+    {% if audit_events is defined %}
+    <div class="card" style="padding:28px;margin-top:24px">
+      <h2 style="font-size:18px;margin:0 0 6px">Nhật ký hoạt động bảo mật</h2>
+      <p class="muted" style="font-size:13px;margin:0 0 16px">20 thao tác gần nhất được hệ thống ghi nhận cho tài khoản này.</p>
+      {% if audit_events %}
+      <div style="overflow-x:auto">
+        <table style="width:100%;border-collapse:collapse;font-size:13px">
+          <thead>
+            <tr style="border-bottom:1px solid var(--line);text-align:left;color:#475569">
+              <th style="padding:8px 10px">Thời gian</th>
+              <th style="padding:8px 10px">Hành động</th>
+              <th style="padding:8px 10px">Đối tượng</th>
+              <th style="padding:8px 10px">Kết quả</th>
+              <th style="padding:8px 10px">Địa chỉ IP</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for ev in audit_events %}
+            <tr style="border-bottom:1px solid #f1f5f9">
+              <td style="padding:8px 10px;white-space:nowrap">{{ display_datetime(ev.created_at) }}</td>
+              <td style="padding:8px 10px;font-weight:600">{{ ev.action }}</td>
+              <td style="padding:8px 10px">{{ ev.object_type or '-' }}</td>
+              <td style="padding:8px 10px">{{ ev.result or 'ok' }}</td>
+              <td style="padding:8px 10px;color:#64748b">{{ ev.ip or '-' }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <p class="muted" style="font-size:13px;margin:0">Chưa có nhật ký hoạt động nào.</p>
+      {% endif %}
+    </div>
+    {% endif %}
   </main>
 
   <footer class="app-footer">
