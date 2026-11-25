@@ -208,13 +208,16 @@ def test_validate_and_normalize_assessment():
             "skills": 90,
             "tools": 85,
             "experience": "80",
-            "projects": None,
+            "education": 90,
+            "certifications": None,
+            "languages": None,
         },
     }
     normalized = validate_and_normalize_assessment(raw_data)
     assert normalized["candidate_level"]["level"] == "SENIOR"
     assert normalized["axis_scores"]["experience"] == 80.0
-    assert normalized["axis_scores"]["projects"] is None
+    assert "projects" not in normalized["axis_scores"]
+    assert normalized["axis_scores"]["certifications"] is None
 
 
 def test_candidate_level_framework_values():
