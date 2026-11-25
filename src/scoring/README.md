@@ -35,7 +35,7 @@ Set `LLM_API_KEY`, `LLM_MODEL`, and optionally `LLM_GEMINI_BASE_URL` in the curr
 .\src\scoring\scripts\run-scoring.ps1 `
   -CvDir .\src\scoring\examples\cv `
   -Jd .\src\scoring\examples\jd\jd-manual-tester.txt `
-  -WeightsJson "{`"skills`":0.30,`"tools`":0.25,`"experience`":0.20,`"projects`":0.10,`"education_certifications`":0.10,`"languages`":0.05}"
+  -WeightsJson "{`"experience`":0.20,`"skills`":0.30,`"tools`":0.25,`"education`":0.10,`"certifications`":0.10,`"languages`":0.05}"
 ```
 
 TXT parsing calls Gemini, then validates the returned JD JSON. Without an API key, the parser stops with `PARSER_BLOCKED` rather than inventing a JD. Tests can use `--mock-jd-json` with the Python CLI.
@@ -76,7 +76,7 @@ The validated JSON is written to `data/private/jd/normalized/Manual_Tester/norma
 
 ## Contract
 
-The six scoring criteria are `skills`, `tools`, `experience`, `projects`, `education_certifications`, and `languages`. Default weights are 30%, 25%, 20%, 10%, 10%, and 5%. A JD must contain all six weights and their sum must equal `1.0`.
+The scoring criteria are `experience`, `skills`, `tools`, `education`, `certifications`, and `languages`. Only criteria present in the JD are active. Their default weights are split equally and always sum to `1.0`; recruiters can adjust only those active criteria. Within one criterion, required requirements contribute 70% and preferred requirements contribute 30% when both are present; when a criterion has only one priority level, that level contributes its full score.
 
 Scores are derived review signals. They are not hiring decisions. Missing evidence is reported as “Không thấy trong CV”, and uncertain fields from the CV are carried into the result.
 

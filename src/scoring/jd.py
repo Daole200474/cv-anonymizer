@@ -16,6 +16,8 @@ if str(_EXTRACT_SRC) not in sys.path:
 
 from jd_extraction import (  # noqa: E402,F401
     DEFAULT_WEIGHTS,
+    active_criteria,
+    equal_active_weights,
     GeminiJDParser,
     JDParser,
     JDParserBlocked,
@@ -29,6 +31,8 @@ from jd_extraction import (  # noqa: E402,F401
 
 __all__ = [
     "DEFAULT_WEIGHTS",
+    "active_criteria",
+    "equal_active_weights",
     "GeminiJDParser",
     "JDParser",
     "JDParserBlocked",

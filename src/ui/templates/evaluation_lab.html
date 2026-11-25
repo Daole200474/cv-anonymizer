@@ -1265,8 +1265,8 @@
         { label: "Điểm Kỹ năng (Skills)", key: "score_skills" },
         { label: "Điểm Công cụ (Tools)", key: "score_tools" },
         { label: "Điểm Kinh nghiệm (Experience)", key: "score_exp" },
-        { label: "Điểm Dự án (Projects)", key: "score_proj" },
-        { label: "Điểm Học vấn & Chứng chỉ (Education)", key: "score_edu" },
+        { label: "Điểm Học vấn (Education)", key: "score_edu" },
+        { label: "Điểm Chứng chỉ (Certifications)", key: "score_cert" },
         { label: "Điểm Ngoại ngữ (Languages)", key: "score_lang" }
       ];
 
@@ -1304,7 +1304,7 @@
             const axisKey = metric.key.replace("score_", "");
             const fullAxisKeys = {
               "skills": "skills", "tools": "tools", "exp": "experience",
-              "proj": "projects", "edu": "education_certifications", "lang": "languages"
+              "edu": "education", "cert": "certifications", "lang": "languages"
             };
             const realKey = fullAxisKeys[axisKey];
             const score = (asm.axis_scores || {})[realKey];
@@ -1385,8 +1385,8 @@
               ${renderAxisProgress("Kỹ năng chuyên môn", (asm.axis_scores || {}).skills)}
               ${renderAxisProgress("Công cụ phát triển", (asm.axis_scores || {}).tools)}
               ${renderAxisProgress("Kinh nghiệm làm việc", (asm.axis_scores || {}).experience)}
-              ${renderAxisProgress("Dự án thực tế", (asm.axis_scores || {}).projects)}
-              ${renderAxisProgress("Học vấn & Chứng chỉ", (asm.axis_scores || {}).education_certifications)}
+              ${renderAxisProgress("Học vấn", (asm.axis_scores || {}).education)}
+              ${renderAxisProgress("Chứng chỉ", (asm.axis_scores || {}).certifications)}
               ${renderAxisProgress("Ngoại ngữ", (asm.axis_scores || {}).languages)}
             </div>
 
@@ -1464,8 +1464,8 @@
         ["skills", "Kỹ năng"],
         ["tools", "Công cụ"],
         ["experience", "Kinh nghiệm"],
-        ["projects", "Dự án"],
-        ["education_certifications", "Học vấn"],
+        ["education", "Học vấn"],
+        ["certifications", "Chứng chỉ"],
         ["languages", "Ngoại ngữ"]
       ];
       context.clearRect(0, 0, width, height);

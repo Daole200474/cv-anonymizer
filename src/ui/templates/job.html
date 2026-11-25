@@ -1,4 +1,5 @@
 {% from "macros/weight_editor.html" import jd_weight_editor %}
+{% from "macros/jd_display.html" import render_jd_requirements %}
 <!doctype html>
 <html lang="vi">
 <head>
@@ -6,7 +7,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>{{ job.title }} · CV Anonymizer</title>
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v=1">
-  <link rel="stylesheet" href="/static/styles.css?v=candidate-period-custom-20261118">
+  <link rel="stylesheet" href="/static/styles.css?v=jd-chip-indigo-20261124">
   <link rel="stylesheet" href="/static/job-form.css?v=no-borders-20261118-2">
   <script src="/static/weight-editor.js?v=jd-weights-i18n-20261118" defer></script>
   <script src="/static/experience-duration.js?v=years-months-20261118" defer></script>
@@ -26,7 +27,7 @@
     .jd-requirement-category { min-width: 0; }
     .jd-requirement-category strong { display: block; margin-bottom: 5px; color: #475569; font-size: 13px; }
     .jd-requirement-tags { display: flex; flex-wrap: wrap; gap: 6px; }
-    .jd-requirement-tags span { display: inline-flex; align-items: center; max-width: 100%; padding: 4px 10px; border: 1px solid #bfdbfe; border-radius: 999px; background: #eff6ff; color: #1d4ed8; font-size: 12px; font-weight: 650; line-height: 1.45; overflow-wrap: anywhere; }
+    .jd-requirement-tags > span { display: inline-flex; align-items: center; max-width: 100%; padding: 4px 10px; border: 1px solid #c7d2fe; border-radius: 999px; background: #eef2ff; color: #4338ca; font-size: 12px; font-weight: 650; line-height: 1.45; overflow-wrap: anywhere; }
     .jd-review-panel { margin-top: 16px; padding: 14px 16px; border: 1px solid #cbd5e1; border-radius: 10px; background: #f8fafc; }
     .jd-review-panel h3 { margin: 0; color: #334155; font-size: 14px; }
     .jd-review-panel p { margin: 4px 0 10px; color: #64748b; font-size: 12px; line-height: 1.5; }
@@ -210,42 +211,7 @@
         <!-- CHẾ ĐỘ XEM TRỰC QUAN: TÓM TẮT TIÊU CHÍ NĂNG LỰC -->
         <div id="jd-view-visual" style="padding-right:4px">
           {% if jd.normalized and jd.normalized.must_have is defined and jd.normalized.nice_to_have is defined %}
-            {% set must_have = jd.normalized.must_have %}
-            {% set nice_to_have = jd.normalized.nice_to_have %}
-            {% if jd.normalized.job_profile.target_level %}
-            <div class="jd-profile-meta"><span data-i18n="job_target_level">Cấp bậc mục tiêu</span><div class="jd-requirement-tags"><span>{{ jd.normalized.job_profile.target_level }}</span></div></div>
-            {% endif %}
-            {% if jd.normalized.target_level_needs_confirmation %}
-            <p class="jd-confirmation-note" data-i18n="jd_target_level_conflict">JD có nhiều cấp bậc mâu thuẫn; hãy xác nhận cấp bậc trước khi mở tin tuyển dụng.</p>
-            {% endif %}
-            <div class="jd-requirement-priorities">
-              {% for priority_title, priority_key, group in [('Tiêu chí bắt buộc', 'apply_must_have', must_have), ('Tiêu chí ưu tiên', 'apply_nice_to_have', nice_to_have)] %}
-                {% set has_items = group.experience_requirements or group.skills or group.tools or group.education or group.certifications or group.languages or group.project_domains %}
-                {% if has_items %}
-                <section class="jd-priority-block">
-                  <h3 data-i18n="{{ priority_key }}">{{ priority_title }}</h3>
-                  <div class="jd-requirement-groups">
-                    {% if group.experience_requirements %}<div class="jd-requirement-category"><strong data-i18n="weight_axis_experience">Kinh nghiệm làm việc</strong><div class="jd-requirement-tags">{% for item in group.experience_requirements %}<span>{{ item.label }}{% if item.minimum_years is not none %} · <span data-i18n="apply_exp_min">Tối thiểu</span> {{ item.minimum_duration_label }}{% endif %}{% if item.experience_scope == 'overall' %} · <span data-i18n="apply_exp_scope_overall">Tổng kinh nghiệm</span>{% elif item.experience_scope == 'evidence_scoped' %} · <span data-i18n="apply_exp_scope_related">Kinh nghiệm liên quan</span>{% endif %}</span>{% endfor %}</div></div>{% endif %}
-                    {% if group.skills %}<div class="jd-requirement-category"><strong data-i18n="weight_axis_skills">Kỹ năng chuyên môn</strong><div class="jd-requirement-tags">{% for item in group.skills %}<span>{{ item }}</span>{% endfor %}</div></div>{% endif %}
-                    {% if group.tools %}<div class="jd-requirement-category"><strong data-i18n="weight_axis_tools">Công cụ và công nghệ</strong><div class="jd-requirement-tags">{% for item in group.tools %}<span>{{ item }}</span>{% endfor %}</div></div>{% endif %}
-                    {% if group.education %}<div class="jd-requirement-category"><strong data-i18n="cat_education">Học vấn</strong><div class="jd-requirement-tags">{% for item in group.education %}<span>{{ item }}</span>{% endfor %}</div></div>{% endif %}
-                    {% if group.certifications %}<div class="jd-requirement-category"><strong data-i18n="cat_certifications">Chứng chỉ</strong><div class="jd-requirement-tags">{% for item in group.certifications %}<span>{{ item }}</span>{% endfor %}</div></div>{% endif %}
-                    {% if group.languages %}<div class="jd-requirement-category"><strong data-i18n="weight_axis_languages">Ngoại ngữ</strong><div class="jd-requirement-tags">{% for item in group.languages %}<span>{{ item }}</span>{% endfor %}</div></div>{% endif %}
-                    {% if group.project_domains %}<div class="jd-requirement-category"><strong data-i18n="cat_projects">Lĩnh vực và dự án</strong><div class="jd-requirement-tags">{% for item in group.project_domains %}<span>{{ item }}</span>{% endfor %}</div></div>{% endif %}
-                  </div>
-                </section>
-                {% endif %}
-              {% endfor %}
-            </div>
-            {% if jd.normalized.review_requirements %}
-            <section class="jd-review-panel" aria-labelledby="jd-review-title">
-              <h3 id="jd-review-title" data-i18n="jd_review_title">Thông tin tham khảo</h3>
-              <p data-i18n="jd_review_desc">Các nội dung này dùng để trao đổi khi review hồ sơ, không ảnh hưởng điểm phù hợp.</p>
-              <ul class="jd-review-list">
-                {% for item in jd.normalized.review_requirements %}<li>{{ item.text }}</li>{% endfor %}
-              </ul>
-            </section>
-            {% endif %}
+            {{ render_jd_requirements(jd.normalized, show_target_level=true, show_review=true) }}
           {% else %}
             <p class="muted" style="font-size:13px;padding:24px 0;text-align:center" data-i18n="job_no_extracted_criteria">
               Chưa có tiêu chí năng lực bóc tách từ JD.
@@ -259,7 +225,7 @@
             <input type="hidden" name="version" value="{{ job.version or 1 }}">
             <input type="hidden" name="description" value="{{ job.description or '' }}">
             <div class="field"><label for="advanced-job-title" data-i18n="job_field_title">Tên vị trí</label><input id="advanced-job-title" name="title" value="{{ job.title }}" required></div>
-            {% if jd.source_type == 'structured' %}
+            {% if jd.source_type == 'structured' and jd.fields %}
             <h3 data-i18n="job_section_field_reqs">Yêu cầu theo từng trường</h3>
             {% set experience_parts = experience_duration_parts(jd.fields.min_years_experience) %}
             <div class="split">
@@ -287,8 +253,9 @@
             <div class="field"><label for="advanced-job-jd-text" data-i18n="job_field_raw_jd">Nội dung JD gốc</label><textarea id="advanced-job-jd-text" name="jd_text">{{ jd.raw_text or '' }}</textarea><small class="muted" data-i18n="job_field_raw_jd_help">Khi lưu nội dung JD, hệ thống sẽ chuẩn hóa và kiểm tra lại.</small></div>
             {% endif %}
             {% set weights = jd.normalized.weights if jd.normalized and jd.normalized.weights else default_weights %}
+            {% set active_weight_criteria = jd.normalized.active_criteria if jd.normalized and jd.normalized.active_criteria else [] %}
             <p class="muted" data-i18n="job_weights_apply_note">Thay đổi tỷ trọng chỉ áp dụng cho CV nộp sau khi lưu. Hồ sơ đã chấm giữ nguyên điểm và phiên bản JD trước đó.</p>
-            {{ jd_weight_editor(weights) }}
+            {{ jd_weight_editor(weights, active_weight_criteria) }}
             <section class="intake-config-panel" aria-labelledby="advanced-intake-title">
               <div class="intake-config-heading">
                 <h3 id="advanced-intake-title" data-i18n="intake_title">Cài đặt nhận CV</h3>

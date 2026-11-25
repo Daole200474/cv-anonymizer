@@ -1,3 +1,4 @@
+{% from "macros/jd_display.html" import render_jd_requirements %}
 <!doctype html>
 <html lang="vi">
 <head>
@@ -5,7 +6,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title data-i18n="title_candidate_detail">Đánh giá ứng viên · CV Anonymizer</title>
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v=1">
-  <link rel="stylesheet" href="/static/styles.css?v=candidate-mark-header-20261118">
+  <link rel="stylesheet" href="/static/styles.css?v=comparison-three-colors-20261125">
   <style>
     /* === THANH TIẾN TRÌNH NGANG CHO HỒ SƠ (HORIZONTAL PIPELINE STEPPER) === */
     .pipeline-stepper-wrap {
@@ -301,10 +302,10 @@
       min-width: 0;
       max-width: 100%;
       padding: 4px 10px;
-      border: 1px solid #bfdbfe;
+      border: 1px solid #c7d2fe;
       border-radius: 999px;
-      background: #eff6ff;
-      color: #1d4ed8;
+      background: #eef2ff;
+      color: #4338ca;
       font-size: 12px;
       font-weight: 650;
       line-height: 1.45;
@@ -571,7 +572,6 @@
         <div>
           <h2 id="pipeline-progress-title" data-i18n="cand_pipeline_title">Tiến trình xử lý hồ sơ</h2>
         </div>
-        <span class="status" id="pipeline-status" role="status" aria-live="polite" data-i18n="cand_status_{{ candidate.status }}">{{ {'RECEIVED':'Đã tiếp nhận','ANONYMIZING':'Đang khử nhận dạng','ANONYMIZED':'Đã khử nhận dạng','EXTRACTING':'Đang trích xuất','EXTRACTED':'Đã trích xuất','SCORING':'Đang chấm điểm','DONE':'Đã hoàn tất','ANONYMIZATION_FAILED':'Lỗi khử nhận dạng','EXTRACT_FAILED':'Lỗi trích xuất','SCORING_FAILED':'Lỗi chấm điểm','REVIEW_REQUIRED':'Cần kiểm tra'}.get(candidate.status, candidate.status) }}</span>
       </div>
 
       <!-- THANH TIẾN TRÌNH NGANG CHO HỒ SƠ -->
@@ -644,7 +644,7 @@
         <div class="panel-head">
           <div>
             <h2 id="candidate-radar-title" data-i18n="cand_radar_title">Biểu đồ năng lực đối chiếu</h2>
-            <p class="muted" data-i18n="cand_radar_desc">Tương quan điểm đánh giá ứng viên theo 6 nhóm tiêu chí JD.</p>
+            <p class="muted" data-i18n="cand_radar_desc">Tương quan điểm đánh giá ứng viên theo các nhóm tiêu chí áp dụng của JD.</p>
           </div>
         </div>
 
@@ -654,8 +654,8 @@
                  "skills": score.axis_scores.get("skills") if score.axis_scores else (score.criteria.get("skills", {}).get("score") if score.criteria else none),
                  "tools": score.axis_scores.get("tools") if score.axis_scores else (score.criteria.get("tools", {}).get("score") if score.criteria else none),
                  "experience": score.axis_scores.get("experience") if score.axis_scores else (score.criteria.get("experience", {}).get("score") if score.criteria else none),
-                 "projects": score.axis_scores.get("projects") if score.axis_scores else (score.criteria.get("projects", {}).get("score") if score.criteria else none),
-                 "education_certifications": score.axis_scores.get("education_certifications") if score.axis_scores else (score.criteria.get("education_certifications", {}).get("score") if score.criteria else none),
+                 "education": score.axis_scores.get("education") if score.axis_scores else (score.criteria.get("education", {}).get("score") if score.criteria else none),
+                 "certifications": score.axis_scores.get("certifications") if score.axis_scores else (score.criteria.get("certifications", {}).get("score") if score.criteria else none),
                  "languages": score.axis_scores.get("languages") if score.axis_scores else (score.criteria.get("languages", {}).get("score") if score.criteria else none)
                }|tojson }}'>
           </div>
@@ -714,14 +714,15 @@
             'skills': 'Kỹ năng chuyên môn',
             'tools': 'Công cụ và công nghệ',
             'experience': 'Kinh nghiệm làm việc',
-            'projects': 'Dự án',
-            'education_certifications': 'Học vấn và chứng chỉ',
+            'education': 'Học vấn',
+            'certifications': 'Chứng chỉ',
             'languages': 'Ngoại ngữ'
           } %}
           {% set jd_weights = score.jd_weights if score.jd_weights else (score.weights if score.weights else {}) %}
           {% set displayed_weights = score.candidate_weights if score.candidate_weights else jd_weights %}
+          {% set active_axis_keys = score.active_criteria if score.active_criteria else [] %}
           <dl class="score-axis-list" aria-label="Điểm theo nhóm tiêu chí">
-            {% for key, label in axis_labels.items() %}
+            {% for key, label in axis_labels.items() if key in active_axis_keys %}
               {% set axis_score = score.axis_scores.get(key) if score.axis_scores else (score.criteria.get(key, {}).get('score') if score.criteria else none) %}
               <div class="score-axis-row" data-axis-row="{{ key }}">
                 <dt class="score-axis-label text-{{ key }}"><span data-i18n="weight_axis_{{ key }}">{{ label }}</span></dt>
@@ -730,7 +731,7 @@
                     <progress class="score-axis-progress progress-{{ key }}" max="100" value="{{ axis_score }}">{{ axis_score }}%</progress>
                     <strong>{{ axis_score }}%</strong>
                   {% else %}
-                    <span class="muted score-not-applicable" data-i18n="score_axis_not_applicable">JD chưa có tiêu chí</span>
+                    <span class="muted score-not-applicable" data-i18n="score_axis_not_applicable">Không áp dụng</span>
                   {% endif %}
                 </dd>
               </div>
@@ -750,7 +751,7 @@
               <div class="weight-allocation-wrapper">
                 <div class="weight-allocation-bar interactive" id="weight-allocation-bar" aria-label="Thanh điều chỉnh tỷ trọng đa tiêu chí 100%">
                   <div class="weight-allocation-track">
-                    {% for key, label in axis_labels.items() %}
+                    {% for key, label in axis_labels.items() if key in active_axis_keys %}
                       {% set val = ((displayed_weights.get(key, 0) * 100)|round|int) %}
                       <span class="weight-allocation-segment segment-{{ key }}" data-weight-segment="{{ key }}" title="{{ label }}: {{ val }}%">
                         <span class="weight-segment-label" data-weight-text="{{ key }}">{{ val }}%</span>
@@ -761,7 +762,7 @@
                 <div class="weight-handle-tooltip" id="weight-handle-tooltip" style="display:none" aria-hidden="true"></div>
               </div>
 
-              {% for key in axis_labels %}
+              {% for key in axis_labels if key in active_axis_keys %}
                 {% set val = ((displayed_weights.get(key, 0) * 100)|round|int) %}
                 <input type="hidden" id="candidate-weight-{{ key }}" name="weight_{{ key }}" value="{{ val }}" data-candidate-weight="{{ key }}">
               {% endfor %}
@@ -823,13 +824,12 @@
           {% if candidate.extracted_json and extracted %}
           <div class="compare-block">
             <div class="extracted-profile-grid" style="margin-bottom:0">
-              <div><small data-i18n="cand_field_target_role">Vị trí mục tiêu</small><strong>{% if extracted.target_role %}{{ extracted.target_role }}{% else %}<span data-i18n="cand_val_unspecified">Chưa xác định</span>{% endif %}</strong></div>
-              <div><small data-i18n="cand_field_est_exp">Kinh nghiệm ước tính</small><strong>{% if extracted.years %}{{ extracted.years }} <span data-i18n="cand_years_unit">năm</span>{% else %}<span data-i18n="cand_val_unspecified">Chưa xác định</span>{% endif %}</strong></div>
+              <div class="{% if comparison_summary.position == 'matched' %}is-jd-matched{% else %}cv-neutral{% endif %}"><small data-i18n="cand_field_target_role">Vị trí mục tiêu</small><strong>{% if extracted.target_role %}{{ extracted.target_role }}{% else %}<span data-i18n="cand_val_unspecified">Chưa xác định</span>{% endif %}</strong></div>
+              <div class="{% if comparison_summary.experience == 'matched' %}is-jd-matched{% else %}cv-neutral{% endif %}"><small data-i18n="cand_field_est_exp">Kinh nghiệm ước tính</small><strong>{% if extracted.years %}{{ extracted.years }} <span data-i18n="cand_years_unit">năm</span>{% else %}<span data-i18n="cand_val_unspecified">Chưa xác định</span>{% endif %}</strong></div>
             </div>
           </div>
-          {% if extracted.skills or extracted.tools %}
+          {% if extracted.skills or extracted.tools or language_evidence or extracted.education or extracted.certifications or extracted.work or extracted.projects %}
           <div class="compare-block">
-            <h3 class="compare-block-title" data-i18n="cand_block_skills_tools">Kỹ năng & Công cụ chuyên môn</h3>
             {% if extracted.skills %}
             <div class="compare-category">
               <span class="compare-category-label" data-i18n="cand_sec_skills">Kỹ năng chuyên môn</span>
@@ -842,12 +842,27 @@
               <div class="extracted-tags">{% for item in extracted.tools %}<span class="{% if item|trim|lower in matched_cv_values %}is-jd-matched{% endif %}">{{ item }}</span>{% endfor %}</div>
             </div>
             {% endif %}
-          </div>
-          {% endif %}
+            {% if language_evidence %}
+            <div class="compare-category" style="margin-top:10px">
+              <span class="compare-category-label" data-i18n="cand_sec_languages">Ngoại ngữ</span>
+              <div class="extracted-tags">{% for item in language_evidence %}<span class="{% if item.matched %}is-jd-matched{% endif %}">{{ item.label }}</span>{% endfor %}</div>
+            </div>
+            {% endif %}
+            {% if extracted.education %}
+            <div class="compare-category" style="margin-top:10px">
+              <span class="compare-category-label" data-i18n="cand_sec_education">Học vấn</span>
+              <div class="extracted-tags">{% for item in extracted.education %}<span class="{% if item.title|trim|lower in matched_cv_values %}is-jd-matched{% endif %}">{{ item.title }}{% if item.subtitle %} · {{ item.subtitle }}{% endif %}</span>{% endfor %}</div>
+            </div>
+            {% endif %}
+            {% if extracted.certifications %}
+            <div class="compare-category" style="margin-top:10px">
+              <span class="compare-category-label" data-i18n="cand_sec_certifications">Chứng chỉ</span>
+              <div class="extracted-tags">{% for item in extracted.certifications %}<span class="{% if item|trim|lower in matched_cv_values %}is-jd-matched{% endif %}">{{ item }}</span>{% endfor %}</div>
+            </div>
+            {% endif %}
           {% if extracted.work or extracted.projects %}
-          <div class="compare-block">
             {% if extracted.work %}
-            <div class="compare-category">
+            <div class="compare-category" style="margin-top:10px">
               <span class="compare-category-label" data-i18n="cand_sec_work">Kinh nghiệm làm việc</span>
               {% for item in extracted.work %}<div class="extracted-entry {% if item.title|trim|lower in matched_cv_values %}is-jd-matched{% endif %}"><b>{{ item.title }}</b>{% if item.subtitle %}<small>{{ item.subtitle }}</small>{% endif %}{% for evidence in item.evidence %}<p class="{% if evidence|trim|lower in matched_cv_values %}is-jd-matched-text{% endif %}">{{ evidence }}</p>{% endfor %}</div>{% endfor %}
             </div>
@@ -858,16 +873,7 @@
               {% for item in extracted.projects %}<div class="extracted-entry {% if item.title|trim|lower in matched_cv_values %}is-jd-matched{% endif %}"><b>{{ item.title }}</b>{% if item.subtitle %}<small>{{ item.subtitle }}</small>{% endif %}{% for evidence in item.evidence %}<p class="{% if evidence|trim|lower in matched_cv_values %}is-jd-matched-text{% endif %}">{{ evidence }}</p>{% endfor %}</div>{% endfor %}
             </div>
             {% endif %}
-          </div>
           {% endif %}
-          {% if extracted.education or extracted.certifications or extracted.languages %}
-          <div class="compare-block">
-            <h3 class="compare-block-title" data-i18n="cand_block_edu_certs">Học vấn & Bằng cấp</h3>
-            <div class="extracted-compact-list" style="border-top:none;padding-top:0">
-              {% if extracted.education %}<p><strong data-i18n="cand_sec_education">Học vấn:</strong> {% for item in extracted.education %}{{ item.title }}{% if not loop.last %}; {% endif %}{% endfor %}</p>{% endif %}
-              {% if extracted.certifications %}<p><strong data-i18n="cand_sec_certifications">Chứng chỉ:</strong> {{ extracted.certifications|join('; ') }}</p>{% endif %}
-              {% if extracted.languages %}<p><strong data-i18n="cand_sec_languages">Ngoại ngữ:</strong> {{ extracted.languages|join('; ') }}</p>{% endif %}
-            </div>
           </div>
           {% endif %}
           <details class="extracted-json-details" id="extracted-json-details">
@@ -920,36 +926,23 @@
             </div>
           </div>
 
-          <div class="compare-col-list" id="jd-extracted-panel" role="tabpanel" aria-labelledby="jd-extracted-tab" tabindex="-1">
-            {% if not score.requirement_results %}
-            <div class="empty-state" style="text-align:center;padding:36px 20px">
-              <h3 data-i18n="cand_jd_empty_title">Chưa có yêu cầu JD để đối chiếu</h3>
-              <p class="muted" data-i18n="cand_jd_empty_desc">Hãy chuẩn hóa và xác nhận JD trước khi chấm điểm hồ sơ.</p>
-            </div>
+          <div class="compare-col-list" id="jd-extracted-panel" role="tabpanel" aria-labelledby="jd-extracted-tab" tabindex="-1" data-matched-jd-values='{{ matched_jd_values|tojson }}' data-unmatched-jd-values='{{ unmatched_jd_values|tojson }}'>
+            {% if candidate_jd and (candidate_jd.must_have or candidate_jd.nice_to_have) %}
+              {% set required_experience = candidate_jd.must_have.experience_requirements if candidate_jd.must_have else [] %}
+              {% set jd_experience = required_experience[0] if required_experience else none %}
+              <div class="compare-block">
+                <div class="extracted-profile-grid" style="margin-bottom:0">
+                  <div class="{% if comparison_summary.position == 'matched' %}is-jd-matched{% elif comparison_summary.position == 'unmatched' %}is-jd-unmatched{% endif %}"><small data-i18n="cand_jd_field_title">Vị trí ứng tuyển</small><strong>{% if candidate_jd.job_profile and candidate_jd.job_profile.title %}{{ candidate_jd.job_profile.title }}{% else %}<span data-i18n="cand_val_unspecified">Chưa xác định</span>{% endif %}</strong></div>
+                  <div class="{% if comparison_summary.experience == 'matched' %}is-jd-matched{% elif comparison_summary.experience == 'unmatched' %}is-jd-unmatched{% endif %}"><small data-i18n="cand_jd_field_experience">Yêu cầu kinh nghiệm</small><strong>{% if jd_experience and jd_experience.minimum_duration_label %}<span data-i18n="apply_exp_min">Tối thiểu</span> {{ jd_experience.minimum_duration_label }}{% if jd_experience.experience_scope == 'overall' %} · <span data-i18n="apply_exp_scope_overall">Tổng kinh nghiệm</span>{% elif jd_experience.experience_scope == 'evidence_scoped' %} · <span data-i18n="apply_exp_scope_related">Kinh nghiệm liên quan</span>{% endif %}{% else %}<span data-i18n="cand_val_unspecified">Chưa xác định</span>{% endif %}</strong>{% if comparison_summary.experience_reason == 'position_mismatch' %}<small class="comparison-note" data-i18n="cand_exp_position_mismatch">Chưa đối chiếu do vị trí chưa khớp</small>{% endif %}</div>
+                </div>
+              </div>
+              {{ render_jd_requirements(candidate_jd, show_target_level=false, show_review=true) }}
+            {% else %}
+              <div class="empty-state" style="text-align:center;padding:36px 20px">
+                <h3 data-i18n="cand_jd_empty_title">Chưa có yêu cầu JD để đối chiếu</h3>
+                <p class="muted" data-i18n="cand_jd_empty_desc">Hãy chuẩn hóa và xác nhận JD trước khi chấm điểm hồ sơ.</p>
+              </div>
             {% endif %}
-            {% set criterion_labels = {'experience': 'Kinh nghiệm làm việc', 'skills': 'Kỹ năng chuyên môn', 'tools': 'Công cụ và công nghệ', 'education': 'Học vấn', 'certifications': 'Chứng chỉ', 'languages': 'Ngoại ngữ', 'projects': 'Lĩnh vực và dự án'} %}
-            <div class="jd-result-priorities" aria-label="Các yêu cầu đã trích xuất từ JD">
-              {% for priority, priority_title, priority_i18n in [('required', 'Tiêu chí bắt buộc', 'job_crit_required'), ('preferred', 'Tiêu chí ưu tiên', 'job_crit_preferred')] %}
-                {% set priority_items = score.requirement_results|selectattr('priority', 'equalto', priority)|list %}
-                {% if priority_items %}
-                <section class="compare-block jd-result-priority">
-                  <h3 class="compare-block-title" data-i18n="{{ priority_i18n }}">{{ priority_title }}</h3>
-                  {% for criterion, items in priority_items|groupby('criterion', default='other') %}
-                  <div class="compare-category jd-result-category">
-                    <span class="compare-category-label" data-i18n="cand_crit_{{ criterion }}">{{ criterion_labels.get(criterion, 'Yêu cầu khác') }}</span>
-                    <div class="jd-requirement-grid">
-                      {% for item in items %}
-                      <div class="jd-requirement-tile {% if item.status == 'matched' %}is-matched{% else %}is-unmatched{% endif %}" title="{{ 'Bắt buộc' if item.priority == 'required' else 'Ưu tiên' }} · {% if item.status == 'matched' %}Đã đáp ứng{% elif item.status == 'not_matched' %}Chưa đạt ngưỡng{% else %}Chưa có bằng chứng{% endif %}">
-                        <strong>{{ item.requirement }}</strong>
-                      </div>
-                      {% endfor %}
-                    </div>
-                  </div>
-                  {% endfor %}
-                </section>
-                {% endif %}
-              {% endfor %}
-            </div>
             {% if normalized_jd_pretty %}
             <details class="extracted-json-details" id="jd-json-details">
               <summary class="extracted-json-summary">
@@ -1398,15 +1391,6 @@
       const isEn = lang === 'en';
       const dict = (event && event.detail && event.detail.dict) ? event.detail.dict : (typeof I18N_CACHE !== 'undefined' && I18N_CACHE[lang] ? I18N_CACHE[lang] : {});
 
-      // Tính số tiêu chí đạt 100%
-      const validScores = Object.values(scores).filter((v) => v !== null && v !== undefined);
-      const matched100 = validScores.filter((v) => Number(v) >= 99.9).length;
-      const countEl = document.getElementById('radar-stat-matched-count');
-      if (countEl) {
-        const unit = isEn ? 'groups' : 'nhóm';
-        countEl.textContent = validScores.length ? `${matched100} / ${validScores.length} ${unit}` : '--';
-      }
-
       const getAxisLabel = (key, defaultLabelVi, defaultLabelEn) => {
         if (dict && dict['weight_axis_' + key]) {
           return dict['weight_axis_' + key];
@@ -1414,14 +1398,27 @@
         return isEn ? defaultLabelEn : defaultLabelVi;
       };
 
-      const axes = [
+      const allAxes = [
         { key: 'skills', label: getAxisLabel('skills', 'Kỹ năng chuyên môn', 'Technical Skills'), color: '#4f46e5', badgePos: 'top' },
         { key: 'tools', label: getAxisLabel('tools', 'Công cụ và công nghệ', 'Tools & Tech'), color: '#0e7490', badgePos: 'top-right' },
         { key: 'experience', label: getAxisLabel('experience', 'Kinh nghiệm làm việc', 'Experience'), color: '#16a34a', badgePos: 'bottom-right' },
-        { key: 'projects', label: getAxisLabel('projects', 'Dự án', 'Projects'), color: '#d97706', badgePos: 'bottom' },
-        { key: 'education_certifications', label: getAxisLabel('education_certifications', 'Học vấn và chứng chỉ', 'Education & Certs'), color: '#db2777', badgePos: 'bottom-left' },
+        { key: 'education', label: getAxisLabel('education', 'Học vấn', 'Education'), color: '#8b5cf6', badgePos: 'bottom' },
+        { key: 'certifications', label: getAxisLabel('certifications', 'Chứng chỉ', 'Certifications'), color: '#db2777', badgePos: 'bottom-left' },
         { key: 'languages', label: getAxisLabel('languages', 'Ngoại ngữ', 'Languages'), color: '#64748b', badgePos: 'top-left' }
       ];
+      const isApplicableScore = (value) => value !== null
+        && value !== undefined
+        && Number.isFinite(Number(value));
+      const axes = allAxes.filter((axis) => isApplicableScore(scores[axis.key]));
+
+      // Chỉ đếm và vẽ những tiêu chí có điểm đối chiếu. Giá trị 0% vẫn là tiêu chí áp dụng.
+      const validScores = axes.map((axis) => scores[axis.key]);
+      const matched100 = validScores.filter((value) => Number(value) >= 99.9).length;
+      const countEl = document.getElementById('radar-stat-matched-count');
+      if (countEl) {
+        const unit = isEn ? 'groups' : 'nhóm';
+        countEl.textContent = validScores.length ? `${matched100} / ${validScores.length} ${unit}` : '--';
+      }
 
       const cx = 270;
       const cy = 215;
@@ -1500,26 +1497,24 @@
       axes.forEach((axis, i) => {
         const angle = -Math.PI / 2 + (i * Math.PI * 2) / numAxes;
         const raw = scores[axis.key];
-        const val = raw !== null && raw !== undefined ? Math.max(0, Math.min(100, Number(raw))) : 0;
+        const val = Math.max(0, Math.min(100, Number(raw)));
         const r = (R * val) / 100;
         const px = cx + r * Math.cos(angle);
         const py = cy + r * Math.sin(angle);
         polyPoints.push(`${px.toFixed(1)},${py.toFixed(1)}`);
 
-        if (raw !== null && raw !== undefined) {
-          verticesSvg.push(`
-            <g class="radar-vertex-group" data-axis-key="${axis.key}" style="cursor:pointer">
-              <circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="5.5" fill="#ffffff" stroke="${axis.color}" stroke-width="2.5" />
-              <circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="2.2" fill="${axis.color}" />
-              <title>${axis.label}: ${raw}%</title>
-            </g>
-          `);
-        }
+        verticesSvg.push(`
+          <g class="radar-vertex-group" data-axis-key="${axis.key}" style="cursor:pointer">
+            <circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="5.5" fill="#ffffff" stroke="${axis.color}" stroke-width="2.5" />
+            <circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="2.2" fill="${axis.color}" />
+            <title>${axis.label}: ${raw}%</title>
+          </g>
+        `);
       });
 
       const candidatePolygon = `<polygon points="${polyPoints.join(' ')}" fill="url(#candidateAreaGradient)" stroke="#4f46e5" stroke-width="2.5" stroke-linejoin="round" filter="url(#polygonShadow)" />`;
 
-      // Floating Badge Cards on the 6 vertices
+      // Floating Badge Cards use the actual axis angles, so their layout stays correct with 3–6 applicable criteria.
       const bw = 144;
       const bh = 38;
       let badgesSvg = '';
@@ -1528,47 +1523,39 @@
         const angle = -Math.PI / 2 + (i * Math.PI * 2) / numAxes;
         const xOuter = cx + R * Math.cos(angle);
         const yOuter = cy + R * Math.sin(angle);
+        const placement = Math.abs(Math.cos(angle)) < 0.5
+          ? (yOuter < cy ? 'top' : 'bottom')
+          : (xOuter > cx ? 'right' : 'left');
         let bx = 0;
         let by = 0;
 
-        if (axis.badgePos === 'top') {
+        if (placement === 'top') {
           bx = cx - bw / 2;
           by = yOuter - bh - 14;
-        } else if (axis.badgePos === 'top-right') {
+        } else if (placement === 'right') {
           bx = xOuter + 16;
           by = yOuter - bh / 2;
-        } else if (axis.badgePos === 'bottom-right') {
-          bx = xOuter + 16;
-          by = yOuter - bh / 2;
-        } else if (axis.badgePos === 'bottom') {
+        } else if (placement === 'bottom') {
           bx = cx - bw / 2;
           by = yOuter + 14;
-        } else if (axis.badgePos === 'bottom-left') {
-          bx = xOuter - bw - 16;
-          by = yOuter - bh / 2;
-        } else if (axis.badgePos === 'top-left') {
+        } else {
           bx = xOuter - bw - 16;
           by = yOuter - bh / 2;
         }
 
         const raw = scores[axis.key];
-        const hasScore = raw !== null && raw !== undefined;
-        let valText = isEn ? 'No JD criteria' : 'JD chưa có tiêu chí';
-        let valColor = '#94a3b8';
-        if (hasScore) {
-          const num = Number(raw);
-          const reachedText = isEn ? '100% · Target met' : '100% · Đạt chuẩn';
-          valText = num >= 99.9 ? reachedText : `${num.toFixed(num % 1 === 0 ? 0 : 1)}%`;
-          valColor = num >= 99.9 ? '#059669' : '#1e293b';
-        }
+        const num = Number(raw);
+        const reachedText = isEn ? '100% · Target met' : '100% · Đạt chuẩn';
+        const valText = num >= 99.9 ? reachedText : `${num.toFixed(num % 1 === 0 ? 0 : 1)}%`;
+        const valColor = axis.color;
 
         // Connector line between badge and spoke tip
         let connX = bx + bw / 2;
         let connY = by + bh;
-        if (axis.badgePos === 'top') { connX = bx + bw / 2; connY = by + bh; }
-        else if (axis.badgePos === 'bottom') { connX = bx + bw / 2; connY = by; }
-        else if (axis.badgePos.includes('right')) { connX = bx; connY = by + bh / 2; }
-        else if (axis.badgePos.includes('left')) { connX = bx + bw; connY = by + bh / 2; }
+        if (placement === 'top') { connX = bx + bw / 2; connY = by + bh; }
+        else if (placement === 'bottom') { connX = bx + bw / 2; connY = by; }
+        else if (placement === 'right') { connX = bx; connY = by + bh / 2; }
+        else { connX = bx + bw; connY = by + bh / 2; }
 
         badgesSvg += `
           <g class="radar-axis-card" data-axis-key="${axis.key}" style="cursor:pointer">
@@ -1582,7 +1569,7 @@
       });
 
       wrap.innerHTML = `
-        <svg viewBox="0 0 540 430" role="img" aria-label="${isEn ? 'Radar chart of 6 candidate competency criteria' : 'Biểu đồ radar 6 nhóm tiêu chí năng lực ứng viên'}">
+        <svg viewBox="0 0 540 430" role="img" aria-label="${isEn ? `Radar chart of ${numAxes} applicable candidate competency criteria` : `Biểu đồ radar ${numAxes} nhóm tiêu chí năng lực áp dụng của ứng viên`}">
           ${defsSvg}
           <g class="radar-grid">${ringsSvg}${spokesSvg}${centerNodeSvg}${gridTextsSvg}</g>
           <g class="radar-data">${candidatePolygon}${verticesSvg.join('')}</g>
@@ -1635,7 +1622,38 @@
         });
       });
     }
+
+    function highlightMatchedJdChips() {
+      const panel = document.getElementById('jd-extracted-panel');
+      if (!panel || !panel.dataset.matchedJdValues) return;
+
+      let matchedValues = [];
+      let unmatchedValues = [];
+      try {
+        matchedValues = JSON.parse(panel.dataset.matchedJdValues);
+        unmatchedValues = JSON.parse(panel.dataset.unmatchedJdValues || '[]');
+      } catch (_) {
+        return;
+      }
+
+      const normalize = (value) => String(value || '').trim().toLocaleLowerCase('vi');
+      const matched = matchedValues.map(normalize).filter(Boolean);
+      const unmatched = unmatchedValues.map(normalize).filter(Boolean);
+      const hasScoredRequirements = matched.length > 0 || unmatched.length > 0;
+      if (!hasScoredRequirements) return;
+
+      panel.querySelectorAll('.jd-requirement-tags > span').forEach((chip) => {
+        const chipValue = normalize(chip.textContent);
+        const includesValue = (value) => chipValue === value || (value.length > 2 && chipValue.includes(value));
+        if (matched.some(includesValue)) {
+          chip.classList.add('is-jd-matched');
+        } else if (unmatched.some(includesValue) || hasScoredRequirements) {
+          chip.classList.add('is-jd-unmatched');
+        }
+      });
+    }
     renderCandidateRadar();
+    highlightMatchedJdChips();
     window.addEventListener('languagechange', renderCandidateRadar);
   </script>
 
