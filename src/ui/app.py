@@ -1559,6 +1559,8 @@ async def create_job(
     try:
         open_at = local_datetime_iso(open_at)
         close_at = local_datetime_iso(close_at)
+        if open_at and close_at and datetime.fromisoformat(close_at) <= datetime.fromisoformat(open_at):
+            return HTMLResponse("Hạn chót nhận CV phải sau thời điểm bắt đầu nhận CV.", status_code=400)
         if max_submissions and (int(max_submissions) < 1 or int(max_submissions) > MAX_SUBMISSIONS_PER_JOB):
             raise ValueError("max_submissions")
     except ValueError:
@@ -1608,7 +1610,7 @@ async def create_job(
         elif source_type == "json":
             normalized = normalize_jd_json(json.loads(raw_text))
         else:
-            normalized = normalize_jd_text(raw_text)
+            normalized = await asyncio.to_thread(normalize_jd_text, raw_text)
     except (JDParserBlocked, JDValidationError, ValueError, KeyError, OSError) as exc:
         validation_status = "blocked"
         validation_error = str(exc)
@@ -1817,6 +1819,8 @@ async def edit_job(
     try:
         start = local_datetime_iso(open_at)
         end = local_datetime_iso(close_at)
+        if start and end and datetime.fromisoformat(end) <= datetime.fromisoformat(start):
+            return HTMLResponse("Hạn chót nhận CV phải sau thời điểm bắt đầu nhận CV.", status_code=400)
         limit = int(max_submissions) if max_submissions else None
         if limit is not None and not 1 <= limit <= MAX_SUBMISSIONS_PER_JOB:
             raise ValueError("Invalid limits")
@@ -1839,7 +1843,7 @@ async def edit_job(
         jd_confirmed = 0
         try:
             normalized = (normalize_jd_json(json.loads(jd_text.strip())) if jd.get("source_type") == "json"
-                          else normalize_jd_text(jd_text.strip()))
+                          else await asyncio.to_thread(normalize_jd_text, jd_text.strip()))
             if not has_custom_weights:
                 weights = equal_active_weights(normalized.get("requirements"))
             jd.update(normalized=normalized, validation_status="valid", validation_error=None)

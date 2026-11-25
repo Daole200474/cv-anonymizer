@@ -1,8 +1,10 @@
 # Kiến trúc giải pháp
 
+*(Giải thích các thuật ngữ kỹ thuật dùng trong tài liệu xem tại [Từ điển dữ liệu](./04-data-dictionary.md)).*
+
 ## Ranh giới hệ thống
 
-MVP phục vụ một công ty và một tài khoản nhà tuyển dụng được cấu hình sẵn. Chưa có đăng ký recruiter công khai và chưa có cách ly nhiều công ty.
+Hệ thống hỗ trợ nhiều tài khoản nhà tuyển dụng độc lập (đăng ký qua `/recruiter/register`, hỗ trợ mã mời `REGISTRATION_INVITE_CODE` tùy chọn) với dữ liệu tin tuyển dụng và ứng viên cô lập theo từng tài khoản. Chưa có mô hình [đa tổ chức (Multi-tenant)](./04-data-dictionary.md) cho nhiều nhân sự tuyển dụng dùng chung trong một công ty và phân quyền quản trị nâng cao.
 
 ```text
 Trình duyệt ứng viên
@@ -50,4 +52,4 @@ CV gốc bị xóa sau tối đa 14 ngày, kể cả khi xử lý lỗi. CV đã
 
 ## Hạ tầng để sau
 
-MVP có thể dùng Docker và vùng lưu trữ riêng hiện tại. Tích hợp email, backup/restore tự động và SLA thời gian xử lý từng module là phần kiến trúc để sau, không được mô tả như đã hoàn thành.
+Hệ thống chạy bằng Docker Compose (PostgreSQL + S3 private trên AWS EC2 hoặc filesystem ở local) và đã tích hợp gửi email qua SMTP cho luồng đặt lại mật khẩu. Backup/restore tự động và SLA thời gian xử lý từng module là phần kiến trúc để sau, không được mô tả như đã hoàn thành.

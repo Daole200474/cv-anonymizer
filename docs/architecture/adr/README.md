@@ -4,7 +4,7 @@ Chỉ các ADR có trạng thái `accepted` mới có hiệu lực. ADR ở tr�
 
 | ADR | Quyết định | Trạng thái |
 |---|---|---|
-| ADR-001 | Giữ trường trường học và công ty để chấm điểm. | accepted |
+| ADR-001 | Không dùng tên trường học và tên công ty để chấm điểm (thay thế quyết định cũ). | superseded |
 | ADR-002 | Giữ dữ liệu gốc và thông tin định danh trong vùng riêng tư. | accepted |
 | ADR-003 | Dùng hợp đồng JSON có version cho extraction. | accepted |
 | ADR-004 | Đọc layout rồi kiểm tra deterministic. | accepted |

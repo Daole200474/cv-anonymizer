@@ -2,4 +2,4 @@
 
 **Trạng thái:** accepted
 
-Mỗi workflow phải khai báo những định danh cần che và những bằng chứng nghề nghiệp cần giữ. Việc giữ trường trường học và công ty được phép trong chế độ scoring và không được module sau tự ý thay đổi.
+Mỗi workflow phải khai báo rõ những định danh cần che và những bằng chứng nghề nghiệp cần giữ. Các module sau không được tự ý thay đổi chính sách che và không dùng thông tin định danh, tên trường học hay tên công ty làm đầu vào tính điểm.

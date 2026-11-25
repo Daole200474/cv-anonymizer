@@ -27,8 +27,7 @@ private S3 bucket on AWS; its local Compose override uses PostgreSQL with
 filesystem storage. RustFS belongs only to the separately-invoked internal
 anonymizer stack and is never started by Recruiter UI commands.
 
-The anonymization workspace is available on port `8000`; the recruiter and
-evaluation UI is available on port `8001`. The recruiter UI Compose service is
+The anonymization workspace is available on port `8000`; the recruiter UI is available on port `8001`. The recruiter UI Compose service is
 bound to `127.0.0.1` by default. Do not expose these ports directly to the
 public Internet; use an authenticated reverse proxy or VPN.
 
@@ -49,10 +48,14 @@ docker compose --env-file .env.aws \
 ```
 
 File `.env.aws` chỉ nằm trên EC2, không được commit. Nó cần có
-`POSTGRES_PASSWORD`, `CONTACT_ENCRYPTION_KEY`, `RECRUITER_USERNAME`,
-`RECRUITER_PASSWORD`, `S3_BUCKET`, `AWS_REGION` và `LLM_API_KEYS` (hoặc tên
-key Gemini tương thích). AWS access key không được đặt trong file này: EC2
-instance role lấy temporary credentials để truy cập S3.
+`POSTGRES_PASSWORD`, `CONTACT_ENCRYPTION_KEY`, `S3_BUCKET`, `AWS_REGION` và
+`LLM_API_KEYS` (hoặc tên key Gemini tương thích). Tùy chọn thêm `APP_BASE_URL`
+và nhóm `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`,
+`SMTP_USE_TLS` cho chức năng Quên mật khẩu, cùng `REGISTRATION_INVITE_CODE` để
+giới hạn quyền đăng ký. Tài khoản nhà tuyển dụng được tạo từ trang
+`/recruiter/register`, không cần khai báo `RECRUITER_USERNAME` hay
+`RECRUITER_PASSWORD` trong file này. AWS access key không được đặt trong file
+này: EC2 instance role lấy temporary credentials để truy cập S3.
 
 ## Quy trình triển khai thủ công lên AWS EC2 qua SSH
 

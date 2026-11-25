@@ -1,34 +1,66 @@
-# Scoring module
+# Module Chấm điểm và So khớp CV–JD (Scoring)
 
-## Purpose
+> [!IMPORTANT]
+> **Phân định vai trò:** Đây là tài liệu **thiết kế chi tiết và cách xây dựng** module Scoring. Hướng dẫn cài đặt và lệnh chạy nhanh nằm tại [`src/scoring/README.md`](../../src/scoring/README.md). Giải thích các thuật ngữ kỹ thuật xem tại [Từ điển dữ liệu](../architecture/04-data-dictionary.md).
 
-Compare extracted CV JSON with a job description using a deterministic, explainable rubric.
+---
 
-## Inputs and outputs
+## 1. Cấu trúc mã nguồn và dữ liệu tham chiếu
 
-- Input: the single canonical extracted CV JSON and a normalized JD JSON.
-- Output: criterion-level scores, evidence, gaps, and an overall score.
+| Tệp / Thư mục | Vai trò trong module |
+| --- | --- |
+| [`src/scoring/rubric.py`](../../src/scoring/rubric.py) | Lõi chấm điểm tất định (deterministic): so khớp 6 tiêu chí, tính `axis_scores`, `overall_fit_percent`, trích dẫn bằng chứng và ước lượng cấp bậc tham khảo |
+| [`src/scoring/jd.py`](../../src/scoring/jd.py) | Cầu nối gọi `validate_jd`, `active_criteria`, `equal_active_weights` và bộ chuẩn hóa JD từ `src/extract/` |
+| [`src/scoring/report.py`](../../src/scoring/report.py) | Định dạng kết quả chấm điểm thành báo cáo văn bản/JSON dễ đọc |
+| [`src/scoring/cli.py`](../../src/scoring/cli.py) | Giao diện dòng lệnh ([CLI](../architecture/04-data-dictionary.md)) chạy chấm điểm độc lập cho một cặp CV–JD |
+| [`data/rubrics/matching-aliases.json`](../../data/rubrics/matching-aliases.json) | Bảng từ đồng nghĩa (`aliases`, ví dụ `SQL Server` sang `sql`) và nhóm năng lực (`capability_groups`) dùng khi so khớp |
+| [`data/rubrics/candidate-level-framework.json`](../../data/rubrics/candidate-level-framework.json) | Khung tham chiếu cấp bậc ứng viên (`Fresher` đến `Head`, chỉ mang tính gợi ý `advisory_only`) |
 
-## Rubric and labeling
+---
 
-Scoring receives validated CV JSON and validated JD JSON from the extraction module. A JD stores every item in `requirements[]`; each item has a criterion and a priority of `required` or `preferred`. It contains six weights: skills, tools, experience, projects, education/certifications, and languages. The default profile is 30%, 25%, 20%, 10%, 10%, and 5%; a canonical JD may override these values only when they sum to `1.0`. Keep ranking separate from the recruiter’s final decision. Scoring itself is deterministic and does not parse raw TXT/Markdown JDs.
+## 2. Luồng xử lý chính của thuật toán chấm điểm
 
-An omitted JD criterion is `not_specified` (`score: null`) rather than a perfect score. Final totals renormalize weights across criteria that the JD actually specifies, so an incomplete JD does not award points for requirements it never stated.
+1. **Xác thực đầu vào:** Kiểm tra nghiêm ngặt CV JSON theo `cv.schema.json` và JD JSON theo `jd.schema.json`. Module không tự đọc văn bản JD thô và không giao quyền chấm điểm cho [LLM](../architecture/04-data-dictionary.md).
+2. **Lọc bằng chứng hợp lệ từ CV:** Trích xuất các mục từ `skills`, `work_experience`, `education`, `certifications`, `candidate_profile`. Mọi trường trong `uncertain_fields` có cờ `scoring_allowed: false` bị loại bỏ thay vì mặc nhiên coi là đạt.
+3. **Loại bỏ dữ liệu không được phép chấm:** `projects[]` trong CV chỉ hiển thị ngữ cảnh tham khảo; tên trường học, tên công ty và thông tin định danh ([PII](../architecture/04-data-dictionary.md)) không bao giờ tham gia phép tính.
+4. **So khớp từng yêu cầu trong `requirements[]`:** Đối chiếu theo đúng **6 nhóm tiêu chí** chuẩn:
+   - `experience` (Kinh nghiệm làm việc)
+   - `skills` (Kỹ năng chuyên môn)
+   - `tools` (Công cụ và công nghệ)
+   - `education` (Học vấn)
+   - `certifications` (Chứng chỉ)
+   - `languages` (Ngoại ngữ)
+5. **Tổng hợp điểm và ước lượng cấp bậc:** Tính điểm từng nhóm (`axis_scores`), chuẩn hóa lại tỷ trọng trên các nhóm thực sự có trong JD để ra `overall_fit_percent`, đồng thời tính nhãn cấp bậc tham khảo (`estimated_level`).
 
-Experience requirements normally use `experience_scope: "overall"` and compare the CV's derived total experience. Use `experience_scope: "evidence_scoped"` only when the JD explicitly requires a duration in a narrower specialty, such as years writing automated tests. In that mode, scoring requires dated work-experience evidence whose role or responsibilities mention both the specialty and the JD domain; it never awards the requirement from total years alone.
+---
 
-`minimum_years` uses decimal years for all JD sources. Explicit durations in years and months are normalized as `years + months / 12` (2 years 5 months is approximately `2.416667` years); a decimal `2.5` means 2.5 years, or 2 years 6 months.
+## 3. Cơ chế so khớp và quy tắc theo từng tiêu chí
 
-`projects` is matched only against root `projects[]` in the CV contract. Work
-projects use `source_type: "work"`; capstone/personal projects use
-`source_type: "personal"`. Company, school and contact values are not scoring
-inputs. An uncertain field marked `scoring_allowed: false` is excluded from a
-criterion rather than silently treated as verified evidence.
+### 3.1. So khớp từ khóa cho `skills`, `tools`, `education`, `certifications`
+Hệ thống chuẩn hóa chữ thường, loại bỏ khoảng trắng thừa và đối chiếu theo thứ tự ưu tiên:
+1. **Khớp chính xác (Exact match):** Trùng trực tiếp sau khi chuẩn hóa chuỗi.
+2. **Khớp từ đồng nghĩa (Alias match):** Dùng bảng `aliases` trong `matching-aliases.json` (ví dụ `RESTful API` về `rest api`, `SQL Server` về `sql`).
+3. **Khớp nhóm năng lực (Capability group):** Dùng `capability_groups` trong `matching-aliases.json`.
+4. **Khớp tập token (Token subset fallback):** Chuẩn hóa gốc từ cơ bản (ví dụ `testing`/`tested` về `test`, `apis` về `api`).
 
-Implementation and test details: [`src/scoring/README.md`](../../src/scoring/README.md).
+### 3.2. So khớp Kinh nghiệm làm việc (`experience`)
+- **Phạm vi tổng thể (`experience_scope: "overall"`):** So sánh ngưỡng `minimum_years` với tổng số năm kinh nghiệm được tính từ các mốc thời gian trong `work_experience`.
+- **Phạm vi chuyên sâu (`experience_scope: "evidence_scoped"`):** Chỉ áp dụng khi JD yêu cầu rõ số năm cho một mảng chuyên biệt; hệ thống yêu cầu bằng chứng công việc có mốc thời gian khớp đúng mảng đó, không lấy tổng số năm kinh nghiệm chung để bù.
+- **Quy đổi thời gian:** `minimum_years` dùng số năm thập phân (`năm + tháng / 12`, ví dụ 2 năm 5 tháng là khoảng `2.416667` năm; `2.5` tương đương 2 năm 6 tháng).
 
-Matching research and the recommended context-aware method are documented in
-[`report/papers/scoring/README.md`](../../report/papers/scoring/README.md).
-The current exact matcher remains the baseline; semantic/taxonomy matching is
-not production-approved until the synthetic gold-set benchmark and an accepted
-ADR define thresholds and aliases.
+### 3.3. So khớp Ngoại ngữ (`languages`)
+- Quy đổi trình độ chữ (`beginner`, `intermediate`, `upper intermediate`, `fluent`, `native`...) và chứng chỉ về cùng thang chuẩn **CEFR** (`A1` đến `C2`, xếp hạng từ 1 đến 6) để đối chiếu với mức tối thiểu trong JD.
+
+---
+
+## 4. Công thức tỷ trọng và tính điểm tổng
+
+- **Trạng thái từng nhóm tiêu chí:**
+  - Nếu JD **không có** yêu cầu thuộc nhóm đó: gán `not_specified` (`score: null` — Không áp dụng), không bị tính 0 điểm và không làm giảm điểm tổng.
+  - Nếu JD **có** yêu cầu nhưng CV không có bằng chứng: tính là không đạt (`missing` / `gaps`).
+- **Phân bổ và chuẩn hóa tỷ trọng:**
+  - Mặc định khi tạo JD mới, hàm `equal_active_weights` chia đều tổng `100%` (`1.0`) cho đúng các nhóm tiêu chí thực sự xuất hiện trong JD; các nhóm không áp dụng có tỷ trọng `0.0`.
+  - Khi tính `overall_fit_percent`, hệ thống chỉ cộng trọng số trên tập các nhóm hiệu lực (có yêu cầu trong JD) và chuẩn hóa lại về tổng `100%`:
+    $$\text{overall\_fit\_percent} = \frac{\sum_{c \in C_{\text{active}}} w_c \cdot s_c}{\sum_{c \in C_{\text{active}}} w_c}$$
+    trong đó $C_{\text{active}}$ là tập các nhóm tiêu chí có trong JD, $w_c$ là tỷ trọng và $s_c$ là điểm phần trăm của nhóm $c$.
+- **Tách biệt xếp hạng và quyết định tuyển dụng:** Điểm số và cấp bậc ước lượng (`estimated_level`) chỉ mang tính hỗ trợ tham khảo, không tự động loại hay quyết định tuyển ứng viên.

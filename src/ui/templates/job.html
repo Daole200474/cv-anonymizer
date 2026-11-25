@@ -258,7 +258,31 @@
               </div>
               <div class="intake-settings-grid">
                 <div class="field"><label for="advanced-open-at" data-i18n="intake_open_at">Bắt đầu nhận CV</label><input id="advanced-open-at" name="open_at" type="datetime-local" value="{{ datetime_local_value(job.open_at) }}"></div>
-                <div class="field"><label for="advanced-close-at" data-i18n="intake_close_at">Hạn nộp CV</label><input id="advanced-close-at" name="close_at" type="datetime-local" value="{{ datetime_local_value(job.close_at) }}"></div>
+                <div class="field"><label for="advanced-close-at" data-i18n="intake_close_at">Hạn nộp CV</label><input id="advanced-close-at" name="close_at" type="datetime-local" value="{{ datetime_local_value(job.close_at) }}" {% if job.open_at %}min="{{ datetime_local_value(job.open_at) }}"{% endif %}></div>
+                <script>
+                  (function () {
+                    const openEl = document.getElementById('advanced-open-at');
+                    const closeEl = document.getElementById('advanced-close-at');
+                    if (!openEl || !closeEl) return;
+                    function syncDeadlineBounds() {
+                      if (openEl.value) {
+                        closeEl.min = openEl.value;
+                      } else {
+                        closeEl.removeAttribute('min');
+                      }
+                      if (openEl.value && closeEl.value && closeEl.value <= openEl.value) {
+                        closeEl.setCustomValidity('Hạn nộp CV phải sau thời điểm bắt đầu nhận CV.');
+                      } else {
+                        closeEl.setCustomValidity('');
+                      }
+                    }
+                    openEl.addEventListener('change', syncDeadlineBounds);
+                    openEl.addEventListener('input', syncDeadlineBounds);
+                    closeEl.addEventListener('change', syncDeadlineBounds);
+                    closeEl.addEventListener('input', syncDeadlineBounds);
+                    syncDeadlineBounds();
+                  })();
+                </script>
                 <div class="field"><label for="advanced-max-submissions" data-i18n="intake_max_sub">Số CV tối đa</label><input id="advanced-max-submissions" name="max_submissions" type="number" min="1" max="100" value="{{ job.max_submissions or '' }}"><small class="muted" data-i18n="intake_max_sub_hint">Tối đa 100 CV cho mỗi job.</small></div>
               </div>
             </section>
