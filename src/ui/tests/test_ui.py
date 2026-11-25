@@ -45,7 +45,9 @@ def test_recruiter_auth_and_job_isolation(tmp_path, monkeypatch):
     assert login.status_code == 303
     jobs_page = client.get("/jobs")
     assert jobs_page.status_code == 200
-    assert 'name="status" value="draft"' in jobs_page.text
+    assert 'name="status"' in jobs_page.text
+    assert 'value="draft"' in jobs_page.text
+    assert 'value="open"' in jobs_page.text
     assert 'id="create-status-dropdown"' not in jobs_page.text
     created = client.post("/jobs", data={"title": "Synthetic QA", "description": "Python"}, follow_redirects=False)
     assert created.status_code == 303

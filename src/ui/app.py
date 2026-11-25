@@ -1081,7 +1081,12 @@ def login(request: Request, username: str = Form(...), password: str = Form(...)
 def recruiter_register_page(request: Request):
     if recruiter_id(request):
         return RedirectResponse("/jobs", status_code=303)
-    return templates.TemplateResponse(request=request, name="register.html", context={"error": None, "form": {}})
+    invite_required = bool(os.getenv("REGISTRATION_INVITE_CODE", "").strip())
+    return templates.TemplateResponse(
+        request=request,
+        name="register.html",
+        context={"error": None, "form": {}, "invite_required": invite_required},
+    )
 
 
 @app.post("/recruiter/register", response_class=HTMLResponse)
@@ -1092,14 +1097,22 @@ def recruiter_register(
     email: str = Form(...),
     password: str = Form(...),
     confirm_password: str = Form(...),
+    invite_code: str = Form(""),
 ):
     clean_name = full_name.strip()
     clean_username = normalize_username(username)
     clean_email = normalize_email(email)
     form_data = {"full_name": clean_name, "username": clean_username, "email": clean_email}
+    expected_invite = os.getenv("REGISTRATION_INVITE_CODE", "").strip()
+    invite_required = bool(expected_invite)
+
+    invite_error = None
+    if invite_required and not secrets.compare_digest(invite_code.strip(), expected_invite):
+        invite_error = "Mã mời đăng ký không chính xác."
 
     error = (
-        ("Vui lòng nhập họ và tên." if not clean_name else None)
+        invite_error
+        or ("Vui lòng nhập họ và tên." if not clean_name else None)
         or validate_username(clean_username)
         or validate_email(clean_email)
         or validate_password_strength(password)
@@ -1123,7 +1136,7 @@ def recruiter_register(
         return templates.TemplateResponse(
             request=request,
             name="register.html",
-            context={"error": error, "form": form_data},
+            context={"error": error, "form": form_data, "invite_required": invite_required},
             status_code=400,
         )
 
@@ -1309,12 +1322,17 @@ def account_page(request: Request):
     active_sessions = conn.execute(
         "select count(*) from sessions where recruiter_id=?", (rid,)
     ).fetchone()[0]
+    audit_rows = conn.execute(
+        "select action, object_type, result, ip, created_at from audit_events where actor=? order by created_at desc limit 20",
+        (rid,),
+    ).fetchall()
     return templates.TemplateResponse(
         request=request,
         name="account.html",
         context={
             "recruiter": dict(recruiter),
             "active_sessions": active_sessions,
+            "audit_events": [dict(r) for r in audit_rows],
             "display_datetime": display_datetime,
             "profile_error": None,
             "profile_notice": "Đã cập nhật thông tin tài khoản." if request.query_params.get("profile_saved") == "1" else None,
@@ -1516,7 +1534,7 @@ async def create_job(
     skills: str = Form(""), tools: str = Form(""), min_years_experience: str = Form(""),
     education: str = Form(""), certifications: str = Form(""), languages: str = Form(""),
     input_mode: str = Form("structured"), jd_text: str = Form(""),
-    status: str = Form("open"), open_at: str = Form(""), close_at: str = Form(""),
+    status: str = Form(""), open_at: str = Form(""), close_at: str = Form(""),
     max_submissions: str = Form(""),
     confirm_jd: str = Form(""), jd_file: UploadFile | None = File(None),
     weight_experience: str = Form(""), weight_skills: str = Form(""),
@@ -1526,6 +1544,8 @@ async def create_job(
     rid = recruiter_id(request)
     if not rid:
         return RedirectResponse("/recruiter/login", status_code=303)
+    if not status:
+        status = "open" if confirm_jd in {"on", "1", "true"} else "draft"
     if status not in JOB_STATUSES or input_mode not in {"structured", "text"}:
         return HTMLResponse("Invalid job status", status_code=400)
     weight_inputs = {
@@ -1606,7 +1626,7 @@ async def create_job(
         description = raw_text[:600]
     if validation_status != "valid":
         status = "draft"
-    jd_confirmed = 1 if (confirm_jd in {"on", "1", "true"} and normalized) else 0
+    jd_confirmed = 1 if ((confirm_jd in {"on", "1", "true"} or status == "open") and normalized) else 0
     jd_input = {"source_type": source_type, "file_name": file_name, "raw_text": raw_text if input_mode == "text" else "", "fields": fields if input_mode == "structured" else {}, "normalized": normalized, "validation_status": validation_status, "validation_error": validation_error, "confirmed": bool(jd_confirmed)}
     if status == "open" and not open_at:
         open_at = now_iso()
@@ -2772,7 +2792,7 @@ async def api_recruiter_create_job(
     skills: str = Form(""), tools: str = Form(""), min_years_experience: str = Form(""),
     education: str = Form(""), certifications: str = Form(""), languages: str = Form(""),
     input_mode: str = Form("structured"), jd_text: str = Form(""),
-    status: str = Form("draft"), open_at: str = Form(""), close_at: str = Form(""),
+    status: str = Form(""), open_at: str = Form(""), close_at: str = Form(""),
     max_submissions: str = Form(""),
     confirm_jd: str = Form(""), jd_file: UploadFile | None = File(None),
     weight_experience: str = Form(""), weight_skills: str = Form(""),

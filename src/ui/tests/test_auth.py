@@ -220,3 +220,52 @@ def test_forgot_and_reset_password_via_smtp(tmp_path, monkeypatch):
     )
     assert login_new.status_code == 303
     assert login_new.headers["location"] == "/jobs"
+
+
+def test_registration_invite_code_and_account_audit_log(tmp_path, monkeypatch):
+    monkeypatch.setattr(ui, "DB_PATH", tmp_path / "invite.sqlite3")
+    monkeypatch.setenv("REGISTRATION_INVITE_CODE", "IUH-2026")
+    client = TestClient(ui.app)
+
+    # Page shows invite field
+    reg_page = client.get("/recruiter/register")
+    assert reg_page.status_code == 200
+    assert 'name="invite_code"' in reg_page.text
+
+    # Wrong invite code rejected
+    bad = client.post(
+        "/recruiter/register",
+        data={
+            "full_name": "Invited User",
+            "username": "invuser",
+            "email": "inv@example.com",
+            "password": "StrongPass1",
+            "confirm_password": "StrongPass1",
+            "invite_code": "WRONG",
+        },
+        follow_redirects=False,
+    )
+    assert bad.status_code == 400
+
+    # Valid invite code accepted
+    ok = client.post(
+        "/recruiter/register",
+        data={
+            "full_name": "Invited User",
+            "username": "invuser",
+            "email": "inv@example.com",
+            "password": "StrongPass1",
+            "confirm_password": "StrongPass1",
+            "invite_code": "IUH-2026",
+        },
+        follow_redirects=False,
+    )
+    assert ok.status_code == 303
+
+    # Login and check audit log rendered on /account
+    client.post("/login", data={"username": "invuser", "password": "StrongPass1"})
+    acc = client.get("/account")
+    assert acc.status_code == 200
+    assert "Nhật ký hoạt động bảo mật" in acc.text
+    assert "register" in acc.text
+    assert "login" in acc.text
