@@ -1025,9 +1025,10 @@ def login(request: Request, username: str = Form(...), password: str = Form(...)
         (identifier, identifier),
     ).fetchone()
     if row is None:
-        initial_user = os.getenv("RECRUITER_USERNAME", "demo")
-        initial_password = os.getenv("RECRUITER_PASSWORD", "demo-local-only")
-        if identifier == initial_user and password == initial_password:
+        is_prod = os.getenv("APP_ENV", "").strip().lower() == "production"
+        initial_user = os.getenv("RECRUITER_USERNAME", "" if is_prod else "demo").strip()
+        initial_password = os.getenv("RECRUITER_PASSWORD", "" if is_prod else "demo-local-only")
+        if initial_user and initial_password and identifier == initial_user and password == initial_password:
             rid = str(uuid.uuid4())
             conn.execute(
                 "insert or ignore into recruiters (id, username, password_hash, full_name, created_at) values (?,?,?,?,?)",

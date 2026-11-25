@@ -11,6 +11,7 @@ from src.ui import app as ui
 
 def test_register_and_login_with_username_or_email(tmp_path, monkeypatch):
     monkeypatch.setattr(ui, "DB_PATH", tmp_path / "auth.sqlite3")
+    monkeypatch.delenv("REGISTRATION_INVITE_CODE", raising=False)
     client = TestClient(ui.app)
 
     # Weak password rejected
@@ -68,6 +69,7 @@ def test_register_and_login_with_username_or_email(tmp_path, monkeypatch):
 
 def test_login_lockout_after_five_failed_attempts(tmp_path, monkeypatch):
     monkeypatch.setattr(ui, "DB_PATH", tmp_path / "lockout.sqlite3")
+    monkeypatch.delenv("REGISTRATION_INVITE_CODE", raising=False)
     client = TestClient(ui.app)
     client.post(
         "/recruiter/register",
@@ -106,6 +108,7 @@ def test_login_lockout_after_five_failed_attempts(tmp_path, monkeypatch):
 
 def test_change_password_revokes_other_sessions(tmp_path, monkeypatch):
     monkeypatch.setattr(ui, "DB_PATH", tmp_path / "pwchange.sqlite3")
+    monkeypatch.delenv("REGISTRATION_INVITE_CODE", raising=False)
     client_a = TestClient(ui.app)
     client_b = TestClient(ui.app)
 
@@ -154,6 +157,7 @@ def test_change_password_revokes_other_sessions(tmp_path, monkeypatch):
 
 def test_forgot_and_reset_password_via_smtp(tmp_path, monkeypatch):
     monkeypatch.setattr(ui, "DB_PATH", tmp_path / "reset.sqlite3")
+    monkeypatch.delenv("REGISTRATION_INVITE_CODE", raising=False)
     sent_emails: list[dict[str, str]] = []
 
     def fake_send(to_email: str, reset_url: str, username: str) -> bool:
