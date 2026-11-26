@@ -331,10 +331,10 @@
 
           <form method="post" enctype="multipart/form-data" action="/submit/{{ job.id }}" id="apply-form">
             <div class="split">
-              <div class="field"><label for="contact-name" data-i18n="apply_contact_name">Họ và tên</label><input id="contact-name" name="contact_name" maxlength="200" required></div>
-              <div class="field"><label for="contact-phone" data-i18n="apply_contact_phone">Số điện thoại</label><input id="contact-phone" name="contact_phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="25" placeholder="0912 345 678" data-i18n-placeholder="apply_phone_placeholder" pattern="(?:\+?84|0|\(\+?84\))[\s.-]?[235789](?:[\s.-]?[0-9]){8,9}|\+?[1-9](?:[\s.-]?[0-9]){8,14}" title="Số điện thoại hợp lệ (ví dụ: 0912 345 678 hoặc +84 912 345 678)" data-i18n-title="apply_phone_title" required></div>
+              <div class="field"><label for="contact-name" data-i18n="apply_contact_name">Họ và tên *</label><input id="contact-name" name="contact_name" maxlength="200" placeholder="Nguyễn Văn A" required></div>
+              <div class="field"><label for="contact-phone" data-i18n="apply_contact_phone">Số điện thoại *</label><input id="contact-phone" name="contact_phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="25" placeholder="0912 345 678" data-i18n-placeholder="apply_phone_placeholder" pattern="(?:\+?84|0|\(\+?84\))[\s.\-]?[235789](?:[\s.\-]?[0-9]){8,9}|\+?[1-9](?:[\s.\-]?[0-9]){8,14}" title="Số điện thoại hợp lệ (ví dụ: 0912 345 678 hoặc +84 912 345 678)" data-i18n-title="apply_phone_title" required></div>
             </div>
-            <div class="field"><label for="contact-email" data-i18n="apply_contact_email">Email</label><input id="contact-email" name="contact_email" type="email" inputmode="email" autocomplete="email" maxlength="320" placeholder="name@example.com" data-i18n-placeholder="apply_email_placeholder" title="Email hợp lệ, ví dụ: name@example.com" data-i18n-title="apply_email_title" required></div>
+            <div class="field"><label for="contact-email" data-i18n="apply_contact_email">Email *</label><input id="contact-email" name="contact_email" type="email" inputmode="email" autocomplete="email" maxlength="320" placeholder="name@example.com" data-i18n-placeholder="apply_email_placeholder" title="Email hợp lệ, ví dụ: name@example.com" data-i18n-title="apply_email_title" required></div>
             <!-- VÙNG KÉO THẢ FILE (DRAG & DROP) -->
             <div class="dropzone" id="drop-zone" role="button" tabindex="0" aria-controls="file-input" aria-describedby="apply-file-help">
               <div class="dropzone-title" data-i18n="apply_drop_title">Kéo & thả CV vào đây</div>

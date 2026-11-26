@@ -146,10 +146,12 @@
 
     <div class="card" style="padding:24px 28px;margin-top:24px;border-color:#fecaca;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap">
       <div>
-        <h2 style="font-size:17px;margin:0 0 4px;color:#991b1b">Phiên đăng nhập</h2>
-        <p class="muted" style="font-size:13px;margin:0">Kết thúc phiên làm việc hiện tại trên trình duyệt này.</p>
+        <h2 style="font-size:17px;margin:0 0 4px;color:#991b1b" data-i18n="acc_session_title">Phiên đăng nhập</h2>
+        <p class="muted" style="font-size:13px;margin:0" data-i18n="acc_session_desc">Kết thúc phiên làm việc hiện tại trên trình duyệt này.</p>
       </div>
-      <a href="/logout" class="btn" style="background:#dc2626;border:1px solid #b91c1c;color:#fff;padding:10px 22px;font-size:14px;font-weight:700" data-i18n="nav_logout">Đăng xuất</a>
+      <form method="post" action="/logout" style="margin:0">
+        <button type="submit" class="btn" style="background:#dc2626;border:1px solid #b91c1c;color:#fff;padding:10px 22px;font-size:14px;font-weight:700" data-i18n="nav_logout">Đăng xuất</button>
+      </form>
     </div>
   </main>
 
@@ -159,5 +161,18 @@
       <span class="muted" data-i18n="footer_runtime_status">Mô hình nghiên cứu vận hành cục bộ</span>
     </div>
   </footer>
+
+  <aside class="floating-lang" title="Chuyển đổi ngôn ngữ / Switch Language">
+    <div class="lang-toggle-track">
+      <button type="button" class="lang-btn-pill active" data-lang="vi" title="Tiếng Việt" aria-label="Tiếng Việt">
+        <img src="/static/flags/vi.svg" alt="Tiếng Việt" class="flag-icon">
+      </button>
+      <button type="button" class="lang-btn-pill" data-lang="en" title="English" aria-label="English">
+        <img src="/static/flags/en.svg" alt="English" class="flag-icon">
+      </button>
+    </div>
+  </aside>
+
+  <script src="/static/i18n.js?v=20261118-candidate-toggle"></script>
 </body>
 </html>
