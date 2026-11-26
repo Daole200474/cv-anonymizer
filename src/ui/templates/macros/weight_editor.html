@@ -7,6 +7,19 @@
   'certifications': 'Chứng chỉ',
   'languages': 'Ngoại ngữ'
 } %}
+{% set ns = namespace(active_keys=[], rounded={}, sum_rest=0) %}
+{% for key in labels if key in active_criteria %}
+  {% set ns.active_keys = ns.active_keys + [key] %}
+{% endfor %}
+{% for key in ns.active_keys[1:] %}
+  {% set val = ((weights.get(key, 0) * 100)|round|int) %}
+  {% set _ = ns.rounded.update({key: val}) %}
+  {% set ns.sum_rest = ns.sum_rest + val %}
+{% endfor %}
+{% if ns.active_keys %}
+  {% set first_val = (100 - ns.sum_rest) if (100 - ns.sum_rest) >= 0 else 0 %}
+  {% set _ = ns.rounded.update({ns.active_keys[0]: first_val}) %}
+{% endif %}
 <section class="candidate-weight-editor jd-weight-editor" data-weight-editor aria-labelledby="jd-weight-editor-title">
   <div class="candidate-weight-editor-head">
     <div>
@@ -18,7 +31,7 @@
     <div class="weight-allocation-bar interactive" data-weight-bar role="group" aria-label="Thanh phân bổ tỷ trọng JD">
       <div class="weight-allocation-track">
         {% for key, label in labels.items() if key in active_criteria %}
-          {% set value = ((weights.get(key, 0) * 100)|round|int) %}
+          {% set value = ns.rounded.get(key, 0) %}
           <span class="weight-allocation-segment segment-{{ key }}" data-weight-segment="{{ key }}" title="{{ label }}: {{ value }}%">
             <span class="weight-segment-label" data-weight-text="{{ key }}">{{ value }}%</span>
           </span>
@@ -29,11 +42,12 @@
   </div>
   <div class="jd-weight-labels">
     {% for key, label in labels.items() if key in active_criteria %}
-      <span><i class="dot-{{ key }}" aria-hidden="true"></i><span data-i18n="weight_axis_{{ key }}">{{ label }}</span> <strong data-weight-output="{{ key }}">{{ ((weights.get(key, 0) * 100)|round|int) }}%</strong></span>
+      {% set value = ns.rounded.get(key, 0) %}
+      <span><i class="dot-{{ key }}" aria-hidden="true"></i><span data-i18n="weight_axis_{{ key }}">{{ label }}</span> <strong data-weight-output="{{ key }}">{{ value }}%</strong></span>
     {% endfor %}
   </div>
-  {% for key in labels if key in active_criteria %}
-    <input type="hidden" name="weight_{{ key }}" value="{{ ((weights.get(key, 0) * 100)|round|int) }}" data-weight-input="{{ key }}" data-weight-label="{{ label }}">
+  {% for key, label in labels.items() if key in active_criteria %}
+    <input type="hidden" name="weight_{{ key }}" value="{{ ns.rounded.get(key, 0) }}" data-weight-input="{{ key }}" data-weight-label="{{ label }}">
   {% endfor %}
 </section>
 {% endmacro %}

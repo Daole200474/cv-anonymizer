@@ -1488,3 +1488,107 @@ def test_jd_synchronization_between_job_detail_and_candidate_detail(tmp_path, mo
     # Must NOT show "Vai trò chuyên môn" or "Nguồn dữ liệu: Trích xuất từ JD"
     assert "Vai trò chuyên môn" not in cand_res.text
     assert "Nguồn dữ liệu: Trích xuất từ JD" not in cand_res.text
+
+
+def test_edit_text_job_with_three_equal_criteria_and_trimmed_jd_succeeds(tmp_path, monkeypatch):
+    monkeypatch.setattr(ui, "DATABASE_URL", "")
+    monkeypatch.setattr(ui, "DB_PATH", tmp_path / "test.sqlite3")
+    monkeypatch.setattr(ui, "UPLOAD_ROOT", tmp_path / "uploads")
+
+    def fake_normalize_jd_text(raw_text: str, *, weights=None, fallback_title=None, provider=None):
+        if "Linux" in raw_text:
+            reqs = [
+                {"id": "req-1", "criterion": "experience", "priority": "required", "name": "5+ years C++", "minimum_years": 5.0},
+                {"id": "req-2", "criterion": "skills", "priority": "required", "name": "Multithreading"},
+                {"id": "req-3", "criterion": "tools", "priority": "preferred", "name": "Linux"},
+            ]
+        else:
+            reqs = [
+                {"id": "req-1", "criterion": "experience", "priority": "required", "name": "5+ years C++", "minimum_years": 5.0},
+                {"id": "req-2", "criterion": "skills", "priority": "required", "name": "Multithreading"},
+            ]
+        return {
+            "jd_id": "jd-cpp",
+            "job_profile": {"title": fallback_title or "Senior C++ Engineer", "role": "C++ Developer", "target_level": "Senior"},
+            "requirements": reqs,
+            "responsibilities": [],
+            "review_requirements": [
+                {"id": "rev-1", "category": "domain", "priority": "preferred", "text": "Quantitative finance platforms"}
+            ],
+            "weights": dict(weights or ui.DEFAULT_WEIGHTS),
+            "scoring_policy": dict(ui.DEFAULT_WEIGHTS),
+            "uncertain_fields": [],
+            "source": {"type": "text", "parser": "llm"},
+        }
+
+    monkeypatch.setattr(ui, "normalize_jd_text", fake_normalize_jd_text)
+
+    client = TestClient(ui.app)
+    client.post("/login", data={"username": "demo", "password": "demo-local-only"})
+
+    initial_jd = "Must-have: 5+ years C++, Multithreading, Linux."
+    created = client.post(
+        "/jobs",
+        data={"input_mode": "text", "status": "open", "jd_text": initial_jd},
+        follow_redirects=False,
+    )
+    assert created.status_code == 303
+    jid = created.headers["location"].rsplit("/", 1)[-1]
+
+    detail = client.get(f"/jobs/{jid}")
+    assert detail.status_code == 200
+    assert 'name="weight_experience" value="34"' in detail.text
+    assert 'name="weight_skills" value="33"' in detail.text
+    assert 'name="weight_tools" value="33"' in detail.text
+
+    # 1. Save config without changing jd_text (rendered 34/33/33 hidden inputs must pass 100% check)
+    save_same_jd = client.post(
+        f"/jobs/{jid}/edit",
+        data={
+            "version": "1",
+            "title": "Senior C++ Engineer",
+            "jd_text": initial_jd,
+            "max_submissions": "25",
+            "weight_experience": "34",
+            "weight_skills": "33",
+            "weight_tools": "33",
+        },
+        follow_redirects=False,
+    )
+    assert save_same_jd.status_code == 303
+    row_after_meta = ui.db().execute("select status, max_submissions, jd_confirmed from jobs where id=?", (jid,)).fetchone()
+    assert row_after_meta["status"] == "open"
+    assert row_after_meta["max_submissions"] == 25
+    assert row_after_meta["jd_confirmed"] == 1
+
+    # 2. Trim jd_text (removing Linux tool criterion) while form submits old 34/33/33 hidden inputs
+    trimmed_jd = "Must-have: 5+ years C++, Multithreading. Quantitative finance platforms."
+    save_trimmed_jd = client.post(
+        f"/jobs/{jid}/edit",
+        data={
+            "version": "2",
+            "title": "Senior C++ Platform Engineer",
+            "jd_text": trimmed_jd,
+            "max_submissions": "25",
+            "weight_experience": "34",
+            "weight_skills": "33",
+            "weight_tools": "33",
+        },
+        follow_redirects=False,
+    )
+    assert save_trimmed_jd.status_code == 303
+    row_after_trim = ui.db().execute("select title, status, jd_confirmed, jd_input, scoring_weights from jobs where id=?", (jid,)).fetchone()
+    assert row_after_trim["title"] == "Senior C++ Platform Engineer"
+    assert row_after_trim["status"] == "draft"
+    assert row_after_trim["jd_confirmed"] == 0
+    saved_jd = json.loads(row_after_trim["jd_input"])
+    assert saved_jd["validation_status"] == "valid"
+    saved_weights = json.loads(row_after_trim["scoring_weights"])
+    assert saved_weights == {
+        "experience": 0.5,
+        "skills": 0.5,
+        "tools": 0.0,
+        "education": 0.0,
+        "certifications": 0.0,
+        "languages": 0.0,
+    }
