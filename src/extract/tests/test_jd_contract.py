@@ -512,3 +512,31 @@ def test_missing_title_without_safe_fallback_stays_blocked():
 
     with pytest.raises(JDValidationError, match="JD_LLM_OUTPUT_INVALID"):
         normalize_jd_text("Role requirements", parser=MockJDParser(payload))
+
+
+def test_text_parser_recovers_invalid_llm_criteria_and_singular_aliases():
+    payload = jd()
+    payload["requirements"] = [
+        {"id": "dup-id", "criterion": "skill", "priority": "must-have", "name": "C++", "experience_scope": "overall"},
+        {"id": "dup-id", "criterion": "technology", "priority": "nice-to-have", "name": "Linux"},
+        {"id": "req-8", "criterion": "domain", "priority": "preferred", "name": "Quantitative finance platforms and back-testing"},
+        {"id": "req-9", "criterion": "soft_skills", "priority": "required", "name": "Self-motivated and proactive"},
+    ]
+
+    with pytest.raises(JDValidationError, match="invalid criterion"):
+        validate_jd(payload)
+
+    normalized = normalize_jd_text(
+        "C++ Platform Engineer\nMust-have:\n- C++\nNice to have:\n- Linux\n- Quantitative finance platforms",
+        parser=MockJDParser(payload),
+    )
+
+    reqs = normalized["requirements"]
+    assert [(r["id"], r["criterion"], r["priority"], r["name"], r["experience_scope"]) for r in reqs] == [
+        ("dup-id", "skills", "required", "C++", None),
+        ("dup-id-2", "tools", "preferred", "Linux", None),
+    ]
+    review_texts = {(r["category"], r["priority"], r["text"]) for r in normalized["review_requirements"]}
+    assert ("domain_context", "preferred", "Quantitative finance platforms and back-testing") in review_texts
+    assert ("soft_skill", "required", "Self-motivated and proactive") in review_texts
+    assert any(u.get("reason_code") == "UNSUPPORTED_REQUIREMENT_CRITERION" for u in normalized["uncertain_fields"])

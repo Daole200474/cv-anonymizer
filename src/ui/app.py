@@ -1815,7 +1815,8 @@ async def edit_job(
     }
     current_normalized = jd.get("normalized") if isinstance(jd.get("normalized"), dict) else {}
     current_active = active_criteria(current_normalized.get("requirements")) if isinstance(current_normalized, dict) else []
-    has_custom_weights = any(str(value).strip() for value in weight_inputs.values())
+    provided_weight_keys = {k for k, v in weight_inputs.items() if str(v).strip()}
+    has_custom_weights = bool(provided_weight_keys)
     try:
         start = local_datetime_iso(open_at)
         end = local_datetime_iso(close_at)
@@ -1834,17 +1835,26 @@ async def edit_job(
     jd_confirmed = int(job["jd_confirmed"] or 0)
     if jd.get("source_type") == "structured":
         normalized = normalized_jd_preview(title, fields, "", "structured")
-        if not has_custom_weights:
+        new_active = active_criteria(normalized.get("requirements"))
+        if not has_custom_weights or (new_active != current_active and provided_weight_keys != set(WEIGHT_CRITERIA)):
             weights = equal_active_weights(normalized.get("requirements"))
         jd.update(fields=fields, normalized=normalized, validation_status="valid", validation_error=None)
         jd_confirmed = 1
-    elif jd_text.strip() and jd_text.strip() != jd.get("raw_text"):
+    elif jd_text.strip() and (jd_text.strip() != jd.get("raw_text") or jd.get("validation_status") != "valid"):
         jd["raw_text"] = jd_text.strip()
         jd_confirmed = 0
         try:
-            normalized = (normalize_jd_json(json.loads(jd_text.strip())) if jd.get("source_type") == "json"
-                          else await asyncio.to_thread(normalize_jd_text, jd_text.strip()))
-            if not has_custom_weights:
+            normalized = (
+                normalize_jd_json(json.loads(jd_text.strip()))
+                if jd.get("source_type") == "json"
+                else await asyncio.to_thread(
+                    normalize_jd_text,
+                    jd_text.strip(),
+                    fallback_title=title.strip() or None,
+                )
+            )
+            new_active = active_criteria(normalized.get("requirements"))
+            if not has_custom_weights or (new_active != current_active and provided_weight_keys != set(WEIGHT_CRITERIA)):
                 weights = equal_active_weights(normalized.get("requirements"))
             jd.update(normalized=normalized, validation_status="valid", validation_error=None)
         except (JDParserBlocked, JDValidationError, ValueError, KeyError, OSError) as exc:
@@ -1874,7 +1884,7 @@ async def edit_job(
 
 
 @app.post("/jobs/{job_id}/retry-jd")
-def retry_jd(request: Request, job_id: str):
+async def retry_jd(request: Request, job_id: str):
     rid = recruiter_id(request)
     if not rid:
         return RedirectResponse("/recruiter/login", status_code=303)
@@ -1886,11 +1896,26 @@ def retry_jd(request: Request, job_id: str):
     if jd.get("source_type") not in {"text", "json"} or not jd.get("raw_text"):
         return HTMLResponse("No JD text to retry", status_code=400)
     try:
-        normalized = (normalize_jd_json(json.loads(jd["raw_text"])) if jd["source_type"] == "json"
-                      else normalize_jd_text(jd["raw_text"], weights=DEFAULT_WEIGHTS))
+        existing_title = str(job["title"] or "").strip()
+        fallback_title = existing_title if existing_title and existing_title != "JD đang chờ chuẩn hóa" else None
+        normalized = (
+            normalize_jd_json(json.loads(jd["raw_text"]))
+            if jd["source_type"] == "json"
+            else await asyncio.to_thread(
+                normalize_jd_text,
+                jd["raw_text"],
+                weights=DEFAULT_WEIGHTS,
+                fallback_title=fallback_title,
+            )
+        )
+        weights = equal_active_weights(normalized.get("requirements"))
+        normalized["weights"] = weights
         jd.update(normalized=normalized, validation_status="valid", validation_error=None, confirmed=True)
-        title = job["title"] if job["title"] != "JD đang chờ chuẩn hóa" else str(normalized["job_profile"]["title"])
-        conn.execute("update jobs set title=?,jd_input=?,jd_confirmed=1,version=version+1,updated_at=? where id=?", (title, json.dumps(jd, ensure_ascii=False), now_iso(), job_id))
+        title = existing_title if fallback_title else str(normalized["job_profile"]["title"])
+        conn.execute(
+            "update jobs set title=?,jd_input=?,scoring_weights=?,jd_confirmed=1,version=version+1,updated_at=? where id=?",
+            (title, json.dumps(jd, ensure_ascii=False), json.dumps(weights), now_iso(), job_id),
+        )
         source_snapshot = json.dumps({"title": title, "description": job["description"], "jd_input": jd}, ensure_ascii=False)
         conn.execute("insert or replace into jd_versions (id,job_id,version,normalized_json,source_json,created_at,created_by) values (?,?,?,?,?,?,?)", (f"{job_id}:v{int(job['jd_version'] or 1)}", job_id, int(job["jd_version"] or 1), json.dumps(normalized, ensure_ascii=False), source_snapshot, now_iso(), rid))
     except (JDParserBlocked, JDValidationError, ValueError, KeyError, OSError) as exc:

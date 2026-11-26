@@ -575,7 +575,10 @@ class GeminiJDParser:
             "Each requirement has criterion (experience|skills|tools|education|"
             "certifications|languages), priority (required|preferred), name, canonical_name, "
             "minimum_years, experience_scope, domain, language, minimum_cefr, score_type, minimum_score, degree, "
-            "major, alternatives and minimum_matches. Extract only explicit requirements. Create one requirement for every "
+            "major, alternatives and minimum_matches. CRITICAL: criterion MUST be one of the 6 exact strings: "
+            "experience, skills, tools, education, certifications, languages. NEVER use domain, domain_context, "
+            "projects, soft_skills, work_style, or other as a requirement criterion; put industry/domain familiarity, "
+            "soft skills, and work-style traits into review_requirements instead. Extract only explicit requirements. Create one requirement for every "
             "skill, tool, language, certificate and education degree/major. minimum_years is decimal "
             "years: explicit '2 years 5 months' equals 2 + 5/12; a decimal such as 2.5 years "
             "(or 2,5 years) means 2.5 years, not 2 years 5 months. Do not infer from a title "
@@ -662,6 +665,187 @@ def provider_from_environment() -> JDParser:
 
 def normalize_jd_json(payload: dict[str, Any]) -> dict[str, Any]:
     return validate_jd(payload)
+
+
+_LLM_CRITERION_ALIASES = {
+    "skill": "skills",
+    "technical_skill": "skills",
+    "technical_skills": "skills",
+    "hard_skill": "skills",
+    "hard_skills": "skills",
+    "knowledge": "skills",
+    "tool": "tools",
+    "technology": "tools",
+    "technologies": "tools",
+    "framework": "tools",
+    "frameworks": "tools",
+    "platform": "tools",
+    "platforms": "tools",
+    "work_experience": "experience",
+    "years_of_experience": "experience",
+    "degree": "education",
+    "degrees": "education",
+    "academic": "education",
+    "qualification": "education",
+    "qualifications": "education",
+    "certification": "certifications",
+    "certificate": "certifications",
+    "certificates": "certifications",
+    "license": "certifications",
+    "licenses": "certifications",
+    "language": "languages",
+    "foreign_language": "languages",
+    "foreign_languages": "languages",
+}
+
+_LLM_PRIORITY_ALIASES = {
+    "required": "required",
+    "must_have": "required",
+    "must-have": "required",
+    "must have": "required",
+    "mandatory": "required",
+    "essential": "required",
+    "preferred": "preferred",
+    "nice_to_have": "preferred",
+    "nice-to-have": "preferred",
+    "nice to have": "preferred",
+    "optional": "preferred",
+    "plus": "preferred",
+    "bonus": "preferred",
+    "desirable": "preferred",
+}
+
+
+def _normalize_llm_priority(raw_priority: Any) -> str:
+    key = " ".join(str(raw_priority or "").casefold().strip().split())
+    return _LLM_PRIORITY_ALIASES.get(key, "required")
+
+
+def _infer_review_category(raw_tag: str) -> str:
+    tag = " ".join(str(raw_tag or "").casefold().replace("-", "_").split())
+    if tag in REVIEW_CATEGORIES:
+        return tag
+    if any(token in tag for token in ("domain", "industry", "finance", "business", "project")):
+        return "domain_context"
+    if any(token in tag for token in ("style", "culture", "environment", "attitude", "proactive", "independent")):
+        return "work_style"
+    if any(token in tag for token in ("soft", "comm", "team", "interpersonal", "mentor", "collab")):
+        return "soft_skill"
+    return "qualitative_experience"
+
+
+def _recover_llm_criteria_and_review_items(payload: dict[str, Any]) -> None:
+    """Sanitize common LLM schema drift on text JDs while keeping JSON validation strict.
+
+    Lightweight models occasionally emit singular criterion names (``skill``,
+    ``tool``) or non-scoreable categories (``domain``, ``soft_skills``,
+    ``projects``, ``other``) inside ``requirements[]`` especially after a
+    recruiter edits and trims a JD. Known aliases are mapped to the 6 canonical
+    criteria; non-scoreable items are moved into ``review_requirements[]`` and
+    recorded in ``uncertain_fields`` instead of blocking the entire JD.
+    """
+    for extra_key in list(payload):
+        if extra_key not in TOP_LEVEL:
+            payload.pop(extra_key, None)
+
+    review_raw = payload.get("review_requirements")
+    review: list[dict[str, Any]] = []
+    if isinstance(review_raw, list):
+        for idx, r_item in enumerate(review_raw, start=1):
+            if not isinstance(r_item, dict):
+                continue
+            r_text = _text(r_item.get("text")) or _text(r_item.get("name"))
+            if not r_text:
+                continue
+            review.append({
+                "id": _text(r_item.get("id")) or f"review-requirement-{idx}",
+                "category": _infer_review_category(str(r_item.get("category") or "")),
+                "priority": _normalize_llm_priority(r_item.get("priority")),
+                "text": r_text,
+            })
+    payload["review_requirements"] = review
+
+    uncertain = payload.get("uncertain_fields")
+    if not isinstance(uncertain, list):
+        uncertain = []
+        payload["uncertain_fields"] = uncertain
+
+    requirements = payload.get("requirements")
+    if not isinstance(requirements, list):
+        return
+
+    retained: list[dict[str, Any]] = []
+    for index, item in enumerate(requirements, start=1):
+        if not isinstance(item, dict):
+            continue
+        raw_crit = _text(item.get("criterion")) or ""
+        crit_key = "_".join(raw_crit.casefold().replace("-", " ").split())
+        canonical_crit = crit_key if crit_key in CRITERIA else _LLM_CRITERION_ALIASES.get(crit_key)
+        priority = _normalize_llm_priority(item.get("priority"))
+        item["priority"] = priority
+
+        if canonical_crit not in CRITERIA:
+            label = (
+                _text(item.get("name"))
+                or _text(item.get("canonical_name"))
+                or _text(item.get("domain"))
+                or (", ".join(str(x) for x in (item.get("alternatives") or []) if x))
+            )
+            if label:
+                review.append({
+                    "id": _text(item.get("id")) or f"review-moved-{index}",
+                    "category": _infer_review_category(crit_key or label),
+                    "priority": priority,
+                    "text": label,
+                })
+            uncertain.append({
+                "path": f"requirements[{index - 1}].criterion",
+                "reason_code": "UNSUPPORTED_REQUIREMENT_CRITERION",
+                "note": f"Criterion '{raw_crit or 'empty'}' is not one of the 6 scoreable criteria; moved to review_requirements.",
+            })
+            continue
+
+        item["criterion"] = canonical_crit
+        if canonical_crit != "experience" and item.get("experience_scope") is not None:
+            item.pop("experience_scope", None)
+
+        # Guard against empty LLM items that lack any identifying label/options.
+        has_alts = isinstance(item.get("alternatives"), list) and any(_text(x) for x in item["alternatives"])
+        if canonical_crit in {"skills", "tools", "certifications"} and not _text(item.get("name")) and not has_alts:
+            if _text(item.get("canonical_name")):
+                item["name"] = _text(item.get("canonical_name"))
+            elif _text(item.get("domain")):
+                item["name"] = _text(item.get("domain"))
+            else:
+                continue
+        if canonical_crit == "education" and not (
+            _text(item.get("degree")) or _text(item.get("major")) or _text(item.get("name")) or has_alts
+        ):
+            continue
+
+        retained.append(item)
+
+    payload["requirements"] = retained
+
+
+def _deduplicate_llm_ids(payload: dict[str, Any]) -> None:
+    """Ensure requirement and review_requirement IDs are unique after LLM recovery."""
+    for collection_key, prefix in (("requirements", "requirement"), ("review_requirements", "review-requirement")):
+        items = payload.get(collection_key)
+        if not isinstance(items, list):
+            continue
+        seen: set[str] = set()
+        for idx, item in enumerate(items, start=1):
+            if not isinstance(item, dict):
+                continue
+            base_id = _text(item.get("id")) or f"{prefix}-{idx}"
+            candidate = base_id
+            suffix = 2
+            while candidate in seen:
+                candidate = f"{base_id}-{suffix}"
+                suffix += 1
+            item["id"] = candidate
+            seen.add(candidate)
 
 
 def _move_unquantified_llm_experience_to_review(payload: dict[str, Any]) -> None:
@@ -1160,6 +1344,7 @@ def normalize_jd_text(
     parsed["source"].setdefault("confidence", 0.0)
     parsed["source"].setdefault("weights_source", "override" if weights else "default")
     parsed["source"]["sanitized_before_llm"] = True
+    _recover_llm_criteria_and_review_items(parsed)
     _move_unquantified_llm_experience_to_review(parsed)
     _recover_incomplete_llm_language_requirements(parsed)
     _repair_incomplete_choice_groups(parsed)
@@ -1174,6 +1359,7 @@ def normalize_jd_text(
     _normalize_target_level(parsed, sanitized_text)
     _flag_conflicting_target_levels(parsed, sanitized_text)
     _flag_missing_scoreable_requirements(parsed)
+    _deduplicate_llm_ids(parsed)
     profile = parsed.get("job_profile")
     if fallback_title and (not isinstance(profile, dict) or not _text(profile.get("title"))):
         parsed["job_profile"] = {
