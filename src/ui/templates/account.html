@@ -15,7 +15,6 @@
     </a>
     <div class="navlinks" style="display:flex;align-items:center;gap:12px">
       <a class="btn light" href="/jobs" style="padding:8px 14px;font-size:13px" data-i18n="nav_jobs_list">Danh sách việc làm</a>
-      <a class="btn light" href="/logout" style="padding:8px 14px;font-size:13px" data-i18n="nav_logout">Đăng xuất</a>
     </div>
   </nav>
 
@@ -144,6 +143,14 @@
       {% endif %}
     </div>
     {% endif %}
+
+    <div class="card" style="padding:24px 28px;margin-top:24px;border-color:#fecaca;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap">
+      <div>
+        <h2 style="font-size:17px;margin:0 0 4px;color:#991b1b">Phiên đăng nhập</h2>
+        <p class="muted" style="font-size:13px;margin:0">Kết thúc phiên làm việc hiện tại trên trình duyệt này.</p>
+      </div>
+      <a href="/logout" class="btn" style="background:#dc2626;border:1px solid #b91c1c;color:#fff;padding:10px 22px;font-size:14px;font-weight:700" data-i18n="nav_logout">Đăng xuất</a>
+    </div>
   </main>
 
   <footer class="app-footer">

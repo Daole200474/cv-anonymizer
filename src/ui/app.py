@@ -784,7 +784,7 @@ def job_is_open(job: sqlite3.Row, conn: sqlite3.Connection | None = None) -> boo
             return False
     active_conn = conn or db()
     if job["max_submissions"] is not None:
-        count = active_conn.execute("select count(*) from submissions where job_id=?", (job["id"],)).fetchone()[0]
+        count = active_conn.execute("select count(*) from submissions where job_id=? and is_superseded=0", (job["id"],)).fetchone()[0]
         if count >= job["max_submissions"]:
             active_conn.execute("update jobs set status='closed',updated_at=? where id=? and status='open'", (now_iso(), job["id"]))
             if conn is None:
@@ -1494,7 +1494,7 @@ def jobs(request: Request):
         for row in rows
     ]
 
-    sub_count_rows = conn.execute("select job_id, count(*) from submissions group by job_id").fetchall()
+    sub_count_rows = conn.execute("select job_id, count(*) from submissions where is_superseded=0 group by job_id").fetchall()
     sub_counts = {r[0]: r[1] for r in sub_count_rows}
 
     open_jobs_list = [r for r in rows if r["status"] == "open"]
@@ -1510,9 +1510,6 @@ def jobs(request: Request):
         "total": len(rows),
         "submissions": sum(sub_counts.get(r["id"], 0) for r in rows)
     }
-    rec = conn.execute("select username, full_name from recruiters where id=?", (rid,)).fetchone()
-    recruiter_display_name = ((rec["full_name"] or "").strip() or rec["username"]) if rec else "Nhà tuyển dụng"
-    recruiter_initial = recruiter_display_name[0].upper() if recruiter_display_name else "R"
     return templates.TemplateResponse(
         request=request,
         name="jobs.html",
@@ -1522,10 +1519,19 @@ def jobs(request: Request):
             "sub_counts": sub_counts,
             "display_date": display_date,
             "default_weights": DEFAULT_WEIGHTS,
-            "recruiter_display_name": recruiter_display_name,
-            "recruiter_initial": recruiter_initial,
+            **recruiter_nav_context(conn, rid),
         },
     )
+
+
+def recruiter_nav_context(conn: sqlite3.Connection, rid: str) -> dict[str, str]:
+    rec = conn.execute("select username, full_name from recruiters where id=?", (rid,)).fetchone()
+    display_name = ((rec["full_name"] or "").strip() or rec["username"]) if rec else "Nhà tuyển dụng"
+    initial = display_name[0].upper() if display_name else "R"
+    return {
+        "recruiter_display_name": display_name,
+        "recruiter_initial": initial,
+    }
 
 
 @app.post("/jobs")
@@ -1735,11 +1741,11 @@ def job_detail(request: Request, job_id: str):
         """select s.*,
             (select d.id from submissions d
              where d.job_id=s.job_id and d.file_sha256=s.file_sha256
-               and d.id<>s.id and d.email_hash<>s.email_hash
+               and d.id<>s.id and d.email_hash<>s.email_hash and d.is_superseded=0
              order by d.created_at desc, d.id desc limit 1) as duplicate_submission_id,
             (select d.created_at from submissions d
              where d.job_id=s.job_id and d.file_sha256=s.file_sha256
-               and d.id<>s.id and d.email_hash<>s.email_hash
+               and d.id<>s.id and d.email_hash<>s.email_hash and d.is_superseded=0
              order by d.created_at desc, d.id desc limit 1) as duplicate_created_at
             from submissions s
             where s.job_id=? and s.is_superseded=0
@@ -1750,6 +1756,7 @@ def job_detail(request: Request, job_id: str):
     context["can_delete_job"] = conn.execute(
         "select 1 from submissions where job_id=? limit 1", (job_id,)
     ).fetchone() is None
+    context.update(recruiter_nav_context(conn, rid))
     return templates.TemplateResponse(request=request, name="job.html", context=context)
 
 
@@ -1825,6 +1832,15 @@ async def edit_job(
         limit = int(max_submissions) if max_submissions else None
         if limit is not None and not 1 <= limit <= MAX_SUBMISSIONS_PER_JOB:
             raise ValueError("Invalid limits")
+        active_submission_count = conn.execute(
+            "select count(*) from submissions where job_id=? and is_superseded=0",
+            (job_id,),
+        ).fetchone()[0]
+        if limit is not None and limit < active_submission_count:
+            return HTMLResponse(
+                f"Số CV tối đa không thể nhỏ hơn số hồ sơ đã nhận ({active_submission_count}).",
+                status_code=400,
+            )
         if has_custom_weights:
             weights = parse_weight_percentages(weight_inputs, current_active)
         else:
@@ -2063,8 +2079,12 @@ async def submit_cv(
             conn.execute("ROLLBACK")
             return _submit_error_response(request, "sub_err_closed", 409, job_id=job_id)
 
-        # Atomic quota check
-        existing = conn.execute("select count(*) from submissions where job_id=?", (job_id,)).fetchone()[0]
+        # Atomic quota check (exclude superseded records; replacing own active CV does not consume extra quota)
+        submitter_email_hash = hashlib.sha256(contact_email.encode("utf-8")).hexdigest()
+        existing = conn.execute(
+            "select count(*) from submissions where job_id=? and is_superseded=0 and email_hash<>?",
+            (job_id, submitter_email_hash),
+        ).fetchone()[0]
         if job["max_submissions"] is not None and existing + len(validated_files) > job["max_submissions"]:
             conn.execute("ROLLBACK")
             return _submit_error_response(request, "sub_err_quota", 409, job_id=job_id)
@@ -2106,7 +2126,10 @@ async def submit_cv(
 
             sid = str(uuid.uuid4())
             stored = target / f"{sid}{suffix}"
-            same_file = conn.execute("select 1 from submissions where file_sha256=? and email_hash<>? limit 1", (file_hash, email_hash)).fetchone()
+            same_file = conn.execute(
+                "select 1 from submissions where job_id=? and file_sha256=? and email_hash<>? and is_superseded=0 limit 1",
+                (job_id, file_hash, email_hash),
+            ).fetchone()
             possible_duplicate = 1 if same_file else 0
             if batch_submission_ids:
                 placeholders = ",".join("?" for _ in batch_submission_ids)
@@ -2296,7 +2319,7 @@ def candidate_detail(request: Request, submission_id: str):
         ]
         language_evidence.append({"label": " · ".join([value, *details]), "matched": True})
         displayed_languages.add(value.casefold())
-    return templates.TemplateResponse(request=request, name="candidate.html", context={"candidate": cand_dict, "rank": rank, "total": total, "score": score if isinstance(score, dict) else {}, "extracted": extracted_summary, "extracted_raw": extracted if isinstance(extracted, dict) else {}, "language_evidence": language_evidence, "comparison_summary": comparison_summary, "candidate_jd": candidate_jd, "normalized_jd": normalized_jd, "normalized_jd_pretty": normalized_jd_pretty, "matched_cv_values": matched_cv_values, "matched_jd_values": sorted(matched_jd_values), "unmatched_jd_values": sorted(unmatched_jd_values), "jd_source": jd_source, "reviews": reviews, "contact": contact if revealed and isinstance(contact, dict) else None, "revealed": revealed})
+    return templates.TemplateResponse(request=request, name="candidate.html", context={"candidate": cand_dict, "rank": rank, "total": total, "score": score if isinstance(score, dict) else {}, "extracted": extracted_summary, "extracted_raw": extracted if isinstance(extracted, dict) else {}, "language_evidence": language_evidence, "comparison_summary": comparison_summary, "candidate_jd": candidate_jd, "normalized_jd": normalized_jd, "normalized_jd_pretty": normalized_jd_pretty, "matched_cv_values": matched_cv_values, "matched_jd_values": sorted(matched_jd_values), "unmatched_jd_values": sorted(unmatched_jd_values), "jd_source": jd_source, "reviews": reviews, "contact": contact if revealed and isinstance(contact, dict) else None, "revealed": revealed, **recruiter_nav_context(conn, rid)})
 
 
 @app.get("/candidates/{submission_id}/progress")

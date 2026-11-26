@@ -52,8 +52,12 @@
       <span class="mark">CV</span>
       <span data-i18n="nav_brand_recruiter">Recruiter Workspace</span>
     </a>
-    <div class="navlinks">
+    <div class="navlinks" style="display:flex;align-items:center;gap:12px">
       <a class="btn light" href="/jobs" style="padding:8px 14px;font-size:13px" data-i18n="nav_jobs_list">Danh sách việc làm</a>
+      <a href="/account" class="nav-user-badge" style="display:inline-flex;align-items:center;gap:8px;background:#f8fafc;border:1px solid #e2e8f0;padding:4px 12px 4px 6px;border-radius:999px;font-size:13px;text-decoration:none" title="Tài khoản và Bảo mật">
+        <span style="width:26px;height:26px;border-radius:50%;background:#4f46e5;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:700;font-size:12px">{{ recruiter_initial or 'R' }}</span>
+        <span class="nav-user-text" style="font-weight:600;color:#1e293b">{{ recruiter_display_name or 'Nhà tuyển dụng' }}</span>
+      </a>
     </div>
   </nav>
 
@@ -283,7 +287,8 @@
                     syncDeadlineBounds();
                   })();
                 </script>
-                <div class="field"><label for="advanced-max-submissions" data-i18n="intake_max_sub">Số CV tối đa</label><input id="advanced-max-submissions" name="max_submissions" type="number" min="1" max="100" value="{{ job.max_submissions or '' }}"><small class="muted" data-i18n="intake_max_sub_hint">Tối đa 100 CV cho mỗi job.</small></div>
+                {% set min_quota = submissions|length if submissions|length > 1 else 1 %}
+                <div class="field"><label for="advanced-max-submissions" data-i18n="intake_max_sub">Số CV tối đa</label><input id="advanced-max-submissions" name="max_submissions" type="number" min="{{ min_quota }}" max="100" value="{{ job.max_submissions or '' }}"><small class="muted" data-i18n="intake_max_sub_hint">Tối đa 100 CV cho mỗi job.</small></div>
               </div>
             </section>
             <button class="btn primary intake-save-button" type="submit" data-i18n="intake_btn_save">Lưu cấu hình Job</button>
@@ -371,15 +376,10 @@
             </div>
             <div class="muted" style="margin-top:4px;font-size:13px">
               <span class="tag candidate-status-tag" style="padding:3px 8px;font-size:11px" data-i18n="cand_status_{{ candidate.status }}">{{ {'RECEIVED':'Đã tiếp nhận','ANONYMIZING':'Đang khử nhận dạng','ANONYMIZED':'Đã khử nhận dạng','EXTRACTING':'Đang trích xuất','EXTRACTED':'Đã trích xuất','SCORING':'Đang chấm điểm','DONE':'Đã hoàn tất','ANONYMIZATION_FAILED':'Lỗi khử nhận dạng','EXTRACT_FAILED':'Lỗi trích xuất','SCORING_FAILED':'Lỗi chấm điểm','REVIEW_REQUIRED':'Cần kiểm tra'}.get(candidate.status, candidate.status|upper) }}</span>
-              {% if candidate.possible_duplicate %}
+              {% if candidate.duplicate_submission_id %}
               <span class="tag duplicate-indicator" tabindex="0" role="note" style="padding:3px 8px;font-size:11px;background:#fff7ed;color:#9a3412"
-                {% if candidate.duplicate_submission_id %}
                 data-duplicate-summary-vi="File CV giống với hồ sơ #{{ candidate.duplicate_submission_id[:8] }} · Nộp lúc: {{ display_datetime(candidate.duplicate_created_at) if display_datetime else candidate.duplicate_created_at }}"
                 data-duplicate-summary-en="This CV file matches application #{{ candidate.duplicate_submission_id[:8] }} · Submitted: {{ display_datetime(candidate.duplicate_created_at) if display_datetime else candidate.duplicate_created_at }}"
-                {% else %}
-                data-duplicate-summary-vi="File CV này trùng với một hồ sơ khác trong cùng vị trí tuyển dụng."
-                data-duplicate-summary-en="This CV file matches another application for the same job."
-                {% endif %}
                 data-i18n="job_duplicate_check">Trùng file</span>
               {% endif %}
               · <span data-i18n="job_submitted_at">Nộp lúc:</span> {{ display_datetime(candidate.created_at) if display_datetime else candidate.created_at }}
