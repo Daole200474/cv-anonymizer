@@ -11,7 +11,7 @@ class ReferenceDetector(EntityDetector):
 
     available = True
     HEADING = re.compile(
-        r"^(?:references?|referees?|professional\s+references?|"
+        r"^(?:references?|referees?|reference\s+persons?|professional\s+references?|"
         r"người\s+tham\s+chiếu|người\s+giới\s+thiệu|thông\s+tin\s+tham\s+khảo)$",
         re.I,
     )

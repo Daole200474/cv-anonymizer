@@ -166,8 +166,9 @@ def verify_post_redaction(
                                 flags.add("RESIDUAL_DIRECT_PII")
                                 break
 
-        # Check if original direct PII strings remain
+        # Check if original direct PII strings remain (ignore our own [PLACEHOLDER] tokens in output)
         placeholder_pattern = re.compile(r"^\[[a-z0-9_+]+\]$", re.I)
+        output_without_placeholders = re.sub(r"\[[a-z0-9_+]+\]", " ", normalized_output)
         required_direct_pii: set[str] = set()
         required_indirect_removals: Counter[str] = Counter()
 
@@ -183,19 +184,20 @@ def verify_post_redaction(
                 or item.source in {"city_location", "header_city", "header_layout_city"}
                 or _is_standalone_city(source_value)
             )
-            if not is_city and (item.entity_type in DIRECT or item.entity_type == "PERSON_NAME"):
+            is_bare_social_handle = item.entity_type == "SOCIAL_HANDLE" and "@" not in source_value and "/" not in source_value
+            if not is_city and not is_bare_social_handle and (item.entity_type in DIRECT or item.entity_type == "PERSON_NAME"):
                 required_direct_pii.add(source_value)
             else:
                 required_indirect_removals[source_value] += 1
 
         for source_value in required_direct_pii:
-            if source_value in normalized_output:
+            if source_value in output_without_placeholders:
                 flags.add("RESIDUAL_DIRECT_PII")
                 break
 
         for source_value, removal_count in required_indirect_removals.items():
             source_count = normalized_source.count(source_value)
-            output_count = normalized_output.count(source_value)
+            output_count = output_without_placeholders.count(source_value)
             allowed_remaining = max(0, source_count - removal_count)
             if output_count > allowed_remaining:
                 flags.add("RESIDUAL_DIRECT_PII")

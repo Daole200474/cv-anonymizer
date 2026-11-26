@@ -28,28 +28,32 @@ class EducationDetector(EntityDetector):
 
     SCHOOL = re.compile(
         rf"(?ix)(?:"
-        rf"\b(?:trường[ \t]+(?:đại[ \t]*học|đh|cao[ \t]*đẳng|cđ|trung\s*cấp|học[ \t]*viện|viện)|đại[ \t]*học|đh|học[ \t]*viện|cđ[ \t]+(?:kỹ[ \t]*thuật|công[ \t]*nghệ|nghề))[ \t]+"
+        rf"\b(?:(?:trường|truong)[ \t]+(?:đại[ \t]*học|dai[ \t]*hoc|đh|dh|cao[ \t]*đẳng|cao[ \t]*dang|cđ|cd|trung\s*cấp|trung\s*cap|học[ \t]*viện|hoc[ \t]*vien|viện|vien)|đại[ \t]*học|dai[ \t]*hoc|đh|học[ \t]*viện|hoc[ \t]*vien|cđ[ \t]+(?:kỹ[ \t]*thuật|công[ \t]*nghệ|nghề))[ \t]+"
         rf"(?!(?:{DEGREE_WORDS})\b)"
         rf"{WORD}(?:[ \t]+(?!(?:{DEGREE_WORDS})\b){WORD}){{0,8}}"
         rf"(?:[ \t]*[-–—][ \t]*(?!(?:{DEGREE_WORDS})\b){WORD}(?:[ \t]+(?!(?:{DEGREE_WORDS})\b){WORD}){{0,5}})?"
         rf"(?:[ \t]*\([A-Za-z0-9&\'’.\s-]{{2,15}}\))?"
-        rf"|\b(?:university|college|institute|academy)[ \t]+of[ \t]+"
+        rf"|\b(?:university|college|institute|academy|polytechnic)[ \t]+of[ \t]+"
         rf"(?!(?:{DEGREE_WORDS})\b)"
         rf"{WORD}(?:[ \t]+(?!(?:{DEGREE_WORDS})\b){WORD}){{0,8}}"
         rf"(?:[ \t]*\([A-Za-z0-9&\'’.\s-]{{2,15}}\))?"
-        rf"|\b{WORD}(?:[ \t]+{WORD}){{0,5}}[ \t]+(?:university|college|institute|academy)"
+        rf"|\b{WORD}(?:[ \t]+{WORD}){{0,5}}[ \t]+(?:university|college|institute|academy|polytechnic)"
         rf"(?:[ \t]+of[ \t]+(?!(?:{DEGREE_WORDS})\b){WORD}(?:[ \t]+(?!(?:{DEGREE_WORDS})\b){WORD}){{0,5}})?"
         rf"(?:[ \t]*\([A-Za-z0-9&\'’.\s-]{{2,15}}\))?"
         rf")"
     )
     ACRONYM_NAMES = (
-        r"hust|uet|vnu(?:[-_]?(?:hcm|hn))?|vnuhcm|vnuhn|hcmut|hcmus|uit|ptit|dut|neu|ftu|rmit|buv|"
+        r"hust|uet|vnu(?:[-_]?(?:hcm|hn))?|vnuhcm|vnuhn|hcmut|hcmus|bku|uit|ptit|dut|neu|ftu|rmit|buv|"
         r"đhbk|đhqg(?:[-_]?(?:hcm|hn))?|khtn|iuh|ueh|hcm[-_]?ute|hutech|vlu|tdtu|sgu|ou|gdu|hiu|siu|ute|"
         r"nttu|vhu|huflit|hanu|tmu|bav|aof|dav|ajc|hau|utc|nuce|huce|vnua|ulis|ussh|hus|vju|usth|"
         r"hnue|dlu|ctu|uel|hsu|hcmue|ump|pntu|vgu|dthu|tvu|agu|udn|due|utehy"
     )
     ACRONYMS = re.compile(
         rf"(?i)(?:\((?:{ACRONYM_NAMES})\)|\b(?:{ACRONYM_NAMES})\b)"
+    )
+    GLOBAL_ACRONYMS = re.compile(
+        r"(?i)(?:\((?:hust|uet|vnu(?:[-_]?(?:hcm|hn))?|vnuhcm|vnuhn|hcmut|hcmus|bku|uit|ptit|ftu|rmit|buv|đhbk|đhqg(?:[-_]?(?:hcm|hn))?|iuh|ueh|hcm[-_]?ute|hutech|tdtu|huflit|usth)\)"
+        r"|\b(?:hust|uet|vnu(?:[-_]?(?:hcm|hn))?|vnuhcm|vnuhn|hcmut|hcmus|bku|uit|ptit|ftu|rmit|buv|đhbk|đhqg(?:[-_]?(?:hcm|hn))?|iuh|ueh|hcm[-_]?ute|hutech|tdtu|huflit|usth)\b)"
     )
     SCHOOL_LABEL = re.compile(
         r"""(?ix)
@@ -113,7 +117,7 @@ class EducationDetector(EntityDetector):
                 if index + 1 < len(lines):
                     next_offset, next_line = lines[index + 1]
                     continuation = re.match(
-                        r"^[ \t]*(?:city|thành\s*phố|tp\.?\s*hcm|hà\s*nội|đà\s*nẵng|\([A-Za-z0-9&\'’.\s-]{2,15}\))\b",
+                        r"^[ \t]*(?:of[ \t]+(?:ho\s*chi\s*minh(?:\s*city)?|hcmc|ha\s*noi|hanoi|da\s*nang|danang|can\s*tho|cantho|hue|information\s*technology|science|economics|technology)|city|thành\s*phố|tp\.?\s*hcm|hà\s*nội|đà\s*nẵng|\([A-Za-z0-9&\'’.\s-]{2,15}\))\b",
                         next_line,
                         re.I,
                     )
@@ -123,8 +127,21 @@ class EducationDetector(EntityDetector):
                 add_hit(val_start, val_end, "SCHOOL", 0.88, "school_pattern")
                 school_lines.add(index)
 
-        # Step 2: In education context, match acronyms, periods, graduation years
+            # Orphaned wrapped school location suffix line (e.g. "OF HO CHI MINH CITY" or "of Danang")
+            orphan_school_loc = re.match(
+                r"^[ \t]*(?P<loc>of[ \t]+(?:ho\s*chi\s*minh(?:\s*city)?|hcmc|ha\s*noi|hanoi|da\s*nang|danang|can\s*tho|cantho|hue))[ \t]*$",
+                line,
+                re.I,
+            )
+            if orphan_school_loc:
+                add_hit(offset + orphan_school_loc.start("loc"), offset + orphan_school_loc.end("loc"), "SCHOOL", 0.86, "school_wrapped_city")
+                school_lines.add(index)
+
+        # Step 2: Match unambiguous school acronyms anywhere, and broader education items in education context
         for index, (offset, line) in enumerate(lines):
+            for match in self.GLOBAL_ACRONYMS.finditer(line):
+                add_hit(offset + match.start(), offset + match.end(), "SCHOOL", 0.88, "school_acronym_global")
+
             in_education = (
                 index <= education_until
                 or index in school_lines

@@ -26,26 +26,41 @@ class OrganizationDetector(EntityDetector):
         (?P<label>{COMPANY_LABELS})
         [ \t]*[:：][ \t]*
         (?P<value>[A-Za-zÀ-ỹĐđ0-9&'’./ -]{{2,60}})
-        (?=$|[|•·\n\r])
+        (?=$|[|•·(\n\r])
         """
     )
     LEGAL_ENTITY = re.compile(
         r"""(?x)
         \b(?:
-            (?i:(?:(?:công|cong)[ \t]*(?:ty|ti)[ \t]*(?:cổ[ \t]*phần|co[ \t]*phan|cp|tnhh(?:[ \t]*mtv)?|trách[ \t]*nhiệm[ \t]*hữu[ \t]*hạn|trach[ \t]*nhiem[ \t]*huu[ \t]*han)?|tập[ \t]*đoàn|tap\s*doan))[ \t]+
+            (?i:(?:(?:công|cong)[ \t]*(?:ty|ti)[ \t]*(?:cổ[ \t]*phần|co[ \t]*phan|cp|tnhh(?:[ \t]*mtv)?|trách[ \t]*nhiệm[ \t]*hữu[ \t]*hạn|trach[ \t]*nhiem[ \t]*huu[ \t]*han)?|tập[ \t]*đoàn|tap\s*doan|ngân[ \t]*hàng(?:[ \t]*tmcp)?))[ \t]+
             [A-Za-zÀ-ỹĐđ0-9&'’.-]+(?:[ \t]+[A-Za-zÀ-ỹĐđ0-9&'’.-]+){0,7}
             |
-            (?<!\bat[ \t])(?<!\bfor[ \t])
-            [A-ZÀ-ỸĐ][A-Za-zÀ-ỹĐđ0-9&'’.-]*(?:[ \t]+[A-ZÀ-ỸĐ][A-Za-zÀ-ỹĐđ0-9&'’.-]*){0,3}[ \t]+
-            (?i:(?:corporation|corp\.?|incorporated|inc\.?|company|co\.?,?[ \t]*ltd\.?|llc|jsc|pte\.?[ \t]*ltd\.?))
+            (?<!\bfor[ \t])
+            [A-ZÀ-ỸĐ][A-Za-zÀ-ỹĐđ0-9&'’.-]*(?:[ \t]+[A-ZÀ-ỸĐ][A-Za-zÀ-ỹĐđ0-9&'’.-]*){0,5}[ \t]+
+            (?i:(?:corporation|corp\.?|incorporated|inc\.?|company(?:\s+limited)?|co\.?,?[ \t]*ltd\.?|ltd\.?|limited|llc|jsc|gmbh|pte\.?[ \t]*ltd\.?|(?:joint[ \t]+stock[ \t]+)?(?:commercial[ \t]+)?bank))
         )\b
         """
     )
     AT_COMPANY = re.compile(
         r"""(?ix)
-        \b(?:làm[ \t]*việc[ \t]*tại|work(?:ed|ing)?[ \t]+at)[ \t]+
+        \b(?:làm[ \t]*việc[ \t]*tại|thực[ \t]*tập[ \t]*tại|kinh[ \t]*nghiệm[ \t]*tại|work(?:ed|ing)?[ \t]+at|intern(?:ship|ed)?[ \t]+at|experience[ \t]+at)[ \t]+
         (?P<value>[A-ZÀ-ỸĐ][A-Za-zÀ-ỹĐđ0-9&'’.-]+(?:[ \t]+[A-ZÀ-ỸĐ][A-Za-zÀ-ỹĐđ0-9&'’.-]+){0,4})
-        (?=$|[ \t,;.|•·\n\r])
+        (?=$|[ \t,;.|•·\n\r]|\s+as\b)
+        """
+    )
+    ORG_POSSESSIVE_OR_OF_ROLE = re.compile(
+        r"""(?mx)
+        (?:
+            \b(?P<org1>[A-ZÀ-ỸĐ][A-Za-zÀ-ỹĐđ0-9&.-]{2,25}(?:[ \t]+[A-ZÀ-ỸĐ][A-Za-zÀ-ỹĐđ0-9&.-]{1,20}){0,2})
+            [ \t]*['’]s[ \t]+
+            (?P<role1>[A-Za-zÀ-ỹĐđ0-9/&.\t -]{2,40})
+            |
+            ^[ \t]*[-•*·]?[ \t]*
+            (?P<role2>[A-Za-zÀ-ỹĐđ0-9/&.\t -]{3,45}?)
+            [ \t]+\bof\b[ \t]+
+            (?P<org2>[A-ZÀ-ỸĐ][A-Za-zÀ-ỹĐđ0-9&.-]{2,25}(?:[ \t]+[A-ZÀ-ỸĐ][A-Za-zÀ-ỹĐđ0-9&.-]{1,20}){0,3})
+        )
+        (?=$|[ \t,;(|•·\r\n])
         """
     )
     TWO_LINE_LABEL = re.compile(
@@ -63,11 +78,11 @@ class OrganizationDetector(EntityDetector):
 
     ROLE_KEYWORD = re.compile(
         r"\b(?:"
-        r"senior|junior|lead|principal|staff|head|chief|intern|"
+        r"senior|junior|lead(?:er)?|principal|staff|head|chief|intern|"
         r"ai/ml|machine\s*learning|nlp|computer\s*vision|data\s*scientist|"
         r"engineer|developer|architect|specialist|consultant|analyst|manager|director|"
         r"designer|tester|qa|qc|programmer|scientist|administrator|officer|"
-        r"kỹ\s*sư|lập\s*trình\s*viên|chuyên\s*viên|trưởng\s*nhóm|quản\s*lý|thực\s*tập\s*sinh"
+        r"kỹ\s*sư|lập\s*trình\s*viên|chuyên\s*viên|nhân\s*viên|trưởng\s*nhóm|quản\s*lý|thực\s*tập\s*sinh"
         r")\b",
         re.I,
     )
@@ -118,12 +133,15 @@ class OrganizationDetector(EntityDetector):
     DATE_LINE = re.compile(rf"^\s*(?:{DATE_PREFIX})\s*$", re.I)
 
     TECH_COMPANIES = {
-        "vng", "fpt", "viettel", "vnpt", "mobifone", "momo", "vnpay", "zalo",
-        "tiki", "shopee", "lazada", "grab", "gojek", "one mount", "onemount",
-        "kms", "tma", "nashtech", "dek", "bosch", "dxc", "axon", "nab",
-        "cmc", "framgia", "sun*", "sun asterisk", "sendo", "haravan",
-        "vietcombank", "techcombank", "vpbank", "mbbank", "tpb", "tpbank",
-        "acb", "bidv", "agribank", "sacombank", "vib",
+        "vng", "fpt", "fpt software", "fpt telecom", "fpt is", "viettel", "vnpt", "mobifone",
+        "momo", "vnpay", "zalo", "tiki", "shopee", "lazada", "grab", "gojek", "one mount",
+        "onemount", "kms", "kms technology", "tma", "tma solutions", "nashtech", "dek",
+        "bosch", "bosch global", "rbvh", "dxc", "dxc technology", "axon", "axon active",
+        "nab", "nab innovation", "cmc", "cmc global", "framgia", "sun*", "sun asterisk",
+        "sendo", "haravan", "misa", "nfq", "orient software", "hitachi vantara", "ntt data",
+        "samsung sds", "vietcombank", "vietinbank", "techcombank", "vpbank", "mbbank",
+        "tpb", "tpbank", "acb", "bidv", "agribank", "sacombank", "vib", "msb", "ocb",
+        "hdbank", "shb",
     }
     COMPANY_DOMAIN = re.compile(
         r"""(?ix)(?<![\w@.-])
@@ -150,12 +168,23 @@ class OrganizationDetector(EntityDetector):
         seen: set[tuple[int, int]] = set()
 
         def add_hit(start: int, end: int, confidence: float, source: str):
+            if start >= end:
+                return
+            # Never carve out a substring inside an email address (e.g. user@fpt.com)
+            token_start = start
+            while token_start > 0 and not text[token_start - 1].isspace():
+                token_start -= 1
+            token_end = end
+            while token_end < len(text) and not text[token_end].isspace():
+                token_end += 1
+            if "@" in text[token_start:token_end]:
+                return
             span = (start, end)
-            if start < end and span not in seen:
+            if span not in seen:
                 seen.add(span)
                 findings.append(Detection(start=start, end=end, entity_type="ORGANIZATION", confidence=confidence, source=source))
 
-        # 1. Company line label (e.g. "Company: Acme Tech | Role: QA")
+        # 1. Company line label (e.g. "Company: Acme Tech | Role: QA" or "COMPANY: FPT SOFTWARE (Mar 2021 - Apr 2022)")
         for match in self.COMPANY_LINE.finditer(text):
             raw_val = match.group("value")
             val = self._clean_value(raw_val)
@@ -164,13 +193,39 @@ class OrganizationDetector(EntityDetector):
                 val_start = match.start("value") + lead
                 add_hit(val_start, val_start + len(val), 0.92, "company_label")
 
+        # 1b. Known major tech/banking employers in employer/award/market/branch contexts
+        # (excludes payment gateway API mentions such as "VNPay API", "MoMo payment gateway", "VNPay Sandbox")
+        tech_names_alt = "|".join(re.escape(k) for k in sorted(self.TECH_COMPANIES, key=len, reverse=True))
+        known_org_re = re.compile(rf"(?i)\b({tech_names_alt})(?:[ \t]+(?:da\s*nang|đà\s*nẵng|ha\s*noi|hà\s*nội|hcm|hcmc|can\s*tho|cần\s*thơ|vietnam|việt\s*nam|global|japan))?\b")
+        payment_api_ctx = re.compile(
+            r"(?i)\b(?:payment|payments|gateway|gateways|sandbox|webhook|qr|api|sdk|checkout|thanh\s*toán|ví\s*điện\s*tử|tích\s*hợp|integrat(?:e|ed|ing|ion)|similar\s+to)\b"
+        )
+        client_ctx = re.compile(r"(?i)\b(?:client|customer|partner|khách\s*hàng|đối\s*tác)\b")
+        for m_ko in known_org_re.finditer(text):
+            line_start = text.rfind("\n", 0, m_ko.start()) + 1
+            line_end = text.find("\n", m_ko.end())
+            if line_end == -1:
+                line_end = len(text)
+            ctx_line = text[line_start:line_end]
+            prev_line = ""
+            if line_start > 1:
+                prev_start = text.rfind("\n", 0, line_start - 1) + 1
+                prev_line = text[prev_start : line_start - 1]
+            if payment_api_ctx.search(ctx_line):
+                continue
+            if client_ctx.search(ctx_line) or re.fullmatch(r"\s*(?:client|customer|partner|khách\s*hàng|đối\s*tác)\s*[:：\-]?\s*", prev_line, re.I):
+                continue
+            matched_org = self._clean_value(m_ko.group(0))
+            if len(matched_org) >= 3:
+                add_hit(m_ko.start(), m_ko.start() + len(matched_org), 0.84, "known_tech_company_inline")
+
         # 2. Legal entity patterns (e.g. "Công ty Cổ phần VNG", "Nexus Tech LLC")
         for match in self.LEGAL_ENTITY.finditer(text):
             val = self._clean_value(match.group())
             if len(val) >= 4 and val.casefold() not in self.NON_COMPANY_HEADINGS:
                 add_hit(match.start(), match.start() + len(val), 0.88, "legal_entity")
 
-        # 3. Employment phrase (e.g. "Làm việc tại FPT Software", "Worked at Acme")
+        # 3. Employment phrase (e.g. "Làm việc tại FPT Software", "Worked at Acme", "experience at Teknix Corporation")
         for match in self.AT_COMPANY.finditer(text):
             raw_val = match.group("value")
             val = self._clean_value(raw_val)
@@ -178,6 +233,29 @@ class OrganizationDetector(EntityDetector):
                 lead = len(raw_val) - len(raw_val.lstrip())
                 val_start = match.start("value") + lead
                 add_hit(val_start, val_start + len(val), 0.86, "at_company")
+
+        # 3b. Possessive / "of" role-company expressions (e.g. "Sotatek 's Test Leader", "Leader team mobile of Corsiva Lab")
+        degree_field_exclude = re.compile(
+            r"\b(?:information|technology|computer|science|software|engineering|economics|business|administration|finance|marketing|arts|education|systems?)\b",
+            re.I,
+        )
+        for m_po in self.ORG_POSSESSIVE_OR_OF_ROLE.finditer(text):
+            org_group = "org1" if m_po.group("org1") else "org2"
+            role_val = (m_po.group("role1") or m_po.group("role2") or "").strip()
+            raw_org = m_po.group(org_group)
+            org_val = self._clean_value(raw_org)
+            if (
+                len(org_val) >= 3
+                and self.ROLE_KEYWORD.search(role_val)
+                and not self.ROLE_KEYWORD.search(org_val)
+                and not degree_field_exclude.search(org_val)
+                and org_val.casefold() not in self.NON_ORGANIZATION_TERMS
+                and org_val.casefold() not in self.NON_COMPANY_HEADINGS
+                and not is_vietnam_province(org_val)
+            ):
+                lead = len(raw_org) - len(raw_org.lstrip())
+                val_start = m_po.start(org_group) + lead
+                add_hit(val_start, val_start + len(org_val), 0.88, "org_possessive_or_of_role")
 
         # 4. Two-line layout (Label on line 1, Company on line 2)
         lines: list[tuple[int, str]] = []

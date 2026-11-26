@@ -560,6 +560,63 @@ def redact_pdf(
             )
         ]
         regions.extend(image_regions)
+        # Redact and strip clickable PDF hyperlink annotations (e.g. GitHub/LinkedIn handles, mailto:, tel:)
+        import re
+        from ..detectors.organization_guard import is_public_domain
+        social_uri_re = re.compile(
+            r"(?:github\.com|gitlab\.com|linkedin\.com|facebook\.com|fb\.com|instagram\.com|"
+            r"twitter\.com|x\.com|behance\.net|dribbble\.com|t\.me|zalo\.me|medium\.com|"
+            r"stackoverflow\.com/users|hub\.docker\.com/(?:u|r)|kaggle\.com|leetcode\.com|hackerrank\.com|linktr\.ee|"
+            r"github\.io|vercel\.app|netlify\.app|onrender\.com|"
+            r"drive\.google\.com/(?:file/d|drive/folders)|docs\.google\.com/(?:document|spreadsheets|presentation)/d|"
+            r"coursera\.org/(?:share|account/accomplishments/verify|verify)|"
+            r"udemy\.com/certificate|verified\.sertifier\.com/[a-z]{2}/verify|"
+            r"university\.atlassian\.com/student/award|figma\.com/(?:file|design|proto))",
+            re.IGNORECASE,
+        )
+        for page_index, page in enumerate(document):
+            page_height = float(page.rect.height or 0.0)
+            for link in list(page.get_links()):
+                uri = str(link.get("uri") or "").strip()
+                link_rect = link.get("from")
+                if not uri or link_rect is None:
+                    continue
+                low_uri = uri.casefold()
+                link_label: str | None = None
+                if low_uri.startswith("mailto:"):
+                    link_label = "[EMAIL]"
+                elif low_uri.startswith("tel:"):
+                    link_label = "[+84_PHONE]"
+                elif social_uri_re.search(uri):
+                    link_label = "[PROFILE_URL]"
+                elif (
+                    low_uri.startswith(("http://", "https://"))
+                    and page_index == 0
+                    and page_height > 0
+                    and link_rect.y0 < page_height * 0.35
+                    and not is_public_domain(uri)
+                ):
+                    link_label = "[PROFILE_URL]"
+                if link_label is not None:
+                    clip_txt = (page.get_text("text", clip=link_rect) or "").strip()
+                    already_covered = any(
+                        r_page == page_index and _intersects(r_rect, link_rect)
+                        for r_page, r_rect, _ in regions
+                    )
+                    # Only draw visual redaction over the link box when the visible text looks like a URL,
+                    # email, handle, or short contact token (not a broad project title paragraph).
+                    if not already_covered and len(clip_txt.split()) <= 4:
+                        regions.append((page_index, link_rect, link_label))
+                    # Always strip the clickable URI annotation so no link can be clicked or hovered.
+                    page.delete_link(link)
+                elif low_uri.startswith(("http://", "https://")) and not is_public_domain(uri):
+                    page.delete_link(link)
+                elif any(
+                    r_page == page_index and _intersects(r_rect, link_rect)
+                    for r_page, r_rect, _ in regions
+                ):
+                    page.delete_link(link)
+
         unique: dict[tuple[int, tuple[float, float, float, float]], tuple[object, str | None]] = {}
         for page_index, rect, label in regions:
             key = (page_index, tuple(round(value, 2) for value in rect))

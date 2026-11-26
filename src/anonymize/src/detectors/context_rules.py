@@ -52,7 +52,7 @@ class ContextDetector(EntityDetector):
 
     SOCIAL_LABEL_PATTERN = (
         r"github|gitlab|linkedin|facebook|fb|instagram|tiktok|telegram|zalo|"
-        r"twitter|behance|dribbble|medium|skype"
+        r"twitter|behance|dribbble|medium|skype|docker\s*hub"
     )
     SOCIAL_EXCLUDE_TERMS = {
         "actions",
@@ -81,6 +81,10 @@ class ContextDetector(EntityDetector):
         "developer",
         "tester",
         "engineer",
+        "profile",
+        "account",
+        "link",
+        "page",
     }
     HANDLE_PATTERN = re.compile(
         r"^@?(?:(?:in|profile|u|user|id|live:)/)?[A-Za-z0-9][A-Za-z0-9_.-]{1,60}/?$",
@@ -127,6 +131,22 @@ class ContextDetector(EntityDetector):
         rf"^\s*(?:{SOCIAL_LABEL_PATTERN})\s*[:：]?$",
         re.I,
     )
+    SELF_INTRO_NAME = re.compile(
+        r"""(?x)
+        \b(?:(?i:my\s+name\s+is|tôi\s+tên\s+(?:là\s+)?|tôi\s+là|mình\s+tên\s+(?:là\s+)?|mình\s+là)|I\s+am|I'm)[ \t]+
+        (?P<name>[A-ZÀ-ỸĐ][a-zà-ỹđ]{1,15}(?:[ \t]+[A-ZÀ-ỸĐ][a-zà-ỹđ]{1,15}){0,3})
+        (?=[ \t]*[,.;!\n\r]|[ \t]+(?:a|an|the|currently|with|working|who|passionate|seeking|graduated|là|hiện|với|một|sinh\s+viên)\b)
+        """
+    )
+    INTRO_NON_NAMES = {
+        "currently", "passionate", "eager", "confident", "looking", "seeking", "excited",
+        "dedicated", "committed", "experienced", "highly", "always", "also", "well", "ready",
+        "willing", "able", "proactive", "enthusiastic", "responsible", "focused", "working",
+        "pursuing", "completing", "graduated", "fluent", "proficient", "skilled", "familiar",
+        "junior", "senior", "fresher", "intern", "software", "frontend", "backend", "fullstack",
+        "web", "mobile", "manual", "automation", "qa", "qc", "data", "devops", "cloud",
+        "vietnamese", "english", "chinese", "japanese", "korean",
+    }
 
     @staticmethod
     def _lines(text: str):
@@ -185,10 +205,10 @@ class ContextDetector(EntityDetector):
                 elif entity == "DOB":
                     dm = re.search(
                         r"\b(?:\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[/-]\d{1,2}[/-]\d{2,5}|"
-                        r"\d{1,2}\s+(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|"
-                        r"jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+\d{4}|"
+                        r"\d{1,2}(?:st|nd|rd|th)?\s+(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|"
+                        r"jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s*,?\s*\d{4}|"
                         r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|"
-                        r"sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+\d{1,2},?\s+\d{4}|\b(?:19|20)\d{2}\b)",
+                        r"sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+\d{1,2}(?:st|nd|rd|th)?\s*,?\s*\d{4}|\b(?:19|20)\d{2}\b)",
                         value,
                         re.I,
                     )
@@ -200,6 +220,12 @@ class ContextDetector(EntityDetector):
                     if re.match(r"^(?:email|phone|mobile|sđt|điện thoại|ngày sinh|dob)\b", value, re.I):
                         continue
                     addr_val = re.split(r"[|•·;]", value)[0].strip()
+                    if (
+                        not addr_val
+                        or re.fullmatch(r"\[[A-Z0-9_+ -]{2,30}\]", addr_val)
+                        or len(re.sub(r"[^A-Za-zÀ-ỹĐđ0-9]", "", addr_val)) < 2
+                    ):
+                        continue
                     end = value_offset + len(addr_val)
                     if index + 1 < len(lines) and lines[index + 1][1].strip():
                         next_offset, next_line_text = lines[index + 1]
@@ -220,6 +246,19 @@ class ContextDetector(EntityDetector):
                             )
                 findings.append(Detection(start=value_offset, end=end, entity_type=entity, confidence=0.88, source="context"))
         findings.extend(self._detect_social_handles(text, lines))
+        for m in self.SELF_INTRO_NAME.finditer(text):
+            cand = m.group("name").strip()
+            words = cand.split()
+            if words and all(w.casefold() not in self.INTRO_NON_NAMES for w in words):
+                findings.append(
+                    Detection(
+                        start=m.start("name"),
+                        end=m.end("name"),
+                        entity_type="PERSON_NAME",
+                        confidence=0.90,
+                        source="context_self_intro",
+                    )
+                )
         return findings
 
     def _detect_social_handles(self, text: str, lines: list[tuple[int, str]]) -> list[Detection]:
