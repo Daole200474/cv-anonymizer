@@ -685,6 +685,10 @@ def test_candidate_tracking_and_result_api(tmp_path, monkeypatch):
     jid = client.post("/jobs", data={"title": "Status QA", "status": "open", "confirm_jd": "on"}, follow_redirects=False).headers["location"].rsplit("/", 1)[-1]
     response = client.post(f"/submit/{jid}", data={"consent": "on", "gemini_consent": "on", "contact_name": "Candidate", "contact_email": "c@example.test", "contact_phone": "0900000000"}, files={"files": ("candidate.pdf", make_valid_pdf_bytes("Status Candidate"), "application/pdf")})
     assert response.status_code == 200
+    assert 'class="pipeline-stepper-wrap"' in response.text
+    assert 'class="pipeline-step-connector' in response.text
+    assert 'data-step="1"' in response.text and 'data-step="5"' in response.text
+    assert "Khử nhận dạng" in response.text and "So khớp" in response.text and "Bước 1" in response.text
     token_row = ui.db().execute("select submission_id, token_hash from candidate_access_tokens").fetchone()
     sub_id = token_row[0]
 

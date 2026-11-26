@@ -1,3 +1,45 @@
+{% macro render_pipeline_stepper(status) %}
+        <div class="pipeline-stepper-wrap" role="region" aria-label="Tiến trình xử lý hồ sơ">
+          <div class="pipeline-stepper-track" aria-hidden="true">
+            <span class="pipeline-step-connector {% if status != 'RECEIVED' %}is-complete{% endif %}" data-after-step="1"></span>
+            <span class="pipeline-step-connector {% if status in ['ANONYMIZED','EXTRACTING','EXTRACTED','SCORING','DONE','EXTRACT_FAILED','SCORING_FAILED','REVIEW_REQUIRED'] %}is-complete{% endif %}" data-after-step="2"></span>
+            <span class="pipeline-step-connector {% if status in ['EXTRACTED','SCORING','DONE','SCORING_FAILED','REVIEW_REQUIRED'] %}is-complete{% endif %}" data-after-step="3"></span>
+            <span class="pipeline-step-connector {% if status == 'DONE' %}is-complete{% endif %}" data-after-step="4"></span>
+          </div>
+
+          <div class="pipeline-stepper-steps">
+            <div class="pipeline-step-node {% if status == 'RECEIVED' %}is-active{% elif status in ['ANONYMIZING','ANONYMIZATION_FAILED','ANONYMIZED','EXTRACTING','EXTRACTED','SCORING','DONE','EXTRACT_FAILED','SCORING_FAILED','REVIEW_REQUIRED'] %}is-done{% endif %}" data-step="1">
+              <span class="pipeline-step-badge">1</span>
+              <span class="pipeline-step-title" data-i18n="cand_step1_title">Tiếp nhận</span>
+              <span class="pipeline-step-sub" data-i18n="cand_step1_sub">Bước 1</span>
+            </div>
+
+            <div class="pipeline-step-node {% if status == 'ANONYMIZING' %}is-active{% elif status == 'ANONYMIZATION_FAILED' %}is-failed{% elif status in ['ANONYMIZED','EXTRACTING','EXTRACTED','SCORING','DONE','EXTRACT_FAILED','SCORING_FAILED','REVIEW_REQUIRED'] %}is-done{% endif %}" data-step="2">
+              <span class="pipeline-step-badge">2</span>
+              <span class="pipeline-step-title" data-i18n="cand_step2_title">Khử nhận dạng</span>
+              <span class="pipeline-step-sub" data-i18n="cand_step2_sub">Bước 2</span>
+            </div>
+
+            <div class="pipeline-step-node {% if status in ['ANONYMIZED','EXTRACTING'] %}is-active{% elif status in ['EXTRACTED','SCORING','DONE','SCORING_FAILED','REVIEW_REQUIRED'] %}is-done{% elif status == 'EXTRACT_FAILED' %}is-failed{% endif %}" data-step="3">
+              <span class="pipeline-step-badge">3</span>
+              <span class="pipeline-step-title" data-i18n="cand_step3_title">Trích xuất</span>
+              <span class="pipeline-step-sub" data-i18n="cand_step3_sub">Bước 3</span>
+            </div>
+
+            <div class="pipeline-step-node {% if status in ['EXTRACTED','SCORING'] %}is-active{% elif status == 'DONE' %}is-done{% elif status in ['SCORING_FAILED','REVIEW_REQUIRED'] %}is-failed{% endif %}" data-step="4">
+              <span class="pipeline-step-badge">4</span>
+              <span class="pipeline-step-title" data-i18n="cand_step4_title">So khớp</span>
+              <span class="pipeline-step-sub" data-i18n="cand_step4_sub">Bước 4</span>
+            </div>
+
+            <div class="pipeline-step-node {% if status == 'DONE' %}is-done{% elif status == 'REVIEW_REQUIRED' %}is-failed{% endif %}" data-step="5">
+              <span class="pipeline-step-badge">5</span>
+              <span class="pipeline-step-title" data-i18n="cand_step5_title">Hoàn tất</span>
+              <span class="pipeline-step-sub" data-i18n="cand_step5_sub">Bước 5</span>
+            </div>
+          </div>
+        </div>
+{% endmacro %}
 <!doctype html>
 <html lang="vi">
 <head>
@@ -5,7 +47,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title data-i18n="title_submitted">{% if candidate %}Trạng thái hồ sơ{% else %}Nộp hồ sơ thành công{% endif %} · CV Anonymizer</title>
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v=1">
-  <link rel="stylesheet" href="/static/styles.css?v=combined-candidate-status-20261118">
+  <link rel="stylesheet" href="/static/styles.css?v=pipeline-stepper-unified-20261126">
 </head>
 <body>
   <nav class="nav">
@@ -51,13 +93,7 @@
           </div>
           <span class="application-status-badge" data-status-label data-i18n="sub_st_received">Đã tiếp nhận</span>
         </div>
-        <div class="application-status-steps" aria-label="Tiến trình xử lý hồ sơ">
-          <span data-stage="1" data-i18n="sub_step_receive">Tiếp nhận</span>
-          <span data-stage="2" data-i18n="sub_step_anonymize">Khử nhận dạng</span>
-          <span data-stage="3" data-i18n="sub_step_extract">Trích xuất</span>
-          <span data-stage="4" data-i18n="sub_step_score">Chấm điểm</span>
-          <span data-stage="5" data-i18n="sub_step_done">Hoàn tất</span>
-        </div>
+{{ render_pipeline_stepper('RECEIVED') }}
         <p class="application-status-message" data-status-message role="status" data-i18n="sub_msg_waiting">Hồ sơ đang chờ xử lý.</p>
         <div class="application-result" data-result hidden></div>
       </article>
@@ -72,13 +108,7 @@
           </div>
           <span class="application-status-badge" data-status-label>{{ {'RECEIVED': 'Đã tiếp nhận', 'ANONYMIZING': 'Đang khử nhận dạng', 'ANONYMIZED': 'Đã khử nhận dạng', 'EXTRACTING': 'Đang trích xuất', 'EXTRACTED': 'Đã trích xuất', 'SCORING': 'Đang chấm điểm', 'DONE': 'Đã hoàn tất', 'ANONYMIZATION_FAILED': 'Chưa thể hoàn tất xử lý', 'EXTRACT_FAILED': 'Chưa thể hoàn tất xử lý', 'SCORING_FAILED': 'Chưa thể hoàn tất xử lý', 'REVIEW_REQUIRED': 'Cần được kiểm tra thêm'}.get(candidate.status, 'Đang xử lý') }}</span>
         </div>
-        <div class="application-status-steps" aria-label="Tiến trình xử lý hồ sơ">
-          <span data-stage="1" data-i18n="sub_step_receive">Tiếp nhận</span>
-          <span data-stage="2" data-i18n="sub_step_anonymize">Khử nhận dạng</span>
-          <span data-stage="3" data-i18n="sub_step_extract">Trích xuất</span>
-          <span data-stage="4" data-i18n="sub_step_score">Chấm điểm</span>
-          <span data-stage="5" data-i18n="sub_step_done">Hoàn tất</span>
-        </div>
+{{ render_pipeline_stepper(candidate.status) }}
         <p class="application-status-message" data-status-message role="status" data-i18n="sub_msg_updating">Đang cập nhật trạng thái hồ sơ.</p>
         <div class="application-result" data-result {% if not score or not score.criteria %}hidden{% endif %}>
           {% if score and score.criteria %}
@@ -147,8 +177,19 @@
 
   <script>
     (() => {
-      const activeStages = { RECEIVED: 1, ANONYMIZING: 2, ANONYMIZED: 2, EXTRACTING: 3, EXTRACTED: 3, SCORING: 4 };
-      const errorStages = { ANONYMIZATION_FAILED: 2, EXTRACT_FAILED: 3, SCORING_FAILED: 4, REVIEW_REQUIRED: 4 };
+      const progressByStatus = {
+        RECEIVED: { completed: 0, active: 1 },
+        ANONYMIZING: { completed: 1, active: 2 },
+        ANONYMIZED: { completed: 2, active: 3 },
+        ANONYMIZATION_FAILED: { completed: 1, failed: 2 },
+        EXTRACTING: { completed: 2, active: 3 },
+        EXTRACTED: { completed: 3, active: 4 },
+        SCORING: { completed: 3, active: 4 },
+        DONE: { completed: 5 },
+        EXTRACT_FAILED: { completed: 2, failed: 3 },
+        SCORING_FAILED: { completed: 3, failed: 4 },
+        REVIEW_REQUIRED: { completed: 3, failed: [4, 5] }
+      };
       const terminal = new Set(['DONE', 'ANONYMIZATION_FAILED', 'EXTRACT_FAILED', 'SCORING_FAILED', 'REVIEW_REQUIRED']);
 
       function getLang() {
@@ -198,7 +239,24 @@
             : ' Bạn có thể nộp lại hồ sơ bất kỳ lúc nào từ trang công việc.';
           return whatHappens + nextStep;
         }
-        return isEn ? 'Application is being processed. Status will update automatically.' : 'Hồ sơ đang được xử lý. Trạng thái sẽ tự cập nhật.';
+        const stageMessagesVi = {
+          RECEIVED: 'Hồ sơ đã được tiếp nhận và đang chuyển sang bước khử nhận dạng.',
+          ANONYMIZING: 'Đang khử nhận dạng thông tin định danh cá nhân trên CV...',
+          ANONYMIZED: 'Đã khử nhận dạng xong. Đang chuẩn bị trích xuất năng lực...',
+          EXTRACTING: 'Đang trích xuất dữ liệu năng lực từ CV đã ẩn danh...',
+          EXTRACTED: 'Đã trích xuất năng lực. Đang đối chiếu với tiêu chí vị trí...',
+          SCORING: 'Đang đối chiếu và chấm điểm mức độ phù hợp với tiêu chí JD...'
+        };
+        const stageMessagesEn = {
+          RECEIVED: 'Application received and queued for de-identification.',
+          ANONYMIZING: 'De-identifying personal information on CV...',
+          ANONYMIZED: 'De-identification complete. Preparing competency extraction...',
+          EXTRACTING: 'Extracting competency profile from anonymized CV...',
+          EXTRACTED: 'Competency profile extracted. Matching against job criteria...',
+          SCORING: 'Matching and scoring suitability against JD criteria...'
+        };
+        return (isEn ? stageMessagesEn[status] : stageMessagesVi[status])
+          || (isEn ? 'Application is being processed. Status will update automatically.' : 'Hồ sơ đang được xử lý. Trạng thái sẽ tự cập nhật.');
       }
 
       // Surface repeated polling failures instead of failing silently forever.
@@ -322,12 +380,20 @@
           label.classList.toggle('is-error', status.endsWith('_FAILED') || status === 'REVIEW_REQUIRED');
         }
 
-        const active = activeStages[status] || (status === 'DONE' ? 5 : 0);
-        card.querySelectorAll('[data-stage]').forEach((step) => {
-          const number = Number(step.dataset.stage);
-          step.classList.toggle('is-complete', status === 'DONE' || (active > 0 && number < active));
-          step.classList.toggle('is-current', !terminal.has(status) && number === active);
-          step.classList.toggle('is-error', terminal.has(status) && status !== 'DONE' && number === errorStages[status]);
+        const progress = progressByStatus[status] || { completed: 0 };
+        card.querySelectorAll('.pipeline-step-node[data-step]').forEach((node) => {
+          const step = Number(node.dataset.step);
+          node.classList.remove('is-done', 'is-active', 'is-failed');
+          if (step <= progress.completed) {
+            node.classList.add('is-done');
+          } else if (step === progress.active) {
+            node.classList.add('is-active');
+          } else if (Array.isArray(progress.failed) ? progress.failed.includes(step) : step === progress.failed) {
+            node.classList.add('is-failed');
+          }
+        });
+        card.querySelectorAll('.pipeline-step-connector[data-after-step]').forEach((connector) => {
+          connector.classList.toggle('is-complete', Number(connector.dataset.afterStep) <= progress.completed);
         });
 
         const message = card.querySelector('[data-status-message]');
@@ -385,7 +451,7 @@
         }
       };
       refreshPending();
-      window.setInterval(refreshPending, 3000);
+      window.setInterval(refreshPending, 1500);
     })();
   </script>
 </body>

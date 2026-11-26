@@ -60,22 +60,26 @@
 .step-title{font-weight:750;font-size:14px;margin-bottom:6px}
 .step-desc{font-size:12px;color:var(--muted);line-height:1.5}
 
-/* Horizontal Pipeline Stepper */
-.pipeline-stepper-wrap{position:relative;margin:20px 0 16px;padding:0 4px}
-.pipeline-stepper-track{position:absolute;top:15px;left:20px;right:20px;height:4px;background:#e2e8f0;border-radius:999px;z-index:1}
-.pipeline-stepper-fill{height:100%;background:#08784e;border-radius:999px;transition:width .3s ease}
-.pipeline-stepper-fill.is-failed{background:#b91c1c}
+/* Horizontal Pipeline Stepper (Unified across Recruiter & Candidate Status Pages) */
+.pipeline-stepper-wrap{position:relative;margin:28px 0 22px;padding:0 12px}
+.pipeline-stepper-track{position:absolute;top:21px;left:10.5%;right:10.5%;display:flex;gap:0;z-index:1}
+.pipeline-step-connector{flex:1;height:5px;background:#e2e8f0;border-radius:999px;transition:background-color .25s ease}
+.pipeline-step-connector.is-complete{background:#08784e}
 .pipeline-stepper-steps{position:relative;display:flex;justify-content:space-between;align-items:flex-start;z-index:2}
-.pipeline-step-node{display:flex;flex-direction:column;align-items:center;text-align:center;flex:1;min-width:0;padding:0 2px}
-.pipeline-step-badge{width:30px;height:30px;border-radius:50%;background:#fff;border:2px solid #cbd5e1;color:#94a3b8;font-size:13px;font-weight:800;display:flex;align-items:center;justify-content:center;margin-bottom:8px;box-shadow:0 0 0 4px #fff;transition:all .2s ease}
-.pipeline-step-title{font-size:12px;font-weight:700;color:var(--ink);line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
-.pipeline-step-sub{font-size:10px;color:var(--muted);line-height:1.2;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.pipeline-step-node{display:flex;flex-direction:column;align-items:center;text-align:center;flex:1;min-width:0;padding:0 6px}
+.pipeline-step-badge{width:44px;height:44px;border-radius:50%;background:#fff;border:2px solid #cbd5e1;color:#94a3b8;font-size:16px;font-weight:800;display:flex;align-items:center;justify-content:center;margin-bottom:12px;box-shadow:0 0 0 6px var(--stepper-ring-bg,#fff);transition:all .2s ease}
+.pipeline-step-title{font-size:14px;font-weight:750;color:var(--ink);line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.pipeline-step-sub{font-size:12px;color:var(--muted);line-height:1.2;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .pipeline-step-node.is-done .pipeline-step-badge{background:#e4f8ef;border-color:#08784e;color:#08784e}
 .pipeline-step-node.is-done .pipeline-step-title{color:#08784e}
-.pipeline-step-node.is-active .pipeline-step-badge{background:#eef2ff;border-color:#4f46e5;color:#4f46e5;box-shadow:0 0 0 4px #eef2ff}
-.pipeline-step-node.is-active .pipeline-step-title{color:#4f46e5;font-weight:800}
+.pipeline-step-node.is-active .pipeline-step-badge{position:relative;background:#ecfdf5;border-color:#16a34a;color:transparent;box-shadow:0 0 0 7px #dcfce7}
+.pipeline-step-node.is-active .pipeline-step-title{color:#15803d;font-weight:800}
+.pipeline-step-node.is-active .pipeline-step-badge::after{content:"";position:absolute;inset:-5px;border:3px solid transparent;border-top-color:#16a34a;border-right-color:#16a34a;border-radius:50%;animation:pipeline-spin .85s linear infinite}
+@keyframes pipeline-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.pipeline-step-node.is-active .pipeline-step-badge::after{animation-duration:2.5s}}
 .pipeline-step-node.is-failed .pipeline-step-badge{background:#fee2e2;border-color:#b91c1c;color:#b91c1c}
 .pipeline-step-node.is-failed .pipeline-step-title{color:#b91c1c}
+@media(max-width:600px){.pipeline-stepper-wrap{margin:22px 0 16px;padding:0}.pipeline-step-sub{display:none}.pipeline-step-title{font-size:12px}.pipeline-step-badge{width:36px;height:36px;font-size:14px}.pipeline-stepper-track{top:17px;left:10%;right:10%}}
 .pipeline-status-summary{margin-top:16px;padding:10px 14px;border-radius:12px;font-size:12.5px;line-height:1.45;background:#f8fafc;border:1px solid var(--line);color:var(--ink)}
 .pipeline-status-summary.done{background:#f0fdf4;border-color:#bbf7d0;color:#166534}
 .pipeline-status-summary.active{background:#f8faff;border-color:#e0e7ff;color:#3730a3}
@@ -1669,22 +1673,13 @@ select option[value="archived"] { color: #6b21a8; font-weight: 600; background: 
 .application-status-list-heading{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:18px}
 .application-status-list-heading h2{margin:0 0 4px;font-size:20px;color:#172554}
 .application-status-list-heading p{margin:0;font-size:13px}
-.application-status-card{margin-top:14px;padding:20px;border:1px solid #dbe4f0;border-radius:15px;background:#fbfcff}
+.application-status-card{--stepper-ring-bg:#fbfcff;margin-top:14px;padding:22px 24px;border:1px solid #dbe4f0;border-radius:15px;background:#fbfcff}
 .application-status-card-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:14px}
 .application-status-card-heading h3{margin:0 0 4px;font-size:16px;color:#172554}
 .application-status-card-heading p{margin:0;font-size:13px}
 .application-status-badge{display:inline-flex;align-items:center;min-height:30px;padding:5px 11px;border:1px solid #c7d2fe;border-radius:999px;background:#eef2ff;color:#3730a3;font-size:12px;font-weight:800;white-space:nowrap}
 .application-status-badge.is-complete{border-color:#86efac;background:#ecfdf5;color:#047857}
 .application-status-badge.is-error{border-color:#fca5a5;background:#fff1f2;color:#b91c1c}
-.application-status-steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:22px 0 10px}
-.application-status-steps span{display:flex;align-items:center;gap:7px;min-height:34px;padding:6px 9px;border:1px solid #dbe4f0;border-radius:9px;background:#fff;color:#64748b;font-size:12px;font-weight:700}
-.application-status-steps span::before{content:attr(data-stage);display:grid;place-items:center;flex:0 0 20px;width:20px;height:20px;border:1px solid #cbd5e1;border-radius:50%;color:#64748b;font-size:10px}
-.application-status-steps span.is-complete{border-color:#86efac;background:#ecfdf5;color:#047857}
-.application-status-steps span.is-complete::before{border-color:#059669;background:#059669;color:#fff}
-.application-status-steps span.is-current{border-color:#a5b4fc;background:#eef2ff;color:#3730a3}
-.application-status-steps span.is-current::before{border:2px solid #4f46e5;color:#3730a3}
-.application-status-steps span.is-error{border-color:#fca5a5;background:#fff1f2;color:#b91c1c}
-.application-status-steps span.is-error::before{border-color:#dc2626;color:#b91c1c}
 .application-status-message{min-height:20px;margin:12px 0 0;color:#475569;font-size:13px}
 .application-result{margin-top:16px;padding:20px;border:1px solid #dbe3ef;border-radius:14px;background:#fff;box-shadow:0 2px 8px rgba(31,51,96,.04)}
 .application-result-header{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;padding-bottom:16px;margin-bottom:16px;border-bottom:1px solid #e7ecf5}
@@ -1701,7 +1696,7 @@ select option[value="archived"] { color: #6b21a8; font-weight: 600; background: 
 .application-criterion-bar{height:100%;border-radius:999px;background:linear-gradient(90deg,#4f46e5,#06b6d4)}
 .application-criterion p{margin:5px 0 0;font-size:12px;line-height:1.5;overflow-wrap:anywhere}
 .application-privacy-note{margin:16px 4px;color:#64748b;font-size:12px;line-height:1.5}
-@media(max-width:700px){.application-status-list{padding:16px}.application-status-list-heading{align-items:flex-start;flex-direction:column}.application-status-steps{grid-template-columns:repeat(2,minmax(0,1fr))}.application-criteria-list{grid-template-columns:1fr}}
+@media(max-width:700px){.application-status-list{padding:16px}.application-status-list-heading{align-items:flex-start;flex-direction:column}.application-status-card{padding:16px}.application-criteria-list{grid-template-columns:1fr}}
 
 /* Recruiter job status tags use classes so Jinja conditions stay out of CSS values. */
 .tag.job-status-tag-open{background:#ecfdf5;color:#047857}
