@@ -1893,7 +1893,12 @@ async def edit_job(
         return HTMLResponse("JD này vừa được sửa bởi người khác, hãy tải lại để xem bản mới", status_code=409)
     if jd.get("normalized"):
         source_snapshot = json.dumps({"title": title.strip(), "description": description.strip(), "jd_input": jd}, ensure_ascii=False)
-        conn.execute("insert or replace into jd_versions (id,job_id,version,normalized_json,source_json,created_at,created_by) values (?,?,?,?,?,?,?)", (f"{job_id}:v{next_jd_version}", job_id, next_jd_version, json.dumps(jd["normalized"], ensure_ascii=False), source_snapshot, now_iso(), rid))
+        conn.execute(
+            "insert into jd_versions (id,job_id,version,normalized_json,source_json,created_at,created_by) values (?,?,?,?,?,?,?) "
+            "on conflict(id) do update set job_id=excluded.job_id, version=excluded.version, normalized_json=excluded.normalized_json, "
+            "source_json=excluded.source_json, created_at=excluded.created_at, created_by=excluded.created_by",
+            (f"{job_id}:v{next_jd_version}", job_id, next_jd_version, json.dumps(jd["normalized"], ensure_ascii=False), source_snapshot, now_iso(), rid),
+        )
     audit_event(conn, request, "job_edit", "job", job_id, actor=rid)
     conn.commit()
     return RedirectResponse(f"/jobs/{job_id}", status_code=303)
@@ -1933,7 +1938,12 @@ async def retry_jd(request: Request, job_id: str):
             (title, json.dumps(jd, ensure_ascii=False), json.dumps(weights), now_iso(), job_id),
         )
         source_snapshot = json.dumps({"title": title, "description": job["description"], "jd_input": jd}, ensure_ascii=False)
-        conn.execute("insert or replace into jd_versions (id,job_id,version,normalized_json,source_json,created_at,created_by) values (?,?,?,?,?,?,?)", (f"{job_id}:v{int(job['jd_version'] or 1)}", job_id, int(job["jd_version"] or 1), json.dumps(normalized, ensure_ascii=False), source_snapshot, now_iso(), rid))
+        conn.execute(
+            "insert into jd_versions (id,job_id,version,normalized_json,source_json,created_at,created_by) values (?,?,?,?,?,?,?) "
+            "on conflict(id) do update set job_id=excluded.job_id, version=excluded.version, normalized_json=excluded.normalized_json, "
+            "source_json=excluded.source_json, created_at=excluded.created_at, created_by=excluded.created_by",
+            (f"{job_id}:v{int(job['jd_version'] or 1)}", job_id, int(job["jd_version"] or 1), json.dumps(normalized, ensure_ascii=False), source_snapshot, now_iso(), rid),
+        )
     except (JDParserBlocked, JDValidationError, ValueError, KeyError, OSError) as exc:
         jd.update(validation_status="blocked", validation_error=str(exc))
         conn.execute("update jobs set jd_input=?,version=version+1,updated_at=? where id=?", (json.dumps(jd, ensure_ascii=False), now_iso(), job_id))
