@@ -1,12 +1,35 @@
 from __future__ import annotations
 
+import re
 import unicodedata
+
+_LETTER_SPACED_LINE = re.compile(
+    r"^(?:[A-ZÀ-ỸĐ](?:[ \t]+[A-ZÀ-ỸĐ]){3,})$"
+)
+
+
+def _collapse_letter_spaced_line(line: str) -> str:
+    """Collapse decorative letter-spaced uppercase headers such as 'V U V I E T H O A N G' or 'A B O U T M E'."""
+    raw = line.strip()
+    if len(raw) < 7 or any(ch.islower() or ch.isdigit() for ch in raw):
+        return " ".join(line.split())
+    # Must consist predominantly of 1-2 uppercase letter tokens separated by spaces
+    tokens = raw.split()
+    if len(tokens) < 4 or not all(1 <= len(t) <= 2 and t.isalpha() and t.isupper() for t in tokens):
+        return " ".join(line.split())
+    # If original line used multi-space word breaks (e.g. "A B O U T   M E"), preserve word boundaries
+    groups = re.split(r"[ \t]{2,}", raw)
+    if len(groups) >= 2:
+        return " ".join("".join(g.split()) for g in groups if g.strip())
+    if _LETTER_SPACED_LINE.fullmatch(raw):
+        return "".join(tokens)
+    return " ".join(tokens)
 
 
 def normalize_text(text: str) -> str:
     """NFC and whitespace normalization without stripping Vietnamese diacritics."""
     text = unicodedata.normalize("NFC", text)
-    lines = [" ".join(line.split()) for line in text.splitlines()]
+    lines = [_collapse_letter_spaced_line(line) for line in text.splitlines()]
     return "\n".join(line for line in lines if line).strip()
 
 
