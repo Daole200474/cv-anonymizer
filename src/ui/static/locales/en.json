@@ -627,5 +627,10 @@
   "cand_status_REVIEW_REQUIRED": "Manual review required",
   "job_retry_step": "Retry failed step",
   "job_reprocess": "Reprocess",
-  "job_review_needed_hint": "Needs manual review — open to inspect and resolve."
+  "job_review_needed_hint": "Needs manual review — open to inspect and resolve.",
+  "login_forgot_password": "Forgot password?",
+  "login_no_account": "Don't have an account?",
+  "login_create_account": "Create new account",
+  "acc_session_title": "Current Session",
+  "acc_session_desc": "End your current signed-in session on this browser."
 }

@@ -67,6 +67,22 @@
           Đăng ký tài khoản
         </button>
       </form>
+      <script>
+        (function () {
+          const pw = document.getElementById('reg-password');
+          const confirmPw = document.getElementById('reg-confirm-password');
+          if (!pw || !confirmPw) return;
+          function syncMatch() {
+            if (confirmPw.value && pw.value !== confirmPw.value) {
+              confirmPw.setCustomValidity('Mật khẩu xác nhận không khớp.');
+            } else {
+              confirmPw.setCustomValidity('');
+            }
+          }
+          pw.addEventListener('input', syncMatch);
+          confirmPw.addEventListener('input', syncMatch);
+        })();
+      </script>
 
       <div style="margin-top:20px;padding-top:18px;border-top:1px solid var(--line);text-align:center;font-size:14px">
         <span class="muted">Đã có tài khoản?</span>

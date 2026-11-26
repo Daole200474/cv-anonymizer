@@ -2024,7 +2024,7 @@ def _submit_error_response(
 def apply_page(request: Request, job_id: str):
     job = db().execute("select * from jobs where id=?", (job_id,)).fetchone()
     if job is None:
-        return HTMLResponse("Not found", status_code=404)
+        return _submit_error_response(request, "sub_err_not_found", 404)
     if not job_is_open(job):
         return templates.TemplateResponse(request=request, name="closed_job.html", context={"job": job})
     jd_input = parse_json(job["jd_input"], {})
@@ -2203,8 +2203,8 @@ def candidate_detail(request: Request, submission_id: str):
     row = conn.execute("select submissions.*, jobs.title, jobs.description as job_description, jobs.jd_input, jobs.id as job_id from submissions join jobs on jobs.id=submissions.job_id where submissions.id=? and jobs.recruiter_id=?", (submission_id, rid)).fetchone()
     if row is None:
         return HTMLResponse("Not found", status_code=404)
-    total = conn.execute("select count(*) from submissions where job_id=? and coalesce(jd_version_id, '')=coalesce(?, '') and is_superseded=0", (row["job_id"], row["jd_version_id"])).fetchone()[0]
-    rank = None if row["score"] is None else conn.execute("select count(*) from submissions where job_id=? and coalesce(jd_version_id, '')=coalesce(?, '') and is_superseded=0 and score>?", (row["job_id"], row["jd_version_id"], row["score"])).fetchone()[0] + 1
+    total = conn.execute("select count(*) from submissions where job_id=? and is_superseded=0 and score is not null", (row["job_id"],)).fetchone()[0]
+    rank = None if row["score"] is None else conn.execute("select count(*) from submissions where job_id=? and is_superseded=0 and score is not null and score>?", (row["job_id"], row["score"])).fetchone()[0] + 1
     reviews = conn.execute("select * from field_reviews where submission_id=? order by reviewed_at desc", (submission_id,)).fetchall()
     score = parse_json(row["score_json"], {})
     extracted = parse_json(row["extracted_json"], {})

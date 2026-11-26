@@ -627,5 +627,10 @@
   "cand_status_REVIEW_REQUIRED": "Cần kiểm tra thủ công",
   "job_retry_step": "Thử lại bước lỗi",
   "job_reprocess": "Chạy lại xử lý",
-  "job_review_needed_hint": "Hồ sơ cần kiểm tra thủ công — mở để xem chi tiết và xử lý."
+  "job_review_needed_hint": "Hồ sơ cần kiểm tra thủ công — mở để xem chi tiết và xử lý.",
+  "login_forgot_password": "Quên mật khẩu?",
+  "login_no_account": "Chưa có tài khoản?",
+  "login_create_account": "Tạo tài khoản mới",
+  "acc_session_title": "Phiên đăng nhập",
+  "acc_session_desc": "Kết thúc phiên làm việc hiện tại trên trình duyệt này."
 }
