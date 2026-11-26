@@ -1596,3 +1596,89 @@ def test_edit_text_job_with_three_equal_criteria_and_trimmed_jd_succeeds(tmp_pat
         "certifications": 0.0,
         "languages": 0.0,
     }
+
+
+def test_superseded_submission_does_not_trigger_duplicate_file_badge(tmp_path, monkeypatch):
+    monkeypatch.setattr(ui, "DATABASE_URL", "")
+    monkeypatch.setattr(ui, "DB_PATH", tmp_path / "test.sqlite3")
+    monkeypatch.setattr(ui, "UPLOAD_ROOT", tmp_path / "uploads")
+    client = TestClient(ui.app)
+    client.post("/login", data={"username": "demo", "password": "demo-local-only"})
+    jid = client.post(
+        "/jobs",
+        data={"title": "Duplicate Check QA", "status": "open", "confirm_jd": "on"},
+        follow_redirects=False,
+    ).headers["location"].rsplit("/", 1)[-1]
+
+    cv_v1 = make_valid_pdf_bytes("Shared CV Version 1")
+    cv_v2 = make_valid_pdf_bytes("Updated CV Version 2")
+
+    # Candidate A submits cv_v1, then supersedes it with cv_v2
+    assert client.post(
+        f"/submit/{jid}",
+        data={"consent": "on", "gemini_consent": "on", "contact_name": "Cand A", "contact_email": "a@example.test", "contact_phone": "0900000001"},
+        files={"files": ("cv1.pdf", cv_v1, "application/pdf")},
+    ).status_code == 200
+    assert client.post(
+        f"/submit/{jid}",
+        data={"consent": "on", "gemini_consent": "on", "contact_name": "Cand A", "contact_email": "a@example.test", "contact_phone": "0900000001"},
+        files={"files": ("cv2.pdf", cv_v2, "application/pdf")},
+    ).status_code == 200
+
+    # Candidate B submits cv_v1 -> should NOT show "Trùng file" against A's superseded cv_v1
+    assert client.post(
+        f"/submit/{jid}",
+        data={"consent": "on", "gemini_consent": "on", "contact_name": "Cand B", "contact_email": "b@example.test", "contact_phone": "0900000002"},
+        files={"files": ("cv1.pdf", cv_v1, "application/pdf")},
+    ).status_code == 200
+
+    detail = client.get(f"/jobs/{jid}")
+    assert detail.status_code == 200
+    assert 'data-i18n="job_duplicate_check"' not in detail.text
+
+
+def test_superseded_submissions_do_not_consume_quota_or_close_job(tmp_path, monkeypatch):
+    monkeypatch.setattr(ui, "DATABASE_URL", "")
+    monkeypatch.setattr(ui, "DB_PATH", tmp_path / "test.sqlite3")
+    monkeypatch.setattr(ui, "UPLOAD_ROOT", tmp_path / "uploads")
+    client = TestClient(ui.app)
+    client.post("/login", data={"username": "demo", "password": "demo-local-only"})
+    jid = client.post(
+        "/jobs",
+        data={"title": "Quota Superseded QA", "status": "open", "max_submissions": "2", "confirm_jd": "on"},
+        follow_redirects=False,
+    ).headers["location"].rsplit("/", 1)[-1]
+
+    # Candidate A submits twice (supersedes first CV) -> active count is still 1/2
+    for idx in (1, 2):
+        assert client.post(
+            f"/submit/{jid}",
+            data={"consent": "on", "gemini_consent": "on", "contact_name": "Cand A", "contact_email": "a@example.test", "contact_phone": "0900000001"},
+            files={"files": (f"a_{idx}.pdf", make_valid_pdf_bytes(f"Cand A v{idx}"), "application/pdf")},
+        ).status_code == 200
+
+    # Job must still be open (1/2) so Candidate B can submit
+    assert client.post(
+        f"/submit/{jid}",
+        data={"consent": "on", "gemini_consent": "on", "contact_name": "Cand B", "contact_email": "b@example.test", "contact_phone": "0900000002"},
+        files={"files": ("b_1.pdf", make_valid_pdf_bytes("Cand B v1"), "application/pdf")},
+    ).status_code == 200
+
+    # Now active count is 2/2 -> Candidate C must be blocked
+    blocked = client.post(
+        f"/submit/{jid}",
+        data={"consent": "on", "gemini_consent": "on", "contact_name": "Cand C", "contact_email": "c@example.test", "contact_phone": "0900000003"},
+        files={"files": ("c_1.pdf", make_valid_pdf_bytes("Cand C v1"), "application/pdf")},
+    )
+    assert blocked.status_code == 409
+
+    # Reducing max_submissions below active count (2) must be rejected with 400
+    too_low = client.post(
+        f"/jobs/{jid}/edit",
+        data={"title": "Quota Superseded QA", "max_submissions": "1"},
+        follow_redirects=False,
+    )
+    assert too_low.status_code == 400
+    assert "không thể nhỏ hơn số hồ sơ đã nhận (2)" in too_low.text
+    detail_html = client.get(f"/jobs/{jid}").text
+    assert 'id="advanced-max-submissions" name="max_submissions" type="number" min="2"' in detail_html
