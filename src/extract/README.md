@@ -82,6 +82,9 @@ The default command uses coordinate-aware extraction plus Gemini. It reads all a
 # Default main pipeline: coordinate-aware evidence + Gemini
 .\scripts\run-cv-extract.ps1
 
+# Resume an interrupted batch or run with bounded parallel workers
+python .\scripts\run_extract.py --reader layout-gemini --workers 2 --resume
+
 # Fully local fallback / benchmark
 .\scripts\run-cv-extract.ps1 -Reader pymupdf
 

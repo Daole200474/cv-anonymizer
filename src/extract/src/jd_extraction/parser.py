@@ -48,7 +48,14 @@ TOP_LEVEL = {
 REQUIRED_TOP_LEVEL = TOP_LEVEL - {"review_requirements"}
 TOOL_ALIASES = {
     "jira software": "Jira", "jira tool": "Jira", "postman api": "Postman",
-    "microsoft sql server": "SQL Server",
+    "microsoft sql server": "SQL Server", "ms sql": "SQL Server", "mssql": "SQL Server",
+    "postgres": "PostgreSQL", "postgresql": "PostgreSQL", "mongo": "MongoDB", "mongodb": "MongoDB",
+    "reactjs": "React", "react.js": "React", "react js": "React",
+    "nodejs": "Node.js", "node js": "Node.js",
+    "nextjs": "Next.js", "next js": "Next.js", "vuejs": "Vue.js", "vue": "Vue.js",
+    "golang": "Go", "csharp": "C#", ".net core": ".NET", "dotnet": ".NET",
+    "springboot": "Spring Boot", "spring-boot": "Spring Boot",
+    "k8s": "Kubernetes", "docker-compose": "Docker Compose",
 }
 REVIEW_CATEGORIES = {"soft_skill", "qualitative_experience", "work_style", "domain_context"}
 
@@ -105,18 +112,19 @@ _LABELED_TARGET_LEVEL_RE = re.compile(
     re.IGNORECASE,
 )
 _CHOICE_GROUP_RE = re.compile(
-    r"\bat\s+least\s+(?P<count>\d+)\s+of(?:\s+the\s+following)?\s*:?[\s]*(?P<options>.*)$",
+    r"(?:\bat\s+least\s+(?P<count>\d+)\s+of(?:\s+the\s+following)?|(?:ít\s*nhất|tối\s*thiểu)\s+(?P<vi_count>\d+)\s+trong(?:\s+các)?(?:\s+kỹ\s*năng|\s+công\s*nghệ|\s+ngôn\s*ngữ)?(?:\s+sau)?)\s*:?[\s]*(?P<options>.*)$",
     re.IGNORECASE,
 )
 _LANGUAGE_SCORE_RE = re.compile(
-    r"\b(?P<language>english|vietnamese|japanese|korean|chinese)\s+"
+    r"(?:\b(?P<language>english|vietnamese|japanese|korean|chinese|tiếng\s*anh|tiếng\s*nhật|tiếng\s*hàn|tiếng\s*trung)\s+"
     r"(?P<score_type>toeic|ielts|toefl|jlpt|topik|hsk)\s*(?:score)?\s*"
-    r"(?:of\s*)?(?:at\s*least|minimum|>=|≥|tối\s*thiểu)\s*(?P<score>\d+(?:\.\d+)?)",
+    r"(?:of\s*)?(?:at\s*least|minimum|>=|≥|tối\s*thiểu|từ)?\s*(?P<score>\d+(?:\.\d+)?)\s*\+?"
+    r"|\b(?P<score_type2>toeic|ielts|toefl)\s*(?:>=|≥|tối\s*thiểu|từ|at\s*least|minimum)?\s*(?P<score2>\d+(?:\.\d+)?)\s*(?:\+|trở\s*lên)?)",
     re.IGNORECASE,
 )
 _EDUCATION_DETAIL_RE = re.compile(
-    r"\b(?P<degree>bachelor'?s|master'?s|ph\.?d|doctorate)\s+(?:degree\s+)?(?:in|of)\s+"
-    r"(?P<major>[^.\n;]{2,120})",
+    r"(?:\b(?P<degree>bachelor'?s|master'?s|ph\.?d|doctorate)\s+(?:degree\s+)?(?:in|of)\s+(?P<major>[^.\n;]{2,120})"
+    r"|\b(?:tốt\s*nghiệp\s*)?(?P<vi_degree>đại\s*học|cử\s*nhân|kỹ\s*sư|thạc\s*sĩ)\s+(?:chuyên\s*ngành|ngành)\s+(?P<vi_major>[^.\n;]{2,120}))",
     re.IGNORECASE,
 )
 _REQUIRED_SECTION_HEADINGS = {"requirements", "qualifications", "must have", "what we are looking for", "what we're looking for", "your skills and experience", "skills and experience", "your skills", "yêu cầu", "yêu cầu công việc", "yêu cầu ứng viên", "yêu cầu bắt buộc", "tiêu chí bắt buộc"}
@@ -558,7 +566,7 @@ def validate_jd(payload: dict[str, Any]) -> dict[str, Any]:
 @dataclass
 class GeminiJDParser:
     api_key: str | None = None
-    model: str = "gemini-2.0-flash"
+    model: str = "gemini-3.5-flash-lite"
     base_url: str = "https://generativelanguage.googleapis.com/v1beta"
     timeout: float = 120.0
 
@@ -609,7 +617,7 @@ class GeminiJDParser:
         }).encode("utf-8")
         rotator = KeyRotator([key.strip() for key in self.api_key.split(",") if key.strip()]) if self.api_key else get_global_rotator()
         attempts = max(int(os.getenv("LLM_RETRY_ATTEMPTS", "4")), rotator.total_keys)
-        models = [self.model, *[item.strip() for item in (os.getenv("LLM_FALLBACK_MODELS") or "gemini-2.0-flash-lite,gemini-1.5-flash").split(",") if item.strip() and item.strip() != self.model]]
+        models = [self.model, *[item.strip() for item in (os.getenv("LLM_FALLBACK_MODELS") or "gemini-3.1-flash-lite").split(",") if item.strip() and item.strip() != self.model]]
         data: dict[str, Any] | None = None
         last_error: Exception | None = None
         for model in models:
@@ -625,6 +633,11 @@ class GeminiJDParser:
                     last_error = JDValidationError(f"Gemini HTTP {exc.code}: {details}")
                     if exc.code == 429 or (exc.code == 403 and "quota" in details.lower()):
                         rotator.rotate_on_quota_exceeded(key)
+                        if attempt < attempts - 1:
+                            time.sleep(12.0 if attempt >= max(1, rotator.total_keys - 1) else 1.5)
+                        continue
+                    elif exc.code == 404:
+                        break
                     elif exc.code not in {500, 503}:
                         raise last_error from exc
                 except (urllib.error.URLError, TimeoutError) as exc:
@@ -657,7 +670,7 @@ def provider_from_environment() -> JDParser:
         raise JDParserBlocked("LLM_API_KEY is not set; provide JD JSON or configure the parser key in .env")
     return GeminiJDParser(
         "",
-        model=os.getenv("LLM_MODEL") or os.getenv("GEMINI_MODEL") or "gemini-2.0-flash",
+        model=os.getenv("LLM_MODEL") or os.getenv("GEMINI_MODEL") or "gemini-3.5-flash-lite",
         base_url=os.getenv("LLM_GEMINI_BASE_URL", "https://generativelanguage.googleapis.com/v1beta"),
         timeout=float(os.getenv("LLM_TIMEOUT_SECONDS", "120")),
     )
@@ -1025,10 +1038,27 @@ def _recover_explicit_language_scores(payload: dict[str, Any], source_text: str)
     requirements = payload.get("requirements")
     if not isinstance(requirements, list):
         return
+    vi_lang_map = {
+        "tiếng anh": "English", "tiếng nhật": "Japanese",
+        "tiếng hàn": "Korean", "tiếng trung": "Chinese",
+    }
     for match in _LANGUAGE_SCORE_RE.finditer(source_text):
-        language = match.group("language").title()
-        score_type = match.group("score_type").upper()
-        score = float(match.group("score"))
+        raw_lang = match.group("language")
+        score_type = (match.group("score_type") or match.group("score_type2") or "").upper()
+        raw_score = match.group("score") or match.group("score2")
+        if not score_type or not raw_score:
+            continue
+        if raw_lang:
+            norm_lang = " ".join(raw_lang.casefold().split())
+            language = vi_lang_map.get(norm_lang, raw_lang.title())
+        else:
+            language = "English"
+        score = float(raw_score)
+        # Validate realistic test score range to avoid capturing years like "IELTS 2024"
+        if score_type == "IELTS" and not (1.0 <= score <= 9.0):
+            continue
+        if score_type == "TOEIC" and not (200.0 <= score <= 990.0):
+            continue
         target = next(
             (
                 item for item in requirements
@@ -1075,8 +1105,8 @@ def _recover_education_details(payload: dict[str, Any], source_text: str) -> Non
     match = _EDUCATION_DETAIL_RE.search(source_text)
     if not match:
         return
-    degree = match.group("degree").strip()
-    major = match.group("major").strip(" .")
+    degree = (match.group("degree") or match.group("vi_degree") or "").strip()
+    major = (match.group("major") or match.group("vi_major") or "").strip(" .")
     for item in requirements:
         if isinstance(item, dict) and _text(item.get("criterion")) == "education":
             item["degree"] = _text(item.get("degree")) or degree
@@ -1167,23 +1197,26 @@ def _recover_equivalent_issue_tracking_tool(payload: dict[str, Any], source_text
 
 
 def _choice_options(value: str) -> list[str]:
-    options = [part.strip(" -:;.") for part in re.split(r"\s*(?:,|/|\bor\b)\s*", value, flags=re.IGNORECASE)]
+    options = [part.strip(" -:;.") for part in re.split(r"\s*(?:,|/|\bor\b|\bhoặc\b)\s*", value, flags=re.IGNORECASE)]
     return [item for item in options if item and len(item) <= 80]
 
 
 def _recover_explicit_choice_groups(payload: dict[str, Any], source_text: str) -> None:
     """Preserve source phrases like ``at least 2 of TypeScript, Python, Rust``.
 
-    Models sometimes emit every option as an independent mandatory requirement.
+    Models sometimes emit every option as an independent mandatory requirement,
+    or move a Vietnamese ``ngôn ngữ`` choice list into ``review_requirements``.
     This deterministic recovery applies only when the numeric choice rule and
     its option list are explicit in the sanitized source text.
     """
     requirements = payload.get("requirements")
     if not isinstance(requirements, list):
         return
+    review = payload.get("review_requirements")
     lines = [line.strip(" -*\t") for line in source_text.splitlines() if line.strip()]
     recovered: list[dict[str, Any]] = []
     consumed: set[int] = set()
+    consumed_review: set[int] = set()
     for line_index, line in enumerate(lines):
         match = _CHOICE_GROUP_RE.search(line)
         if not match:
@@ -1192,10 +1225,18 @@ def _recover_explicit_choice_groups(payload: dict[str, Any], source_text: str) -
         if not raw_options and line_index + 1 < len(lines):
             raw_options = lines[line_index + 1]
         options = _choice_options(raw_options)
-        required = int(match.group("count"))
+        required = int(match.group("count") or match.group("vi_count"))
         if len(options) < required or required < 1:
             continue
         normalized_options = {_norm_option(option) for option in options}
+        already_structured = any(
+            isinstance(item, dict)
+            and item.get("minimum_matches") == required
+            and {_norm_option(opt) for opt in (item.get("alternatives") or [])} == normalized_options
+            for item in requirements
+        )
+        if already_structured:
+            continue
         matches: list[tuple[int, dict[str, Any]]] = []
         for index, item in enumerate(requirements):
             if not isinstance(item, dict):
@@ -1204,12 +1245,30 @@ def _recover_explicit_choice_groups(payload: dict[str, Any], source_text: str) -
             label_terms = {_norm_option(part) for part in _choice_options(label)} | {_norm_option(label)}
             if normalized_options.intersection(label_terms):
                 matches.append((index, item))
-        if not matches:
-            continue
-        criterion = _text(matches[0][1].get("criterion")) or "skills"
-        priority = _text(matches[0][1].get("priority")) or "required"
-        if criterion not in ALTERNATIVE_CRITERIA:
-            continue
+        review_matches: list[tuple[int, dict[str, Any]]] = []
+        if isinstance(review, list):
+            for r_idx, r_item in enumerate(review):
+                if not isinstance(r_item, dict):
+                    continue
+                r_text = _text(r_item.get("text")) or ""
+                r_terms = {_norm_option(part) for part in _choice_options(r_text)} | {_norm_option(r_text)}
+                if normalized_options.intersection(r_terms):
+                    review_matches.append((r_idx, r_item))
+        if matches:
+            criterion = _text(matches[0][1].get("criterion")) or "skills"
+            priority = _text(matches[0][1].get("priority")) or "required"
+            if criterion not in ALTERNATIVE_CRITERIA:
+                criterion = "tools" if all(_canonical_tool(opt) in TOOL_ALIASES.values() for opt in options) else "skills"
+        elif review_matches:
+            criterion = "tools" if all(_canonical_tool(opt) in TOOL_ALIASES.values() for opt in options) else "skills"
+            priority = _text(review_matches[0][1].get("priority")) or "required"
+        else:
+            # Explicit choice group in requirement section omitted or misrouted by LLM
+            req_lines = {ln.strip(" -*\t") for _, ln in _requirement_section_lines(source_text)}
+            if line not in req_lines:
+                continue
+            criterion = "tools" if all(_canonical_tool(opt) in TOOL_ALIASES.values() for opt in options) else "skills"
+            priority = next((prio for prio, ln in _requirement_section_lines(source_text) if ln.strip(" -*\t") == line), "required")
         recovered.append({
             "id": f"choice-group-{line_index + 1}",
             "criterion": criterion,
@@ -1219,8 +1278,11 @@ def _recover_explicit_choice_groups(payload: dict[str, Any], source_text: str) -
             "minimum_matches": required,
         })
         consumed.update(index for index, _ in matches)
+        consumed_review.update(r_idx for r_idx, _ in review_matches)
     if recovered:
         payload["requirements"] = [item for index, item in enumerate(requirements) if index not in consumed] + recovered
+        if isinstance(review, list) and consumed_review:
+            payload["review_requirements"] = [item for idx, item in enumerate(review) if idx not in consumed_review]
 
 
 def _norm_option(value: str) -> str:

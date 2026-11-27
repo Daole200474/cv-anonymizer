@@ -864,3 +864,62 @@ def test_check_directory_ignores_runtime_reports(tmp_path: Path):
     report = check_directory(tmp_path)
     assert report["total"] == 1
     assert report["counts"]["FAIL"] == 0
+
+
+def test_stage01_letter_spaced_headings_and_scaled_ctm_coordinates(tmp_path: Path):
+    source = tmp_path / "12345678-1234-4234-8234-123456789abc.pdf"
+    doc = pymupdf.open()
+    page = doc.new_page()
+    page.insert_text((50, 80), "T E C H   S K I L L S\nPython, ReactJS, PostgreSQL")
+    page.insert_text((310, 80), "W O R K   E X P E R I E N C E\nBackend Developer\n03/2023 - Present")
+    page.insert_text((310, 180), "P E R S O N A L   P R O J E C T S\nPortfolio Portal")
+    doc.save(source)
+    doc.close()
+
+    res = extract_coordinate_rules(source)
+    assert "Python" in (res["sections"]["skills"]["content"] or "")
+    assert "Backend Developer" in (res["sections"]["experience"]["content"] or "")
+    assert "Portfolio Portal" in (res["sections"]["projects"]["content"] or "")
+    assert res.get("evidence_lines")
+
+
+def test_date_formats_interval_merging_json_repair_and_coordinate_evidence_linking():
+    from cv_extraction.stages.stage_02_gemini_enrichment.enricher import _attach_coordinate_evidence, _json_from_text
+
+    # 1. JSON minor syntax repair (trailing comma + unescaped newline inside string)
+    broken_json = '{"document_id": "doc-1", "skills": {"tools": ["ReactJS",]}, "note": "line1\nline2",}'
+    repaired = _json_from_text(broken_json)
+    assert repaired["document_id"] == "doc-1"
+
+    # 2. MM/YYYY & Month YYYY normalization + overlapping work interval merging
+    payload = {
+        "candidate_profile": {"target_role": "Backend Engineer", "total_years_experience": {"value": None, "derived": True}},
+        "work_experience": [
+            {"id": "w1", "role": "Intern", "start_date": "01/2023", "end_date": "06/2023", "is_current": False},
+            {"id": "w2", "role": "Junior Dev", "start_date": "Apr 2023", "end_date": "Dec 2023", "is_current": False},
+        ],
+        "projects": [
+            {"id": "p1", "source_type": "work", "work_experience_id": "invalid-id", "label": "Payment Service", "technologies": ["NodeJS", "Postgres"]},
+        ],
+        "skills": {"technical_skills": ["RESTful API"], "tools": ["ReactJS", "NodeJS"]},
+    }
+    norm = normalize_payload(payload, document_id="doc-1")
+    # Jan 2023 .. Dec 2023 merged = 12 months = 1.0 year (not 6 + 9 = 15 months)
+    assert norm["work_experience"][0]["start_date"] == "2023-01"
+    assert norm["work_experience"][1]["start_date"] == "2023-04"
+    assert norm["candidate_profile"]["total_years_experience"]["value"] == 1.0
+    assert {t["canonical_name"] for t in norm["skills"]["tools"]} == {"React", "Node.js"}
+
+    # 3. Coordinate evidence attachment + orphan work_experience_id repair
+    det_ev = {
+        "evidence_lines": [
+            {"id": "ev-1", "section": "skills", "page": 1, "bbox": [40.0, 100.0, 200.0, 112.0], "text": "ReactJS, NodeJS, RESTful API"},
+            {"id": "ev-2", "section": "experience", "page": 1, "bbox": [300.0, 120.0, 520.0, 132.0], "text": "Junior Dev (Apr 2023 - Dec 2023) at [ORGANIZATION]"},
+            {"id": "ev-3", "section": "projects", "page": 1, "bbox": [300.0, 200.0, 520.0, 212.0], "text": "Payment Service using NodeJS and Postgres"},
+        ]
+    }
+    linked = _attach_coordinate_evidence(norm, det_ev)
+    assert linked["projects"][0]["work_experience_id"] == "w1"
+    assert len(linked["evidence"]) >= 2
+    assert "[ORGANIZATION]" not in json.dumps(linked)
+    assert validate_payload(linked, "[ORGANIZATION]") == []

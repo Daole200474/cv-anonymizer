@@ -29,12 +29,21 @@ def main() -> int:
         "--llm", action="store_true",
         help="Enrich the deterministic result with Gemini using LLM_API_KEY",
     )
+    parser.add_argument(
+        "--workers", type=int, default=1,
+        help="Optional parallel worker count for batch extraction (default: 1)",
+    )
+    parser.add_argument(
+        "--resume", action="store_true",
+        help="Skip CVs that already have a valid extracted JSON in the output directory",
+    )
     args = parser.parse_args()
     if args.reader == "layout-gemini":
         print("WARNING: layout-gemini sends anonymized CV text to Gemini. Set LLM_API_KEY before running.", file=sys.stderr)
     outputs = extract_directory(
         args.input.resolve(), args.output.resolve(), args.model.resolve(),
-        reader=args.reader, use_llm=args.llm,
+        reader=args.reader, use_llm=args.llm, workers=max(1, args.workers),
+        resume=args.resume,
     )
     print(f"extracted={len(outputs)} output={args.output.resolve()}")
     return 0
