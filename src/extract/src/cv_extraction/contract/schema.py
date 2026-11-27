@@ -25,10 +25,34 @@ TOOL_ALIASES = {
     "jira software": "Jira", "jira": "Jira", "jira tool": "Jira",
     "postman api": "Postman", "postman": "Postman", "sql lite": "SQLite",
     "sqlite": "SQLite", "github": "GitHub", "gitlab": "GitLab",
+    "reactjs": "React", "react.js": "React", "react js": "React",
+    "nodejs": "Node.js", "node js": "Node.js", "node": "Node.js",
+    "nextjs": "Next.js", "next js": "Next.js", "vuejs": "Vue.js", "vue": "Vue.js", "vue js": "Vue.js",
+    "angularjs": "Angular", "angular.js": "Angular",
+    "postgres": "PostgreSQL", "postgresql": "PostgreSQL", "ms sql": "SQL Server", "mssql": "SQL Server",
+    "microsoft sql server": "SQL Server", "mongo": "MongoDB", "mongodb": "MongoDB",
+    "golang": "Go", "csharp": "C#", "dotnet": ".NET", ".net core": ".NET", "asp.net core": "ASP.NET Core",
+    "springboot": "Spring Boot", "spring-boot": "Spring Boot",
+    "tailwindcss": "Tailwind CSS", "tailwind": "Tailwind CSS",
+    "k8s": "Kubernetes", "docker-compose": "Docker Compose",
+    "gitlab ci": "GitLab CI/CD", "github actions": "GitHub Actions",
 }
 SKILL_ALIASES = {
     "test case creation": "Test case design", "test cases": "Test case design",
-    "regression test": "Regression Testing", "e2e-testing": "E2E Testing",
+    "test case": "Test case design", "writing test cases": "Test case design",
+    "regression test": "Regression Testing", "e2e-testing": "E2E Testing", "end-to-end testing": "E2E Testing",
+    "manual test": "Manual Testing", "automation test": "Test Automation",
+    "automated testing": "Test Automation", "automation testing": "Test Automation",
+    "api test": "API Testing", "restful api": "REST APIs", "rest api": "REST APIs", "restful apis": "REST APIs",
+    "ui/ux testing": "UI Testing", "functional test": "Functional Testing",
+    "integration test": "Integration Testing",
+}
+
+_MONTH_MAP = {
+    "jan": "01", "january": "01", "feb": "02", "february": "02", "mar": "03", "march": "03",
+    "apr": "04", "april": "04", "may": "05", "jun": "06", "june": "06",
+    "jul": "07", "july": "07", "aug": "08", "august": "08", "sep": "09", "sept": "09", "september": "09",
+    "oct": "10", "october": "10", "nov": "11", "november": "11", "dec": "12", "december": "12",
 }
 
 
@@ -61,12 +85,78 @@ def _year(value: Any) -> int | None:
 
 def _date(value: Any) -> str | None:
     text = _text(value)
-    if not text or text.casefold() in {"present", "current", "now", "ongoing", "hiện nay", "nay"}:
+    if not text or text.casefold() in {"present", "current", "now", "ongoing", "hiện nay", "hiện tại", "nay", "till now", "to present"}:
         return None
-    text = text.replace("/", "-")
-    if re.fullmatch(r"\d{4}-\d", text):
-        text = text[:5] + "0" + text[-1]
-    return text if DATE_RE.fullmatch(text) else None
+    clean = text.strip().rstrip(".,;")
+    # 1. YYYY or YYYY-MM / YYYY/MM / YYYY.MM
+    norm = re.sub(r"[/.]", "-", clean)
+    if re.fullmatch(r"\d{4}-\d", norm):
+        norm = norm[:5] + "0" + norm[-1]
+    if DATE_RE.fullmatch(norm):
+        if "-" in norm:
+            yr, mo = int(norm[:4]), int(norm[5:7])
+            return f"{yr:04d}-{mo:02d}" if 1950 <= yr <= 2100 and 1 <= mo <= 12 else None
+        yr = int(norm)
+        return f"{yr:04d}" if 1950 <= yr <= 2100 else None
+    # 2. MM/YYYY or M-YYYY (e.g. "03/2023", "3/2023", "11-2024")
+    m_my = re.fullmatch(r"(?:tháng\s*)?(0?[1-9]|1[0-2])\s*[-/.]\s*((?:19|20)\d{2})", clean, re.I)
+    if m_my:
+        return f"{int(m_my.group(2)):04d}-{int(m_my.group(1)):02d}"
+    # 3. DD/MM/YYYY -> YYYY-MM
+    m_dmy = re.fullmatch(r"(?:0?[1-9]|[12]\d|3[01])\s*[-/.]\s*(0?[1-9]|1[0-2])\s*[-/.]\s*((?:19|20)\d{2})", clean)
+    if m_dmy:
+        return f"{int(m_dmy.group(2)):04d}-{int(m_dmy.group(1)):02d}"
+    # 4. Month YYYY or YYYY Month (e.g. "Jan 2023", "September, 2024")
+    m_mon = re.fullmatch(r"([A-Za-z]{3,9})\.?,?\s+((?:19|20)\d{2})", clean)
+    if m_mon and m_mon.group(1).casefold() in _MONTH_MAP:
+        return f"{int(m_mon.group(2)):04d}-{_MONTH_MAP[m_mon.group(1).casefold()]}"
+    m_ym = re.fullmatch(r"((?:19|20)\d{2})\s+([A-Za-z]{3,9})\.?", clean)
+    if m_ym and m_ym.group(2).casefold() in _MONTH_MAP:
+        return f"{int(m_ym.group(1)):04d}-{_MONTH_MAP[m_ym.group(2).casefold()]}"
+    # 5. Q1..Q4 YYYY -> first month of quarter
+    m_q = re.fullmatch(r"Q([1-4])\s*[-/]?\s*((?:19|20)\d{2})", clean, re.I)
+    if m_q:
+        q_month = (int(m_q.group(1)) - 1) * 3 + 1
+        return f"{int(m_q.group(2)):04d}-{q_month:02d}"
+    return None
+
+
+def _compute_merged_work_years(work_items: list[dict[str, Any]]) -> tuple[float | None, list[str]]:
+    """Deterministically merge overlapping dated work intervals into non-duplicated total years."""
+    now = datetime.now(UTC)
+    cur_ym = now.year * 12 + (now.month - 1)
+    intervals: list[tuple[int, int]] = []
+    ev_ids: list[str] = []
+    for item in work_items:
+        start_s = item.get("start_date")
+        end_s = item.get("end_date")
+        is_cur = bool(item.get("is_current"))
+        if not start_s:
+            continue
+        s_parts = str(start_s).split("-")
+        s_ym = int(s_parts[0]) * 12 + (int(s_parts[1]) - 1 if len(s_parts) > 1 else 0)
+        if is_cur:
+            e_ym = cur_ym
+        elif end_s:
+            e_parts = str(end_s).split("-")
+            e_ym = int(e_parts[0]) * 12 + (int(e_parts[1]) - 1 if len(e_parts) > 1 else 11)
+        else:
+            continue
+        if e_ym < s_ym:
+            continue
+        intervals.append((s_ym, min(e_ym, cur_ym)))
+        ev_ids.extend(item.get("evidence_ids") or [])
+    if not intervals:
+        return None, []
+    intervals.sort()
+    merged: list[list[int]] = [[intervals[0][0], intervals[0][1]]]
+    for s_ym, e_ym in intervals[1:]:
+        if s_ym <= merged[-1][1] + 1:
+            merged[-1][1] = max(merged[-1][1], e_ym)
+        else:
+            merged.append([s_ym, e_ym])
+    total_months = sum((end_m - start_m + 1) for start_m, end_m in merged)
+    return round(total_months / 12.0, 2), _ids(ev_ids)
 
 
 def _precision(start: str | None, end: str | None, supplied: Any = None) -> str:
@@ -212,15 +302,27 @@ def normalize_payload(payload: dict[str, Any], *, document_id: str, anonymized_i
         return result
 
     target_value = _text(target.get("value")) if isinstance(target, dict) else _text(target)
+    if target_value and target_value.casefold() == "not specified":
+        target_value = None
     target_confidence = _number(target.get("confidence")) if isinstance(target, dict) else None
     years_value = _number(years.get("value")) if isinstance(years, dict) else _number(years)
+    years_derived = bool(years.get("derived")) if isinstance(years, dict) else False
+    years_basis = _text(years.get("basis")) if isinstance(years, dict) else None
+    years_ev = _ids(years.get("evidence_ids")) if isinstance(years, dict) else []
+    computed_years, computed_ev = _compute_merged_work_years(work)
+    if computed_years is not None and (years_value is None or years_derived or years_value == 0):
+        years_value = computed_years
+        years_derived = True
+        years_basis = years_basis or "merged_dated_work_experience"
+        if not years_ev and computed_ev:
+            years_ev = computed_ev
     extracted_at = metadata.get("extracted_at") or draft.get("extracted_at") or datetime.now(UTC).isoformat().replace("+00:00", "Z")
     return {
         "document_id": document_id,
         "extraction_metadata": {"anonymized_input": bool(metadata.get("anonymized_input", anonymized_input)), "extracted_at": str(extracted_at), "reader": _text(metadata.get("reader")) or "unknown", "llm_enriched": bool(metadata.get("llm_enriched", False))},
         "candidate_profile": {
             "target_role": {"value": target_value, "inferred": bool(target.get("inferred")) if isinstance(target, dict) else False, "confidence": max(0.0, min(1.0, float(target_confidence or 0))), "evidence_ids": _ids(target.get("evidence_ids")) if isinstance(target, dict) else []},
-            "total_years_experience": {"value": years_value, "derived": bool(years.get("derived")) if isinstance(years, dict) else False, "basis": _text(years.get("basis")) if isinstance(years, dict) else None, "evidence_ids": _ids(years.get("evidence_ids")) if isinstance(years, dict) else []},
+            "total_years_experience": {"value": years_value, "derived": years_derived, "basis": years_basis, "evidence_ids": years_ev},
         },
         "education": education, "work_experience": work, "projects": projects,
         "skills": {"technical_skills": _named(skills.get("technical_skills"), SKILL_ALIASES), "tools": _named(skills.get("tools", skills.get("tools_and_frameworks")), TOOL_ALIASES), "languages": languages},

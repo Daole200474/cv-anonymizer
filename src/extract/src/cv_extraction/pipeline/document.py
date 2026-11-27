@@ -290,14 +290,23 @@ class SectionClassifier:
         self.model_dir = model_dir
         self._tokenizer = None
         self._model = None
+        self._candidate_embeddings = None
+        self._flat_candidates: list[tuple[str, str]] = [
+            (section, label) for section, labels in SECTION_LABELS.items() for label in labels
+        ]
         self.available = False
         if model_dir and (model_dir / "config.json").is_file():
             try:
+                import torch
                 from transformers import AutoModel, AutoTokenizer
 
                 self._tokenizer = AutoTokenizer.from_pretrained(model_dir, local_files_only=True)
                 self._model = AutoModel.from_pretrained(model_dir, local_files_only=True)
                 self._model.eval()
+                cand_texts = [label for _, label in self._flat_candidates]
+                tokens = self._tokenizer(cand_texts, padding=True, truncation=True, return_tensors="pt")
+                with torch.no_grad():
+                    self._candidate_embeddings = self._model(**tokens).last_hidden_state[:, 0]
                 self.available = True
             except Exception:  # noqa: BLE001 - model failure must use deterministic fallback
                 self.available = False
@@ -307,30 +316,28 @@ class SectionClassifier:
         for section, labels in SECTION_LABELS.items():
             if normalized in {_heading_norm(label) for label in labels}:
                 return section
-        # Only send heading-like lines to the model. Running embeddings for
-        # every body sentence is slow and does not improve section boundaries.
         heading_like = line.strip().isupper()
-        # Job titles and project names are frequently uppercase. They must
-        # remain content; otherwise a semantic classifier can swallow the
-        # following section into a false ``experience`` section.
-        if normalized in NON_SECTION_LABELS or ROLE_WORDS.search(line) or ":" in line or not self.available or not heading_like or len(normalized.split()) > 8:
+        if (
+            normalized in NON_SECTION_LABELS
+            or ROLE_WORDS.search(line)
+            or ":" in line
+            or not self.available
+            or self._candidate_embeddings is None
+            or not heading_like
+            or len(normalized.split()) > 8
+        ):
             return None
-        # The model is intentionally used as a second opinion only for short
-        # headings; parsing never depends on remote inference.
         try:
             import torch
 
-            candidates = [label for labels in SECTION_LABELS.values() for label in labels]
-            tokens = self._tokenizer([line] + candidates, padding=True, truncation=True, return_tensors="pt")
+            q_tokens = self._tokenizer([line], padding=True, truncation=True, return_tensors="pt")
             with torch.no_grad():
-                output = self._model(**tokens).last_hidden_state[:, 0]
-            query = output[0]
-            scores = torch.nn.functional.cosine_similarity(query.unsqueeze(0), output[1:])
+                query = self._model(**q_tokens).last_hidden_state[0, 0]
+            scores = torch.nn.functional.cosine_similarity(query.unsqueeze(0), self._candidate_embeddings)
             best = int(torch.argmax(scores))
             if float(scores[best]) < 0.93:
                 return None
-            flat = [(section, label) for section, labels in SECTION_LABELS.items() for label in labels]
-            return flat[best][0]
+            return self._flat_candidates[best][0]
         except Exception:  # noqa: BLE001 - model failure must use deterministic fallback
             return None
 
@@ -632,18 +639,73 @@ def _projects(lines: list[str]) -> list[dict[str, object]]:
     return result[:20]
 
 
+DATE_TOKEN_PAT = (
+    r"(?:(?:0?[1-9]|1[0-2])[-/.](?:19|20)\d{2}"
+    r"|(?:19|20)\d{2}[-/.](?:0?[1-9]|1[0-2])"
+    r"|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?,?\s+(?:19|20)\d{2}"
+    r"|(?:19|20)\d{2})"
+)
+FULL_DATE_RANGE_RE = re.compile(
+    rf"(?P<start>{DATE_TOKEN_PAT})\s*(?:-|–|—|\bto\b|đến)\s*"
+    rf"(?P<end>present|current|now|ongoing|hiện\s*nay|hiện\s*tại|nay|{DATE_TOKEN_PAT})",
+    re.IGNORECASE,
+)
+
+
 def _experience(lines: list[str]) -> list[dict[str, object]]:
     if not lines:
         return []
-    dates = [line for line in lines if DATE_RANGE.search(line) or YEAR_RANGE.search(line) or MONTH_RANGE.search(line)]
-    roles = [line for line in lines if ROLE_WORDS.search(line) and len(line) < 100]
-    companies = [line for line in lines if "[ORGANIZATION]" in line or "company" in line.casefold()]
-    if not dates and not roles:
-        return []
-    date = dates[0] if dates else "Not specified"
-    start, end = (date.split("-", 1) + ["Not specified"])[:2] if "-" in date else (date, "Not specified")
-    end_clean = end.strip()
-    return [{"company": companies[0] if companies else "[ORGANIZATION]", "role": roles[0] if roles else "Not specified", "start_date": start.strip(), "end_date": end_clean, "is_current": end_clean.casefold() in {"present", "now", "hiện nay"}, "responsibilities": _items_from_lines(lines[:20]), "projects": []}]
+    entries: list[dict[str, object]] = []
+    date_indices = [idx for idx, ln in enumerate(lines) if FULL_DATE_RANGE_RE.search(ln)]
+    if not date_indices:
+        roles = [line for line in lines if ROLE_WORDS.search(line) and len(line) < 100]
+        companies = [line for line in lines if "[ORGANIZATION]" in line or "company" in line.casefold()]
+        if not roles:
+            return []
+        return [{
+            "company": companies[0] if companies else "[ORGANIZATION]",
+            "role": roles[0],
+            "start_date": None,
+            "end_date": None,
+            "is_current": False,
+            "responsibilities": _items_from_lines(lines[:20]),
+            "projects": [],
+        }]
+
+    for pos, d_idx in enumerate(date_indices):
+        seg_start = max(0, d_idx - 1) if (pos == 0 or d_idx - 1 > date_indices[pos - 1]) else d_idx
+        next_d = date_indices[pos + 1] if pos + 1 < len(date_indices) else len(lines)
+        seg_end = max(d_idx + 1, next_d - 1) if pos + 1 < len(date_indices) else len(lines)
+        seg = lines[seg_start:seg_end]
+        dm = FULL_DATE_RANGE_RE.search(lines[d_idx])
+        if not dm:
+            continue
+        start_raw = dm.group("start").strip()
+        end_raw = dm.group("end").strip()
+        is_cur = bool(re.fullmatch(r"present|current|now|ongoing|hiện\s*nay|hiện\s*tại|nay", end_raw, re.I))
+        role_cand = next(
+            (
+                _clean(FULL_DATE_RANGE_RE.sub("", ln))
+                for ln in seg[:4]
+                if ROLE_WORDS.search(ln) and len(_clean(FULL_DATE_RANGE_RE.sub("", ln))) < 90
+            ),
+            None,
+        )
+        comp_cand = next((ln for ln in seg[:3] if "[ORGANIZATION]" in ln or "company" in ln.casefold()), "[ORGANIZATION]")
+        resp_lines = [
+            ln for ln in seg
+            if ln != lines[d_idx] and ln != role_cand and "[ORGANIZATION]" not in ln
+        ]
+        entries.append({
+            "company": comp_cand,
+            "role": role_cand or "Not specified",
+            "start_date": start_raw,
+            "end_date": "Present" if is_cur else end_raw,
+            "is_current": is_cur,
+            "responsibilities": _items_from_lines(resp_lines[:15]),
+            "projects": [],
+        })
+    return entries[:12]
 
 
 def extract_document(
@@ -762,13 +824,30 @@ def extract_document_canonical(path: Path, classifier: SectionClassifier, reader
     return normalize_timeline_v2(legacy, document_id=path.stem, reader=reader)
 
 
+def _safe_error_reason(error: Exception) -> str:
+    msg = str(error)
+    if "Gemini HTTP 429" in msg or "quota" in msg.casefold():
+        return "GEMINI_HTTP_429_QUOTA"
+    if "Gemini HTTP 503" in msg:
+        return "GEMINI_HTTP_503_UNAVAILABLE"
+    if "Gemini invalid JSON" in msg:
+        return "GEMINI_INVALID_JSON"
+    if "LLM extraction validation failed:" in msg:
+        return msg.split("LLM extraction validation failed:", 1)[1].strip()[:120]
+    return type(error).__name__
+
+
 def extract_directory(
     input_dir: Path,
     output_dir: Path,
     model_dir: Path | None = None,
     reader: str = "layout-gemini",
     use_llm: bool = False,
+    *,
+    workers: int = 1,
+    resume: bool = False,
 ) -> list[Path]:
+    from concurrent.futures import ThreadPoolExecutor
     from .stages import (
         enrich_payload,
         extract_coordinate_rules,
@@ -777,42 +856,54 @@ def extract_directory(
 
     output_dir.mkdir(parents=True, exist_ok=True)
     classifier = SectionClassifier(model_dir)
-    outputs: list[Path] = []
-    documents: list[dict[str, str]] = []
-    for source in sorted(input_dir.glob("*.pdf")):
+    sources = sorted(input_dir.glob("*.pdf"))
+
+    def _process_one(source: Path) -> tuple[Path | None, dict[str, str]]:
+        destination = output_dir / f"{source.stem}.json"
+        if resume and destination.is_file():
+            try:
+                existing = json.loads(destination.read_text(encoding="utf-8"))
+                if isinstance(existing, dict) and existing.get("document_id") == source.stem:
+                    return destination, {"document_id": source.stem, "status": "EXTRACTED", "resumed": "true"}
+            except (OSError, json.JSONDecodeError):
+                pass
         effective_reader = "pymupdf" if reader == "layout-gemini" else reader
         payload = extract_document(source, classifier, reader=effective_reader)
         source_text = "\n".join(extract_blocks(source, reader=effective_reader))
         if not source_text.strip():
-            documents.append({
+            return None, {
                 "document_id": source.stem,
                 "status": "BLOCKED",
                 "error_category": "OCR_REQUIRED",
-            })
-            continue
+            }
         if use_llm or reader == "layout-gemini":
             try:
-                if reader == "layout-gemini":
-                    # This is the exact coordinate-rule section output used as
-                    # primary evidence for Gemini, including its warnings and
-                    # unassigned blocks.
-                    evidence = extract_coordinate_rules(source)
-                else:
-                    evidence = None
+                evidence = extract_coordinate_rules(source) if reader == "layout-gemini" else None
                 payload = enrich_payload(payload, source_text, deterministic_evidence=evidence)
             except Exception as error:  # fail closed: no scoring JSON for this CV
-                documents.append({"document_id": source.stem, "status": "BLOCKED", "error_category": type(error).__name__})
-                continue
+                return None, {
+                    "document_id": source.stem,
+                    "status": "BLOCKED",
+                    "error_category": type(error).__name__,
+                    "error_reason": _safe_error_reason(error),
+                }
         payload = validate_canonical_payload(
             payload,
             source_text=source_text,
             document_id=source.stem,
             reader=reader,
         )
-        destination = output_dir / f"{source.stem}.json"
         destination.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
-        outputs.append(destination)
-        documents.append({"document_id": source.stem, "status": "EXTRACTED"})
+        return destination, {"document_id": source.stem, "status": "EXTRACTED"}
+
+    if workers > 1 and len(sources) > 1:
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            results = list(pool.map(_process_one, sources))
+    else:
+        results = [_process_one(s) for s in sources]
+
+    outputs = [dest for dest, _ in results if dest is not None]
+    documents = [doc_meta for _, doc_meta in results]
     manifest = {
         "input_count": len(documents),
         "reader": reader,

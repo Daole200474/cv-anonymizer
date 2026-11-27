@@ -10,19 +10,62 @@ from pathlib import Path
 from datetime import datetime
 from uuid import uuid4
 
-from pypdf import PdfReader
+import pymupdf
 
 ALIASES = {
-    "summary": ("summary", "professional summary", "objective", "career objective", "career objectives", "about me", "gioi thieu", "gioi thieu ban than", "muc tieu", "muc tieu nghe nghiep", "tom tat"),
-    "education": ("education", "academic background", "hoc van", "trinh do hoc van", "qua trinh hoc tap"),
-    "skills": ("skill", "skills", "technical skills", "professional skills", "cac ky nang", "ky nang", "ky nang chuyen mon", "ky nang ky thuat", "ky nang tin hoc"),
-    "experience": ("experience", "work experience", "professional experience", "employment history", "kinh nghiem", "kinh nghiem lam viec"),
-    "projects": ("projects", "selected project", "selected projects", "research projects", "featured testing project", "featured projects", "project experience", "du an", "du an tieu bieu", "du an noi bat", "du an kiem thu tieu bieu"),
-    "certifications": ("certifications", "certificates", "certificate", "chung chi", "chung nhan"),
-    "languages": ("languages", "language skills", "ngoai ngu", "ngon ngu"),
-    "awards": ("awards", "honors", "honours", "honors awards", "honours awards", "giai thuong", "thanh tich"),
-    "activities": ("activities", "extracurricular activities", "research activities", "hoat dong", "hoat dong ngoai khoa", "hoat dong nghien cuu"),
-    "other": ("profile", "contact", "contact information", "lien he", "interests", "hobbies", "references", "additional information", "thong tin bo sung", "so thich", "nguoi tham chieu"),
+    "summary": (
+        "summary", "professional summary", "executive summary", "career summary", "overview",
+        "professional overview", "objective", "objectives", "career objective", "career objectives",
+        "career goal", "career goals", "about", "about me", "gioi thieu", "gioi thieu ban than",
+        "muc tieu", "muc tieu nghe nghiep", "tom tat", "tom tat ban than",
+    ),
+    "education": (
+        "education", "academic", "academic background", "education qualifications",
+        "education and qualifications", "educational background", "qualifications",
+        "hoc van", "trinh do hoc van", "qua trinh hoc tap", "dao tao", "hoc van va dao tao",
+    ),
+    "skills": (
+        "skill", "skills", "technical skill", "technical skills", "tech skills", "core skills",
+        "key skills", "professional skills", "additional skills", "expertise", "expertise includes",
+        "expertise include", "technical expertise", "core competencies", "competencies",
+        "skills competencies", "tools technologies", "languages technologies", "languagues technologies",
+        "technologies", "tools", "cac ky nang", "ky nang", "ky nang chuyen mon", "ky nang ky thuat",
+        "ky nang tin hoc", "cong cu",
+    ),
+    "experience": (
+        "experience", "work experience", "working experience", "professional experience",
+        "relevant experience", "employment history", "work history", "career history",
+        "kinh nghiem", "kinh nghiem lam viec", "qua trinh lam viec", "lich su lam viec",
+    ),
+    "projects": (
+        "project", "projects", "personal project", "personal projects", "academic project",
+        "academic projects", "education project", "education projects", "side projects",
+        "key projects", "notable projects", "selected project", "selected projects",
+        "research projects", "featured testing project", "featured projects", "project experience",
+        "work experience projects", "experience projects",
+        "du an", "du an ca nhan", "du an tieu bieu", "du an noi bat", "du an kiem thu tieu bieu", "do an",
+    ),
+    "certifications": (
+        "certification", "certifications", "certificate", "certificates", "licenses",
+        "licenses certifications", "courses", "training", "chung chi", "chung nhan", "khoa hoc",
+    ),
+    "languages": ("language", "languages", "language skills", "foreign languages", "ngoai ngu", "ngon ngu"),
+    "awards": (
+        "award", "awards", "achievement", "achievements", "accomplishments",
+        "honors", "honours", "honors awards", "honours awards",
+        "giai thuong", "thanh tich", "thanh tuu", "danh hieu",
+    ),
+    "activities": (
+        "activity", "activities", "extracurricular activities", "research activities",
+        "volunteer", "volunteering", "hoat dong", "hoat dong ngoai khoa", "hoat dong nghien cuu",
+    ),
+    "other": (
+        "profile", "personal details", "personal information", "contact", "contact info",
+        "contact information", "lien he", "thong tin lien he", "thong tin ca nhan",
+        "interests", "hobbies", "strengths", "soft skills", "references", "reference",
+        "additional information", "additonal information", "thong tin bo sung",
+        "so thich", "nguoi tham chieu", "ky nang mem", "diem manh",
+    ),
 }
 FIELDS = tuple(k for k in ALIASES if k != "other")
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -60,18 +103,35 @@ def normalize(value: str) -> str:
 
 
 def heading(text: str) -> str | None:
-    candidate = " ".join(normalize(text).split())
-    # Some PDF encodings split the first glyph, e.g. "S KILL".
-    candidate = re.sub(r"^([a-z]) ([a-z]{2,})$", r"\1\2", candidate)
+    raw_stripped = text.strip().rstrip(":：")
+    # Collapse decorative single-letter-spaced headings such as "T E C H  S K I L L S" or "C AREER GOALS"
+    tokens = raw_stripped.split()
+    if len(tokens) >= 4 and all(len(tok) <= 2 and tok.isalpha() for tok in tokens):
+        groups = re.split(r"\s{2,}", raw_stripped)
+        if len(groups) >= 2:
+            raw_stripped = " ".join("".join(g.split()) for g in groups if g.strip())
+        else:
+            raw_stripped = "".join(tokens)
+    candidate = " ".join(normalize(raw_stripped).split())
+    # Drop conjunctions like "and" / "&" / "va" so "Education & Certifications" normalizes cleanly
+    candidate_no_conj = re.sub(r"\b(?:and|va)\b", " ", candidate)
+    candidate_no_conj = " ".join(candidate_no_conj.split())
+    # Some PDF encodings split the first glyph, e.g. "S KILL" or "C AREER".
+    candidate = re.sub(r"^([a-z]) ([a-z]{2,})", r"\1\2", candidate)
+    candidate_no_conj = re.sub(r"^([a-z]) ([a-z]{2,})", r"\1\2", candidate_no_conj)
     # Some PDF fonts replace the "fi" ligature with a missing glyph.
-    if candidate.replace(" ", "") == "certications":
+    if candidate.replace(" ", "") in ("certications", "certication"):
         return "certifications"
-    if candidate in ("hoc van chung chi", "education certifications", "education certificates"):
+    if candidate_no_conj in ("hoc van chung chi", "education certifications", "education certificates"):
         return "education"
     for field, names in ALIASES.items():
-        # PDF fonts may insert spaces inside a word (e.g. HỌC V ẤN).
-        # Whole-line exact matching remains required; this is not prefix matching.
-        if candidate in names or (candidate and candidate.replace(" ", "") in {name.replace(" ", "") for name in names}):
+        compact_names = {name.replace(" ", "") for name in names}
+        if (
+            candidate in names
+            or candidate_no_conj in names
+            or (candidate and candidate.replace(" ", "") in compact_names)
+            or (candidate_no_conj and candidate_no_conj.replace(" ", "") in compact_names)
+        ):
             return field
     return None
 
@@ -102,68 +162,80 @@ def miscellaneous_inline_section(text: str) -> str | None:
 
 
 def read_lines(page, split_boundary=None):
-    """Use PDF text positions, returning approximate visual lines top to bottom."""
+    """Use true PyMuPDF PDF page coordinates (pt), returning visual lines top to bottom.
+
+    Note: ``y`` is stored as ``page_height - y0`` so existing callers that sort
+    descending by ``y`` continue to read from top of page to bottom of page, while
+    ``x`` is always in true PDF points (0..page_width, typically 0..595pt) regardless
+    of internal CTM scaling inside Canva/Figma PDFs.
+    """
+    page_height = float(page.rect.height or 842.0)
     pieces = []
-    def visitor(text, cm, tm, font, size):
-        if not text.strip():
-            return
-        text = re.sub(r"(?i)(certi|scienti)\x00", lambda m: m.group(1) + "fi", text)
-        # PDF text matrix coordinates transformed into page coordinates.
-        x = cm[0] * tm[4] + cm[2] * tm[5] + cm[4]
-        y = cm[1] * tm[4] + cm[3] * tm[5] + cm[5]
-        for part in text.splitlines():
-            if part.strip():
-                pieces.append((float(x), float(y), part.strip()))
-    page.extract_text(visitor_text=visitor)
+    for word in page.get_text("words"):
+        if len(word) < 5 or not str(word[4]).strip():
+            continue
+        x0, y0, x1, _y1, raw_tok = float(word[0]), float(word[1]), float(word[2]), float(word[3]), str(word[4])
+        tok = re.sub(r"(?i)(certi|scienti)\x00", lambda m: m.group(1) + "fi", raw_tok).strip()
+        if tok:
+            y_inv = page_height - y0
+            pieces.append((x0, y_inv, x1, tok))
+
     rows = []
-    for x, y, text in sorted(pieces, key=lambda item: (-item[1], item[0])):
-        row = next((r for r in rows if abs(r[0] - y) <= 3), None)
+    for x0, y_inv, x1, tok in sorted(pieces, key=lambda item: (-item[1], item[0])):
+        row = next((r for r in rows if abs(r[0] - y_inv) <= 3.5), None)
         if row is None:
-            row = [y, []]
+            row = [y_inv, []]
             rows.append(row)
-        row[1].append((x, y, text))
+        row[1].append((x0, y_inv, x1, tok))
+
     result = []
-    for y, chunks in rows:
-        # Keep the PDF visitor order for fragments sharing the same x/y.
-        # Tuple sorting would otherwise alphabetize text and move a label
-        # such as "Platforms & Tools:" after its value on the same line.
+    for y_inv, chunks in rows:
         chunks.sort(key=lambda item: item[0])
-        # Large horizontal gaps can indicate independent columns. Preserve as
-        # separate lines, but do not claim the resulting order is reliable.
         group = []
-        last_x = None
-        for x, chunk_y, text in chunks:
-            split = (last_x is not None and group and
-                     ((split_boundary is not None and group[0][0] < split_boundary <= x) or
-                      (x - last_x > 120 and
-                       (x - last_x > 180 or abs(chunk_y - group[-1][1]) > 1.5
-                        or (heading(text) is not None and heading(group[0][2]) is not None)))))
+        last_x1 = None
+        for x0, chunk_y, x1, text in chunks:
+            gap = (x0 - last_x1) if last_x1 is not None else 0.0
+            split = (
+                last_x1 is not None
+                and group
+                and (
+                    (split_boundary is not None and group[0][0] < split_boundary <= x0)
+                    or (
+                        gap > 48.0
+                        and (
+                            gap > 85.0
+                            or abs(chunk_y - group[-1][1]) > 1.5
+                            or (heading(text) is not None and heading(" ".join(t for _, _, _, t in group)) is not None)
+                        )
+                    )
+                )
+            )
             if split:
-                result.append((y, group[0][0], " ".join(t for _, _, t in group), True))
+                result.append((y_inv, group[0][0], " ".join(t for _, _, _, t in group), True))
                 group = []
-            group.append((x, chunk_y, text))
-            last_x = x
+            group.append((x0, chunk_y, x1, text))
+            last_x1 = x1
         if group:
-            result.append((y, group[0][0], " ".join(t for _, _, t in group), len(chunks) > len(group)))
+            result.append((y_inv, group[0][0], " ".join(t for _, _, _, t in group), len(chunks) > len(group)))
     return result
 
 
 def column_boundary(lines):
-    """Infer two independent columns only from horizontally separated headings."""
+    """Infer two independent columns from horizontally separated headings in PDF points."""
     headings = [(y, x) for y, x, text, _ in lines if heading(text)]
     if len(headings) < 2:
         return None
     left = min(x for _, x in headings)
     right = max(x for _, x in headings)
-    if right - left < 120:
+    if right - left < 110:
         return None
     return (left + right) / 2
 
 
 def column_split_threshold(lines):
-    """Start the right column near its heading, preserving dates within the left column."""
+    """Start the right column slightly left of its heading, preserving left-column text."""
     heading_x = [x for _, x, text, _ in lines if heading(text)]
-    return max(heading_x) - 30 if heading_x else None
+    return max(heading_x) - 18 if heading_x else None
 
 
 def contextual_heading(lines, index, boundary=None):
@@ -395,75 +467,109 @@ def extract(pdf_path: Path) -> dict:
     ambiguous = False
     unassigned = 0
     seen_supported_heading = False
+    evidence_lines: list[dict] = []
+    header_contact_re = re.compile(
+        r"^(?:[\W_]*\[(?:FULL_NAME|EMAIL|ADDRESS|DOB|GEN|PHONE|\+?\d+_PHONE|PROFILE_URL|ORGANIZATION|NATIONAL_ID|MARITAL_STATUS)\][\W_]*)+$"
+        r"|^(?:[\W_]*(?:date\s*of\s*birth|dob|gender|phone(?:\s*number)?|email(?:\s*address)?|address|location|website|github|gitlab|linkedin|ngay\s*sinh|gioi\s*tinh|dien\s*thoai|dia\s*chi)\s*[:\-]?\s*(?:\[[A-Z0-9_+]+\]\s*)*)+$",
+        re.I,
+    )
     try:
-        reader = PdfReader(str(pdf_path))
-        for page_num, page in enumerate(reader.pages, 1):
-            lines = read_lines(page)
-            if not lines:
-                result["warnings"].append(f"Trang {page_num}: không đọc được văn bản; có thể là ảnh hoặc scan.")
-                ambiguous = True
-                continue
-            had_text = True
-            detected_boundary = column_boundary(lines)
-            boundary = detected_boundary if detected_boundary is not None else previous_boundary
-            if detected_boundary is not None:
-                previous_boundary = detected_boundary
-                previous_split_threshold = column_split_threshold(lines)
-            if boundary is not None:
-                # Rebuild visual lines using the page's two-column divider.
-                # This separates text fragments on the same horizontal line
-                # even when their vertical coordinates are nearly identical.
-                lines = read_lines(page, split_boundary=previous_split_threshold)
-                ambiguous = True
-                result["warnings"].append(
-                    f"Trang {page_num}: " +
-                    ("phân chia theo hai cột ước lượng" if detected_boundary is not None
-                     else "tiếp tục ranh giới hai cột từ trang trước") +
-                    "; cần đối chiếu ranh giới mục.")
-            for line_index, (y, x, text, _) in enumerate(lines):
-                if ((text.lstrip().startswith("©") and len(text.split()) <= 8) or
-                        re.fullmatch(r"\s*Page\s+\d+\s+of\s+\d+\s*", text, re.I)):
+        doc = pymupdf.open(pdf_path)
+        try:
+            for page_num, page in enumerate(doc, 1):
+                lines = read_lines(page)
+                if not lines:
+                    result["warnings"].append(f"Trang {page_num}: không đọc được văn bản; có thể là ảnh hoặc scan.")
+                    ambiguous = True
                     continue
-                column = int(x >= boundary) if boundary is not None else None
-                section = contextual_heading(lines, line_index, boundary)
-                target = current if column is None else column_current[column]
-                if section == "languages" and programming_languages_subheading(lines, line_index, boundary, target):
-                    section = None
-                    ambiguous = True
-                    result["warnings"].append(f"Trang {page_num}: Languages được suy đoán là mục con kỹ năng lập trình; cần đối chiếu.")
-                if section == "summary" and heading(text) == "other":
-                    ambiguous = True
-                    result["warnings"].append(f"Trang {page_num}: mục Profile được suy đoán là giới thiệu; cần đối chiếu.")
-                if section is not None:
-                    if section in gathered:
-                        seen_supported_heading = True
-                    if column is None:
-                        current = section
-                        mixed_current = is_education_certifications_heading(text)
-                    else:
-                        column_current[column] = section
-                        mixed_column[column] = is_education_certifications_heading(text)
+                had_text = True
+                detected_boundary = column_boundary(lines)
+                # Only inherit two-column boundary on page 2+ if this page actually has text in BOTH columns
+                if detected_boundary is not None:
+                    boundary = detected_boundary
+                    previous_boundary = detected_boundary
+                    previous_split_threshold = column_split_threshold(lines)
+                elif previous_boundary is not None:
+                    has_left = any(x < previous_boundary - 25 for _, x, _, _ in lines)
+                    has_right = any(x >= previous_boundary + 25 for _, x, _, _ in lines)
+                    boundary = previous_boundary if (has_left and has_right) else None
+                    if boundary is None and current is None:
+                        # Page transitioned from 2-column to 1-column continuation: carry over active main section
+                        current = column_current[1] or column_current[0]
                 else:
+                    boundary = None
+
+                if boundary is not None:
+                    split_at = previous_split_threshold if previous_split_threshold is not None else boundary
+                    lines = read_lines(page, split_boundary=split_at)
+                    ambiguous = True
+                    result["warnings"].append(
+                        f"Trang {page_num}: " +
+                        ("phân chia theo hai cột ước lượng" if detected_boundary is not None
+                         else "tiếp tục ranh giới hai cột từ trang trước") +
+                        "; cần đối chiếu ranh giới mục.")
+                page_height = float(page.rect.height or 842.0)
+                for line_index, (y, x, text, _) in enumerate(lines):
+                    if ((text.lstrip().startswith("©") and len(text.split()) <= 8) or
+                            re.fullmatch(r"\s*Page\s+\d+\s+of\s+\d+\s*", text, re.I)):
+                        continue
+                    y_top = round(max(0.0, page_height - y), 2)
+                    column = int(x >= boundary) if boundary is not None else None
+                    section = contextual_heading(lines, line_index, boundary)
                     target = current if column is None else column_current[column]
-                    if target == "other":
-                        target = miscellaneous_inline_section(text) or target
-                    if target == "education" and (mixed_current if column is None else mixed_column[column]):
-                        if is_certification_entry(text):
-                            target = "certifications"
-                    if target in gathered:
-                        gathered[target].append(text)
-                        if target == "projects":
-                            project_lines.append({"page": page_num, "x": round(x, 2), "y": round(y, 2), "text": text})
-                        if target == "skills":
-                            skill_layout_lines.append({"page": page_num, "x": x, "y": y, "text": text})
-                        if page_num not in sections[target]["pages"]:
-                            sections[target]["pages"].append(page_num)
+                    if section == "languages" and programming_languages_subheading(lines, line_index, boundary, target):
+                        section = None
+                        ambiguous = True
+                        result["warnings"].append(f"Trang {page_num}: Languages được suy đoán là mục con kỹ năng lập trình; cần đối chiếu.")
+                    if section == "summary" and heading(text) == "other":
+                        ambiguous = True
+                        result["warnings"].append(f"Trang {page_num}: mục Profile được suy đoán là giới thiệu; cần đối chiếu.")
+                    if section is not None:
+                        if section in gathered:
+                            seen_supported_heading = True
+                        if column is None:
+                            current = section
+                            mixed_current = is_education_certifications_heading(text)
+                        else:
+                            column_current[column] = section
+                            mixed_column[column] = is_education_certifications_heading(text)
                     else:
-                        unassigned += len(text.strip())
-                        unassigned_blocks.append({"page": page_num, "x": round(x, 2), "y": round(y, 2),
-                                                  "text": text,
-                                                  "before_first_supported_heading": not seen_supported_heading,
-                                                  "reason": "excluded_section" if target == "other" else "no_supported_heading"})
+                        target = current if column is None else column_current[column]
+                        # If one column on page 2+ had no heading on page 2, fall back to active main section if available
+                        if target is None and page_num > 1 and (current or column_current[1] or column_current[0]):
+                            target = current or column_current[1] or column_current[0]
+                        if target == "other":
+                            target = miscellaneous_inline_section(text) or target
+                        if target == "education" and (mixed_current if column is None else mixed_column[column]):
+                            if is_certification_entry(text):
+                                target = "certifications"
+                        if target in gathered:
+                            gathered[target].append(text)
+                            ev_id = f"ev-{len(evidence_lines) + 1}"
+                            evidence_lines.append({
+                                "id": ev_id,
+                                "section": target,
+                                "page": page_num,
+                                "bbox": [round(x, 2), y_top, round(min(595.0, x + max(40.0, len(text) * 4.5)), 2), round(y_top + 12.0, 2)],
+                                "text": text,
+                            })
+                            if target == "projects":
+                                project_lines.append({"page": page_num, "x": round(x, 2), "y": round(y, 2), "text": text})
+                            if target == "skills":
+                                skill_layout_lines.append({"page": page_num, "x": x, "y": y, "text": text})
+                            if page_num not in sections[target]["pages"]:
+                                sections[target]["pages"].append(page_num)
+                        elif page_num == 1 and not seen_supported_heading and header_contact_re.match(text.strip()):
+                            # Anonymized header/contact lines are intentionally excluded (not unassigned content leaks)
+                            continue
+                        else:
+                            unassigned += len(text.strip())
+                            unassigned_blocks.append({"page": page_num, "x": round(x, 2), "y": round(y, 2),
+                                                      "text": text,
+                                                      "before_first_supported_heading": not seen_supported_heading,
+                                                      "reason": "excluded_section" if target == "other" else "no_supported_heading"})
+        finally:
+            doc.close()
         if not had_text:
             result["status"] = "unreadable"
             result["warnings"].append("Không đọc được văn bản; không thể trích xuất các mục.")
@@ -489,6 +595,7 @@ def extract(pdf_path: Path) -> dict:
             if skill_groups:
                 sections["skills"]["structured_groups"] = skill_groups
             result["unassigned_blocks"] = unassigned_blocks
+            result["evidence_lines"] = evidence_lines
             if unassigned >= 200:
                 result["status"] = "needs_review"
                 result["warnings"].append("Có nội dung đáng kể nằm ngoài các mục nhận diện được; có thể đã bỏ sót nội dung không có tiêu đề.")

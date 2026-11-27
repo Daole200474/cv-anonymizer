@@ -443,6 +443,27 @@ def test_text_parser_does_not_choose_a_conflicting_title_level():
     assert normalized["uncertain_fields"][-1]["reason_code"] == "CONFLICTING_TARGET_LEVEL"
 
 
+def test_vietnamese_jd_choice_group_language_score_and_education_recovery():
+    payload = jd()
+    payload["requirements"] = [
+        {"id": "go", "criterion": "tools", "priority": "required", "name": "Golang"},
+        {"id": "java", "criterion": "tools", "priority": "required", "name": "Java"},
+        {"id": "edu", "criterion": "education", "priority": "required", "name": "Đại học"},
+    ]
+    source_vi = (
+        "Backend Software Engineer\n"
+        "Yêu cầu ứng viên\n"
+        "- Tốt nghiệp Đại học chuyên ngành Công nghệ thông tin.\n"
+        "- Thành thạo ít nhất 1 trong các ngôn ngữ sau: Golang, Java, Node.js.\n"
+        "- Tiếng Anh TOEIC tối thiểu 650.\n"
+    )
+    normalized = normalize_jd_text(source_vi, parser=MockJDParser(payload))
+    reqs = normalized["requirements"]
+    assert any(r["criterion"] == "languages" and r["score_type"] == "TOEIC" and r["minimum_score"] == 650 for r in reqs)
+    assert any(r["criterion"] == "education" and r["major"] == "Công nghệ thông tin" for r in reqs)
+    assert any(r.get("minimum_matches") == 1 and set(r.get("alternatives") or []) == {"Go", "Java", "Node.js"} for r in reqs)
+
+
 def test_text_parser_detects_conflicting_level_embedded_in_recruitment_sentence():
     payload = jd()
     normalized = normalize_jd_text(
@@ -540,3 +561,24 @@ def test_text_parser_recovers_invalid_llm_criteria_and_singular_aliases():
     assert ("domain_context", "preferred", "Quantitative finance platforms and back-testing") in review_texts
     assert ("soft_skill", "required", "Self-motivated and proactive") in review_texts
     assert any(u.get("reason_code") == "UNSUPPORTED_REQUIREMENT_CRITERION" for u in normalized["uncertain_fields"])
+
+
+def test_text_parser_recovers_vietnamese_choice_group_misrouted_to_review():
+    payload = jd()
+    payload["requirements"] = [
+        {"id": "exp-1", "criterion": "experience", "priority": "required", "name": "Backend development", "minimum_years": 3},
+    ]
+    payload["review_requirements"] = [
+        {"id": "rev-1", "category": "qualitative_experience", "priority": "required", "text": "Golang, Java, Node.js"},
+    ]
+    source = (
+        "Backend Software Engineer\n"
+        "Yêu cầu ứng viên\n"
+        "- Tối thiểu 3 năm kinh nghiệm phát triển hệ thống Backend.\n"
+        "- Thành thạo ít nhất 1 trong các ngôn ngữ sau: Golang, Java, Node.js.\n"
+    )
+    normalized = normalize_jd_text(source, parser=MockJDParser(payload))
+    choices = [r for r in normalized["requirements"] if r.get("minimum_matches") == 1]
+    assert len(choices) == 1
+    assert choices[0]["alternatives"] == ["Golang", "Java", "Node.js"]
+    assert not any("Golang" in r["text"] for r in normalized["review_requirements"])

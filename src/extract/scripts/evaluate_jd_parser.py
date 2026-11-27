@@ -121,6 +121,197 @@ Negotiable.
         "language_cefr": ("English", "B2"),
         "excluded": ("Ho Chi Minh", "Negotiable"),
     },
+    {
+        "id": "vi_qa_automation_istqb_toeic",
+        "text": """Senior QA Engineer (Manual & Automation)
+
+Mô tả công việc
+- Phối hợp với đội phát triển để lập kế hoạch kiểm thử cho sản phẩm tài chính.
+
+Yêu cầu ứng viên
+- Tối thiểu 3 năm kinh nghiệm kiểm thử phần mềm (QA/QC).
+- Thành thạo kiểm thử API với Postman và truy vấn SQL.
+- Tốt nghiệp Đại học chuyên ngành Công nghệ thông tin hoặc Khoa học máy tính.
+- Tiếng Anh TOEIC tối thiểu 650.
+- Tư duy phân tích tốt, chủ động trong công việc.
+
+Ưu tiên
+- Có chứng chỉ ISTQB Foundation.
+- Biết sử dụng Selenium hoặc Playwright.
+
+Quyền lợi
+- Thu nhập lên tới 35M VND, thưởng tháng 13, bảo hiểm sức khỏe.
+- Liên hệ: hr@samplecorp.vn
+""",
+        "required": ("API", "Postman", "SQL"),
+        "preferred": ("ISTQB", "Selenium", "Playwright"),
+        "review": ("phân tích",),
+        "experience": (3.0, "evidence_scoped"),
+        "language_score": ("English", "TOEIC", 650.0),
+        "education": ("Đại học", "Công nghệ thông tin"),
+        "excluded": ("35M", "hr@samplecorp.vn", "bảo hiểm"),
+    },
+    {
+        "id": "vi_business_analyst_banking",
+        "text": """Chuyên viên Phân tích Nghiệp vụ (Business Analyst)
+
+Trách nhiệm
+- Thu thập yêu cầu nghiệp vụ và viết tài liệu SRS/BRD.
+
+Yêu cầu công việc
+- Ít nhất 2 năm kinh nghiệm ở vị trí IT Business Analyst.
+- Sử dụng thành thạo SQL, Jira, Confluence và BPMN hoặc UML.
+- Kỹ năng giao tiếp và giải quyết vấn đề tốt.
+- Đọc hiểu tài liệu kỹ thuật bằng tiếng Anh.
+
+Ưu tiên
+- Có kinh nghiệm trong mảng ngân hàng số hoặc thanh toán điện tử.
+
+Địa điểm làm việc
+Quận Cầu Giấy, Hà Nội.
+""",
+        "required": ("SQL", "Jira", "Confluence"),
+        "review": ("giao tiếp", "English"),
+        "experience": (2.0, "evidence_scoped"),
+        "excluded": ("Cầu Giấy", "Hà Nội"),
+    },
+    {
+        "id": "mobile_flutter_react_native",
+        "text": """Junior Mobile Application Developer
+
+Requirements
+- At least 1 year of mobile app development experience.
+- At least 1 of the following: Flutter, React Native.
+- Experience integrating RESTful APIs, Firebase, and Git.
+- Strong teamwork and ownership mindset.
+
+Nice to have
+- Published apps on App Store or Google Play.
+- GraphQL or WebSockets.
+
+Compensation
+Salary 15M - 22M VND, free lunch.
+""",
+        "required": ("REST", "Firebase", "Git"),
+        "preferred": ("GraphQL", "WebSocket"),
+        "review": ("teamwork",),
+        "experience": (1.0, "evidence_scoped"),
+        "choices": ((1, ("Flutter", "React Native")),),
+        "excluded": ("15M", "lunch"),
+    },
+    {
+        "id": "ai_ml_engineer_ielts",
+        "text": """AI / Machine Learning Engineer
+
+Requirements
+- 2+ years of experience in Machine Learning or NLP.
+- Proficient in Python, PyTorch, FastAPI, and Docker.
+- Master's degree in Computer Science or Artificial Intelligence.
+- English IELTS at least 6.5.
+
+Preferred
+- Experience with RAG, Vector Database, or Kubernetes.
+- Strong research mindset.
+
+Benefits
+15 days annual leave, MacBook Pro provided.
+""",
+        "required": ("Python", "PyTorch", "FastAPI", "Docker"),
+        "preferred": ("RAG", "Kubernetes"),
+        "review": ("research",),
+        "experience": (2.0, "evidence_scoped"),
+        "language_score": ("English", "IELTS", 6.5),
+        "education": ("Master", "Computer Science"),
+        "excluded": ("annual leave", "MacBook"),
+    },
+    {
+        "id": "frontend_react_nextjs_vi",
+        "text": """Frontend Developer (ReactJS / NextJS)
+
+Yêu cầu bắt buộc
+- Tối thiểu 2 năm kinh nghiệm lập trình Frontend với ReactJS và TypeScript.
+- Nắm vững HTML5, CSS3, Tailwind CSS và tích hợp RESTful API.
+- Sử dụng thành thạo Git.
+- Có khả năng làm việc nhóm trong môi trường Agile/Scrum.
+
+Tiêu chí ưu tiên
+- Có kinh nghiệm với NextJS hoặc Redux.
+- Tiếng Anh giao tiếp cơ bản.
+
+Chế độ đãi ngộ
+Du lịch hàng năm, khám sức khỏe định kỳ.
+""",
+        "required": ("React", "TypeScript", "HTML", "CSS", "Tailwind", "REST", "Git"),
+        "preferred": ("Next", "Redux"),
+        "experience": (2.0, "evidence_scoped"),
+        "excluded": ("Du lịch", "khám sức khỏe"),
+    },
+    {
+        "id": "devops_cloud_aws_cert",
+        "text": """Senior DevOps Engineer
+
+Requirements
+- At least 4 years of DevOps or SRE experience.
+- Hands-on experience with AWS, Docker, Kubernetes, Terraform, and CI/CD pipelines.
+- Linux system administration and Bash or Python scripting.
+- Strong troubleshooting and communication skills.
+
+Preferred
+- AWS Certified Solutions Architect Associate or CKA certification.
+- Monitoring with Prometheus and Grafana.
+
+Working time
+9:00 AM - 6:00 PM, hybrid working.
+""",
+        "required": ("AWS", "Docker", "Kubernetes", "Terraform", "CI/CD", "Linux"),
+        "preferred": ("AWS Certified", "Prometheus", "Grafana"),
+        "review": ("communication",),
+        "experience": (4.0, "evidence_scoped"),
+        "excluded": ("9:00 AM",),
+    },
+    {
+        "id": "vi_choice_group_backend",
+        "text": """Backend Software Engineer
+
+Yêu cầu ứng viên
+- Tối thiểu 3 năm kinh nghiệm phát triển hệ thống Backend.
+- Thành thạo ít nhất 1 trong các ngôn ngữ sau: Golang, Java, Node.js.
+- Kinh nghiệm làm việc với PostgreSQL, Redis và Docker.
+- Chủ động, trách nhiệm cao trong công việc.
+
+Ưu tiên
+- Có kinh nghiệm thiết kế Microservices hoặc Kafka.
+
+Thông tin liên hệ
+Gửi CV về tuyendung@techsample.vn - Hotline: 0901234567
+""",
+        "required": ("PostgreSQL", "Redis", "Docker"),
+        "preferred": ("Microservices", "Kafka"),
+        "review": ("Chủ động",),
+        "experience": (3.0, "evidence_scoped"),
+        "choices": ((1, ("Golang", "Java", "Node.js")),),
+        "excluded": ("tuyendung@techsample.vn", "0901234567"),
+    },
+    {
+        "id": "manual_tester_fresher_no_years",
+        "text": """Fresher Software Tester
+
+Job Description
+- Execute manual test cases for web and mobile products.
+
+Requirements
+- Bachelor's degree in Information Technology or Software Engineering.
+- Knowledge of Software Testing Theory, Test Case Design, SQL, and Postman.
+- Careful, detail-oriented, eager to learn.
+
+Nice to have
+- Familiarity with Jira and Git.
+""",
+        "required": ("Software Testing Theory", "Test Case Design", "SQL", "Postman"),
+        "preferred": ("Jira", "Git"),
+        "review": ("detail",),
+        "education": ("Bachelor", "Information Technology"),
+    },
 )
 
 
@@ -172,8 +363,12 @@ def compare(case: dict[str, Any], normalized: dict[str, Any]) -> dict[str, Any]:
     if case.get("education") and (absent := missing_terms(education, case["education"])):
         missing["education"] = absent
     for count, options in case.get("choices", ()):
-        expected_options = {fold(option) for option in options}
-        if not any(item.get("minimum_matches") == count and {fold(option) for option in item.get("alternatives") or []} == expected_options for item in requirements):
+        expected_options = {fold(option).replace("golang", "go") for option in options}
+        if not any(
+            item.get("minimum_matches") == count
+            and {fold(option).replace("golang", "go") for option in item.get("alternatives") or []} == expected_options
+            for item in requirements
+        ):
             failed.append(f"choice_group:{count}:{','.join(options)}")
     conflict = any(isinstance(item, dict) and item.get("reason_code") == "CONFLICTING_TARGET_LEVEL" for item in normalized.get("uncertain_fields", []))
     if case.get("conflict") and not conflict:
