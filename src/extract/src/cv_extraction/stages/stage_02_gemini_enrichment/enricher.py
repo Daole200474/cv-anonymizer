@@ -213,9 +213,14 @@ def _attach_coordinate_evidence(normalized: dict[str, Any], deterministic_eviden
                 item["evidence_ids"] = list(dict.fromkeys(m_ids))
         used_ids.update(item.get("evidence_ids") or [])
 
-    # Link projects (also repair invalid work_experience_id references safely)
-    valid_work_ids = {w.get("id") for w in (normalized.get("work_experience") or []) if isinstance(w, dict) and w.get("id")}
-    first_work_id = next(iter(valid_work_ids), None)
+    # Link projects (also repair invalid work_experience_id references deterministically)
+    ordered_work_ids = [
+        str(w["id"])
+        for w in (normalized.get("work_experience") or [])
+        if isinstance(w, dict) and w.get("id")
+    ]
+    valid_work_ids = set(ordered_work_ids)
+    first_work_id = ordered_work_ids[0] if ordered_work_ids else None
     for item in normalized.get("projects") or []:
         if item.get("source_type") == "work" and item.get("work_experience_id") not in valid_work_ids:
             if first_work_id:
