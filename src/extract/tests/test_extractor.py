@@ -811,14 +811,21 @@ def test_mixed_section_routes_employment_and_personal_project_to_different_field
     assert result["personal_projects"][0]["project_name"] == "Personal capstone project"
 
 
-def test_markdown_reader_can_be_selected(monkeypatch, tmp_path: Path):
+def test_pymupdf_reader_can_be_selected(monkeypatch, tmp_path: Path):
     source = tmp_path / "12345678-1234-4234-8234-123456789abc.pdf"
     source.write_bytes(b"not parsed by the fake reader")
     monkeypatch.setattr(
-        "cv_extraction.pipeline.document._extract_blocks_docling",
+        "cv_extraction.pipeline.document._extract_blocks_pymupdf",
         lambda _path: ["EDUCATION", "[SCHOOL]", "GPA: 3.3/4.0"],
     )
-    assert extract_blocks(source, reader="docling") == ["EDUCATION", "[SCHOOL]", "GPA: 3.3/4.0"]
+    assert extract_blocks(source, reader="pymupdf") == ["EDUCATION", "[SCHOOL]", "GPA: 3.3/4.0"]
+    assert extract_blocks(source, reader="auto") == ["EDUCATION", "[SCHOOL]", "GPA: 3.3/4.0"]
+    try:
+        extract_blocks(source, reader="docling")
+    except ValueError as exc:
+        assert "Unsupported reader" in str(exc)
+    else:
+        raise AssertionError("Expected ValueError for removed docling reader")
 
 
 def test_normalize_payload_repairs_common_llm_shape_errors():
