@@ -7,7 +7,8 @@ import pytest
 
 from src.scoring.jd import DEFAULT_WEIGHTS, JDValidationError, MockJDParser, normalize_jd_text, validate_jd
 from src.scoring.report import build_ranking_html
-from src.scoring.rubric import score_cv, score_directory
+from src.scoring.rubric import match_detail, score_cv, score_directory
+from src.scoring.semantic import MappingSemanticMatcher, NullSemanticMatcher
 
 
 def jd() -> dict:
@@ -418,3 +419,204 @@ def test_synonymous_requirement_wording_matches_candidate_phrase():
     result = score_cv(payload, scoring_jd)
     requirement = next(item for item in result["requirement_results"] if item["id"] == "rest-syn")
     assert requirement["status"] == "matched"
+
+
+@pytest.mark.parametrize(
+    ("jd_term", "cv_term"),
+    [
+        ("Java", "JavaScript"),
+        ("C", "C#"),
+        ("C", "C++"),
+        ("React", "React Native"),
+        ("Go", "Django"),
+        ("Penetration testing", "Testing"),
+        ("Docker Compose", "Docker"),
+        ("Automated performance testing", "Manual testing"),
+    ],
+)
+def test_substring_and_reverse_containment_traps_never_false_match(jd_term: str, cv_term: str):
+    matched, tier, _ = match_detail(jd_term, cv_term, semantic_matcher=NullSemanticMatcher())
+    assert matched is False
+    assert tier is None
+
+
+@pytest.mark.parametrize(
+    ("jd_tool", "cv_tool"),
+    [
+        ("React", "Vue.js"),
+        ("PostgreSQL", "MySQL"),
+        ("Selenium", "Appium"),
+        ("AWS", "Google Cloud"),
+        ("Xcode", "Android Studio"),
+        ("Elasticsearch", "Kibana"),
+    ],
+)
+def test_sibling_products_in_same_capability_group_do_not_cross_match(jd_tool: str, cv_tool: str):
+    payload = cv()
+    payload["skills"]["tools"] = [{"name": cv_tool, "canonical_name": cv_tool}]
+    payload["work_experience"][0]["responsibilities"] = []
+    scoring_jd = jd()
+    scoring_jd["requirements"] = [
+        {"id": "specific-tool", "criterion": "tools", "priority": "required", "name": jd_tool}
+    ]
+    result = score_cv(payload, scoring_jd)
+    req = result["requirement_results"][0]
+    assert req["status"] == "not_evidenced"
+    assert result["axis_scores"]["tools"] == 0.0
+
+
+def test_bilingual_vietnamese_english_synonyms_match_across_criteria():
+    payload = cv()
+    payload["skills"]["technical_skills"] = [
+        {"name": "Kiểm thử hồi quy", "canonical_name": "Kiểm thử hồi quy"},
+        {"name": "Thiết kế kịch bản kiểm thử", "canonical_name": "Thiết kế kịch bản kiểm thử"},
+    ]
+    payload["education"] = [{"degree": "Cử nhân", "major": "Khoa học máy tính"}]
+    payload["skills"]["languages"] = [{"language": "Tiếng Anh", "proficiency": "Thành thạo"}]
+
+    scoring_jd = jd()
+    scoring_jd["requirements"] = [
+        {"id": "s1", "criterion": "skills", "priority": "required", "name": "Regression testing"},
+        {"id": "s2", "criterion": "skills", "priority": "required", "name": "Test case design"},
+        {"id": "e1", "criterion": "education", "priority": "required", "degree": "Bachelor"},
+        {"id": "e2", "criterion": "education", "priority": "required", "major": "Computer Science"},
+        {"id": "l1", "criterion": "languages", "priority": "required", "language": "English", "minimum_cefr": "B2"},
+    ]
+    result = score_cv(payload, scoring_jd, semantic_matcher=NullSemanticMatcher())
+    assert all(item["status"] == "matched" for item in result["requirement_results"])
+    assert result["score"] == 100.0
+
+
+def test_semantic_tier_matches_paraphrased_evidence_and_records_similarity():
+    mock_sem = MappingSemanticMatcher({
+        (
+            "interactive kpi dashboard creation",
+            "xây dựng báo cáo biểu đồ theo dõi doanh thu và tỷ lệ giữ chân người dùng",
+        ): 0.82,
+    })
+    payload = cv()
+    payload["skills"]["technical_skills"] = []
+    payload["work_experience"][0]["responsibilities"] = [
+        {
+            "text": "Xây dựng báo cáo biểu đồ theo dõi doanh thu và tỷ lệ giữ chân người dùng",
+            "lang": "vi",
+            "evidence_ids": ["ev-resp-1"],
+        }
+    ]
+    scoring_jd = jd()
+    scoring_jd["requirements"] = [
+        {"id": "kpi-dash", "criterion": "skills", "priority": "required", "name": "Interactive KPI dashboard creation"}
+    ]
+
+    result = score_cv(payload, scoring_jd, semantic_matcher=mock_sem)
+    req = result["requirement_results"][0]
+    assert req["status"] == "matched"
+    assert req["evidence"][0]["match_tier"] == "semantic"
+    assert req["evidence"][0]["similarity"] == 0.82
+    assert req["evidence"][0]["evidence_ids"] == ["ev-resp-1"]
+
+    scoring_jd["scoring_policy"] = {"semantic_matching": False}
+    disabled = score_cv(payload, scoring_jd, semantic_matcher=mock_sem)
+    assert disabled["requirement_results"][0]["status"] == "not_evidenced"
+
+
+def test_hard_entity_guard_blocks_semantic_cross_match_on_named_technologies():
+    # Even if an embedding model gave 0.95 cosine between Python and Java sentences,
+    # the Hard-Entity Guard must block matching when JD requires Python and CV only names Java.
+    over_eager_sem = MappingSemanticMatcher({
+        (
+            "automated api testing with python",
+            "phát triển kịch bản kiểm thử api tự động bằng ngôn ngữ java",
+        ): 0.95,
+    })
+    matched, tier, _ = match_detail(
+        "Automated API testing with Python",
+        "Phát triển kịch bản kiểm thử API tự động bằng ngôn ngữ Java",
+        semantic_matcher=over_eager_sem,
+    )
+    assert matched is False
+    assert tier is None
+
+
+def test_experience_scoring_remains_strictly_binary():
+    payload = cv()
+    payload["candidate_profile"]["total_years_experience"]["value"] = 1.8
+    scoring_jd = jd()
+    scoring_jd["requirements"] = [
+        {"id": "exp-2y", "criterion": "experience", "priority": "required", "minimum_years": 2}
+    ]
+    result = score_cv(payload, scoring_jd, semantic_matcher=NullSemanticMatcher())
+    req = result["requirement_results"][0]
+    assert req["status"] == "not_matched"
+    assert result["axis_scores"]["experience"] == 0.0
+
+
+def test_bachelor_degree_never_semantically_matches_college_or_associate_degree():
+    over_eager_sem = MappingSemanticMatcher({
+        ("bachelor's degree", "college degree"): 0.92,
+        ("bachelor", "associate"): 0.92,
+    })
+    payload = cv()
+    payload["education"] = [{"degree": "College degree", "major": "Information Technology"}]
+    scoring_jd = jd()
+    scoring_jd["requirements"] = [
+        {"id": "deg-bachelor", "criterion": "education", "priority": "required", "name": "Bachelor's Degree"}
+    ]
+    result = score_cv(payload, scoring_jd, semantic_matcher=over_eager_sem)
+    assert result["requirement_results"][0]["status"] == "not_evidenced"
+    assert result["axis_scores"]["education"] == 0.0
+
+
+def test_web_ui_testing_requires_ui_or_web_surface_evidence_in_semantic_tier():
+    over_eager_sem = MappingSemanticMatcher({
+        ("web ui testing", "test planning and test data preparation"): 0.85,
+        ("ui testing", "test planning and test data preparation"): 0.85,
+        ("web ui testing", "kiểm tra tương thích giao diện trên các trình duyệt web"): 0.84,
+        ("ui testing", "kiểm tra tương thích giao diện trên các trình duyệt web"): 0.84,
+    })
+    matched_generic, _, _ = match_detail(
+        "Web UI Testing",
+        "Test planning and test data preparation",
+        semantic_matcher=over_eager_sem,
+    )
+    assert matched_generic is False
+
+    matched_ui, tier, _ = match_detail(
+        "Web UI Testing",
+        "Kiểm tra tương thích giao diện trên các trình duyệt web",
+        semantic_matcher=over_eager_sem,
+    )
+    assert matched_ui is True
+    assert tier == "semantic"
+
+
+def test_disjunctive_game_or_qa_qc_scoped_experience_matches_senior_qa_engineer():
+    payload = cv()
+    payload["candidate_profile"]["target_role"]["value"] = "Senior QA Engineer"
+    payload["candidate_profile"]["total_years_experience"]["value"] = 9.67
+    payload["work_experience"][0].update({
+        "role": "Senior QA Engineer",
+        "start_date": "2018-01",
+        "end_date": "2024-12",
+        "date_precision": "month",
+        "responsibilities": [
+            {"text": "Executed functional, integration, and regression testing on enterprise platforms", "lang": "en", "evidence_ids": []}
+        ],
+    })
+    scoring_jd = jd()
+    scoring_jd["requirements"] = [
+        {
+            "id": "exp-game-or-qa",
+            "criterion": "experience",
+            "priority": "required",
+            "name": "Experience in game testing or QA/QC",
+            "canonical_name": "Game testing or QA/QC",
+            "minimum_years": 2,
+            "experience_scope": "evidence_scoped",
+            "domain": "game",
+        }
+    ]
+    result = score_cv(payload, scoring_jd, semantic_matcher=NullSemanticMatcher())
+    req = result["requirement_results"][0]
+    assert req["status"] == "matched"
+    assert result["axis_scores"]["experience"] == 100.0

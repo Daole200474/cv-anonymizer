@@ -53,6 +53,24 @@ def _has_outbound_consent(row) -> bool:
     return "gemini_consent" in row.keys() and bool(row["gemini_consent"])
 
 
+def _is_usable_cached_extraction(payload: object) -> bool:
+    """Reject stale cached JSON that captured zero CV content (e.g. pre-OCR scan runs)."""
+    if not isinstance(payload, dict) or not payload.get("document_id"):
+        return False
+    skills = payload.get("skills") if isinstance(payload.get("skills"), dict) else {}
+    if skills.get("technical_skills") or skills.get("tools") or skills.get("languages"):
+        return True
+    if payload.get("work_experience") or payload.get("projects") or payload.get("certifications"):
+        return True
+    for edu in payload.get("education") or []:
+        if isinstance(edu, dict) and any(
+            str(edu.get(k) or "").strip() not in {"", "Not specified", "None"}
+            for k in ("degree", "major", "gpa")
+        ):
+            return True
+    return False
+
+
 def _remove_artifacts(*paths: Path) -> None:
     for path in paths:
         try:
@@ -142,15 +160,22 @@ def process_submission(
                     cached_anonymized = storage.materialize(
                         cached["anonymized_path"], work_root / "cache-anonymized.pdf"
                     )
-                    cached_extracted = storage.materialize(
-                        cached["extracted_path"], work_root / "cache-extracted.json"
-                    )
                 except Exception:
-                    cached_anonymized = cached_extracted = None
-            if cached_anonymized and cached_extracted:
+                    cached_anonymized = None
+                try:
+                    if cached["extracted_path"]:
+                        cand_ext = storage.materialize(
+                            cached["extracted_path"], work_root / "cache-extracted.json"
+                        )
+                        if _is_usable_cached_extraction(json.loads(cand_ext.read_text(encoding="utf-8"))):
+                            cached_extracted = cand_ext
+                except Exception:
+                    cached_extracted = None
+            if cached_anonymized:
                 anonymized.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(cached_anonymized, anonymized)
-                shutil.copy2(cached_extracted, extracted)
+                if cached_extracted:
+                    shutil.copy2(cached_extracted, extracted)
                 if not _submission_exists(conn, submission_id):
                     _remove_artifacts(anonymized, extracted)
                     return
@@ -191,7 +216,12 @@ def process_submission(
         if str(extract_src) not in sys.path:
             sys.path.insert(0, str(extract_src))
         from cv_extraction.contract.schema import validate_payload
-        from cv_extraction.pipeline.document import SectionClassifier, extract_blocks, extract_document
+        from cv_extraction.pipeline.document import (
+            SectionClassifier,
+            extract_blocks,
+            extract_document,
+            has_meaningful_cv_text,
+        )
         from cv_extraction.pipeline.stages import (
             enrich_payload,
             extract_coordinate_rules,
@@ -217,8 +247,10 @@ def process_submission(
                 except Exception:
                     cached_payload_path = None
             if cached_payload_path:
-                payload = json.loads(cached_payload_path.read_text(encoding="utf-8"))
-            else:
+                candidate_payload = json.loads(cached_payload_path.read_text(encoding="utf-8"))
+                if _is_usable_cached_extraction(candidate_payload):
+                    payload = candidate_payload
+            if payload is None:
                 # Stage 01 stays local. Only the already anonymized text and its
                 # coordinate-backed evidence are passed to Gemini in Stage 02.
                 classifier = SectionClassifier(None)
@@ -233,7 +265,7 @@ def process_submission(
                     document_id=submission_id,
                 )
                 source_text = "\n".join(extract_blocks(anonymized, reader="pymupdf"))
-                if not source_text.strip():
+                if not has_meaningful_cv_text(source_text):
                     raise RuntimeError("OCR_REQUIRED")
                 payload = enrich_payload(
                     payload,

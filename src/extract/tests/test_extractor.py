@@ -119,6 +119,70 @@ def test_empty_text_layer_is_blocked_with_explicit_ocr_required_status(monkeypat
     assert manifest["documents"][0]["error_category"] == "OCR_REQUIRED"
 
 
+def test_placeholder_only_text_layer_without_ocr_is_blocked_as_ocr_required(monkeypatch, tmp_path: Path):
+    """Stamped redaction tags alone must not fool the extractor into treating a scan as readable."""
+    source = tmp_path / "12345678-1234-4234-8234-123456789abc.pdf"
+    document = pymupdf.open()
+    page = document.new_page()
+    page.insert_text((60, 70), "[FULL_NAME]\n[EMAIL]\n[+84_PHONE]\n[SCHOOL]")
+    document.save(source)
+    document.close()
+    monkeypatch.setenv("EXTRACT_DISABLE_OCR", "1")
+
+    output_dir = tmp_path / "output"
+    assert extract_directory(tmp_path, output_dir, reader="pymupdf") == []
+    manifest = json.loads((output_dir / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["documents"][0]["error_category"] == "OCR_REQUIRED"
+
+
+def test_scanned_pdf_with_placeholder_tags_recovers_sections_via_ocr_fallback(monkeypatch, tmp_path: Path):
+    """Rasterized anonymized PDFs use local OCR words while preserving native placeholder tags."""
+    source = tmp_path / "12345678-1234-4234-8234-123456789abc.pdf"
+    raster_doc = pymupdf.open()
+    raster_page = raster_doc.new_page(width=595, height=842)
+    raster_page.draw_rect(pymupdf.Rect(20, 20, 575, 820), color=(0.9, 0.9, 0.9), fill=(0.97, 0.97, 0.97))
+    pix = raster_page.get_pixmap(dpi=72)
+    raster_doc.close()
+
+    document = pymupdf.open()
+    page = document.new_page(width=595, height=842)
+    page.insert_image(pymupdf.Rect(0, 0, 595, 842), pixmap=pix)
+    page.insert_text((60, 50), "[FULL_NAME]\n[EMAIL]\n[SCHOOL]")
+    document.save(source)
+    document.close()
+
+    synthetic_ocr_words = [
+        (60.0, 120.0, 110.0, 132.0, "SKILLS", 1001, 101, 1),
+        (60.0, 140.0, 110.0, 152.0, "ReactJS,", 1001, 102, 1),
+        (115.0, 140.0, 175.0, 152.0, "TypeScript,", 1001, 102, 2),
+        (180.0, 140.0, 225.0, 152.0, "Postman", 1001, 102, 3),
+        (60.0, 180.0, 130.0, 192.0, "EDUCATION", 1002, 201, 1),
+        (60.0, 200.0, 115.0, 212.0, "Bachelor", 1002, 202, 1),
+        (120.0, 200.0, 132.0, 212.0, "of", 1002, 202, 2),
+        (137.0, 200.0, 190.0, 212.0, "Software", 1002, 202, 3),
+        (195.0, 200.0, 265.0, 212.0, "Engineering", 1002, 202, 4),
+    ]
+    from collections import OrderedDict
+
+    monkeypatch.setattr(
+        "cv_extraction.stages.stage_01_coordinate_extraction.ocr_fallback._OCR_WORD_CACHE",
+        OrderedDict(),
+    )
+    monkeypatch.setattr(
+        "cv_extraction.stages.stage_01_coordinate_extraction.ocr_fallback._run_tesseract_words_on_page",
+        lambda _page, _native: list(synthetic_ocr_words),
+    )
+
+    coord = extract_coordinate_rules(source)
+    assert "ReactJS, TypeScript, Postman" in coord["sections"]["skills"]["content"]
+    assert "Bachelor of Software Engineering" in coord["sections"]["education"]["content"]
+
+    canonical = extract_document_canonical(source, SectionClassifier(None), reader="pymupdf")
+    assert canonical["education"][0]["degree"] == "Bachelor"
+    tool_names = {item["canonical_name"] for item in canonical["skills"]["tools"]}
+    assert "React" in tool_names or "Postman" in tool_names
+
+
 def test_coordinate_rule_reader_extracts_heading_sections(tmp_path: Path):
     source = tmp_path / "12345678-1234-4234-8234-123456789abc.pdf"
     document = pymupdf.open()

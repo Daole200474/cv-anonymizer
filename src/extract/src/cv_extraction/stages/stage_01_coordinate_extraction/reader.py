@@ -12,6 +12,8 @@ from uuid import uuid4
 
 import pymupdf
 
+from .ocr_fallback import get_page_words
+
 ALIASES = {
     "summary": (
         "summary", "professional summary", "executive summary", "career summary", "overview",
@@ -171,7 +173,7 @@ def read_lines(page, split_boundary=None):
     """
     page_height = float(page.rect.height or 842.0)
     pieces = []
-    for word in page.get_text("words"):
+    for word in get_page_words(page):
         if len(word) < 5 or not str(word[4]).strip():
             continue
         x0, y0, x1, _y1, raw_tok = float(word[0]), float(word[1]), float(word[2]), float(word[3]), str(word[4])

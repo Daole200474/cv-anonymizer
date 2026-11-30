@@ -11,4 +11,8 @@ Thư mục này chứa tài liệu chi tiết về thiết kế, kiến trúc v�
 | 03 | [03-scoring.md](03-scoring.md) | Scoring | Cấu trúc mã nguồn, cơ chế so khớp 6 tiêu chí và công thức tính điểm tổng tất định. |
 | 04 | [04-ui.md](04-ui.md) | UI | Kiến trúc giao diện nộp hồ sơ ứng viên, quản trị tuyển dụng, xác thực tài khoản và nhật ký kiểm toán. |
 
+## Đánh giá module
+
+- [Tiêu chí đánh giá khử nhận dạng CV](anonymize-evaluation.md): chia 346 CV thành development/test, bảng kiểm tra 31 cột và bốn chỉ số tổng hợp có AI local hỗ trợ.
+
 Mọi thay đổi liên quan đến API hoặc hợp đồng dữ liệu giữa các module cần tuân theo các tài liệu kiến trúc tại `../architecture/`.

@@ -645,6 +645,7 @@ def jd_for_display(jd: object) -> dict[str, object]:
             else:
                 label = raw_name or "Kinh nghiệm liên quan"
             group["experience_requirements"].append({
+                "id": item.get("id"),
                 "label": label,
                 "minimum_years": years,
                 "minimum_duration_label": format_experience_duration(years),
@@ -2211,6 +2212,8 @@ def candidate_detail(request: Request, submission_id: str):
     matched_cv_values = set()
     matched_jd_values = set()
     unmatched_jd_values = set()
+    matched_req_ids: set[str] = set()
+    unmatched_req_ids: set[str] = set()
     matched_language_evidence: list[dict[str, object]] = []
     if isinstance(score, dict):
         for requirement in score.get("requirement_results", []):
@@ -2219,6 +2222,9 @@ def candidate_detail(request: Request, submission_id: str):
             status = requirement.get("status")
             if status not in {"matched", "not_matched", "not_evidenced"}:
                 continue
+            req_id = str(requirement.get("id") or "").strip()
+            if req_id:
+                (matched_req_ids if status == "matched" else unmatched_req_ids).add(req_id)
             jd_values = matched_jd_values if status == "matched" else unmatched_jd_values
             requirement_value = requirement.get("requirement")
             if requirement_value is not None:
@@ -2275,6 +2281,16 @@ def candidate_detail(request: Request, submission_id: str):
 
     displayed_jd = jd_for_display(normalized_jd) if normalized_jd else {}
     candidate_jd = displayed_jd.get("normalized") if isinstance(displayed_jd, dict) else None
+    if isinstance(normalized_jd, dict) and isinstance(normalized_jd.get("requirements"), list):
+        for raw_req in normalized_jd["requirements"]:
+            if not isinstance(raw_req, dict):
+                continue
+            rid_val = str(raw_req.get("id") or "").strip()
+            target_set = matched_jd_values if rid_val in matched_req_ids else (unmatched_jd_values if rid_val in unmatched_req_ids else None)
+            if target_set is not None:
+                for key in ("name", "canonical_name", "domain", "degree", "major", "language"):
+                    if raw_req.get(key):
+                        target_set.add(str(raw_req[key]).strip().casefold())
 
     normalized_jd_pretty = (
         json.dumps(normalized_jd, ensure_ascii=False, indent=2)
@@ -2297,9 +2313,8 @@ def candidate_detail(request: Request, submission_id: str):
     jd_position = job_profile.get("role") or job_profile.get("title") if isinstance(job_profile, dict) else None
     cv_position = extracted_summary.get("target_role")
     if isinstance(cv_position, str) and cv_position.strip() and isinstance(jd_position, str) and jd_position.strip():
-        ignored_role_tokens = {"junior", "middle", "mid", "senior", "lead", "intern"}
-        cv_role_tokens = set(re.findall(r"[a-z0-9]+", cv_position.casefold())) - ignored_role_tokens
-        jd_role_tokens = set(re.findall(r"[a-z0-9]+", jd_position.casefold())) - ignored_role_tokens
+        cv_role_tokens = _normalized_role_tokens(cv_position)
+        jd_role_tokens = _normalized_role_tokens(jd_position)
         if cv_role_tokens and jd_role_tokens:
             comparison_summary["position"] = "matched" if cv_role_tokens & jd_role_tokens else "unmatched"
     experience_statuses = [
@@ -2329,7 +2344,68 @@ def candidate_detail(request: Request, submission_id: str):
         ]
         language_evidence.append({"label": " · ".join([value, *details]), "matched": True})
         displayed_languages.add(value.casefold())
-    return templates.TemplateResponse(request=request, name="candidate.html", context={"candidate": cand_dict, "rank": rank, "total": total, "score": score if isinstance(score, dict) else {}, "extracted": extracted_summary, "extracted_raw": extracted if isinstance(extracted, dict) else {}, "language_evidence": language_evidence, "comparison_summary": comparison_summary, "candidate_jd": candidate_jd, "normalized_jd": normalized_jd, "normalized_jd_pretty": normalized_jd_pretty, "matched_cv_values": matched_cv_values, "matched_jd_values": sorted(matched_jd_values), "unmatched_jd_values": sorted(unmatched_jd_values), "jd_source": jd_source, "reviews": reviews, "contact": contact if revealed and isinstance(contact, dict) else None, "revealed": revealed, **recruiter_nav_context(conn, rid)})
+    return templates.TemplateResponse(request=request, name="candidate.html", context={"candidate": cand_dict, "rank": rank, "total": total, "score": score if isinstance(score, dict) else {}, "extracted": extracted_summary, "extracted_raw": extracted if isinstance(extracted, dict) else {}, "language_evidence": language_evidence, "comparison_summary": comparison_summary, "candidate_jd": candidate_jd, "normalized_jd": normalized_jd, "normalized_jd_pretty": normalized_jd_pretty, "matched_cv_values": matched_cv_values, "matched_jd_values": sorted(matched_jd_values), "unmatched_jd_values": sorted(unmatched_jd_values), "matched_req_ids": sorted(matched_req_ids), "unmatched_req_ids": sorted(unmatched_req_ids), "jd_source": jd_source, "reviews": reviews, "contact": contact if revealed and isinstance(contact, dict) else None, "revealed": revealed, **recruiter_nav_context(conn, rid)})
+
+
+_ROLE_IGNORED_TOKENS = {
+    "junior", "middle", "mid", "senior", "lead", "leader", "intern", "fresher",
+    "principal", "staff", "specialist", "officer", "associate",
+    "chuyên", "viên", "nhân", "thực", "tập", "sinh",
+}
+_ROLE_GENERIC_SUFFIX_TOKENS = {
+    "engineer", "developer", "engineering", "development", "programmer",
+    "kỹ", "sư", "lập", "trình",
+}
+_ROLE_PHRASE_FAMILIES: tuple[tuple[str, str], ...] = (
+    ("quality assurance", "qa_testing"),
+    ("quality control", "qa_testing"),
+    ("kiểm thử", "qa_testing"),
+    ("thử nghiệm", "qa_testing"),
+    ("front-end", "frontend"),
+    ("front end", "frontend"),
+    ("giao diện", "frontend"),
+    ("back-end", "backend"),
+    ("back end", "backend"),
+    ("full-stack", "fullstack"),
+    ("full stack", "fullstack"),
+    ("business analyst", "business_analyst"),
+    ("phân tích nghiệp vụ", "business_analyst"),
+    ("product owner", "product_management"),
+    ("product manager", "product_management"),
+    ("data analyst", "data_analytics"),
+    ("data scientist", "data_science"),
+    ("data engineer", "data_engineering"),
+    ("phân tích dữ liệu", "data_analytics"),
+)
+_ROLE_TOKEN_FAMILIES = {
+    "qa": "qa_testing",
+    "qc": "qa_testing",
+    "tester": "qa_testing",
+    "testing": "qa_testing",
+    "test": "qa_testing",
+    "frontend": "frontend",
+    "backend": "backend",
+    "fullstack": "fullstack",
+    "devops": "devops",
+    "sre": "devops",
+    "devsecops": "devops",
+    "ba": "business_analyst",
+}
+
+
+def _normalized_role_tokens(role_value: str) -> set[str]:
+    text = " ".join(str(role_value or "").casefold().split())
+    families: set[str] = set()
+    for phrase, canonical in _ROLE_PHRASE_FAMILIES:
+        if phrase in text:
+            families.add(canonical)
+            text = text.replace(phrase, " ")
+    raw_tokens = set(re.findall(r"[^\W_]+", text, re.UNICODE)) - _ROLE_IGNORED_TOKENS
+    mapped = {_ROLE_TOKEN_FAMILIES.get(tok, tok) for tok in raw_tokens} | families
+    if "fullstack" in mapped:
+        mapped |= {"frontend", "backend"}
+    specific = mapped - _ROLE_GENERIC_SUFFIX_TOKENS - {"control", "assurance", "quality"}
+    return specific if specific else mapped
 
 
 @app.get("/candidates/{submission_id}/progress")

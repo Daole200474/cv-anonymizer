@@ -23,6 +23,11 @@ from uuid import UUID
 
 import pymupdf
 
+from ..stages.stage_01_coordinate_extraction.ocr_fallback import (
+    get_page_words,
+    has_meaningful_cv_text,
+)
+
 SECTION_LABELS = {
     "summary": [
         "summary", "profile", "objective", "career objective", "career objectives",
@@ -173,7 +178,7 @@ def _extract_blocks_pymupdf(path: Path) -> list[str]:
             # words, retaining x-position so each column can be read top to
             # bottom without interleaving unrelated sections.
             line_map: dict[tuple[int, int], list[tuple[float, float, str]]] = defaultdict(list)
-            for word in page.get_text("words"):
+            for word in get_page_words(page):
                 if len(word) < 8 or not word[4].strip():
                     continue
                 x0, y0, _x1, _y1, token, block_no, line_no, _word_no = word
@@ -779,7 +784,7 @@ def build_coordinate_section_evidence(path: Path, classifier: SectionClassifier)
     try:
         for page_number, page in enumerate(document, start=1):
             rows: dict[tuple[int, int], list[tuple[float, float, float, float, str]]] = defaultdict(list)
-            for word in page.get_text("words"):
+            for word in get_page_words(page):
                 if len(word) >= 8 and str(word[4]).strip():
                     x0, y0, x1, y1, token, block_no, line_no, _ = word
                     rows[(int(block_no), int(line_no))].append((x0, y0, x1, y1, _clean(token)))
@@ -870,7 +875,7 @@ def extract_directory(
         effective_reader = "pymupdf" if reader == "layout-gemini" else reader
         payload = extract_document(source, classifier, reader=effective_reader)
         source_text = "\n".join(extract_blocks(source, reader=effective_reader))
-        if not source_text.strip():
+        if not has_meaningful_cv_text(source_text):
             return None, {
                 "document_id": source.stem,
                 "status": "BLOCKED",

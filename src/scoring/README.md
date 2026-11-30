@@ -2,16 +2,21 @@
 
 This module receives validated JD JSON and extracted anonymized CV JSON files, then compares them using a deterministic rubric. JD TXT/Markdown normalization belongs to `src/extract/src/jd_extraction/`; scoring never lets an LLM decide the candidate score.
 
-## Term matching
+## Term matching (5-tier Hybrid)
 
-Requirement/candidate text is compared in four deterministic tiers:
+Requirement/candidate text is compared in five deterministic tiers:
 
-1. **Capability group**: requirement and candidate belong to one shared family from [`data/rubrics/matching-aliases.json`](../../data/rubrics/matching-aliases.json) (for example "relational database" matches "MySQL" or "PostgreSQL"; "issue tracking tool" matches "Jira").
-2. **Canonical phrase**: phrase-level alias resolution (for example "SQL Server", "MSSQL" and "PostgreSQL" all resolve toward the `sql` family; "RESTful APIs" and "Rest API" resolve to the same canonical phrase), with containment after resolution.
-3. **Exact / substring containment** on the normalised phrases.
-4. **Token-subset fallback**: a free-form requirement matches when at least two of its tokens all appear in the candidate text.
+1. **Exact or canonical alias (`exact_or_alias`)**: Unicode word-boundary alias resolution from [`data/rubrics/matching-aliases.json`](../../data/rubrics/matching-aliases.json) covering English and Vietnamese IT synonyms (for example `"MSSQL"` to `"sql server"`, `"Kiểm thử hồi quy"` to `"regression testing"`, `"Cử nhân"` to `"bachelor"`).
+2. **One-way capability group (`capability_group`)**: when a JD specifies a parent capability family (for example `"Relational Database"`, `"Frontend Framework"`, `"SQL"`, `"Issue Tracking / Defect Management Tool"`), concrete member technologies in the CV (`"PostgreSQL"`, `"React"`, `"Jira"`) satisfy it. Sibling products never cross-match (`"React"` does not match `"Vue"`).
+3. **Token-boundary phrase containment (`phrase_boundary`)**: candidate text contains the full requirement token sequence on word boundaries (preventing substring traps such as `"Java"` matching `"JavaScript"` or reverse containment).
+4. **Significant token-subset fallback (`token_subset`)**: a multi-word requirement matches when at least two significant tokens all appear in the candidate text without violating technology guards.
+5. **Guarded local multilingual Bi-Encoder (`semantic`)**: when `fastembed` is installed locally (`pip install -e "./src/scoring[semantic]"`), paraphrased and bilingual skill/responsibility descriptions are compared with frozen ONNX `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` embeddings. A **Hard-Entity Guard** (`distinct_entities`) and **Exclusive-Qualifier Guard** prevent specific named technologies or conflicting specialties (for example `"Manual testing"` vs `"Automated performance testing"`) from fuzzy-matching.
 
-The alias and capability-group tables are data-driven (`data/rubrics/matching-aliases.json`); editing that file changes matching without code changes. If the file is absent the rubric degrades to the exact/substring/token-subset tiers only.
+If the optional `fastembed` package is absent (such as in minimal CI containers) or `SCORING_DISABLE_SEMANTIC=1` is set, the engine degrades cleanly to tiers 1 through 4. Benchmark evaluation across 80 synthetic bilingual and trap pairs can be reproduced offline via:
+
+```powershell
+.\src\anonymize\.venv\Scripts\python.exe .\src\scoring\scripts\evaluate_matching.py
+```
 
 ## Run with canonical JD JSON
 

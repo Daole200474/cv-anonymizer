@@ -787,7 +787,7 @@
             </div>
           </div>
 
-          <div class="compare-col-list" id="jd-extracted-panel" role="tabpanel" aria-labelledby="jd-extracted-tab" tabindex="-1" data-matched-jd-values='{{ matched_jd_values|tojson }}' data-unmatched-jd-values='{{ unmatched_jd_values|tojson }}'>
+          <div class="compare-col-list" id="jd-extracted-panel" role="tabpanel" aria-labelledby="jd-extracted-tab" tabindex="-1" data-matched-jd-values='{{ matched_jd_values|tojson }}' data-unmatched-jd-values='{{ unmatched_jd_values|tojson }}' data-matched-req-ids='{{ (matched_req_ids or [])|tojson }}' data-unmatched-req-ids='{{ (unmatched_req_ids or [])|tojson }}'>
             {% if candidate_jd and (candidate_jd.must_have or candidate_jd.nice_to_have) %}
               {% set required_experience = candidate_jd.must_have.experience_requirements if candidate_jd.must_have else [] %}
               {% set jd_experience = required_experience[0] if required_experience else none %}
@@ -1490,9 +1490,13 @@
 
       let matchedValues = [];
       let unmatchedValues = [];
+      let matchedReqIds = new Set();
+      let unmatchedReqIds = new Set();
       try {
         matchedValues = JSON.parse(panel.dataset.matchedJdValues);
         unmatchedValues = JSON.parse(panel.dataset.unmatchedJdValues || '[]');
+        matchedReqIds = new Set(JSON.parse(panel.dataset.matchedReqIds || '[]'));
+        unmatchedReqIds = new Set(JSON.parse(panel.dataset.unmatchedReqIds || '[]'));
       } catch (_) {
         return;
       }
@@ -1500,10 +1504,19 @@
       const normalize = (value) => String(value || '').trim().toLocaleLowerCase('vi');
       const matched = matchedValues.map(normalize).filter(Boolean);
       const unmatched = unmatchedValues.map(normalize).filter(Boolean);
-      const hasScoredRequirements = matched.length > 0 || unmatched.length > 0;
+      const hasScoredRequirements = matched.length > 0 || unmatched.length > 0 || matchedReqIds.size > 0 || unmatchedReqIds.size > 0;
       if (!hasScoredRequirements) return;
 
       panel.querySelectorAll('.jd-requirement-tags > span').forEach((chip) => {
+        const reqId = chip.dataset.reqId || '';
+        if (reqId && matchedReqIds.has(reqId)) {
+          chip.classList.add('is-jd-matched');
+          return;
+        }
+        if (reqId && unmatchedReqIds.has(reqId)) {
+          chip.classList.add('is-jd-unmatched');
+          return;
+        }
         const chipValue = normalize(chip.textContent);
         const includesValue = (value) => chipValue === value || (value.length > 2 && chipValue.includes(value));
         if (matched.some(includesValue)) {
