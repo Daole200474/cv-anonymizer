@@ -1,83 +1,176 @@
 {
-  "description": "Deterministic matching tables for the scoring rubric. Keys/members are compared after casefold + whitespace normalisation. No LLM output is involved; this only maps 'same concept, different notation' and 'same capability family'.",
+  "description": "Deterministic matching tables for the scoring rubric. Keys/members are compared after casefold + whitespace normalisation. Aliases map true synonyms/notations to one canonical form; capability_groups define one-way parent-to-member subsumption; distinct_entities guard specific technologies from cross-product semantic confusion.",
   "aliases": {
-    "sql server": "sql",
-    "mssql": "sql",
-    "mysql": "sql",
-    "postgresql": "sql",
-    "postgres": "sql",
-    "ms sql": "sql",
-    "oracle db": "sql",
+    "mssql": "sql server",
+    "ms sql": "sql server",
+    "microsoft sql server": "sql server",
+    "t-sql": "sql server",
+    "tsql": "sql server",
+    "postgres": "postgresql",
+    "pl/pgsql": "postgresql",
+    "oracle db": "oracle",
+    "oracle database": "oracle",
+    "pl/sql": "oracle",
+    "sqlite3": "sqlite",
+    "sql lite": "sqlite",
     "ts": "typescript",
     "es6": "javascript",
     "ecmascript": "javascript",
+    "js": "javascript",
     "nodejs": "node.js",
+    "node js": "node.js",
     "reactjs": "react",
     "react.js": "react",
+    "react js": "react",
     "angular.js": "angular",
+    "angularjs": "angular",
     "vuejs": "vue",
     "vue.js": "vue",
+    "vue js": "vue",
     "svelte.js": "svelte",
     "next.js": "next",
+    "nextjs": "next",
     "nuxt.js": "nuxt",
-    "react native": "react-native",
+    "nuxtjs": "nuxt",
     "react-native": "react native",
     "redux toolkit": "redux",
     "golang": "go",
     "python3": "python",
     "py": "python",
     "csharp": "c#",
+    "c sharp": "c#",
+    "cplusplus": "c++",
+    "cpp": "c++",
     ".net": "dotnet",
+    ".net core": "dotnet",
     "dotnet core": "dotnet",
     "asp.net": "dotnet",
+    "asp.net core": "dotnet",
     "asp net": "dotnet",
-    "spring boot": "spring",
+    "springboot": "spring boot",
+    "spring-boot": "spring boot",
     "ruby on rails": "rails",
-    "unit": "unit testing",
+    "tailwindcss": "tailwind css",
+    "tailwind": "tailwind css",
+    "unit test": "unit testing",
+    "unit tests": "unit testing",
+    "kiểm thử đơn vị": "unit testing",
     "regression": "regression testing",
-    "smoke": "smoke testing",
-    "functional": "functional testing",
+    "regression test": "regression testing",
+    "kiểm thử hồi quy": "regression testing",
+    "test hồi quy": "regression testing",
+    "smoke test": "smoke testing",
+    "kiểm thử khói": "smoke testing",
+    "sanity test": "sanity testing",
+    "functional test": "functional testing",
+    "kiểm thử chức năng": "functional testing",
+    "non-functional testing": "non functional testing",
+    "kiểm thử phi chức năng": "non functional testing",
     "performance test": "performance testing",
     "load testing": "performance testing",
     "load test": "performance testing",
+    "stress testing": "performance testing",
+    "stress test": "performance testing",
+    "kiểm thử hiệu năng": "performance testing",
+    "kiểm thử chịu tải": "performance testing",
+    "đo kiểm hiệu năng": "performance testing",
     "manual testing": "manual testing",
     "manual test": "manual testing",
     "manual tester": "manual testing",
+    "kiểm thử thủ công": "manual testing",
+    "test thủ công": "manual testing",
+    "qa/qc": "qa",
+    "qc/qa": "qa",
+    "qa / qc": "qa",
+    "qc / qa": "qa",
+    "quality assurance": "qa",
+    "quality control": "qa",
+    "software qa": "qa",
+    "software qc": "qa",
+    "software testing": "qa",
+    "kiểm thử phần mềm": "qa",
     "automated testing": "test automation",
     "automated test": "test automation",
     "automation testing": "test automation",
+    "automation test": "test automation",
     "test automation framework": "test automation",
     "automation": "test automation",
+    "kiểm thử tự động": "test automation",
+    "tự động hóa kiểm thử": "test automation",
     "api test": "api testing",
     "api testing": "api testing",
     "api tester": "api testing",
+    "kiểm thử api": "api testing",
     "ui test": "ui testing",
     "ui testing": "ui testing",
+    "web ui testing": "ui testing",
+    "web ui test": "ui testing",
     "gui testing": "ui testing",
     "web testing": "ui testing",
     "web test": "ui testing",
+    "kiểm thử giao diện": "ui testing",
+    "kiểm thử web": "ui testing",
     "mobile testing": "mobile testing",
     "mobile test": "mobile testing",
+    "kiểm thử di động": "mobile testing",
+    "kiểm thử ứng dụng di động": "mobile testing",
     "integration test": "integration testing",
+    "kiểm thử tích hợp": "integration testing",
     "system test": "system testing",
+    "kiểm thử hệ thống": "system testing",
     "security testing": "security testing",
     "security test": "security testing",
     "pen testing": "security testing",
     "pen test": "security testing",
     "penetration test": "security testing",
     "penetration testing": "security testing",
+    "pentest": "security testing",
+    "kiểm thử bảo mật": "security testing",
+    "kiểm thử xâm nhập": "security testing",
     "compatibility testing": "compatibility testing",
     "compatibility test": "compatibility testing",
+    "cross-browser testing": "compatibility testing",
+    "cross browser testing": "compatibility testing",
+    "kiểm thử tương thích": "compatibility testing",
+    "kiểm thử đa trình duyệt": "compatibility testing",
+    "exploratory test": "exploratory testing",
+    "kiểm thử khám phá": "exploratory testing",
+    "black-box testing": "black box testing",
+    "kiểm thử hộp đen": "black box testing",
+    "white-box testing": "white box testing",
+    "kiểm thử hộp trắng": "white box testing",
+    "test case": "test case design",
+    "test cases": "test case design",
+    "test case creation": "test case design",
+    "writing test cases": "test case design",
+    "test scenario": "test case design",
+    "test scenarios": "test case design",
+    "thiết kế test case": "test case design",
+    "viết test case": "test case design",
+    "xây dựng kịch bản kiểm thử": "test case design",
+    "thiết kế kịch bản kiểm thử": "test case design",
+    "test plan": "test planning",
+    "test plan creation": "test planning",
+    "test strategy": "test planning",
+    "lập kế hoạch kiểm thử": "test planning",
+    "kế hoạch kiểm thử": "test planning",
+    "test checklist": "checklist creation",
+    "viết checklist": "checklist creation",
+    "tạo checklist": "checklist creation",
+    "checklist kiểm thử": "checklist creation",
     "end to end": "e2e testing",
     "end-to-end": "e2e testing",
+    "end-to-end testing": "e2e testing",
     "e2e": "e2e testing",
     "e2e test": "e2e testing",
     "e2e testing": "e2e testing",
+    "kiểm thử đầu cuối": "e2e testing",
     "build verification test": "bvt",
     "bvt": "bvt",
     "user acceptance testing": "uat",
     "user acceptance test": "uat",
     "uat": "uat",
+    "kiểm thử chấp nhận người dùng": "uat",
     "restful": "rest api",
     "rest": "rest api",
     "restful api": "rest api",
@@ -105,6 +198,7 @@
     "azure pipelines": "azure devops",
     "tfs": "azure devops",
     "k8s": "kubernetes",
+    "docker-compose": "docker compose",
     "dev ops": "devops",
     "devops engineer": "devops",
     "dev ops engineer": "devops",
@@ -115,12 +209,14 @@
     "continuous delivery": "cicd",
     "continuous deployment": "cicd",
     "ci/cd pipeline": "cicd",
+    "tích hợp liên tục": "cicd",
+    "triển khai liên tục": "cicd",
     "iact": "iac",
     "iac": "iac",
     "infrastructure as code": "iac",
     "infrastructure-as-code": "iac",
     "iac tool": "iac",
-    "terraformform": "iac",
+    "terraformform": "terraform",
     "site reliability engineering": "sre",
     "site reliability": "sre",
     "sre": "sre",
@@ -147,7 +243,8 @@
     "ir": "incident response",
     "forensics": "incident response",
     "incident forensics": "incident response",
-    "root cause analysis": "incident response",
+    "root cause analysis": "root cause analysis",
+    "phân tích nguyên nhân gốc rễ": "root cause analysis",
     "post mortem": "incident response",
     "postmortem": "incident response",
     "post incident": "incident response",
@@ -156,6 +253,9 @@
     "bug tracking": "issue tracking",
     "bug reporting": "issue tracking",
     "issue tracking": "issue tracking",
+    "quản lý lỗi": "issue tracking",
+    "theo dõi lỗi": "issue tracking",
+    "báo cáo lỗi": "issue tracking",
     "defect": "bug",
     "bug": "bug",
     "issue": "bug",
@@ -164,12 +264,15 @@
     "agile practices": "agile",
     "agile": "agile",
     "scrum": "agile",
+    "agile/scrum": "agile",
+    "agile scrum": "agile",
     "kanban": "agile",
     "xtf": "agile",
     "xp": "agile",
     "extreme programming": "agile",
     "lean development": "lean",
     "lean": "lean",
+    "jira software": "jira",
     "jira": "jira",
     "confluence": "confluence",
     "teams": "microsoft teams",
@@ -188,9 +291,7 @@
     "xray": "aws xray",
     "aws xray": "aws xray",
     "elk stack": "elk",
-    "elasticsearch": "elk",
-    "kibana": "elk",
-    "logstash": "elk",
+    "elastic stack": "elk",
     "elk": "elk",
     "sumo logic": "sumologic",
     "sumologic": "sumologic",
@@ -212,10 +313,12 @@
     "large language model": "llm",
     "llms": "llm",
     "llm": "llm",
+    "mô hình ngôn ngữ lớn": "llm",
     "generative ai": "genai",
     "gen ai": "genai",
     "gen-ai": "genai",
     "genai": "genai",
+    "ai tạo sinh": "genai",
     "fine tuning": "fine-tuning",
     "retrieval augmented generation": "rag",
     "retrieval-augmented generation": "rag",
@@ -230,8 +333,8 @@
     "vertex ai": "google vertex ai",
     "google vertex ai": "google vertex ai",
     "r language": "r",
-    "r": "r",
     "ms excel": "excel",
+    "microsoft excel": "excel",
     "excel": "excel",
     "powerbi": "power bi",
     "power bi": "power bi",
@@ -269,6 +372,7 @@
     "monitoring": "monitoring",
     "alerting": "monitoring",
     "alerts": "monitoring",
+    "giám sát hệ thống": "monitoring",
     "rpo": "rpo",
     "rto": "rto",
     "recovery point objective": "rpo",
@@ -276,6 +380,7 @@
     "backups": "backup",
     "restoration": "backup",
     "backup": "backup",
+    "sao lưu và phục hồi": "backup",
     "failover": "disaster recovery",
     "failover testing": "disaster recovery",
     "disaster recovery testing": "disaster recovery",
@@ -304,26 +409,24 @@
     "version control": "version control",
     "source control": "version control",
     "scm": "version control",
+    "quản lý mã nguồn": "version control",
+    "kiểm soát phiên bản": "version control",
     "code review": "code quality",
     "peer review": "code quality",
     "static analysis": "code quality",
     "static code analysis": "code quality",
     "code analysis": "code quality",
     "code coverage": "code quality",
+    "đánh giá mã nguồn": "code quality",
     "codebase": "code",
     "legacy systems": "legacy",
     "legacy system": "legacy",
     "legacy": "legacy",
-    "cobol": "legacy",
-    "jcl": "legacy",
-    "as400": "legacy",
-    "os 400": "legacy",
-    "iseries": "legacy",
-    "mainframe": "legacy",
+    "os 400": "as400",
     "oracle erp": "erp",
     "erp system": "erp",
     "erp": "erp",
-    "salesforce": "crm",
+    "customer relationship management": "crm",
     "crm": "crm",
     "microsoft dynamics": "dynamics",
     "dynamics": "dynamics",
@@ -341,50 +444,183 @@
     "governance, risk and compliance": "grc",
     "governance risk compliance": "grc",
     "governance risk and compliance": "grc",
-    "grc": "grc"
+    "grc": "grc",
+    "object oriented programming": "oop",
+    "object-oriented programming": "oop",
+    "lập trình hướng đối tượng": "oop",
+    "hướng đối tượng": "oop",
+    "data structures and algorithms": "data structures and algorithms",
+    "data structures": "data structures and algorithms",
+    "dsa": "data structures and algorithms",
+    "cấu trúc dữ liệu và giải thuật": "data structures and algorithms",
+    "cấu trúc dữ liệu": "data structures and algorithms",
+    "thuật toán": "data structures and algorithms",
+    "microservice": "microservices",
+    "microservice architecture": "microservices",
+    "microservices architecture": "microservices",
+    "kiến trúc vi dịch vụ": "microservices",
+    "vi dịch vụ": "microservices",
+    "cơ sở dữ liệu quan hệ": "relational database",
+    "csdl quan hệ": "relational database",
+    "rdbms": "relational database",
+    "cơ sở dữ liệu phi quan hệ": "nosql database",
+    "nosql": "nosql database",
+    "thiết kế cơ sở dữ liệu": "database design",
+    "database design": "database design",
+    "data modeling": "database design",
+    "mô hình hóa dữ liệu": "database design",
+    "tối ưu truy vấn": "query optimization",
+    "tối ưu hóa truy vấn": "query optimization",
+    "query optimization": "query optimization",
+    "sql optimization": "query optimization",
+    "database optimization": "query optimization",
+    "xử lý bất đồng bộ": "asynchronous programming",
+    "lập trình bất đồng bộ": "asynchronous programming",
+    "async programming": "asynchronous programming",
+    "asynchronous programming": "asynchronous programming",
+    "responsive web design": "responsive design",
+    "responsive ui": "responsive design",
+    "thiết kế giao diện đáp ứng": "responsive design",
+    "giao diện tương thích đa thiết bị": "responsive design",
+    "quản lý trạng thái": "state management",
+    "xác thực và phân quyền": "authentication and authorization",
+    "authentication & authorization": "authentication and authorization",
+    "phân tích dữ liệu": "data analysis",
+    "data analytics": "data analysis",
+    "trực quan hóa dữ liệu": "data visualization",
+    "tiền xử lý dữ liệu": "data preprocessing",
+    "làm sạch dữ liệu": "data preprocessing",
+    "data cleaning": "data preprocessing",
+    "data wrangling": "data preprocessing",
+    "data pipeline": "etl",
+    "etl pipeline": "etl",
+    "đường ống dữ liệu": "etl",
+    "tích hợp dữ liệu": "etl",
+    "học máy": "machine learning",
+    "ml": "machine learning",
+    "học sâu": "deep learning",
+    "dl": "deep learning",
+    "xử lý ngôn ngữ tự nhiên": "nlp",
+    "natural language processing": "nlp",
+    "thị giác máy tính": "computer vision",
+    "bachelor's degree": "bachelor",
+    "bachelors degree": "bachelor",
+    "bachelor's": "bachelor",
+    "bachelor degree": "bachelor",
+    "bachelors": "bachelor",
+    "b.sc": "bachelor",
+    "bsc": "bachelor",
+    "b.eng": "bachelor",
+    "cử nhân": "bachelor",
+    "kỹ sư": "bachelor",
+    "tốt nghiệp đại học": "bachelor",
+    "bằng đại học": "bachelor",
+    "đại học": "bachelor",
+    "associate's degree": "associate",
+    "college degree": "associate",
+    "cao đẳng": "associate",
+    "bằng cao đẳng": "associate",
+    "tốt nghiệp cao đẳng": "associate",
+    "associate degree": "associate",
+    "master's degree": "master",
+    "masters degree": "master",
+    "thạc sĩ": "master",
+    "cao học": "master",
+    "master's": "master",
+    "master degree": "master",
+    "m.sc": "master",
+    "msc": "master",
+    "tiến sĩ": "phd",
+    "ph.d": "phd",
+    "doctorate": "phd",
+    "khoa học máy tính": "computer science",
+    "khmt": "computer science",
+    "kỹ thuật phần mềm": "software engineering",
+    "công nghệ phần mềm": "software engineering",
+    "ktpm": "software engineering",
+    "công nghệ thông tin": "information technology",
+    "cntt": "information technology",
+    "hệ thống thông tin": "information systems",
+    "httt": "information systems",
+    "an toàn thông tin": "information security",
+    "an ninh mạng": "information security",
+    "cyber security": "information security",
+    "cybersecurity": "information security",
+    "khoa học dữ liệu": "data science",
+    "trí tuệ nhân tạo": "artificial intelligence",
+    "kỹ thuật máy tính": "computer engineering",
+    "mạng máy tính": "computer networks",
+    "tiếng anh": "english",
+    "anh văn": "english",
+    "english language": "english",
+    "tiếng nhật": "japanese",
+    "nhật ngữ": "japanese",
+    "tiếng hàn": "korean",
+    "hàn ngữ": "korean",
+    "tiếng trung": "chinese",
+    "hoa ngữ": "chinese",
+    "mandarin": "chinese",
+    "tiếng việt": "vietnamese"
   },
   "capability_groups": {
+    "qa": [
+      "qa", "qc", "manual testing", "test automation", "api testing", "ui testing",
+      "mobile testing", "regression testing", "functional testing", "integration testing",
+      "system testing", "performance testing", "security testing", "compatibility testing",
+      "exploratory testing", "test case design", "test planning", "checklist creation", "uat", "e2e testing"
+    ],
+    "sql": [
+      "sql", "sql server", "mysql", "postgresql", "oracle",
+      "sqlite", "teradata", "db2", "mariadb", "cockroachdb", "timescale"
+    ],
     "issue tracking / defect management tool": [
-      "jira", "azure devops", "redmine", "youtrack", "linear",
+      "issue tracking", "jira", "azure devops", "redmine", "youtrack", "linear",
       "github issues", "gitlab issues", "trello", "asana", "basecamp",
       "bugzilla", "mantis", "testrail"
+    ],
+    "issue tracking": [
+      "issue tracking", "jira", "azure devops", "redmine", "youtrack", "linear",
+      "github issues", "gitlab issues", "trello", "bugzilla", "mantis", "testrail"
     ],
     "test management tool": [
       "azure devops", "confluence", "jira", "testrail", "qtest", "xray", "zephyr"
     ],
     "relational database": [
-      "sql", "mysql", "postgresql", "oracle", "sql server", "mssql",
+      "sql", "sql server", "mysql", "postgresql", "oracle",
       "sqlite", "teradata", "db2", "mariadb", "cockroachdb", "timescale"
     ],
     "nosql database": [
-      "mongodb", "cassandra", "couchbase", "dynamodb", "couchdb", "neo4j", "redis", "influxdb"
+      "mongodb", "cassandra", "couchbase", "dynamodb", "aws dynamodb", "couchdb", "neo4j", "redis", "influxdb"
     ],
     "frontend framework": [
       "react", "vue", "angular", "svelte", "next", "nuxt", "gatsby", "remix", "solid", "preact"
     ],
     "backend framework": [
-      "express", "django", "flask", "spring", "fastapi", "rails", "laravel", "symfony", "nest"
+      "express", "django", "flask", "spring", "spring boot", "fastapi", "rails", "laravel", "symfony", "nest", "dotnet"
     ],
     "ci cd tool": [
-      "jenkins", "github actions", "gitlab ci", "circleci", "travis", "argo", "drone"
+      "cicd", "jenkins", "github actions", "gitlab ci", "circleci", "travis", "argo", "drone", "azure devops"
     ],
     "message queue / pub sub": [
       "kafka", "rabbitmq", "activemq", "nats", "zeromq", "mqtt", "nsq", "pubsub", "eventbridge"
     ],
     "container / orchestration": [
-      "docker", "kubernetes", "rancher", "openshift", "eks", "gke", "aks", "containerd"
+      "docker", "docker compose", "kubernetes", "rancher", "openshift", "eks", "gke", "aks", "containerd"
     ],
     "cloud platform": [
       "aws", "azure", "gcp", "google cloud", "oracle cloud", "ibm cloud"
     ],
     "monitoring / observability": [
-      "grafana", "datadog", "newrelic", "appdynamics", "dynatrace", "splunk", "sumologic", "cloudwatch", "prometheus"
+      "monitoring", "grafana", "datadog", "newrelic", "appdynamics", "dynatrace", "splunk", "sumologic", "aws cloudwatch", "prometheus"
+    ],
+    "elk": [
+      "elk", "elasticsearch", "logstash", "kibana"
     ],
     "log / siem": [
-      "splunk", "sumologic", "elk", "graylog", "wazuh"
+      "siem", "splunk", "sumologic", "elk", "elasticsearch", "graylog", "wazuh"
     ],
     "infrastructure as code / config management": [
-      "terraform", "cloudformation", "pulumi", "packer", "ansible", "puppet", "chef", "saltstack"
+      "iac", "terraform", "cloudformation", "pulumi", "packer", "ansible", "puppet", "chef", "saltstack"
     ],
     "api testing tool": [
       "postman", "insomnia", "soap ui", "karate", "restassured", "jmeter", "loadrunner", "gatling", "locust", "k6"
@@ -396,7 +632,7 @@
       "selenium", "cypress", "playwright", "puppeteer", "webdriverio", "appium"
     ],
     "mobile development": [
-      "android studio", "xcode", "flutter", "react native", "xamarin", "ionic"
+      "android studio", "xcode", "flutter", "react native", "xamarin", "ionic", "kotlin", "swift"
     ],
     "game engine": ["unity", "godot", "unreal engine", "cocos"],
     "design / prototyping tool": [
@@ -409,25 +645,28 @@
       "slack", "zoom", "microsoft teams", "webex", "hangouts"
     ],
     "big data / data pipeline": [
-      "spark", "hadoop", "flink", "airflow", "kafka", "hive", "dbt"
+      "etl", "spark", "hadoop", "flink", "airflow", "kafka", "hive", "dbt"
     ],
     "business intelligence / visualization": [
-      "power bi", "tableau", "looker", "qlik", "metabase", "superset", "grafana"
+      "data visualization", "power bi", "tableau", "looker", "qlik", "metabase", "superset", "grafana"
     ],
     "ml framework": [
       "tensorflow", "pytorch", "keras", "scikit-learn", "huggingface", "mlflow"
     ],
     "llm / gen ai platform": [
-      "openai", "anthropic", "google vertex ai", "sagemaker", "huggingface", "ollama"
+      "llm", "genai", "openai", "anthropic", "google vertex ai", "sagemaker", "huggingface", "ollama"
     ],
     "vector database": [
-      "pinecone", "weaviate", "milvus", "qdrant", "chroma", "pgvector", "faiss"
+      "vector database", "pinecone", "weaviate", "milvus", "qdrant", "chroma", "pgvector", "faiss"
+    ],
+    "crm": [
+      "crm", "salesforce", "dynamics", "microsoft dynamics", "hubspot", "zoho crm"
     ],
     "erp / crm / business application": [
-      "sap", "erp", "oracle erp", "salesforce", "crm", "dynamics", "workday", "hubspot"
+      "sap", "erp", "salesforce", "crm", "dynamics", "microsoft dynamics", "workday", "hubspot"
     ],
     "microservice framework / mesh": [
-      "spring", "spring boot", "fastapi", "grpc", "istio", "envoy", "linkerd", "consul"
+      "microservices", "spring", "spring boot", "fastapi", "grpc", "istio", "envoy", "linkerd", "consul"
     ],
     "api gateway": [
       "kong", "apigee", "wso2", "amazon api gateway", "nginx"
@@ -452,17 +691,17 @@
       "progressive delivery", "zero downtime", "chaos engineering"
     ],
     "service level / kpi / okr": [
-      "sla", "slo", "kpi", "okr", "monitoring", "telemetry"
+      "sla", "slo", "kpi", "okr", "monitoring"
     ],
     "data quality / governance / privacy": [
       "data quality", "data governance", "data privacy", "data lineage",
       "gdpr", "hipaa", "iso 27001", "nca"
     ],
     "release / deployment / patching": [
-      "release", "deployment", "patching", "versioning"
+      "release", "patching", "versioning"
     ],
     "code quality / review / static analysis": [
-      "code review", "peer review", "static analysis", "code coverage", "sonarqube"
+      "code quality", "sonarqube", "eslint", "ruff", "flake8", "pylint"
     ],
     "legacy / mainframe": [
       "legacy", "cobol", "jcl", "as400", "iseries", "mainframe", "ibm"
@@ -471,12 +710,49 @@
       "microsoft 365", "sharepoint", "onedrive", "microsoft teams", "excel", "powerpoint"
     ],
     "devops / platform / cicd": [
-      "devops", "cicd", "infrastructure as code", "cloud", "platform", "devsecops"
+      "devops", "cicd", "iac", "cloud", "platform", "devsecops"
     ],
     "security engineering / secops": [
       "devsecops", "secops", "application security", "cloud security",
-      "vulnerability", "threat detection", "incident response", "siem", "soc",
-      "penetration", "security testing"
+      "vulnerability", "incident response", "siem", "soc", "security testing"
+    ],
+    "authentication and authorization": [
+      "authentication and authorization", "oauth", "oauth2", "jwt", "openid connect", "oidc", "saml", "keycloak"
+    ],
+    "version control": [
+      "version control", "git", "github", "gitlab", "bitbucket", "svn"
+    ],
+    "git": [
+      "git", "github", "gitlab", "bitbucket"
+    ],
+    "information technology": [
+      "information technology", "computer science", "software engineering",
+      "information systems", "computer engineering", "information security",
+      "data science", "artificial intelligence", "computer networks"
     ]
-  }
+  },
+  "distinct_entities": [
+    "python", "java", "javascript", "typescript", "c", "c++", "c#", "go", "rust",
+    "ruby", "php", "swift", "kotlin", "dart", "scala", "r", "matlab", "cobol",
+    "sql server", "mysql", "postgresql", "oracle", "sqlite", "mariadb", "db2", "teradata", "cockroachdb",
+    "mongodb", "cassandra", "couchbase", "dynamodb", "aws dynamodb", "neo4j", "redis", "influxdb",
+    "react", "vue", "angular", "svelte", "next", "nuxt", "gatsby", "remix", "redux", "tailwind css",
+    "node.js", "express", "nest", "django", "flask", "fastapi", "spring", "spring boot", "dotnet", "rails", "laravel", "symfony",
+    "flutter", "react native", "android studio", "xcode", "xamarin", "ionic",
+    "docker", "docker compose", "kubernetes", "openshift", "rancher", "helm", "terraform", "ansible", "pulumi", "cloudformation",
+    "aws", "aws s3", "aws ec2", "aws lambda", "aws cloudwatch", "aws xray", "azure", "azure devops", "gcp", "google cloud", "bigquery",
+    "jenkins", "github actions", "gitlab ci", "circleci", "argo", "git", "github", "gitlab", "bitbucket",
+    "kafka", "rabbitmq", "activemq", "nats", "grpc", "graphql", "nginx", "kong",
+    "elasticsearch", "logstash", "kibana", "splunk", "datadog", "grafana", "prometheus", "sonarqube",
+    "jira", "confluence", "testrail", "qtest", "zephyr", "trello", "asana", "redmine", "bugzilla",
+    "postman", "insomnia", "soap ui", "karate", "restassured", "jmeter", "loadrunner", "gatling", "locust", "k6",
+    "selenium", "cypress", "playwright", "puppeteer", "webdriverio", "appium",
+    "junit", "testng", "pytest", "jest", "mocha", "cucumber", "xunit", "nunit",
+    "tensorflow", "pytorch", "keras", "scikit-learn", "huggingface", "mlflow", "spark", "flink", "airflow", "hadoop", "dbt",
+    "power bi", "tableau", "looker", "qlik", "metabase", "superset", "excel",
+    "figma", "sketch", "photoshop", "illustrator", "unity", "unreal engine", "godot",
+    "salesforce", "sap", "workday", "hubspot", "sharepoint",
+    "nmap", "wireshark", "burp suite", "metasploit", "nessus", "nuclei",
+    "istqb", "ielts", "toeic", "toefl", "jlpt", "topik", "hsk", "ccna", "ccnp", "cissp", "ceh", "pmp"
+  ]
 }

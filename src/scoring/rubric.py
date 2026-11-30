@@ -1,4 +1,4 @@
-"""Explainable deterministic CV-to-JD scoring and advisory level estimation."""
+"""Explainable deterministic and local-semantic CV-to-JD scoring and advisory level estimation."""
 
 from __future__ import annotations
 
@@ -10,6 +10,13 @@ from pathlib import Path
 from typing import Any
 
 from .jd import validate_jd
+from .semantic import (
+    DEFAULT_SEMANTIC_THRESHOLD,
+    NullSemanticMatcher,
+    SemanticMatcher,
+    candidate_spans,
+    get_default_semantic_matcher,
+)
 
 _EXTRACT_SRC = Path(__file__).resolve().parents[1] / "extract" / "src"
 if str(_EXTRACT_SRC) not in sys.path:
@@ -19,22 +26,40 @@ from cv_extraction.contract.schema import validate_payload as validate_cv_payloa
 CRITERIA = ("experience", "skills", "tools", "education", "certifications", "languages")
 JD_CRITERION_KEYS = {key: key for key in CRITERIA}
 LEVEL_FRAMEWORK_PATH = Path(__file__).resolve().parents[2] / "data" / "rubrics" / "candidate-level-framework.json"
-# Token-level legacy aliases only used by the Tier-4 token-subset fallback and
-# experience scoping. The broader phrase/synonym table is data-driven and lives
-# in data/rubrics/matching-aliases.json.
-_TOKEN_ALIASES = {"testing": "test", "tested": "test", "tests": "test", "apis": "api", "restful": "rest"}
+_TOKEN_ALIASES = {
+    "testing": "test",
+    "tested": "test",
+    "tests": "test",
+    "tester": "test",
+    "apis": "api",
+    "restful": "rest",
+    "automated": "automation",
+    "automating": "automation",
+    "developed": "development",
+    "developing": "development",
+    "databases": "database",
+    "services": "service",
+    "systems": "system",
+    "applications": "application",
+}
 _MATCHING_ALIASES_PATH = Path(__file__).resolve().parents[2] / "data" / "rubrics" / "matching-aliases.json"
+_STOPWORDS = {
+    "and", "or", "with", "using", "via", "by", "in", "of", "for", "the", "a", "an", "to", "on",
+    "và", "hoặc", "với", "bằng", "trong", "của", "cho", "các", "những", "trên", "có", "về",
+}
+_TOKEN_RE = re.compile(r"\.[a-z0-9]+|[^\W_]+(?:\.[^\W_]+)*(?:\+\+|#)?", re.UNICODE)
 
 
-def _load_matching_tables() -> tuple[dict[str, str], dict[str, set[str]]]:
-    """Load alias/capability-group tables; degrade to empty when the file is absent."""
+def _load_matching_tables() -> tuple[dict[str, str], dict[str, set[str]], set[str]]:
+    """Load alias, capability-group and distinct-entity tables; degrade safely when absent."""
+
     def simple_norm(value: Any) -> str:
         return " ".join(str(value or "").casefold().strip().split())
 
     try:
         data = json.loads(_MATCHING_ALIASES_PATH.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
-        return {}, {}
+        return {}, {}, set()
     aliases = {
         simple_norm(key): simple_norm(target)
         for key, target in data.get("aliases", {}).items()
@@ -45,51 +70,160 @@ def _load_matching_tables() -> tuple[dict[str, str], dict[str, set[str]]]:
         for name, members in data.get("capability_groups", {}).items()
         if simple_norm(name)
     }
-    return aliases, groups
+    distinct = {
+        simple_norm(entity)
+        for entity in data.get("distinct_entities", [])
+        if simple_norm(entity)
+    }
+    return aliases, groups, distinct
+
+
 _CEFR_RANK = {"a1": 1, "a2": 2, "b1": 3, "b2": 4, "c1": 5, "c2": 6}
 _PROFICIENCY_TO_CEFR = {
     "beginner": "a1",
+    "basic": "a1",
+    "sơ cấp": "a1",
+    "cơ bản": "a1",
     "elementary": "a2",
     "pre intermediate": "a2",
+    "pre-intermediate": "a2",
+    "giao tiếp cơ bản": "a2",
     "intermediate": "b1",
+    "working proficiency": "b1",
+    "limited working": "b1",
+    "trung cấp": "b1",
+    "đọc hiểu tài liệu": "b1",
+    "giao tiếp khá": "b1",
     "upper intermediate": "b2",
+    "upper-intermediate": "b2",
+    "professional": "b2",
+    "professional working": "b2",
+    "khá": "b2",
     "advanced": "c1",
     "fluent": "c1",
+    "full professional": "c1",
+    "thành thạo": "c1",
+    "lưu loát": "c1",
     "native": "c2",
+    "bilingual": "c2",
+    "bản ngữ": "c2",
 }
 _LEADERSHIP = ("lead", "leader", "quản lý", "trưởng nhóm", "tech lead", "team lead", "manager", "pm", "project manager")
 _CROSS_DEPARTMENT = ("liên phòng ban", "liên bộ phận", "cross-department", "cross-functional", "đa bộ phận")
-_TESTING_TERMS = {"test", "testing", "automation", "automated", "quality", "qa"}
-_DOMAIN_STOPWORDS = {"and", "or", "with", "using", "via", "by"}
+_TESTING_TERMS = {"test", "testing", "automation", "automated", "quality", "qa", "qc", "kiểm"}
+_EXP_BOILERPLATE_RE = re.compile(
+    r"^(?:(?:hands[- ]on|practical|proven|relevant|solid|working)\s+)?"
+    r"(?:experience\s+(?:in|with|of|on)\s+|kinh\s+nghiệm\s+(?:thực\s+tế\s+)?(?:trong\s+(?:lĩnh\s+vực\s+)?|làm\s+việc\s+(?:với\s+|trong\s+)?|về\s+))"
+    r"|\s+experience$",
+    re.IGNORECASE | re.UNICODE,
+)
+_OR_SPLIT_RE = re.compile(r"\s+(?:or|hoặc)\s+", re.IGNORECASE | re.UNICODE)
+_DOMAIN_STOPWORDS = {"and", "or", "with", "using", "via", "by", "và", "hoặc"}
+# Tools and certifications are concrete named artifacts -> matched deterministically via tiers 1..4 only.
+_SEMANTIC_CRITERIA = {"skills", "education"}
+_DEGREE_LEVELS = {"associate", "bachelor", "master", "phd"}
+# Disjoint compound names where the shorter token alone must not match the compound product.
+_COMPOUND_EXCLUSIONS = {
+    ("react", "react native"),
+    ("java", "javascript"),
+    ("c", "c#"),
+    ("c", "c++"),
+}
+_EXCLUSIVE_QUALIFIER_FAMILIES: tuple[tuple[set[str], ...], ...] = (
+    ({"manual"}, {"automation"}),
+    ({"associate"}, {"bachelor"}, {"master"}, {"phd"}),
+    ({"unit"}, {"integration"}, {"regression"}, {"performance", "load", "stress"}, {"security", "penetration"}, {"usability"}, {"compatibility"}),
+    ({"ui", "gui"}, {"api"}, {"mobile"}),
+    ({"frontend"}, {"backend"}),
+    ({"ios"}, {"android"}),
+)
+# High-specificity requirement tokens that must be explicitly evidenced rather than inferred loosely.
+_REQUIRED_MODIFIER_TOKENS = {"automation", "security", "penetration", "performance", "load", "api"}
+_MOBILE_SURFACE_TOKENS = {"mobile", "android", "ios", "smartphone", "tablet", "appium", "flutter", "xcode"}
+_UI_SURFACE_TOKENS = {
+    "ui", "ux", "gui", "web", "website", "webapp", "browser", "browsers",
+    "frontend", "screen", "screens", "layout", "interface", "responsive", "giao", "diện",
+}
+_TESTING_CONTEXT_TOKENS = {
+    "test", "testing", "qa", "qc", "bug", "bugs", "defect", "defects", "verify", "verified",
+    "verification", "validate", "validation", "checklist", "checklists", "uat", "kiểm", "lỗi",
+}
+
+
+def _has_conflicting_qualifiers(expected_tokens: set[str], observed_tokens: set[str]) -> bool:
+    """Block semantic matching when JD and CV name mutually-exclusive qualifiers or drop critical modifiers."""
+    if (expected_tokens & _REQUIRED_MODIFIER_TOKENS) and not ((expected_tokens & _REQUIRED_MODIFIER_TOKENS) <= observed_tokens):
+        return True
+    if "mobile" in expected_tokens and not (observed_tokens & _MOBILE_SURFACE_TOKENS):
+        return True
+    elif "ui" in expected_tokens and not (observed_tokens & _UI_SURFACE_TOKENS):
+        return True
+    if "test" in expected_tokens and not (observed_tokens & _TESTING_CONTEXT_TOKENS):
+        return True
+    for family in _EXCLUSIVE_QUALIFIER_FAMILIES:
+        exp_hits = {idx for idx, bucket in enumerate(family) if expected_tokens & bucket}
+        obs_hits = {idx for idx, bucket in enumerate(family) if observed_tokens & bucket}
+        if exp_hits and obs_hits and not (exp_hits & obs_hits):
+            return True
+    return False
 
 
 def _norm(value: Any) -> str:
     return " ".join(str(value or "").casefold().strip().split())
 
 
-def _tokens(value: Any) -> set[str]:
-    return {_TOKEN_ALIASES.get(token, token) for token in re.findall(r"[a-z0-9+#.]+", _norm(value))}
+def _boundary_pattern(keys: list[str]) -> re.Pattern[str] | None:
+    if not keys:
+        return None
+    ordered = sorted(keys, key=len, reverse=True)
+    body = "|".join(re.escape(key) for key in ordered)
+    return re.compile(rf"(?<![^\W_+#]|(?<=[a-z0-9])\.)(?:{body})(?![^\W_+#]|\.[a-z0-9])", re.UNICODE)
 
 
-_ALIAS_TABLE, _CAPABILITY_GROUPS = _load_matching_tables()
-_ALIAS_PATTERN = re.compile(
-    "|".join(
-        f"(?<![a-z0-9+#.]){re.escape(key)}(?![a-z0-9+#.])"
-        for key in sorted(_ALIAS_TABLE, key=len, reverse=True)
-    )
-) if _ALIAS_TABLE else None
-_MEMBER_GROUP: dict[str, set[str]] = {}
-for _group_name, _group_members in _CAPABILITY_GROUPS.items():
-    for _member in _group_members | {_group_name}:
-        _MEMBER_GROUP.setdefault(_member, set()).add(_group_name)
+_ALIAS_TABLE, _CAPABILITY_GROUPS, _RAW_DISTINCT_ENTITIES = _load_matching_tables()
+_ALIAS_PATTERN = _boundary_pattern(list(_ALIAS_TABLE))
 
 
 def _canonical_phrase(value: Any) -> str:
-    """Resolve phrase-level aliases/synonyms (for example 'SQL Server' to 'sql')."""
+    """Resolve phrase-level aliases/synonyms on Unicode word boundaries."""
     text = _norm(value)
     if not text or _ALIAS_PATTERN is None:
         return text
     return _norm(_ALIAS_PATTERN.sub(lambda match: _ALIAS_TABLE[match.group(0)], text))
+
+
+_DISTINCT_ENTITIES: set[str] = {_canonical_phrase(item) for item in _RAW_DISTINCT_ENTITIES if _canonical_phrase(item)}
+_ENTITY_PATTERN = _boundary_pattern(list(_DISTINCT_ENTITIES))
+_CANONICAL_CAPABILITY_GROUPS: dict[str, set[str]] = {}
+for _group_name, _members in _CAPABILITY_GROUPS.items():
+    _norm_members = {_canonical_phrase(member) for member in _members if _canonical_phrase(member)} | set(_members)
+    _CANONICAL_CAPABILITY_GROUPS[_group_name] = _norm_members
+    _CANONICAL_CAPABILITY_GROUPS[_canonical_phrase(_group_name)] = _norm_members
+
+
+def _token_list(value: Any) -> list[str]:
+    return [_TOKEN_ALIASES.get(token, token) for token in _TOKEN_RE.findall(_norm(value))]
+
+
+def _tokens(value: Any) -> set[str]:
+    return set(_token_list(value))
+
+
+def _significant_tokens(value: Any) -> set[str]:
+    return {token for token in _token_list(value) if token not in _STOPWORDS}
+
+
+def _extract_entities(canonical_text: str) -> set[str]:
+    if not canonical_text or _ENTITY_PATTERN is None:
+        return set()
+    return {match.group(0) for match in _ENTITY_PATTERN.finditer(canonical_text)}
+
+
+def _contains_token_sequence(needle: list[str], haystack: list[str]) -> bool:
+    if not needle or len(needle) > len(haystack):
+        return False
+    width = len(needle)
+    return any(haystack[idx : idx + width] == needle for idx in range(len(haystack) - width + 1))
 
 
 def _dicts(value: Any) -> list[dict[str, Any]]:
@@ -107,10 +241,16 @@ def _scoring_allowed(cv: dict[str, Any], path: str) -> bool:
 
 
 def _record(value: Any, path: str, source: dict[str, Any] | None = None) -> dict[str, Any] | None:
-    value = _norm(value)
-    if not value:
+    raw = str(value or "").strip()
+    normed = _norm(raw)
+    if not normed:
         return None
-    return {"value": value, "path": path, "evidence_ids": list((source or {}).get("evidence_ids") or [])}
+    return {
+        "value": normed,
+        "raw_value": raw,
+        "path": path,
+        "evidence_ids": list((source or {}).get("evidence_ids") or []),
+    }
 
 
 def _add(items: list[dict[str, Any]], value: Any, path: str, source: dict[str, Any] | None = None) -> None:
@@ -137,10 +277,14 @@ def _candidate_evidence(cv: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
         path = f"skills.technical_skills[{index}]"
         if _scoring_allowed(cv, path):
             _add(groups["skills"], item.get("canonical_name") or item.get("name"), path, item)
+            if item.get("name") and _norm(item.get("name")) != _norm(item.get("canonical_name")):
+                _add(groups["skills"], item.get("name"), path, item)
     for index, item in enumerate(_dicts(skills.get("tools"))):
         path = f"skills.tools[{index}]"
         if _scoring_allowed(cv, path):
             _add(groups["tools"], item.get("canonical_name") or item.get("name"), path, item)
+            if item.get("name") and _norm(item.get("name")) != _norm(item.get("canonical_name")):
+                _add(groups["tools"], item.get("name"), path, item)
     for index, job in enumerate(_dicts(cv.get("work_experience"))):
         path = f"work_experience[{index}]"
         if not _scoring_allowed(cv, path):
@@ -159,13 +303,18 @@ def _candidate_evidence(cv: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
                 "path": path,
                 "evidence_ids": list(job.get("evidence_ids") or []),
                 "context": " ".join(context),
+                "responsibilities": [str(item.get("text") or "") for item in _dicts(job.get("responsibilities")) if item.get("text")],
                 "source": "dated_work_record",
             })
     profile = cv.get("candidate_profile") if isinstance(cv.get("candidate_profile"), dict) else {}
     years = profile.get("total_years_experience") if isinstance(profile.get("total_years_experience"), dict) else {}
     if _scoring_allowed(cv, "candidate_profile.total_years_experience"):
         try:
-            groups["experience"].append({"value": float(years["value"]), "path": "candidate_profile.total_years_experience", "evidence_ids": list(years.get("evidence_ids") or [])})
+            groups["experience"].append({
+                "value": float(years["value"]),
+                "path": "candidate_profile.total_years_experience",
+                "evidence_ids": list(years.get("evidence_ids") or []),
+            })
         except (KeyError, TypeError, ValueError):
             pass
     for index, item in enumerate(_dicts(cv.get("education"))):
@@ -182,7 +331,11 @@ def _candidate_evidence(cv: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
         if "ielts" in test_name or "toeic" in test_name:
             language = _record("english", path, item)
             if language:
-                language.update({"test_type": "ielts" if "ielts" in test_name else "toeic", "score": item.get("score"), "cefr": None})
+                language.update({
+                    "test_type": "ielts" if "ielts" in test_name else "toeic",
+                    "score": item.get("score"),
+                    "cefr": None,
+                })
                 groups["languages"].append(language)
     for index, item in enumerate(_dicts(skills.get("languages"))):
         path = f"skills.languages[{index}]"
@@ -198,35 +351,127 @@ def _candidate_evidence(cv: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
     return groups
 
 
-def _matches(requirement: str, candidate: Any) -> bool:
-    """Tiered, deterministic near-identical matcher.
+def match_detail(
+    requirement: str,
+    candidate: Any,
+    *,
+    allow_semantic: bool = True,
+    semantic_matcher: SemanticMatcher | None = None,
+    semantic_threshold: float = DEFAULT_SEMANTIC_THRESHOLD,
+) -> tuple[bool, str | None, float | None]:
+    """Five-tier deterministic + guarded local-semantic matcher.
 
-    1. Capability group: requirement and candidate belong to one shared
-       capability family (for example 'issue tracking tool' matches 'Jira').
-    2. Canonical phrase: alias/synonym resolution (for example 'sql server'
-       becomes 'sql') and containment after that resolution.
-    3. Exact / substring containment on the normalised phrases.
-    4. Token-subset fallback (at least two tokens) for free-form phrases.
+    1. ``exact_or_alias``: exact or canonical synonym equality.
+    2. ``capability_group``: one-way parent-to-member subsumption (for example
+       JD 'Relational Database' or 'SQL' accepts CV 'PostgreSQL', never 'React' == 'Vue').
+    3. ``phrase_boundary``: candidate contains the requirement phrase on token
+       boundaries (never substring 'java' inside 'javascript' or reverse containment).
+    4. ``token_subset``: at least two significant requirement tokens all appear
+       in candidate text while respecting distinct-entity guards.
+    5. ``semantic``: frozen local multilingual Bi-Encoder similarity above
+       ``semantic_threshold``, guarded by ``distinct_entities`` so specific
+       named technologies never cross-match unrelated sibling products.
     """
     expected, observed = _norm(requirement), _norm(candidate)
     if not expected or not observed:
-        return False
-    expected_groups = _MEMBER_GROUP.get(expected)
-    if expected_groups:
-        observed_groups = _MEMBER_GROUP.get(observed)
-        if observed_groups is None:
-            observed_groups = _MEMBER_GROUP.get(_canonical_phrase(observed))
-        if observed_groups and expected_groups.intersection(observed_groups):
-            return True
-    canonical_expected, canonical_observed = _canonical_phrase(expected), _canonical_phrase(observed)
-    if canonical_expected == canonical_observed:
-        return True
-    if canonical_expected in canonical_observed or canonical_observed in canonical_expected:
-        return True
-    if expected == observed or expected in observed or observed in expected:
-        return True
-    wanted, found = _tokens(expected), _tokens(observed)
-    return len(wanted) >= 2 and wanted.issubset(found)
+        return False, None, None
+
+    canonical_expected = _canonical_phrase(expected)
+    canonical_observed = _canonical_phrase(observed)
+
+    if (canonical_expected, canonical_observed) in _COMPOUND_EXCLUSIONS:
+        return False, None, None
+
+    # Tier 1: Exact or phrase-alias equality
+    if expected == observed or canonical_expected == canonical_observed:
+        return True, "exact_or_alias", 1.0
+
+    # Tier 2: One-way capability group (JD parent group -> CV member)
+    group_members = _CANONICAL_CAPABILITY_GROUPS.get(expected) or _CANONICAL_CAPABILITY_GROUPS.get(canonical_expected)
+    if group_members:
+        if observed in group_members or canonical_observed in group_members:
+            return True, "capability_group", 1.0
+        obs_tokens = _token_list(canonical_observed)
+        for member in group_members:
+            member_tokens = _token_list(member)
+            if member_tokens and _contains_token_sequence(member_tokens, obs_tokens):
+                return True, "capability_group", 1.0
+
+    req_entities = _extract_entities(canonical_expected)
+    obs_entities = _extract_entities(canonical_observed)
+    entities_satisfied = req_entities.issubset(obs_entities)
+
+    # Tier 3: One-way token-boundary phrase containment (candidate contains requirement)
+    req_seq = _token_list(canonical_expected)
+    obs_seq = _token_list(canonical_observed)
+    if entities_satisfied and req_seq and _contains_token_sequence(req_seq, obs_seq):
+        return True, "phrase_boundary", 1.0
+
+    # Tier 4: Significant token-subset fallback (>= 2 meaningful tokens)
+    wanted = _significant_tokens(canonical_expected)
+    found = _significant_tokens(canonical_observed)
+    if entities_satisfied and len(wanted) >= 2 and wanted.issubset(found):
+        return True, "token_subset", 1.0
+
+    # Hard-Entity Guard before Tier 5 (semantic):
+    # - A bare named product/language/certification (e.g. 'React', 'PostgreSQL', 'ISTQB')
+    #   cannot be satisfied semantically if its canonical token is absent.
+    # - Any requirement naming a specific entity must see that entity in the candidate item.
+    # - A single bare distinct tool in CV (e.g. 'Postman') cannot fuzzy-match an unrelated skill
+    #   unless linked via capability_groups above.
+    if not allow_semantic or not entities_satisfied:
+        return False, None, None
+    if canonical_expected in _DISTINCT_ENTITIES:
+        return False, None, None
+    if not req_entities and canonical_observed in _DISTINCT_ENTITIES and len(obs_seq) <= 2:
+        return False, None, None
+    # Vague-hypernym guard: candidate strictly shorter/vaguer subset of requirement (e.g. 'Testing' vs 'Penetration testing')
+    if found and found < wanted:
+        return False, None, None
+    if _has_conflicting_qualifiers(wanted | _significant_tokens(expected), found | _significant_tokens(observed)):
+        return False, None, None
+
+    matcher = semantic_matcher if semantic_matcher is not None else get_default_semantic_matcher()
+    if not matcher.available:
+        return False, None, None
+
+    best_sim: float | None = None
+    obs_candidates = candidate_spans(observed)
+    if canonical_observed != observed:
+        for span in candidate_spans(canonical_observed):
+            if span not in obs_candidates:
+                obs_candidates.append(span)
+    exp_queries = [expected]
+    if canonical_expected != expected:
+        exp_queries.append(canonical_expected)
+
+    for q_txt in exp_queries:
+        for span in obs_candidates:
+            score = matcher.similarity(q_txt, span)
+            if score is not None and (best_sim is None or score > best_sim):
+                best_sim = score
+
+    if best_sim is not None and best_sim >= semantic_threshold:
+        return True, "semantic", round(float(best_sim), 4)
+    return False, None, None
+
+
+def _matches(
+    requirement: str,
+    candidate: Any,
+    *,
+    allow_semantic: bool = True,
+    semantic_matcher: SemanticMatcher | None = None,
+    semantic_threshold: float = DEFAULT_SEMANTIC_THRESHOLD,
+) -> bool:
+    matched, _, _ = match_detail(
+        requirement,
+        candidate,
+        allow_semantic=allow_semantic,
+        semantic_matcher=semantic_matcher,
+        semantic_threshold=semantic_threshold,
+    )
+    return matched
 
 
 def _label(requirement: dict[str, Any]) -> str:
@@ -236,8 +481,53 @@ def _label(requirement: dict[str, Any]) -> str:
     return f"{requirement.get('minimum_years')} years experience" if requirement.get("minimum_years") is not None else requirement["id"]
 
 
-def _generic_result(requirement: dict[str, Any], items: list[dict[str, Any]]) -> dict[str, Any]:
+def _matched_evidence_item(item: dict[str, Any], tier: str | None, similarity: float | None) -> dict[str, Any]:
+    out = {
+        "value": item["value"],
+        "path": item["path"],
+        "evidence_ids": list(item.get("evidence_ids") or []),
+        "match_tier": tier,
+    }
+    if similarity is not None and tier == "semantic":
+        out["similarity"] = similarity
+    return out
+
+
+def _needs_semantic_query(query: str) -> bool:
+    normed = _norm(query)
+    if not normed:
+        return False
+    canon = _canonical_phrase(normed)
+    return canon not in _DISTINCT_ENTITIES and canon not in _DEGREE_LEVELS
+
+
+def _education_allows_semantic(requirement: dict[str, Any], label: str) -> bool:
+    """Allow semantic matching only for education majors, never for degree tiers."""
+    if requirement.get("degree") and not requirement.get("major"):
+        return False
+    return _canonical_phrase(label) not in _DEGREE_LEVELS
+
+
+def _item_allows_semantic(criterion: str, item: dict[str, Any], base_allow: bool) -> bool:
+    if not base_allow:
+        return False
+    if criterion == "education" and str(item.get("path") or "").endswith(".degree"):
+        return False
+    return True
+
+
+def _generic_result(
+    requirement: dict[str, Any],
+    items: list[dict[str, Any]],
+    *,
+    semantic_matcher: SemanticMatcher | None = None,
+    semantic_threshold: float = DEFAULT_SEMANTIC_THRESHOLD,
+) -> dict[str, Any]:
+    criterion = requirement.get("criterion", "")
     label = _label(requirement)
+    allow_semantic = criterion in _SEMANTIC_CRITERIA and (
+        criterion != "education" or _education_allows_semantic(requirement, label)
+    )
     alternatives = requirement.get("alternatives") or []
     minimum_matches = requirement.get("minimum_matches")
     if alternatives:
@@ -245,11 +535,31 @@ def _generic_result(requirement: dict[str, Any], items: list[dict[str, Any]]) ->
         evidence: list[dict[str, Any]] = []
         seen_paths: set[str] = set()
         for alternative in alternatives:
-            matched = [item for item in items if _matches(alternative, item.get("value"))]
-            if not matched:
+            alt_str = str(alternative)
+            # Pass 1: fast deterministic tiers 1..4
+            matched_items: list[dict[str, Any]] = []
+            for item in items:
+                ok, tier, sim = match_detail(alt_str, item.get("value"), allow_semantic=False)
+                if ok:
+                    matched_items.append(_matched_evidence_item(item, tier, sim))
+            # Pass 2: local Bi-Encoder only when deterministic tiers found nothing
+            if not matched_items and allow_semantic and _needs_semantic_query(alt_str):
+                for item in items:
+                    if not _item_allows_semantic(criterion, item, allow_semantic):
+                        continue
+                    ok, tier, sim = match_detail(
+                        alt_str,
+                        item.get("value"),
+                        allow_semantic=True,
+                        semantic_matcher=semantic_matcher,
+                        semantic_threshold=semantic_threshold,
+                    )
+                    if ok:
+                        matched_items.append(_matched_evidence_item(item, tier, sim))
+            if not matched_items:
                 continue
-            matched_alternatives.append(str(alternative))
-            for item in matched:
+            matched_alternatives.append(alt_str)
+            for item in matched_items:
                 path = str(item.get("path") or "")
                 if path not in seen_paths:
                     evidence.append(item)
@@ -261,42 +571,195 @@ def _generic_result(requirement: dict[str, Any], items: list[dict[str, Any]]) ->
             f"{', '.join(matched_alternatives) if matched_alternatives else 'chưa có bằng chứng'}"
         )
         return {
-            "id": requirement["id"], "criterion": requirement["criterion"],
-            "priority": requirement["priority"], "requirement": label,
-            "status": status, "evidence": evidence, "gap": gap,
+            "id": requirement["id"],
+            "criterion": criterion,
+            "priority": requirement["priority"],
+            "requirement": label,
+            "status": status,
+            "evidence": evidence,
+            "gap": gap,
             "matched_alternatives": matched_alternatives,
             "minimum_matches": required,
         }
-    evidence = [item for item in items if _matches(label, item.get("value"))]
-    return {"id": requirement["id"], "criterion": requirement["criterion"], "priority": requirement["priority"], "requirement": label, "status": "matched" if evidence else "not_evidenced", "evidence": evidence, "gap": None if evidence else f"Không thấy bằng chứng cho: {label}"}
+
+    evidence = []
+    seen_key: set[tuple[str, str]] = set()
+    query_variants = [label]
+    if requirement.get("name") and _norm(requirement.get("name")) != _norm(label):
+        query_variants.append(str(requirement["name"]))
+
+    # Pass 1: fast deterministic tiers 1..4 across all items
+    for item in items:
+        for query in query_variants:
+            ok, tier, sim = match_detail(query, item.get("value"), allow_semantic=False)
+            if ok:
+                dedup_key = (str(item.get("path") or ""), str(item.get("value") or ""))
+                if dedup_key not in seen_key:
+                    evidence.append(_matched_evidence_item(item, tier, sim))
+                    seen_key.add(dedup_key)
+                break
+
+    # Pass 2: invoke Tier 5 semantic Bi-Encoder only when deterministic tiers did not match
+    semantic_items = [item for item in items if _item_allows_semantic(criterion, item, allow_semantic)]
+    if not evidence and semantic_items and any(_needs_semantic_query(q) for q in query_variants):
+        matcher = semantic_matcher if semantic_matcher is not None else get_default_semantic_matcher()
+        if matcher.available:
+            warm_texts: list[str] = []
+            for q in query_variants:
+                warm_texts.append(q)
+                canon_q = _canonical_phrase(q)
+                if canon_q != _norm(q):
+                    warm_texts.append(canon_q)
+            for item in semantic_items:
+                val = str(item.get("value") or "")
+                if val:
+                    warm_texts.extend(candidate_spans(val))
+            matcher.warm(warm_texts)
+
+        for item in semantic_items:
+            best_match: tuple[bool, str | None, float | None] = (False, None, None)
+            for query in query_variants:
+                if not _needs_semantic_query(query):
+                    continue
+                ok, tier, sim = match_detail(
+                    query,
+                    item.get("value"),
+                    allow_semantic=True,
+                    semantic_matcher=semantic_matcher,
+                    semantic_threshold=semantic_threshold,
+                )
+                if ok and (best_match[2] is None or (sim or 0.0) > best_match[2]):
+                    best_match = (True, tier, sim)
+            if best_match[0]:
+                dedup_key = (str(item.get("path") or ""), str(item.get("value") or ""))
+                if dedup_key not in seen_key:
+                    evidence.append(_matched_evidence_item(item, best_match[1], best_match[2]))
+                    seen_key.add(dedup_key)
+
+    return {
+        "id": requirement["id"],
+        "criterion": criterion,
+        "priority": requirement["priority"],
+        "requirement": label,
+        "status": "matched" if evidence else "not_evidenced",
+        "evidence": evidence,
+        "gap": None if evidence else f"Không thấy bằng chứng cho: {label}",
+    }
 
 
-def _scoped_experience_matches(requirement: dict[str, Any], item: dict[str, Any]) -> bool:
-    """Match a narrow experience requirement to one dated work record.
+def _strip_experience_boilerplate(value: str) -> str:
+    cleaned = _EXP_BOILERPLATE_RE.sub(" ", _norm(value))
+    cleaned = _EXP_BOILERPLATE_RE.sub(" ", _norm(cleaned))
+    return _norm(cleaned)
 
-    A JD can name multiple equivalent domain technologies (for example Python or
-    JavaScript). At least one domain term and one specialty term must appear in
-    the same work record. This deliberately avoids converting total QA years
-    into proof of a narrower coding specialty.
-    """
-    context = _tokens(item.get("context"))
-    domain = _tokens(requirement.get("domain")).difference(_DOMAIN_STOPWORDS)
-    specialty = _tokens(requirement.get("canonical_name") or requirement.get("name"))
-    if not context or not domain or not domain.intersection(context):
+
+def _scoped_experience_matches(
+    requirement: dict[str, Any],
+    item: dict[str, Any],
+    *,
+    semantic_matcher: SemanticMatcher | None = None,
+    semantic_threshold: float = DEFAULT_SEMANTIC_THRESHOLD,
+) -> bool:
+    """Match a narrow experience requirement to one dated work record."""
+    raw_context = str(item.get("context") or "")
+    canon_context = _canonical_phrase(raw_context)
+    context_tokens = _tokens(canon_context)
+    if not context_tokens:
         return False
-    testing_specialty = specialty.intersection(_TESTING_TERMS)
-    return bool(testing_specialty.intersection(context)) if testing_specialty else bool(specialty.intersection(context))
+
+    specialty_raw = str(requirement.get("name") or requirement.get("canonical_name") or "")
+    canonical_specialty_raw = str(requirement.get("canonical_name") or requirement.get("name") or "")
+    lines = [raw_context, *(str(line) for line in (item.get("responsibilities") or []) if line)]
+
+    # Handle explicit disjunctive experience requirements such as
+    # 'Experience in game testing or QA/QC' where alternatives[] was left empty:
+    # satisfying ANY stated option branch in the dated work record is sufficient,
+    # even if the parser set domain to only the first branch.
+    for candidate_spec in (specialty_raw, canonical_specialty_raw):
+        stripped = _strip_experience_boilerplate(candidate_spec)
+        branches = [b.strip() for b in _OR_SPLIT_RE.split(stripped) if b.strip()]
+        if len(branches) >= 2:
+            expanded_branches: list[str] = []
+            for branch in branches:
+                if "/" in branch and _canonical_phrase(branch) != "qa":
+                    expanded_branches.extend(part.strip() for part in branch.split("/") if part.strip())
+                else:
+                    expanded_branches.append(branch)
+            for branch in expanded_branches:
+                if any(
+                    _matches(
+                        branch,
+                        line,
+                        allow_semantic=True,
+                        semantic_matcher=semantic_matcher,
+                        semantic_threshold=semantic_threshold,
+                    )
+                    for line in lines
+                ):
+                    return True
+            return False
+
+    domain_raw = str(requirement.get("domain") or "")
+    cleaned_domain = _strip_experience_boilerplate(domain_raw)
+    domain_tokens = _tokens(_canonical_phrase(cleaned_domain)).difference(_DOMAIN_STOPWORDS)
+    cleaned_specialty = _strip_experience_boilerplate(canonical_specialty_raw)
+    specialty_tokens = _tokens(_canonical_phrase(cleaned_specialty)).difference(_STOPWORDS)
+
+    if domain_tokens and not domain_tokens.intersection(context_tokens):
+        # Also check capability-group expansion on domain (e.g. domain='QA/QC' -> group 'qa')
+        canon_dom = _canonical_phrase(cleaned_domain)
+        if not (canon_dom in _CANONICAL_CAPABILITY_GROUPS and any(_matches(canon_dom, ln, allow_semantic=False) for ln in lines)):
+            return False
+    testing_specialty = specialty_tokens.intersection(_TESTING_TERMS)
+    if testing_specialty:
+        if testing_specialty.intersection(context_tokens):
+            return True
+    elif specialty_tokens and specialty_tokens.intersection(context_tokens):
+        return True
+
+    if cleaned_specialty:
+        for line in lines:
+            if _matches(
+                cleaned_specialty,
+                line,
+                allow_semantic=True,
+                semantic_matcher=semantic_matcher,
+                semantic_threshold=semantic_threshold,
+            ):
+                return True
+    return False
 
 
-def _experience_result(requirement: dict[str, Any], items: list[dict[str, Any]]) -> dict[str, Any]:
+def _experience_result(
+    requirement: dict[str, Any],
+    items: list[dict[str, Any]],
+    *,
+    semantic_matcher: SemanticMatcher | None = None,
+    semantic_threshold: float = DEFAULT_SEMANTIC_THRESHOLD,
+) -> dict[str, Any]:
     alternatives = requirement.get("alternatives") or []
     if alternatives:
-        return _experience_choice_result(requirement, items)
+        return _experience_choice_result(
+            requirement,
+            items,
+            semantic_matcher=semantic_matcher,
+            semantic_threshold=semantic_threshold,
+        )
     minimum = requirement.get("minimum_years")
     scoped = requirement.get("experience_scope") == "evidence_scoped"
     values = [item for item in items if isinstance(item.get("value"), (int, float))]
     if scoped:
-        values = [item for item in values if item.get("source") == "dated_work_record" and _scoped_experience_matches(requirement, item)]
+        values = [
+            item
+            for item in values
+            if item.get("source") == "dated_work_record"
+            and _scoped_experience_matches(
+                requirement,
+                item,
+                semantic_matcher=semantic_matcher,
+                semantic_threshold=semantic_threshold,
+            )
+        ]
     label = _label(requirement)
     if not values:
         status, gap = "not_evidenced", f"Không thấy bằng chứng cho: {label}"
@@ -304,10 +767,30 @@ def _experience_result(requirement: dict[str, Any], items: list[dict[str, Any]])
         observed = round(sum(float(item["value"]) for item in values), 2) if scoped else max(float(item["value"]) for item in values)
         status = "matched" if minimum is None or observed >= float(minimum) else "not_matched"
         gap = None if status == "matched" else f"Có {observed:g} năm bằng chứng phù hợp, thấp hơn yêu cầu {float(minimum):g} năm"
-    return {"id": requirement["id"], "criterion": "experience", "priority": requirement["priority"], "requirement": label, "status": status, "evidence": values, "gap": gap}
+    clean_evidence = [
+        {"value": item["value"], "path": item["path"], "evidence_ids": list(item.get("evidence_ids") or [])}
+        if "responsibilities" in item
+        else item
+        for item in values
+    ]
+    return {
+        "id": requirement["id"],
+        "criterion": "experience",
+        "priority": requirement["priority"],
+        "requirement": label,
+        "status": status,
+        "evidence": clean_evidence,
+        "gap": gap,
+    }
 
 
-def _experience_choice_result(requirement: dict[str, Any], items: list[dict[str, Any]]) -> dict[str, Any]:
+def _experience_choice_result(
+    requirement: dict[str, Any],
+    items: list[dict[str, Any]],
+    *,
+    semantic_matcher: SemanticMatcher | None = None,
+    semantic_threshold: float = DEFAULT_SEMANTIC_THRESHOLD,
+) -> dict[str, Any]:
     """Score ``N years in A or B`` using dated records for each named option."""
     minimum = float(requirement.get("minimum_years") or 0)
     alternatives = [str(value) for value in requirement.get("alternatives") or []]
@@ -316,10 +799,23 @@ def _experience_choice_result(requirement: dict[str, Any], items: list[dict[str,
     evidence: list[dict[str, Any]] = []
     seen_paths: set[str] = set()
     for alternative in alternatives:
-        matching = [
-            item for item in items
-            if item.get("source") == "dated_work_record" and _matches(alternative, item.get("context"))
-        ]
+        matching = []
+        for item in items:
+            if item.get("source") != "dated_work_record":
+                continue
+            lines = [item.get("context", ""), *(item.get("responsibilities") or [])]
+            if any(
+                _matches(
+                    alternative,
+                    line,
+                    allow_semantic=True,
+                    semantic_matcher=semantic_matcher,
+                    semantic_threshold=semantic_threshold,
+                )
+                for line in lines
+                if line
+            ):
+                matching.append(item)
         observed = round(sum(float(item["value"]) for item in matching), 2)
         if observed < minimum:
             continue
@@ -327,7 +823,11 @@ def _experience_choice_result(requirement: dict[str, Any], items: list[dict[str,
         for item in matching:
             path = str(item.get("path") or "")
             if path not in seen_paths:
-                evidence.append(item)
+                evidence.append({
+                    "value": item["value"],
+                    "path": path,
+                    "evidence_ids": list(item.get("evidence_ids") or []),
+                })
                 seen_paths.add(path)
     status = "matched" if len(matched_alternatives) >= required else "not_matched"
     gap = None if status == "matched" else (
@@ -335,9 +835,15 @@ def _experience_choice_result(requirement: dict[str, Any], items: list[dict[str,
         f"{', '.join(matched_alternatives) if matched_alternatives else 'chưa có bằng chứng'}"
     )
     return {
-        "id": requirement["id"], "criterion": "experience", "priority": requirement["priority"],
-        "requirement": _label(requirement), "status": status, "evidence": evidence, "gap": gap,
-        "matched_alternatives": matched_alternatives, "minimum_matches": required,
+        "id": requirement["id"],
+        "criterion": "experience",
+        "priority": requirement["priority"],
+        "requirement": _label(requirement),
+        "status": status,
+        "evidence": evidence,
+        "gap": gap,
+        "matched_alternatives": matched_alternatives,
+        "minimum_matches": required,
     }
 
 
@@ -351,7 +857,7 @@ def _language_cefr(item: dict[str, Any]) -> str | None:
 
 def _language_result(requirement: dict[str, Any], items: list[dict[str, Any]]) -> dict[str, Any]:
     label = requirement.get("language") or _label(requirement)
-    evidence = [item for item in items if _matches(label, item.get("value"))]
+    evidence = [item for item in items if _matches(label, item.get("value"), allow_semantic=False)]
     min_score, score_type, min_cefr = requirement.get("minimum_score"), _norm(requirement.get("score_type")), _norm(requirement.get("minimum_cefr"))
     if not evidence:
         status, gap = "not_evidenced", f"Không thấy bằng chứng cho: {label}"
@@ -377,13 +883,29 @@ def _language_result(requirement: dict[str, Any], items: list[dict[str, Any]]) -
     return {"id": requirement["id"], "criterion": "languages", "priority": requirement["priority"], "requirement": label, "status": status, "evidence": evidence, "gap": gap}
 
 
-def _evaluate(requirement: dict[str, Any], candidates: dict[str, list[dict[str, Any]]]) -> dict[str, Any]:
+def _evaluate(
+    requirement: dict[str, Any],
+    candidates: dict[str, list[dict[str, Any]]],
+    *,
+    semantic_matcher: SemanticMatcher | None = None,
+    semantic_threshold: float = DEFAULT_SEMANTIC_THRESHOLD,
+) -> dict[str, Any]:
     criterion = requirement["criterion"]
     if criterion == "experience":
-        return _experience_result(requirement, candidates.get("experience", []))
+        return _experience_result(
+            requirement,
+            candidates.get("experience", []),
+            semantic_matcher=semantic_matcher,
+            semantic_threshold=semantic_threshold,
+        )
     if criterion == "languages":
         return _language_result(requirement, candidates.get("languages", []))
-    return _generic_result(requirement, candidates.get(criterion, []))
+    return _generic_result(
+        requirement,
+        candidates.get(criterion, []),
+        semantic_matcher=semantic_matcher,
+        semantic_threshold=semantic_threshold,
+    )
 
 
 def _criteria(results: list[dict[str, Any]], policy: dict[str, Any]) -> dict[str, dict[str, Any]]:
@@ -391,15 +913,19 @@ def _criteria(results: list[dict[str, Any]], policy: dict[str, Any]) -> dict[str
     for criterion in CRITERIA:
         related = [item for item in results if item["criterion"] == criterion]
         if not related:
-            output[criterion] = {"score": None, "status": "not_specified", "required": {"matched": [], "missing": []}, "preferred": {"matched": [], "missing": []}, "evidence": [], "missing": []}
+            output[criterion] = {
+                "score": None,
+                "status": "not_specified",
+                "required": {"matched": [], "missing": []},
+                "preferred": {"matched": [], "missing": []},
+                "evidence": [],
+                "missing": [],
+            }
             continue
         required_items = [item for item in related if item["priority"] == "required"]
         preferred_items = [item for item in related if item["priority"] == "preferred"]
         required_score = sum(item["status"] == "matched" for item in required_items) / len(required_items) if required_items else None
         preferred_score = sum(item["status"] == "matched" for item in preferred_items) / len(preferred_items) if preferred_items else None
-        # A criterion that contains both tiers reserves 70% for mandatory
-        # requirements and 30% for preferred requirements. With only one tier,
-        # that tier receives the full criterion weight.
         if required_score is not None and preferred_score is not None:
             criterion_score = required_score * 70 + preferred_score * 30
         elif required_score is not None:
@@ -407,9 +933,16 @@ def _criteria(results: list[dict[str, Any]], policy: dict[str, Any]) -> dict[str
         else:
             criterion_score = preferred_score * 100
         output[criterion] = {
-            "score": round(criterion_score, 2), "status": "scored",
-            "required": {"matched": [item["requirement"] for item in related if item["priority"] == "required" and item["status"] == "matched"], "missing": [item["requirement"] for item in related if item["priority"] == "required" and item["status"] != "matched"]},
-            "preferred": {"matched": [item["requirement"] for item in related if item["priority"] == "preferred" and item["status"] == "matched"], "missing": [item["requirement"] for item in related if item["priority"] == "preferred" and item["status"] != "matched"]},
+            "score": round(criterion_score, 2),
+            "status": "scored",
+            "required": {
+                "matched": [item["requirement"] for item in related if item["priority"] == "required" and item["status"] == "matched"],
+                "missing": [item["requirement"] for item in related if item["priority"] == "required" and item["status"] != "matched"],
+            },
+            "preferred": {
+                "matched": [item["requirement"] for item in related if item["priority"] == "preferred" and item["status"] == "matched"],
+                "missing": [item["requirement"] for item in related if item["priority"] == "preferred" and item["status"] != "matched"],
+            },
             "evidence": [evidence for item in related if item["status"] == "matched" for evidence in item["evidence"]],
             "missing": [item["requirement"] for item in related if item["status"] != "matched"],
         }
@@ -434,7 +967,12 @@ def _estimate_level(cv: dict[str, Any]) -> dict[str, Any]:
         years = None
     projects = _dicts(cv.get("projects"))
     today = date.today()
-    leaders = [float(item["team_size"]) for item in projects if isinstance(item.get("team_size"), (int, float)) and any(token in _norm(item.get("role")) for token in _LEADERSHIP)]
+    leaders = [
+        float(item["team_size"])
+        for item in projects
+        if isinstance(item.get("team_size"), (int, float))
+        and any(token in _norm(item.get("role")) for token in _LEADERSHIP)
+    ]
     medium = managed = cross = 0
     for item in projects:
         start, end = _month(item.get("start_date")), _month(item.get("end_date"))
@@ -452,9 +990,16 @@ def _estimate_level(cv: dict[str, Any]) -> dict[str, Any]:
     for level in levels:
         criteria = level.get("cv_scorable_criteria", {})
         checks = []
+
         def check(name: str, threshold: Any, observed: Any) -> None:
             if threshold is not None:
-                checks.append({"criterion": name, "threshold": threshold, "observed": observed, "status": "not_evidenced" if observed is None else ("matched" if observed >= threshold else "not_matched")})
+                checks.append({
+                    "criterion": name,
+                    "threshold": threshold,
+                    "observed": observed,
+                    "status": "not_evidenced" if observed is None else ("matched" if observed >= threshold else "not_matched"),
+                })
+
         check("experience", criteria.get("derived_years"), years)
         check("leadership_team_size", criteria.get("min_team_size"), max(leaders) if leaders else None)
         check("medium_term_projects", criteria.get("minimum_medium_term_project_evidence"), medium if medium else None)
@@ -468,21 +1013,79 @@ def _estimate_level(cv: dict[str, Any]) -> dict[str, Any]:
     if not assessed:
         return {"status": "not_determined", "level": None, "confidence": 0.0, "evidence": [], "not_evidenced": [], "criteria": []}
     level, checks, matched, missing = max(assessed, key=lambda item: item[0].get("rank_order", -1))
-    return {"status": "advisory", "level": level.get("title"), "level_id": level.get("level_id"), "confidence": round(len(matched) / (len(matched) + len(missing)), 2), "evidence": matched, "not_evidenced": missing, "criteria": checks}
+    return {
+        "status": "advisory",
+        "level": level.get("title"),
+        "level_id": level.get("level_id"),
+        "confidence": round(len(matched) / (len(matched) + len(missing)), 2),
+        "evidence": matched,
+        "not_evidenced": missing,
+        "criteria": checks,
+    }
 
 
-def score_cv(cv: dict[str, Any], jd: dict[str, Any]) -> dict[str, Any]:
+def _warm_semantic_cache(
+    valid_requirements: list[dict[str, Any]],
+    candidates: dict[str, list[dict[str, Any]]],
+    matcher: SemanticMatcher,
+) -> None:
+    if not matcher.available:
+        return
+    phrases: list[str] = []
+    for req in valid_requirements:
+        if req.get("criterion") in _SEMANTIC_CRITERIA or req.get("criterion") == "experience":
+            phrases.append(_label(req))
+            if req.get("name"):
+                phrases.append(str(req["name"]))
+            for alt in req.get("alternatives") or []:
+                phrases.append(str(alt))
+    for criterion in _SEMANTIC_CRITERIA:
+        for item in candidates.get(criterion, []):
+            if isinstance(item.get("value"), str):
+                phrases.extend(candidate_spans(item["value"]))
+    for item in candidates.get("experience", []):
+        for line in item.get("responsibilities") or []:
+            phrases.extend(candidate_spans(str(line)))
+    matcher.warm(phrases)
+
+
+def score_cv(
+    cv: dict[str, Any],
+    jd: dict[str, Any],
+    *,
+    semantic_matcher: SemanticMatcher | None = None,
+) -> dict[str, Any]:
     errors = validate_cv_payload(cv)
     if errors:
         raise ValueError("CV_CONTRACT_INVALID: " + "; ".join(errors))
+    raw_policy = jd.get("scoring_policy") if isinstance(jd, dict) and isinstance(jd.get("scoring_policy"), dict) else {}
     jd = validate_jd(jd)
+    validated_policy = jd.get("scoring_policy") if isinstance(jd.get("scoring_policy"), dict) else {}
+    policy = {**validated_policy, **raw_policy}
+    semantic_enabled = policy.get("semantic_matching", True) is not False
+    threshold = float(policy.get("semantic_threshold", DEFAULT_SEMANTIC_THRESHOLD))
+    matcher = (
+        NullSemanticMatcher()
+        if not semantic_enabled
+        else (semantic_matcher if semantic_matcher is not None else get_default_semantic_matcher())
+    )
+
     candidates = _candidate_evidence(cv)
     valid_requirements = [
         item for item in jd["requirements"]
         if item.get("criterion") in CRITERIA and item.get("criterion") != "projects"
     ]
-    results = [_evaluate(item, candidates) for item in valid_requirements]
-    criteria = _criteria(results, jd["scoring_policy"])
+
+    results = [
+        _evaluate(
+            item,
+            candidates,
+            semantic_matcher=matcher,
+            semantic_threshold=threshold,
+        )
+        for item in valid_requirements
+    ]
+    criteria = _criteria(results, policy)
     active = [key for key in CRITERIA if criteria[key]["score"] is not None]
     active_weight = sum(jd["weights"].get(key, 0.0) for key in active)
     effective = {key: round(jd["weights"].get(key, 0.0) / active_weight, 6) if key in active and active_weight else 0.0 for key in CRITERIA}
@@ -517,7 +1120,16 @@ def score_cv(cv: dict[str, Any], jd: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def score_directory(cv_dir: Path, jd: dict[str, Any] | Path) -> list[dict[str, Any]]:
+def score_directory(
+    cv_dir: Path,
+    jd: dict[str, Any] | Path,
+    *,
+    semantic_matcher: SemanticMatcher | None = None,
+) -> list[dict[str, Any]]:
     normalized_jd = validate_jd(json.loads(jd.read_text(encoding="utf-8"))) if isinstance(jd, Path) else validate_jd(jd)
-    results = [score_cv(json.loads(path.read_text(encoding="utf-8")), normalized_jd) for path in sorted(cv_dir.glob("*.json")) if path.name != "manifest.json"]
+    results = [
+        score_cv(json.loads(path.read_text(encoding="utf-8")), normalized_jd, semantic_matcher=semantic_matcher)
+        for path in sorted(cv_dir.glob("*.json"))
+        if path.name != "manifest.json"
+    ]
     return sorted(results, key=lambda item: (-(item["score"] if item["score"] is not None else -1), str(item.get("document_id") or "")))

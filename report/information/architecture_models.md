@@ -1,177 +1,61 @@
 # Mô hình kiến trúc hệ thống
 
-Tài liệu này là nguồn sơ đồ chỉnh sửa được bằng Mermaid cho báo cáo khóa luận về hệ thống hỗ trợ tuyển dụng công bằng bằng phương pháp ẩn danh và so khớp CV-JD. Các sơ đồ phản ánh luồng đang được UI và các module xử lý sử dụng.
+Tài liệu giải thích các mô hình dùng trong báo cáo. Hình chỉnh sửa được trong report/diagrams là nguồn sơ đồ thống nhất; không duy trì bản tuần tự song song có nội dung khác nhau.
 
-## 1. Kiến trúc tổng thể
+## 1 Kiến trúc và ranh giới dữ liệu
 
-```mermaid
-flowchart TD
-    Candidate[Ứng viên] --> CandidateUI[Candidate UI]
-    Recruiter[Nhà tuyển dụng] --> RecruiterUI[Recruiter UI]
-    CandidateUI --> App[FastAPI application]
-    RecruiterUI --> App
-    App --> Session[Phiên đăng nhập và phân quyền]
-    App --> Worker[Pipeline worker]
-    App --> Database[(SQLite hoặc PostgreSQL)]
-    App --> Storage[Lưu trữ file local hoặc S3]
-    Worker --> Anonymize[Ẩn danh CV cục bộ]
-    Anonymize --> AnonymizedCV[PDF đã ẩn danh]
-    AnonymizedCV --> Coordinate[Trích xuất text và evidence theo tọa độ]
-    Coordinate --> Gemini[Gemini: enrich text đã ẩn danh]
-    Gemini --> Validate[Validate JSON theo schema]
-    Validate --> Score[Chấm điểm deterministic theo JD version]
-    Score --> Database
-    AnonymizedCV --> Storage
-```
+Ứng viên xem vị trí tuyển dụng, nộp CV và theo dõi kết quả cá nhân. Nhà tuyển dụng quản lý tin, xem kết quả ẩn danh và mở liên hệ có kiểm toán. Ứng dụng quản lý phiên, quyền sở hữu, trạng thái và lưu trữ. Worker xử lý tác vụ nền trong ứng dụng; không có hàng đợi chuyên dụng được mô tả như thành phần đã triển khai.
 
-## 2. Sequence nộp và xử lý CV
+Khử nhận dạng chạy cục bộ. Trích xuất đọc PDF đã che, tạo bằng chứng tọa độ và gửi nội dung được phép đến Gemini khi có đồng ý xử lý. JSON hợp lệ được so với JD theo phiên bản. Chấm điểm kết hợp quy tắc và mô hình ngữ nghĩa cục bộ tùy chọn; không giao quyết định điểm cho dịch vụ LLM.
 
-```mermaid
-sequenceDiagram
-    autonumber
-    actor C as Ứng viên
-    participant App as FastAPI application
-    participant DB as Database
-    participant W as Pipeline worker
-    participant A as Anonymizer cục bộ
-    participant E as Extraction pipeline
-    participant G as Gemini API
-    participant S as Scoring
+## 2 Danh mục hình
 
-    C->>App: Nộp CV PDF/DOCX và thông tin liên hệ
-    App->>App: Kiểm tra định dạng, dung lượng, consent và SHA-256
-    App->>App: Mã hóa contact bằng Fernet
-    App->>DB: Lưu submission trạng thái RECEIVED
-    App-->>C: Xác nhận tiếp nhận
-    App->>W: Khởi chạy xử lý nền
-    W->>DB: Cập nhật ANONYMIZING
-    W->>A: Che PII từ CV gốc
-    A-->>W: PDF đã ẩn danh
-    W->>DB: Cập nhật ANONYMIZED và EXTRACTING
-    W->>E: Đọc text đã ẩn danh và evidence theo tọa độ
-    E->>G: Gửi text đã ẩn danh cùng evidence
-    G-->>E: Kết quả enrich
-    E->>E: Validate JSON theo schema
-    E-->>W: CV JSON chuẩn hóa
-    W->>DB: Cập nhật EXTRACTED và SCORING
-    W->>S: Chấm CV JSON theo JD version
-    S-->>W: Score, evidence và gaps
-    W->>DB: Lưu score_json và trạng thái DONE
-```
+| Hình | Nội dung                                                      |
+| ----- | -------------------------------------------------------------- |
+| 3.1.1 | Kiến trúc tổng thể                                         |
+|       |                                                                |
+| 3.3.1 | Pipeline khử nhận dạng                                      |
+| 3.3.2 | Trích xuất CV và chuẩn hóa JD                             |
+| 3.3.3 | So khớp CV–JD và tổng hợp điểm                          |
+| 3.5.1 | 12 use case của hai vai trò                                  |
+| 3.6.1 | Các trang UC-01, UC-09, UC-10 và UC-11 về xác thực        |
+| 3.6.2 | UC-02 quản lý tin tuyển dụng                               |
+| 3.6.3 | Các trang UC-03 nộp CV và UC-08 tra cứu kết quả          |
+| 3.6.4 | UC-04 xử lý lại và INT-01 thuộc UC-03 về xử lý nền    |
+| 3.6.5 | Các trang UC-05 đánh giá và UC-12 điều chỉnh kết quả |
+| 3.6.6 | UC-06 mở liên hệ                                            |
+| 3.6.7 | Vòng đời trạng thái hồ sơ                               |
+| 3.7.1 | Mười bảng và quan hệ tham chiếu logic                    |
 
-## 3. Vòng đời trạng thái submission
+## 3 Danh mục use case
 
-```mermaid
-stateDiagram-v2
-    [*] --> RECEIVED
-    RECEIVED --> ANONYMIZING
-    ANONYMIZING --> ANONYMIZED
-    ANONYMIZING --> ANONYMIZATION_FAILED
-    ANONYMIZED --> EXTRACTING
-    EXTRACTING --> EXTRACTED
-    EXTRACTING --> EXTRACT_FAILED
-    EXTRACTED --> SCORING
-    SCORING --> DONE
-    SCORING --> SCORING_FAILED
-    ANONYMIZATION_FAILED --> ANONYMIZING: thử lại
-    EXTRACT_FAILED --> EXTRACTING: thử lại
-    SCORING_FAILED --> SCORING: thử lại
-    ANONYMIZATION_FAILED --> REVIEW_REQUIRED: hết lượt thử lại
-    EXTRACT_FAILED --> REVIEW_REQUIRED: hết lượt thử lại
-    SCORING_FAILED --> REVIEW_REQUIRED: hết lượt thử lại
-```
+| Mã   | Tên use case                       | Vai trò          |
+| ----- | ----------------------------------- | ----------------- |
+| UC-01 | Đăng nhập                        | Nhà tuyển dụng |
+| UC-02 | Quản lý tin tuyển dụng          | Nhà tuyển dụng |
+| UC-03 | Nộp CV                             | Ứng viên        |
+| UC-04 | Yêu cầu xử lý lại hồ sơ      | Nhà tuyển dụng |
+| UC-05 | Đánh giá hồ sơ ẩn danh        | Nhà tuyển dụng |
+| UC-06 | Mở thông tin liên hệ            | Nhà tuyển dụng |
+| UC-07 | Xem tin tuyển dụng                | Ứng viên        |
+| UC-08 | Tra cứu kết quả cá nhân        | Ứng viên        |
+| UC-09 | Đăng ký tài khoản              | Nhà tuyển dụng |
+| UC-10 | Đổi mật khẩu                    | Nhà tuyển dụng |
+| UC-11 | Đặt lại mật khẩu               | Nhà tuyển dụng |
+| UC-12 | Điều chỉnh kết quả đánh giá | Nhà tuyển dụng |
 
-## 4. Mô hình dữ liệu
+Mỗi mã UC có một bảng trong mục 3.6. Lưu database, ghi nhật ký và thực hiện thuật toán là bước nội bộ; không phải tác nhân ngoài hệ thống. INT-01 mô tả xử lý nền sau khi UC-03 tiếp nhận hồ sơ.
 
-```mermaid
-erDiagram
-    RECRUITERS ||--o{ SESSIONS : has
-    RECRUITERS ||--o{ JOBS : owns
-    JOBS ||--o{ JD_VERSIONS : versions
-    JOBS ||--o{ SUBMISSIONS : receives
-    JD_VERSIONS ||--o{ SUBMISSIONS : scores_against
-    SUBMISSIONS ||--o{ FIELD_REVIEWS : has
-    SUBMISSIONS ||--o{ CONTACT_REVEAL_AUDITS : records
+## 4 Các quy tắc đọc mô hình
 
-    RECRUITERS {
-        string id PK
-        string username
-        string password_hash
-    }
-    SESSIONS {
-        string id PK
-        string recruiter_id FK
-        datetime created_at
-        datetime expires_at
-        string ip
-    }
-    JOBS {
-        string id PK
-        string recruiter_id FK
-        string status
-        json jd_input
-        integer jd_version
-        boolean jd_confirmed
-    }
-    JD_VERSIONS {
-        string id PK
-        string job_id FK
-        integer version
-        json normalized_json
-        json source_json
-    }
-    SUBMISSIONS {
-        string id PK
-        string job_id FK
-        string jd_version_id FK
-        string status
-        string file_sha256
-        string anonymized_path
-        string extracted_path
-        json extracted_json
-        json score_json
-        string contact_json
-    }
-    FIELD_REVIEWS {
-        string id PK
-        string submission_id FK
-        string field
-        float effective_confidence
-        string review_status
-    }
-    CONTACT_REVEAL_AUDITS {
-        string id PK
-        string submission_id FK
-        string recruiter_id FK
-        string reason
-        datetime revealed_at
-    }
-```
+- Tạo mới cho phép mở ngay khi JD hợp lệ hoặc lưu bản nháp. Bản nháp cần xác nhận trước khi mở.
+- REVIEW_REQUIRED của hồ sơ hiện được đặt khi hết lượt thử lại. Không đồng nhất với kết quả hậu kiểm cần xem xét của anonymizer.
+- Điều chỉnh trọng số và độ tin cậy sử dụng điểm đã lưu tại ứng dụng; không chạy lại toàn bộ thuật toán so khớp.
+- Mở liên hệ cần quyền sở hữu và consent. Code chưa bắt buộc trạng thái sơ tuyển hoặc lý do khác rỗng; SRS FR-10 còn nêu yêu cầu sau shortlist nên đây là chênh lệch giữa yêu cầu và hiện trạng.
+- Nhật ký mở liên hệ có thể bị xóa cùng hồ sơ; không phải dữ liệu bất biến hoặc vĩnh viễn.
+- Thời gian và JSON lưu trong TEXT; cờ dùng INTEGER. REF trong ERD là tham chiếu logic, chưa được khai báo bằng FOREIGN KEY.
+- Mô hình ngữ nghĩa chạy cục bộ khi phụ thuộc và trọng số mô hình đã sẵn sàng. Khi không khả dụng, dùng các tầng xác định còn lại.
 
-## 5. Ranh giới bảo mật dữ liệu
+## 5 Định dạng và xuất hình
 
-```mermaid
-flowchart LR
-    Raw[CV gốc và contact] --> App[FastAPI application]
-    App --> Contact[contact_json mã hóa Fernet]
-    App --> Local[Anonymizer cục bộ]
-    Local --> Anonymized[PDF đã ẩn danh]
-    Anonymized --> Evidence[Text đã ẩn danh và evidence theo tọa độ]
-    Evidence --> Gemini[Gemini API khi có consent]
-    Gemini --> Contract[JSON đã validate]
-    Contract --> Scoring[Deterministic scoring]
-    Recruiter[Recruiter đã xác thực] --> Reveal[Mở contact có lý do]
-    Reveal --> Contact
-    Reveal --> Audit[contact_reveal_audits và audit_events]
-```
-
-## 6. Công nghệ và kỹ thuật áp dụng
-
-| Thành phần | Kỹ thuật hiện dùng | Vai trò |
-|---|---|---|
-| Ẩn danh CV | PyMuPDF, rule-based detector, OCR Tesseract khi cần, python-docx | Phát hiện và che PII trên PDF; hỗ trợ đầu vào DOCX. |
-| Trích xuất | PyMuPDF, rule theo tọa độ, Gemini enrichment, schema validation | Tạo JSON chuẩn hóa từ CV đã ẩn danh. |
-| Scoring | Deterministic weighted multi-criteria scoring | So khớp sáu nhóm tiêu chí và tạo evidence, gaps, estimated level. |
-| Bảo mật | Fernet, SHA-256, consent, audit log | Mã hóa contact, phát hiện file trùng và kiểm toán thao tác nhạy cảm. |
-| Lưu trữ | SQLite local, PostgreSQL và S3 khi cấu hình deploy | Lưu dữ liệu nghiệp vụ và artifact runtime. |
-| UI | FastAPI, Jinja2, i18n Việt-Anh | Cổng ứng viên và recruiter local. |
+Các file drawio giữ khả năng chỉnh sửa. File tuần tự có thể gồm nhiều trang; chọn đúng trang có mã UC trước khi xuất. Dùng ảnh vector khi chèn vào Word và đánh số bằng caption. Đặc tả và mô tả dữ liệu có bản Markdown cùng nội dung với Word.

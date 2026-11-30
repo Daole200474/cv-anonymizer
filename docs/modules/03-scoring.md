@@ -9,11 +9,12 @@
 
 | Tệp / Thư mục | Vai trò trong module |
 | --- | --- |
-| [`src/scoring/rubric.py`](../../src/scoring/rubric.py) | Lõi chấm điểm tất định (deterministic): so khớp 6 tiêu chí, tính `axis_scores`, `overall_fit_percent`, trích dẫn bằng chứng và ước lượng cấp bậc tham khảo |
+| [`src/scoring/rubric.py`](../../src/scoring/rubric.py) | Lõi chấm điểm tất định (deterministic): so khớp 5 tầng cho 6 tiêu chí, tính `axis_scores`, `overall_fit_percent`, trích dẫn bằng chứng (`match_tier`, `similarity`) và ước lượng cấp bậc tham khảo |
+| [`src/scoring/semantic.py`](../../src/scoring/semantic.py) | Bộ nhúng câu đa ngôn ngữ cục bộ (ONNX Bi-Encoder `paraphrase-multilingual-MiniLM-L12-v2` qua `fastembed`) kèm bộ nhớ đệm vector và cơ chế hạ cấp an toàn khi chạy môi trường tối giản |
 | [`src/scoring/jd.py`](../../src/scoring/jd.py) | Cầu nối gọi `validate_jd`, `active_criteria`, `equal_active_weights` và bộ chuẩn hóa JD từ `src/extract/` |
 | [`src/scoring/report.py`](../../src/scoring/report.py) | Định dạng kết quả chấm điểm thành báo cáo văn bản/JSON dễ đọc |
 | [`src/scoring/cli.py`](../../src/scoring/cli.py) | Giao diện dòng lệnh ([CLI](../architecture/04-data-dictionary.md)) chạy chấm điểm độc lập cho một cặp CV–JD |
-| [`data/rubrics/matching-aliases.json`](../../data/rubrics/matching-aliases.json) | Bảng từ đồng nghĩa (`aliases`, ví dụ `SQL Server` sang `sql`) và nhóm năng lực (`capability_groups`) dùng khi so khớp |
+| [`data/rubrics/matching-aliases.json`](../../data/rubrics/matching-aliases.json) | Bảng từ đồng nghĩa song ngữ Việt - Anh (`aliases`), nhóm năng lực một chiều (`capability_groups`) và danh sách thực thể công nghệ định danh (`distinct_entities`) |
 | [`data/rubrics/candidate-level-framework.json`](../../data/rubrics/candidate-level-framework.json) | Khung tham chiếu cấp bậc ứng viên (`Fresher` đến `Head`, chỉ mang tính gợi ý `advisory_only`) |
 
 ---
@@ -36,12 +37,13 @@
 
 ## 3. Cơ chế so khớp và quy tắc theo từng tiêu chí
 
-### 3.1. So khớp từ khóa cho `skills`, `tools`, `education`, `certifications`
-Hệ thống chuẩn hóa chữ thường, loại bỏ khoảng trắng thừa và đối chiếu theo thứ tự ưu tiên:
-1. **Khớp chính xác (Exact match):** Trùng trực tiếp sau khi chuẩn hóa chuỗi.
-2. **Khớp từ đồng nghĩa (Alias match):** Dùng bảng `aliases` trong `matching-aliases.json` (ví dụ `RESTful API` về `rest api`, `SQL Server` về `sql`).
-3. **Khớp nhóm năng lực (Capability group):** Dùng `capability_groups` trong `matching-aliases.json`.
-4. **Khớp tập token (Token subset fallback):** Chuẩn hóa gốc từ cơ bản (ví dụ `testing`/`tested` về `test`, `apis` về `api`).
+### 3.1. So khớp 5 tầng Hybrid cho `skills`, `tools`, `education`, `certifications`
+Hệ thống chuẩn hóa chữ thường, tách từ Unicode theo ranh giới từ và đối chiếu lần lượt qua 5 tầng tất định:
+1. **Khớp chính xác hoặc từ đồng nghĩa (`exact_or_alias`):** Dùng bảng `aliases` song ngữ Việt - Anh trong `matching-aliases.json` trên ranh giới từ (ví dụ `RESTful API` về `rest api`, `Kiểm thử hồi quy` về `regression testing`, `Cử nhân` về `bachelor`).
+2. **Khớp nhóm năng lực một chiều (`capability_group`):** Khi JD yêu cầu tên nhóm cha (như `Relational Database`, `Frontend Framework`, `SQL`), công nghệ thành viên trong CV (`PostgreSQL`, `React`, `SQL Server`) được công nhận; hai công nghệ anh em khác loại (`React` với `Vue`, `PostgreSQL` với `MySQL`) không tự khớp chéo.
+3. **Khớp cụm từ theo ranh giới từ (`phrase_boundary`):** Mục bằng chứng của CV chứa trọn vẹn dãy từ khóa của yêu cầu JD (chặn lỗi bắt nhầm chuỗi con như `Java` trong `JavaScript` hoặc khớp ngược từ khái niệm hẹp lên khái niệm rộng).
+4. **Khớp tập từ khóa thực nghĩa (`token_subset`):** Tối thiểu 2 từ khóa thực nghĩa của yêu cầu cùng xuất hiện trong mục bằng chứng của CV và thỏa mãn chốt chặn thực thể công nghệ.
+5. **Khớp ngữ nghĩa Bi-Encoder cục bộ có kiểm soát (`semantic`):** Chỉ áp dụng cho `skills` và `education.major` (khi qua chốt chặn `distinct_entities` và không xung đột tính chất như `manual` với `automation`, `UI/Web` với `API/Mobile`). Hệ thống tách mệnh đề câu mô tả trách nhiệm và đo độ tương đồng Cosine bằng mô hình ONNX đa ngôn ngữ `paraphrase-multilingual-MiniLM-L12-v2` chạy offline cục bộ (mặc định ngưỡng $\theta = 0.72$, hiệu chỉnh trên 100 hồ sơ thực tế). Các trường `tools`, `certifications` và bậc học `education.degree` chỉ đối sánh qua 4 tầng xác định đầu tiên để tránh nhận nhầm tên phần mềm hoặc bậc đào tạo (`Cao đẳng` với `Đại học`). Mọi kết quả khớp đều ghi rõ `match_tier` và `similarity` trong bằng chứng.
 
 ### 3.2. So khớp Kinh nghiệm làm việc (`experience`)
 - **Phạm vi tổng thể (`experience_scope: "overall"`):** So sánh ngưỡng `minimum_years` với tổng số năm kinh nghiệm được tính từ các mốc thời gian trong `work_experience`.

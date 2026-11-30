@@ -38,5 +38,5 @@ Tài liệu này lưu trữ thông tin chính thức của đề tài để các
    - 100% quá trình nhận diện thực thể (NER), che thông tin định danh (PII Masking) được thực hiện cục bộ offline.
    - Tuyệt đối không gửi CV thô hay thông tin nhạy cảm của ứng viên lên các dịch vụ đám mây công cộng.
 3. **Nhật ký kiểm toán minh bạch (Audit Trail):**
-   - Mọi thao tác giải mã / mở thông tin liên hệ của ứng viên đều bắt buộc nhập lý do và được lưu vết kiểm toán vĩnh viễn trong cơ sở dữ liệu.
+   - Thao tác mở liên hệ được ghi nhật ký kèm người thực hiện, phiên, IP và thời gian. Lý do có thể để trống và được thay bằng nội dung mặc định; nhật ký mở liên hệ có thể bị xóa cùng hồ sơ.
 
