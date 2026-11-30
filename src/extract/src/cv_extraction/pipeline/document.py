@@ -11,9 +11,6 @@ from __future__ import annotations
 
 import json
 import re
-import shutil
-import subprocess
-import tempfile
 import unicodedata
 from collections import defaultdict
 from collections.abc import Iterable
@@ -227,124 +224,32 @@ def _extract_blocks_baseline(path: Path) -> list[str]:
         document.close()
     return lines
 
-def _extract_blocks_docling(path: Path) -> list[str]:
-    from docling.document_converter import DocumentConverter
-
-    try:
-        document = DocumentConverter().convert(str(path)).document
-    except OSError as exc:
-        if getattr(exc, "winerror", None) == 1314:
-            raise RuntimeError(
-                "Docling model download needs Windows symlink permission. "
-                "Enable Windows Developer Mode or run the terminal as Administrator, "
-                "then retry."
-            ) from exc
-        raise
-    return _markdown_to_lines(document.export_to_markdown())
-
-
-def _extract_blocks_mineru(path: Path) -> list[str]:
-    executable = shutil.which("mineru")
-    if not executable:
-        raise RuntimeError("MinerU CLI was not found; install mineru and add it to PATH")
-    with tempfile.TemporaryDirectory(prefix="cv-extract-mineru-") as directory:
-        output = Path(directory) / "document.md"
-        completed = subprocess.run(
-            [executable, "parse", str(path), "-o", str(output)],
-            check=True,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-        )
-        markdown_files = [output, *Path(directory).rglob("*.md")]
-        for markdown_file in markdown_files:
-            if markdown_file.is_file():
-                return _markdown_to_lines(markdown_file.read_text(encoding="utf-8"))
-        if completed.stdout.strip():
-            return _markdown_to_lines(completed.stdout)
-    raise RuntimeError("MinerU did not produce Markdown output")
-
-
 def extract_blocks(path: Path, reader: str = "pymupdf") -> list[str]:
-    """Read a PDF using a layout backend, falling back safely when unavailable."""
+    """Read a PDF using PyMuPDF layout extraction (with OCR fallback in Stage 01)."""
     readers = {
         "baseline": _extract_blocks_baseline,
-        "docling": _extract_blocks_docling,
-        "mineru": _extract_blocks_mineru,
         "pymupdf": _extract_blocks_pymupdf,
     }
     if reader not in {"auto", *readers}:
         raise ValueError(f"Unsupported reader: {reader}")
     if reader == "auto":
-        for candidate in ("docling", "mineru"):
-            try:
-                lines = readers[candidate](path)
-                if lines:
-                    return lines
-            except Exception:  # noqa: BLE001 - optional readers must not break offline runs
-                continue
         return _extract_blocks_pymupdf(path)
-    lines = readers[reader](path)
-    return lines
+    return readers[reader](path)
 
 
 class SectionClassifier:
-    """Use a downloaded multilingual encoder for heading classification."""
+    """Deterministic multilingual CV section heading classifier."""
 
-    def __init__(self, model_dir: Path | None):
+    def __init__(self, model_dir: Path | None = None):
         self.model_dir = model_dir
-        self._tokenizer = None
-        self._model = None
-        self._candidate_embeddings = None
-        self._flat_candidates: list[tuple[str, str]] = [
-            (section, label) for section, labels in SECTION_LABELS.items() for label in labels
-        ]
         self.available = False
-        if model_dir and (model_dir / "config.json").is_file():
-            try:
-                import torch
-                from transformers import AutoModel, AutoTokenizer
-
-                self._tokenizer = AutoTokenizer.from_pretrained(model_dir, local_files_only=True)
-                self._model = AutoModel.from_pretrained(model_dir, local_files_only=True)
-                self._model.eval()
-                cand_texts = [label for _, label in self._flat_candidates]
-                tokens = self._tokenizer(cand_texts, padding=True, truncation=True, return_tensors="pt")
-                with torch.no_grad():
-                    self._candidate_embeddings = self._model(**tokens).last_hidden_state[:, 0]
-                self.available = True
-            except Exception:  # noqa: BLE001 - model failure must use deterministic fallback
-                self.available = False
 
     def classify(self, line: str) -> str | None:
         normalized = _heading_norm(line.rstrip(":"))
         for section, labels in SECTION_LABELS.items():
             if normalized in {_heading_norm(label) for label in labels}:
                 return section
-        heading_like = line.strip().isupper()
-        if (
-            normalized in NON_SECTION_LABELS
-            or ROLE_WORDS.search(line)
-            or ":" in line
-            or not self.available
-            or self._candidate_embeddings is None
-            or not heading_like
-            or len(normalized.split()) > 8
-        ):
-            return None
-        try:
-            import torch
-
-            q_tokens = self._tokenizer([line], padding=True, truncation=True, return_tensors="pt")
-            with torch.no_grad():
-                query = self._model(**q_tokens).last_hidden_state[0, 0]
-            scores = torch.nn.functional.cosine_similarity(query.unsqueeze(0), self._candidate_embeddings)
-            best = int(torch.argmax(scores))
-            if float(scores[best]) < 0.93:
-                return None
-            return self._flat_candidates[best][0]
-        except Exception:  # noqa: BLE001 - model failure must use deterministic fallback
-            return None
+        return None
 
 
 def classify_mixed_experience_project_entry(text: str) -> tuple[str, str]:
