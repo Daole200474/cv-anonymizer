@@ -57,6 +57,36 @@ giới hạn quyền đăng ký. Tài khoản nhà tuyển dụng được tạo
 `RECRUITER_PASSWORD` trong file này. AWS access key không được đặt trong file
 này: EC2 instance role lấy temporary credentials để truy cập S3.
 
+## So khớp ngữ nghĩa trên AWS
+
+Image UI cài FastEmbed 0.7.4 và tải sẵn mô hình
+`sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` trong lúc build.
+Khi chạy, mô hình chỉ đọc cache trong image, suy luận trên CPU, không gửi nội
+dung CV/JD ra dịch vụ nhúng. Gemini vẫn phục vụ trích xuất CV và chuẩn hóa JD.
+
+AWS bắt buộc tầng ngữ nghĩa sẵn sàng bằng `SCORING_REQUIRE_SEMANTIC=1`.
+Nếu mô hình không nạp/chạy được, ứng dụng dừng khởi động; không âm thầm giảm
+xuống bốn tầng. Khi khởi động thành công, log có dòng `Semantic matching ready`.
+Ngưỡng mặc định vẫn là 0,72; chính sách tắt ngữ nghĩa riêng trong JD vẫn có hiệu lực.
+
+Container dùng một luồng ONNX, batch 8, cache tối đa 1.024 vector và một worker
+Uvicorn. Kiểm tra image Linux không có mạng, giới hạn 1 CPU: nạp mô hình đạt
+đỉnh khoảng 658 MiB RAM; kiểm tra 80 cặp tổng hợp và khởi động ứng dụng đạt
+khoảng 709 MiB. Giới hạn container 768 MiB chạy thành công; giới hạn 512 MiB
+bị OOM khi nạp mô hình. Đây là phép đo trong môi trường kiểm tra, chưa phải
+kết quả đo trên EC2 hay bảo đảm cho tải đồng thời thực tế.
+
+Với EC2 t3.micro 1 GB đang chạy cả PostgreSQL, khuyến nghị nâng RAM lên ít
+nhất 2 GB trước khi bật cấu hình này và kiểm tra `docker stats` sau deploy.
+Không tăng số worker trên máy nhỏ vì mỗi tiến trình nạp một bản mô hình.
+
+Build lần đầu cần mạng để tải thư viện và trọng số công khai, có thể mất vài phút.
+Trọng số nằm ngoài volume dữ liệu ứng viên nên rebuild/restart không sửa hồ sơ.
+Để triển khai lại sau khi mã đã được đưa lên Git, dùng quy trình bên dưới hoặc
+workflow GitHub Actions hiện có. Việc bật tầng 5 áp dụng cho các lần chấm mới;
+điểm đã lưu không tự thay đổi. Muốn đánh giá lại hồ sơ cũ, thực hiện xử lý lại
+theo chức năng của ứng dụng.
+
 ## Quy trình triển khai thủ công lên AWS EC2 qua SSH
 
 Quy trình chuẩn từng bước khi người quản trị hoặc nhóm phát triển deploy phiên bản mới lên máy chủ AWS EC2:

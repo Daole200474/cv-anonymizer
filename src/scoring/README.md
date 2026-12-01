@@ -18,6 +18,36 @@ If the optional `fastembed` package is absent (such as in minimal CI containers)
 .\src\anonymize\.venv\Scripts\python.exe .\src\scoring\scripts\evaluate_matching.py
 ```
 
+## Semantic matching in the deployment image
+
+The UI image installs the same pinned FastEmbed version as this module's
+`semantic` extra (`0.7.4`) and downloads the public MiniLM ONNX model at build
+time. Runtime inference is CPU-only and uses cached weights without downloading
+models or sending CV/JD text to an embedding API. The cosine threshold remains
+`0.72`; existing entity/qualifier guards and JD policy settings remain in force.
+
+AWS sets `SCORING_REQUIRE_SEMANTIC=1`: the web process must successfully encode
+a synthetic phrase before accepting requests. A missing dependency, disabled
+backend, missing cache or failed inference prevents startup instead of silently
+using only four tiers. Local optional mode retains its fallback behavior.
+
+Container defaults limit ONNX to one thread, batches to 8 phrases and the vector
+cache to 1,024 entries. Concurrent calls share one session and serialize model
+inference within a process. A second Uvicorn worker would load a second model.
+
+| Setting | Container value | Purpose |
+| --- | --- | --- |
+| `SCORING_MODEL_CACHE_DIR` | `/opt/cv-anonymizer/fastembed` | Public weights baked into the image |
+| `SCORING_MODEL_LOCAL_ONLY` | `1` | Disallow runtime model downloads |
+| `SCORING_SEMANTIC_THREADS` | `1` | ONNX CPU threads |
+| `SCORING_SEMANTIC_BATCH_SIZE` | `8` | Maximum phrases per inference batch |
+| `SCORING_VECTOR_CACHE_SIZE` | `1024` | Maximum cached phrase vectors |
+
+Keep the model name aligned with the model baked into the image. Changing the
+model requires rebuilding the image; an uncached runtime override fails the
+AWS startup check. Changing embedding versions/pooling may change similarities,
+so compare versions on the same evaluation set before interpreting old scores.
+
 ## Run with canonical JD JSON
 
 From the repository root:

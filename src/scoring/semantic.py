@@ -12,6 +12,7 @@ from __future__ import annotations
 import os
 from collections import OrderedDict
 from pathlib import Path
+from threading import RLock
 from typing import Iterable, Protocol
 
 import numpy as np
@@ -22,6 +23,13 @@ DEFAULT_MODEL_NAME = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v
 DEFAULT_SEMANTIC_THRESHOLD = 0.72
 _MAX_VECTOR_CACHE = 32768
 _CLAUSE_SPLIT_RE = None
+
+
+def _positive_env_int(name: str, default: int) -> int:
+    value = int(os.environ.get(name, str(default)))
+    if value < 1:
+        raise ValueError(f"{name} must be a positive integer")
+    return value
 
 
 def _clean(text: str) -> str:
@@ -123,6 +131,12 @@ class FastEmbedSemanticMatcher:
         env_cache = os.environ.get("SCORING_MODEL_CACHE_DIR")
         resolved_cache = Path(cache_dir or env_cache or (Path.home() / ".cache" / "cv-anonymizer" / "fastembed"))
         self._cache_dir = str(resolved_cache)
+        self._batch_size = _positive_env_int("SCORING_SEMANTIC_BATCH_SIZE", 128)
+        self._cache_size = _positive_env_int("SCORING_VECTOR_CACHE_SIZE", _MAX_VECTOR_CACHE)
+        self._threads = _positive_env_int("SCORING_SEMANTIC_THREADS", 1)
+        self._local_files_only = os.environ.get("SCORING_MODEL_LOCAL_ONLY", "").lower() in {"1", "true", "yes"}
+        # One ONNX session and one inference batch at a time per process.
+        self._lock = RLock()
         self._model = None
         self._load_failed = False
         self._vectors: OrderedDict[str, np.ndarray] = OrderedDict()
@@ -136,6 +150,10 @@ class FastEmbedSemanticMatcher:
         return f"fastembed:{self.model_name}" if not self._load_failed else "unavailable"
 
     def _ensure_model(self):
+        with self._lock:
+            return self._load_model()
+
+    def _load_model(self):
         if self._load_failed:
             return None
         if self._model is not None:
@@ -144,7 +162,14 @@ class FastEmbedSemanticMatcher:
             from fastembed import TextEmbedding
 
             Path(self._cache_dir).mkdir(parents=True, exist_ok=True)
-            self._model = TextEmbedding(model_name=self.model_name, cache_dir=self._cache_dir)
+            self._model = TextEmbedding(
+                model_name=self.model_name,
+                cache_dir=self._cache_dir,
+                threads=self._threads,
+                providers=["CPUExecutionProvider"],
+                local_files_only=self._local_files_only,
+                enable_cpu_mem_arena=False,
+            )
         except Exception:  # noqa: BLE001 - graceful degradation when offline without cached weights
             self._load_failed = True
             self._model = None
@@ -156,12 +181,16 @@ class FastEmbedSemanticMatcher:
         unit = vec / norm if norm > 0.0 else vec
         self._vectors[key] = unit
         self._vectors.move_to_end(key)
-        while len(self._vectors) > _MAX_VECTOR_CACHE:
+        while len(self._vectors) > self._cache_size:
             self._vectors.popitem(last=False)
         return unit
 
     def warm(self, texts: Iterable[str]) -> None:
         """Batch-encode uncached phrases once per CV/JD scoring call."""
+        with self._lock:
+            self._warm(texts)
+
+    def _warm(self, texts: Iterable[str]) -> None:
         cleaned = []
         seen: set[str] = set()
         for item in texts:
@@ -174,7 +203,7 @@ class FastEmbedSemanticMatcher:
         model = self._ensure_model()
         if model is None:
             return
-        for text, raw_vec in zip(cleaned, model.embed(cleaned, batch_size=128)):
+        for text, raw_vec in zip(cleaned, model.embed(cleaned, batch_size=self._batch_size)):
             self._store_vector(text, raw_vec)
 
     def _get_vector(self, text: str) -> np.ndarray | None:
@@ -189,18 +218,25 @@ class FastEmbedSemanticMatcher:
         return self._vectors.get(normed)
 
     def similarity(self, left: str, right: str) -> float | None:
-        vec_left = self._get_vector(left)
-        vec_right = self._get_vector(right)
-        if vec_left is None or vec_right is None:
-            return None
-        return float(np.clip(np.dot(vec_left, vec_right), -1.0, 1.0))
+        with self._lock:
+            vec_left = self._get_vector(left)
+            vec_right = self._get_vector(right)
+            if vec_left is None or vec_right is None:
+                return None
+            return float(np.clip(np.dot(vec_left, vec_right), -1.0, 1.0))
 
 
 _DEFAULT_MATCHER: SemanticMatcher | None = None
+_DEFAULT_MATCHER_LOCK = RLock()
 
 
 def get_default_semantic_matcher() -> SemanticMatcher:
     """Return process-wide singleton semantic matcher, respecting env flags."""
+    with _DEFAULT_MATCHER_LOCK:
+        return _get_default_semantic_matcher()
+
+
+def _get_default_semantic_matcher() -> SemanticMatcher:
     global _DEFAULT_MATCHER
     if os.environ.get("SCORING_DISABLE_SEMANTIC", "").strip().lower() in {"1", "true", "yes"}:
         return NullSemanticMatcher()
@@ -214,3 +250,12 @@ def get_default_semantic_matcher() -> SemanticMatcher:
     model_name = os.environ.get("SCORING_SEMANTIC_MODEL", DEFAULT_MODEL_NAME).strip() or DEFAULT_MODEL_NAME
     _DEFAULT_MATCHER = FastEmbedSemanticMatcher(model_name=model_name)
     return _DEFAULT_MATCHER
+
+
+def require_semantic_matcher() -> SemanticMatcher:
+    """Check real inference at startup without any CV/JD or outbound API call."""
+    matcher = get_default_semantic_matcher()
+    similarity = matcher.similarity("semantic readiness check", "semantic readiness check") if matcher.available else None
+    if similarity is None or not np.isfinite(similarity):
+        raise RuntimeError("SEMANTIC_MODEL_UNAVAILABLE: check fastembed, model cache and semantic configuration")
+    return matcher
