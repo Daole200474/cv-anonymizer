@@ -16,7 +16,6 @@ TABLE_ORDER = (
     "submissions",
     "candidate_access_tokens",
     "audit_events",
-    "field_reviews",
     "contact_reveal_audits",
 )
 ARTIFACT_FIELDS = ("path", "anonymized_path", "extracted_path")

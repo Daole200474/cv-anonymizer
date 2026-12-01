@@ -200,22 +200,19 @@ def db() -> sqlite3.Connection:
             description text not null, jd_input text not null default '{}',
             status text not null default 'draft', open_at text, close_at text, last_opened_at text,
             max_submissions integer, scoring_weights text not null default '{}',
-            visibility text not null default 'public', version integer not null default 1,
+            version integer not null default 1,
             jd_version integer not null default 1, jd_confirmed integer not null default 0,
             updated_at text, updated_by text
         )"""
     )
     columns = {row[1] for row in conn.execute("pragma table_info(jobs)").fetchall()}
-    # The auto-close-by-qualified-target feature was removed; drop its legacy
-    # columns from databases created before the removal. Defensive: a drop that
-    # fails for any reason leaves the (now unused) column in place rather than
-    # blocking startup.
-    for legacy_column in ("close_when_qualified", "qualified_threshold", "qualified_target"):
+    # Drop legacy/unused job columns defensively from databases created before removal.
+    for legacy_column in ("close_when_qualified", "qualified_threshold", "qualified_target", "visibility"):
         if legacy_column in columns:
             try:
                 conn.execute(f"alter table jobs drop column {legacy_column}")
-            except sqlite3.OperationalError:
-                pass
+            except Exception:
+                conn.rollback()
             columns.discard(legacy_column)
     migrations = {
         "jd_input": "text not null default '{}'",
@@ -225,7 +222,6 @@ def db() -> sqlite3.Connection:
         "last_opened_at": "text",
         "max_submissions": "integer",
         "scoring_weights": "text not null default '{}'",
-        "visibility": "text not null default 'public'",
         "version": "integer not null default 1", "updated_at": "text", "updated_by": "text",
         "jd_version": "integer not null default 1",
         "jd_confirmed": "integer not null default 0",
@@ -244,17 +240,22 @@ def db() -> sqlite3.Connection:
             file_sha256 text, email_hash text,
             jd_version_id text, is_superseded integer not null default 0,
             shortlisted integer not null default 0,
-            possible_duplicate integer not null default 0,
             retry_count integer not null default 0, last_error text,
             created_at text not null default '', updated_at text not null default ''
         )"""
     )
     submission_columns = {row[1] for row in conn.execute("pragma table_info(submissions)").fetchall()}
+    for legacy_sub_col in ("possible_duplicate", "custom_weights_json"):
+        if legacy_sub_col in submission_columns:
+            try:
+                conn.execute(f"alter table submissions drop column {legacy_sub_col}")
+            except Exception:
+                conn.rollback()
+            submission_columns.discard(legacy_sub_col)
     for name, definition in {
         "score": "real", "extracted_json": "text", "score_json": "text",
         "contact_json": "text", "contact_consent": "integer not null default 0", "gemini_consent": "integer not null default 0", "extraction_reader": "text", "outbound_processing": "integer not null default 0", "created_at": "text not null default ''", "updated_at": "text not null default ''",
-        "file_sha256": "text", "email_hash": "text", "jd_version_id": "text", "is_superseded": "integer not null default 0", "shortlisted": "integer not null default 0", "possible_duplicate": "integer not null default 0", "retry_count": "integer not null default 0", "last_error": "text", "anonymized_path": "text", "extracted_path": "text",
-        "custom_weights_json": "text",
+        "file_sha256": "text", "email_hash": "text", "jd_version_id": "text", "is_superseded": "integer not null default 0", "shortlisted": "integer not null default 0", "retry_count": "integer not null default 0", "last_error": "text", "anonymized_path": "text", "extracted_path": "text",
         "contact_revealed": "integer not null default 0",
     }.items():
         if name not in submission_columns:
@@ -289,36 +290,22 @@ def db() -> sqlite3.Connection:
             result text, created_at text not null
         )"""
     )
-    conn.execute(
-        """create table if not exists field_reviews (
-            id text primary key, submission_id text not null, field text not null,
-            value text, confidence real not null, source text not null,
-            review_status text not null, reviewed_at text not null,
-            session_id text, ip text,
-            model_confidence real, recruiter_confidence real, effective_confidence real
-        )"""
-    )
+    conn.execute("drop table if exists field_reviews")
     conn.execute(
         """create table if not exists contact_reveal_audits (
             id text primary key, submission_id text not null, recruiter_id text not null,
             revealed_at text not null, session_id text, ip text
         )"""
     )
-    for table, names in {
-        "field_reviews": ("session_id", "ip", "model_confidence", "recruiter_confidence", "effective_confidence"),
-        "contact_reveal_audits": ("session_id", "ip"),
-    }.items():
-        columns = {row[1] for row in conn.execute(f"pragma table_info({table})").fetchall()}
-        for name in names:
-            if name not in columns:
-                definition = "real" if name.endswith("confidence") else "text"
-                conn.execute(f"alter table {table} add column {name} {definition}")
     cra_columns = {row[1] for row in conn.execute("pragma table_info(contact_reveal_audits)").fetchall()}
+    for name in ("session_id", "ip"):
+        if name not in cra_columns:
+            conn.execute(f"alter table contact_reveal_audits add column {name} text")
     if "reason" in cra_columns:
         try:
             conn.execute("alter table contact_reveal_audits drop column reason")
-        except sqlite3.OperationalError:
-            pass
+        except Exception:
+            conn.rollback()
     conn.commit()
     return conn
 
@@ -975,7 +962,7 @@ def home(request: Request):
 
 @app.get("/jobs/open", response_class=HTMLResponse)
 def open_jobs(request: Request):
-    rows = db().execute("select * from jobs where visibility='public' and status='open' order by coalesce(last_opened_at, open_at) desc, id desc").fetchall()
+    rows = db().execute("select * from jobs where status='open' order by coalesce(last_opened_at, open_at) desc, id desc").fetchall()
     now = datetime.now(timezone.utc)
     jobs_list = []
     for row in rows:
@@ -1655,7 +1642,7 @@ async def create_job(
     if status == "open" and not jd_confirmed:
         status = "draft"
         open_at = None
-    conn.execute("insert into jobs (id,recruiter_id,title,description,jd_input,status,open_at,close_at,last_opened_at,max_submissions,scoring_weights,visibility,jd_confirmed) values (?,?,?,?,?,?,?,?,?,?,?,?,?)", (jid, rid, title.strip(), description.strip(), json.dumps(jd_input, ensure_ascii=False), status, open_at, close_at, opened_timestamp(open_at) if status == "open" else None, int(max_submissions) if max_submissions else None, json.dumps(weights), "public", jd_confirmed))
+    conn.execute("insert into jobs (id,recruiter_id,title,description,jd_input,status,open_at,close_at,last_opened_at,max_submissions,scoring_weights,jd_confirmed) values (?,?,?,?,?,?,?,?,?,?,?,?)", (jid, rid, title.strip(), description.strip(), json.dumps(jd_input, ensure_ascii=False), status, open_at, close_at, opened_timestamp(open_at) if status == "open" else None, int(max_submissions) if max_submissions else None, json.dumps(weights), jd_confirmed))
     if normalized:
         source_snapshot = json.dumps({"title": title.strip(), "description": description.strip(), "jd_input": jd_input}, ensure_ascii=False)
         conn.execute("insert into jd_versions (id,job_id,version,normalized_json,source_json,created_at,created_by) values (?,?,?,?,?,?,?)", (f"{jid}:v1", jid, 1, json.dumps(normalized, ensure_ascii=False), source_snapshot, now_iso(), rid))
@@ -2149,11 +2136,6 @@ async def submit_cv(
 
             sid = str(uuid.uuid4())
             stored = target / f"{sid}{suffix}"
-            same_file = conn.execute(
-                "select 1 from submissions where job_id=? and file_sha256=? and email_hash<>? and is_superseded=0 limit 1",
-                (job_id, file_hash, email_hash),
-            ).fetchone()
-            possible_duplicate = 1 if same_file else 0
             if batch_submission_ids:
                 placeholders = ",".join("?" for _ in batch_submission_ids)
                 conn.execute(
@@ -2177,8 +2159,8 @@ async def submit_cv(
                 written_files.append(stored)
             contact_json = encrypt_contact({"name": contact_name, "email": contact_email, "phone": contact_phone})
             conn.execute(
-                "insert into submissions (id,job_id,filename,path,status,file_sha256,email_hash,contact_json,contact_consent,gemini_consent,jd_version_id,possible_duplicate,created_at,updated_at) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                (sid, job_id, orig_filename or stored.name, stored_ref, "RECEIVED", file_hash, email_hash, contact_json, 1, 1, f"{job_id}:v{int(job['jd_version'] or 1)}", possible_duplicate, created, created),
+                "insert into submissions (id,job_id,filename,path,status,file_sha256,email_hash,contact_json,contact_consent,gemini_consent,jd_version_id,created_at,updated_at) values (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (sid, job_id, orig_filename or stored.name, stored_ref, "RECEIVED", file_hash, email_hash, contact_json, 1, 1, f"{job_id}:v{int(job['jd_version'] or 1)}", created, created),
             )
             raw_token = secrets.token_urlsafe(32)
             conn.execute("insert into candidate_access_tokens (token_hash,submission_id,expires_at,created_at) values (?,?,?,?)", (token_hash(raw_token), sid, (datetime.now(timezone.utc) + timedelta(days=30)).isoformat(), created))
@@ -2218,7 +2200,6 @@ def candidate_detail(request: Request, submission_id: str):
         return HTMLResponse("Not found", status_code=404)
     total = conn.execute("select count(*) from submissions where job_id=? and is_superseded=0 and score is not null", (row["job_id"],)).fetchone()[0]
     rank = None if row["score"] is None else conn.execute("select count(*) from submissions where job_id=? and is_superseded=0 and score is not null and score>?", (row["job_id"], row["score"])).fetchone()[0] + 1
-    reviews = conn.execute("select * from field_reviews where submission_id=? order by reviewed_at desc", (submission_id,)).fetchall()
     score = parse_json(row["score_json"], {})
     extracted = parse_json(row["extracted_json"], {})
     matched_cv_values = set()
@@ -2356,7 +2337,7 @@ def candidate_detail(request: Request, submission_id: str):
         ]
         language_evidence.append({"label": " · ".join([value, *details]), "matched": True})
         displayed_languages.add(value.casefold())
-    return templates.TemplateResponse(request=request, name="candidate.html", context={"candidate": cand_dict, "rank": rank, "total": total, "score": score if isinstance(score, dict) else {}, "extracted": extracted_summary, "extracted_raw": extracted if isinstance(extracted, dict) else {}, "language_evidence": language_evidence, "comparison_summary": comparison_summary, "candidate_jd": candidate_jd, "normalized_jd": normalized_jd, "normalized_jd_pretty": normalized_jd_pretty, "matched_cv_values": matched_cv_values, "matched_jd_values": sorted(matched_jd_values), "unmatched_jd_values": sorted(unmatched_jd_values), "matched_req_ids": sorted(matched_req_ids), "unmatched_req_ids": sorted(unmatched_req_ids), "jd_source": jd_source, "reviews": reviews, "contact": contact if revealed and isinstance(contact, dict) else None, "revealed": revealed, **recruiter_nav_context(conn, rid)})
+    return templates.TemplateResponse(request=request, name="candidate.html", context={"candidate": cand_dict, "rank": rank, "total": total, "score": score if isinstance(score, dict) else {}, "extracted": extracted_summary, "extracted_raw": extracted if isinstance(extracted, dict) else {}, "language_evidence": language_evidence, "comparison_summary": comparison_summary, "candidate_jd": candidate_jd, "normalized_jd": normalized_jd, "normalized_jd_pretty": normalized_jd_pretty, "matched_cv_values": matched_cv_values, "matched_jd_values": sorted(matched_jd_values), "unmatched_jd_values": sorted(unmatched_jd_values), "matched_req_ids": sorted(matched_req_ids), "unmatched_req_ids": sorted(unmatched_req_ids), "jd_source": jd_source, "contact": contact if revealed and isinstance(contact, dict) else None, "revealed": revealed, **recruiter_nav_context(conn, rid)})
 
 
 _ROLE_IGNORED_TOKENS = {
@@ -2559,7 +2540,6 @@ def delete_candidate_data(request: Request, submission_id: str):
     job_id = row["job_id"]
     artifacts = (row["path"], row["anonymized_path"], row["extracted_path"])
     conn.execute("delete from candidate_access_tokens where submission_id=?", (submission_id,))
-    conn.execute("delete from field_reviews where submission_id=?", (submission_id,))
     conn.execute("delete from contact_reveal_audits where submission_id=?", (submission_id,))
     conn.execute("delete from submissions where id=?", (submission_id,))
     # The audit event deliberately preserves only an opaque submission ID.
@@ -2665,58 +2645,6 @@ def reprocess_submission(request: Request, submission_id: str, background_tasks:
     return RedirectResponse(f"/candidates/{submission_id}", status_code=303)
 
 
-@app.post("/candidates/{submission_id}/trust")
-def update_trust(request: Request, submission_id: str, field: str = Form(...), value: str = Form(""), confidence: float = Form(...), review_status: str = Form("accepted")):
-    rid = recruiter_id(request)
-    if not rid or not 0 <= confidence <= 1:
-        return HTMLResponse("Invalid confidence", status_code=400)
-    conn = db()
-    owned = conn.execute("select submissions.id,submissions.job_id from submissions join jobs on jobs.id=submissions.job_id where submissions.id=? and jobs.recruiter_id=?", (submission_id, rid)).fetchone()
-    if owned is None:
-        return HTMLResponse("Not found", status_code=404)
-    source_row = conn.execute("select extracted_json from submissions where id=?", (submission_id,)).fetchone()
-    model_confidence = None
-    if source_row and source_row["extracted_json"]:
-        extracted = parse_json(source_row["extracted_json"], {})
-        current = extracted
-        try:
-            for part in field.replace("]", "").replace("[", ".").split("."):
-                if part:
-                    current = current[int(part)] if isinstance(current, list) else current[part]
-            if isinstance(current, dict) and isinstance(current.get("confidence"), (int, float)):
-                model_confidence = float(current["confidence"])
-        except (KeyError, IndexError, TypeError, ValueError):
-            model_confidence = None
-    conn.execute("insert into field_reviews (id,submission_id,field,value,confidence,source,review_status,reviewed_at,session_id,ip,model_confidence,recruiter_confidence,effective_confidence) values (?,?,?,?,?,?,?,?,?,?,?,?,?)", (str(uuid.uuid4()), submission_id, field, value, confidence, "recruiter", review_status, now_iso(), request.cookies.get("session_id"), request.client.host if request.client else None, model_confidence, confidence, confidence))
-    audit_event(conn, request, "field_confidence_override", "submission", submission_id, actor=rid)
-    # Confidence overrides affect only the derived score, never the original evidence.
-    row = conn.execute("select score_json from submissions where id=?", (submission_id,)).fetchone()
-    score = parse_json(row["score_json"], {}) if row else {}
-    if isinstance(score, dict) and isinstance(score.get("criteria"), dict):
-        criterion = next((key for key in WEIGHT_CRITERIA if field.casefold().startswith(key)), None)
-        if criterion:
-            overrides = dict(score.get("confidence_overrides") or {})
-            overrides[criterion] = float(confidence)
-            score["confidence_overrides"] = overrides
-            effective_weights = score.get("effective_weights") or score.get("weights") or {}
-            total = 0.0
-            active = []
-            for key, details in score["criteria"].items():
-                raw = details.get("score")
-                if raw is None:
-                    continue
-                adjusted = round(float(raw) * float(overrides.get(key, 1.0)), 2)
-                details["model_score"] = raw
-                details["effective_confidence"] = float(overrides.get(key, 1.0))
-                details["score"] = adjusted
-                active.append(key)
-                total += adjusted * float(effective_weights.get(key, 0.0))
-            score["score"] = round(total, 2) if active else None
-            conn.execute("update submissions set score=?,score_json=?,updated_at=? where id=?", (score["score"], json.dumps(score, ensure_ascii=False), now_iso(), submission_id))
-    conn.commit()
-    return RedirectResponse(f"/candidates/{submission_id}", status_code=303)
-
-
 @app.post("/candidates/{submission_id}/weights")
 def update_candidate_weights(
     request: Request,
@@ -2753,7 +2681,7 @@ def update_candidate_weights(
         result.pop("candidate_weights", None)
         result.pop("weight_override", None)
         conn.execute(
-            "update submissions set score=?,score_json=?,custom_weights_json=null,updated_at=? where id=?",
+            "update submissions set score=?,score_json=?,updated_at=? where id=?",
             (result.get("score"), json.dumps(result, ensure_ascii=False), now_iso(), submission_id),
         )
         audit_event(conn, request, "candidate_weight_reset", "submission", submission_id, actor=rid)
@@ -2771,8 +2699,8 @@ def update_candidate_weights(
         result["candidate_weights"] = candidate_weights
         result["weight_override"] = True
         conn.execute(
-            "update submissions set score=?,score_json=?,custom_weights_json=?,updated_at=? where id=?",
-            (result.get("score"), json.dumps(result, ensure_ascii=False), json.dumps(candidate_weights), now_iso(), submission_id),
+            "update submissions set score=?,score_json=?,updated_at=? where id=?",
+            (result.get("score"), json.dumps(result, ensure_ascii=False), now_iso(), submission_id),
         )
         audit_event(conn, request, "candidate_weight_override", "submission", submission_id, actor=rid)
     conn.commit()
@@ -3087,20 +3015,6 @@ def api_recruiter_application_detail(request: Request, application_id: str):
         "contact": contact,
         "revealed": revealed,
     })
-
-
-@app.post("/recruiter/applications/{application_id}/trust")
-def api_recruiter_update_trust(
-    request: Request, application_id: str, field: str = Form(...), value: str = Form(""),
-    confidence: float = Form(...), review_status: str = Form("accepted"),
-):
-    rid = recruiter_id(request)
-    if not rid:
-        return JSONResponse({"error": "UNAUTHORIZED"}, status_code=401)
-    res = update_trust(request, application_id, field, value, confidence, review_status)
-    if isinstance(res, HTMLResponse) and res.status_code >= 400:
-        return JSONResponse({"error": res.body.decode("utf-8")}, status_code=res.status_code)
-    return JSONResponse({"application_id": application_id, "field": field, "effective_confidence": confidence})
 
 
 @app.post("/recruiter/applications/{application_id}/reveal-contact")

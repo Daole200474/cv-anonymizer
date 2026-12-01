@@ -38,7 +38,7 @@ Khử nhận dạng chạy cục bộ. Trích xuất đọc PDF đã che, tạo 
 | UC-05 | Đánh giá hồ sơ ẩn danh        | Nhà tuyển dụng |
 | UC-06 | Mở thông tin liên hệ            | Nhà tuyển dụng |
 | UC-07 | Xem tin tuyển dụng                | Ứng viên        |
-| UC-08 | Tra cứu kết quả cá nhân        | Ứng viên        |
+| UC-08 | Theo dõi tiến trình và xem kết quả cá nhân        | Ứng viên        |
 | UC-09 | Đăng ký tài khoản              | Nhà tuyển dụng |
 | UC-10 | Đổi mật khẩu                    | Nhà tuyển dụng |
 | UC-11 | Đặt lại mật khẩu               | Nhà tuyển dụng |
