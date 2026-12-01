@@ -13,6 +13,9 @@ services:
   web:
     environment:
       APP_ENV: production
+      # Refuse startup if the baked semantic model cannot run; no silent fallback.
+      SCORING_REQUIRE_SEMANTIC: "1"
+      SCORING_DISABLE_SEMANTIC: "0"
       OBJECT_STORAGE_BACKEND: s3
       S3_BUCKET: ${S3_BUCKET:?Set S3_BUCKET in the server-only .env.aws file}
       AWS_REGION: ${AWS_REGION:-ap-southeast-2}

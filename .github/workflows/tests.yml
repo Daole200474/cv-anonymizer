@@ -56,11 +56,12 @@ jobs:
           cache-dependency-path: |
             src/anonymize/pyproject.toml
             src/extract/pyproject.toml
+            src/scoring/pyproject.toml
 
       - name: Install project test dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -e "src/anonymize[dev]" -e src/extract
+          python -m pip install -e "src/anonymize[dev]" -e src/extract -e src/scoring
 
       - name: Run lint checks on ui, extract, and scoring
         run: python -m ruff check src/ui src/extract/src src/scoring

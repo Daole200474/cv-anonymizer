@@ -13,12 +13,15 @@ dependencies = [
 
 [project.optional-dependencies]
 semantic = [
-  "fastembed>=0.3.6",
+  "fastembed==0.7.4",
 ]
 dev = [
   "pytest>=8.0",
   "ruff>=0.6",
 ]
+
+[tool.setuptools]
+py-modules = ["cli", "jd", "prepare_model", "report", "rubric", "semantic"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

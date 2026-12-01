@@ -13,6 +13,10 @@ Module này cung cấp giao diện candidate và dashboard recruiter local cho v
 - [templates/](templates/) — Jinja HTML pages / các trang HTML Jinja.
 - [static/](static/) — browser styles and assets / style và asset trình duyệt.
 - [Dockerfile](Dockerfile) — local UI container / container UI local.
+- [Dockerfile.dockerignore](Dockerfile.dockerignore) — excludes private data,
+  secrets, local models and virtual environments from the UI build context.
+- The UI image includes the local MiniLM semantic backend; AWS requires a
+  successful model inference check before startup. See [deployment configuration](../../deploy/README.md#so-khớp-ngữ-nghĩa-trên-aws).
 - [tests/](tests/) — recruiter UI regression tests / regression test cho recruiter UI.
 
 ## 3. How do I use it? / Sử dụng như thế nào?

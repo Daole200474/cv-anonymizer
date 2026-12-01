@@ -19,6 +19,12 @@ selected ref (normally `main`), rebuilds the `web` Docker service, and checks
 `http://127.0.0.1:8001/` on the server. It does not deploy the anonymizer API
 or the AWS viewer.
 
+The web image includes FastEmbed and the public MiniLM model. AWS requires a
+successful semantic inference check before the application can accept HTTP
+requests, so the existing HTTP check also waits for that startup gate. A failed
+model load makes deployment fail rather than silently running four-tier scoring.
+See [semantic deployment settings](../deploy/README.md#so-khớp-ngữ-nghĩa-trên-aws).
+
 Required repository/environment secrets are:
 
 - `DEPLOY_PATH` — server checkout, normally `/home/ec2-user/cv-anonymizer`.

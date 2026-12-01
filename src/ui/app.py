@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import json
 import hashlib
+import logging
 import os
 import re
 import secrets
@@ -65,6 +66,11 @@ templates = Jinja2Templates(directory=str(Path(__file__).with_name("templates"))
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    if os.environ.get("SCORING_REQUIRE_SEMANTIC", "").strip().lower() in {"1", "true", "yes"}:
+        from src.scoring.semantic import require_semantic_matcher
+
+        matcher = await asyncio.to_thread(require_semantic_matcher)
+        logging.getLogger("uvicorn.error").info("Semantic matching ready: %s", matcher.backend_name)
     cleanup_expired_uploads()
     cleanup_task = asyncio.create_task(scheduled_cleanup_loop())
     try:
