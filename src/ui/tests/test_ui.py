@@ -374,7 +374,8 @@ def test_submission_quota_and_recruiter_contact_reveal_audit(tmp_path, monkeypat
     assert client.get(f"/candidates/{submission}").status_code == 200
     assert "Ẩn thông tin liên hệ" in client.get(f"/candidates/{submission}").text
     assert ui.db().execute("select count(*) from contact_reveal_audits where submission_id=?", (submission,)).fetchone()[0] == 1
-    assert ui.db().execute("select reason from contact_reveal_audits where submission_id=?", (submission,)).fetchone()[0] == "Không yêu cầu lý do"
+    cra_cols = {row[1] for row in ui.db().execute("pragma table_info(contact_reveal_audits)").fetchall()}
+    assert "reason" not in cra_cols
     assert ui.db().execute("select count(*) from field_reviews where submission_id=?", (submission,)).fetchone()[0] == 1
     hidden_again = client.post(f"/candidates/{submission}/hide-contact", follow_redirects=False)
     assert hidden_again.status_code == 303
@@ -673,7 +674,7 @@ def test_contact_reveal_is_covered_by_single_application_consent(tmp_path, monke
     response = client.post(f"/submit/{jid}", data={"consent": "on", "gemini_consent": "on", "contact_name": "Candidate", "contact_email": "c@example.test", "contact_phone": "0900000000"}, files={"files": ("candidate.pdf", make_valid_pdf_bytes("Consent Candidate"), "application/pdf")})
     assert response.status_code == 200
     submission = ui.db().execute("select id from submissions where job_id=?", (jid,)).fetchone()[0]
-    revealed = client.post(f"/candidates/{submission}/reveal", data={"reason": "Synthetic test"}, follow_redirects=False)
+    revealed = client.post(f"/candidates/{submission}/reveal", follow_redirects=False)
     assert revealed.status_code == 303
 
 

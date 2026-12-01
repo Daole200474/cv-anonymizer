@@ -301,7 +301,7 @@ def db() -> sqlite3.Connection:
     conn.execute(
         """create table if not exists contact_reveal_audits (
             id text primary key, submission_id text not null, recruiter_id text not null,
-            reason text not null, revealed_at text not null, session_id text, ip text
+            revealed_at text not null, session_id text, ip text
         )"""
     )
     for table, names in {
@@ -313,6 +313,12 @@ def db() -> sqlite3.Connection:
             if name not in columns:
                 definition = "real" if name.endswith("confidence") else "text"
                 conn.execute(f"alter table {table} add column {name} {definition}")
+    cra_columns = {row[1] for row in conn.execute("pragma table_info(contact_reveal_audits)").fetchall()}
+    if "reason" in cra_columns:
+        try:
+            conn.execute("alter table contact_reveal_audits drop column reason")
+        except sqlite3.OperationalError:
+            pass
     conn.commit()
     return conn
 
@@ -2774,7 +2780,7 @@ def update_candidate_weights(
 
 
 @app.post("/candidates/{submission_id}/reveal")
-def reveal_contact(request: Request, submission_id: str, reason: str = Form("")):
+def reveal_contact(request: Request, submission_id: str):
     rid = recruiter_id(request)
     if not rid:
         return RedirectResponse("/recruiter/login", status_code=303)
@@ -2784,7 +2790,7 @@ def reveal_contact(request: Request, submission_id: str, reason: str = Form(""))
         return HTMLResponse("Not found", status_code=404)
     if not contact["contact_consent"]:
         return HTMLResponse("Ứng viên chưa đồng ý cho phép xem thông tin liên hệ", status_code=409)
-    conn.execute("insert into contact_reveal_audits (id,submission_id,recruiter_id,reason,revealed_at,session_id,ip) values (?,?,?,?,?,?,?)", (str(uuid.uuid4()), submission_id, rid, reason.strip() or "Không yêu cầu lý do", now_iso(), request.cookies.get("session_id"), request.client.host if request.client else None))
+    conn.execute("insert into contact_reveal_audits (id,submission_id,recruiter_id,revealed_at,session_id,ip) values (?,?,?,?,?,?)", (str(uuid.uuid4()), submission_id, rid, now_iso(), request.cookies.get("session_id"), request.client.host if request.client else None))
     conn.execute("update submissions set contact_revealed=1,updated_at=? where id=?", (now_iso(), submission_id))
     audit_event(conn, request, "contact_reveal", "submission", submission_id, actor=rid)
     conn.commit()
@@ -3098,11 +3104,11 @@ def api_recruiter_update_trust(
 
 
 @app.post("/recruiter/applications/{application_id}/reveal-contact")
-def api_recruiter_reveal_contact(request: Request, application_id: str, reason: str = Form(...)):
+def api_recruiter_reveal_contact(request: Request, application_id: str):
     rid = recruiter_id(request)
     if not rid:
         return JSONResponse({"error": "UNAUTHORIZED"}, status_code=401)
-    res = reveal_contact(request, application_id, reason)
+    res = reveal_contact(request, application_id)
     if isinstance(res, HTMLResponse) and res.status_code >= 400:
         return JSONResponse({"error": res.body.decode("utf-8")}, status_code=res.status_code)
     contact = decrypt_contact(db().execute("select contact_json from submissions where id=?", (application_id,)).fetchone()["contact_json"])
