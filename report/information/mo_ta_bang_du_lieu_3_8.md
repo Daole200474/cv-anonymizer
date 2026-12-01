@@ -71,7 +71,6 @@ Lưu thông tin tin tuyển dụng, cấu hình nhận CV, trọng số chấm �
 | `last_opened_at` | `TEXT` | Thời điểm mở tuyển gần nhất của vị trí. |
 | `max_submissions` | `INTEGER` | Giới hạn số lượng hồ sơ tối đa được phép tiếp nhận (quota). |
 | `scoring_weights` | `TEXT (JSON), NN` | Tỷ trọng điểm của 6 nhóm tiêu chí áp dụng cho vị trí. |
-| `visibility` | `TEXT, NN, D='public'` | Phạm vi hiển thị công khai hay nội bộ của tin tuyển dụng. |
 | `version` | `INTEGER, NN, D=1` | Số phiên bản bản ghi dùng cho khóa lạc quan (Optimistic Locking, trả 409 khi xung đột). |
 | `jd_version` | `INTEGER, NN, D=1` | Số phiên bản JD hiện hành đang áp dụng cho hồ sơ mới. |
 | `jd_confirmed` | `INTEGER, NN, D=0` | Cờ xác nhận nhà tuyển dụng đã duyệt JD chuẩn hóa (0: chưa, 1: đã duyệt). |
@@ -112,8 +111,7 @@ Lưu hồ sơ ứng tuyển, đường dẫn phân vùng tệp, trạng thái pi
 | `status` | `TEXT, NN` | Trạng thái pipeline: RECEIVED, ANONYMIZING, ANONYMIZED, EXTRACTING, EXTRACTED, SCORING, DONE hoặc các trạng thái lỗi/REVIEW_REQUIRED. |
 | `score` | `REAL` | Điểm phù hợp tổng thể trên thang 0 đến 100. |
 | `extracted_json` | `TEXT (JSON)` | Hồ sơ năng lực JSON đã khử định danh (không chứa PII, tên trường, tên công ty). |
-| `score_json` | `TEXT (JSON)` | Báo cáo chấm điểm chi tiết 6 tiêu chí, bằng chứng khớp, tiêu chí thiếu và tầng đối sánh. |
-| `custom_weights_json` | `TEXT (JSON)` | Trọng số riêng do nhà tuyển dụng điều chỉnh cục bộ cho hồ sơ này (nếu có). |
+| `score_json` | `TEXT (JSON)` | Báo cáo chấm điểm chi tiết 6 tiêu chí, bằng chứng khớp, tiêu chí thiếu, tỷ trọng áp dụng riêng (nếu điều chỉnh) và tầng đối sánh. |
 | `contact_json` | `TEXT` | Thông tin liên hệ mã hóa Fernet gồm họ tên, email và điện thoại. Giao diện ẩn contact khi chưa mở liên hệ; tên file lưu riêng. Bộ xử lý trang hiện có thể giải mã trước khi kiểm tra cờ hiển thị. |
 | `contact_consent` | `INTEGER, NN, D=0` | Cờ đồng ý cho phép liên hệ về vị trí ứng tuyển (0: không, 1: đồng ý). |
 | `gemini_consent` | `INTEGER, NN, D=0` | Cờ đồng ý trích xuất cấu trúc từ văn bản CV đã ẩn danh (0: không, 1: đồng ý). |
@@ -123,7 +121,6 @@ Lưu hồ sơ ứng tuyển, đường dẫn phân vùng tệp, trạng thái pi
 | `email_hash` | `TEXT` | Mã băm email ứng viên phục vụ quy tắc phát hiện nộp lại mà không lưu email thô. |
 | `is_superseded` | `INTEGER, NN, D=0` | Đánh dấu bản nộp cũ đã bị thay thế bởi lần nộp mới hơn (loại khỏi xếp hạng hiện tại). |
 | `shortlisted` | `INTEGER, NN, D=0` | Trạng thái nhà tuyển dụng đánh dấu chọn sơ tuyển hồ sơ. |
-| `possible_duplicate` | `INTEGER, NN, D=0` | Cờ cảnh báo nghi vấn hồ sơ trùng lặp. |
 | `retry_count` | `INTEGER, NN, D=0` | Số lần đã thử lại tại bước lỗi (tối đa 3 lần). |
 | `last_error` | `TEXT` | Mã và thông điệp lỗi; trạng thái cụ thể là ANONYMIZATION_FAILED, EXTRACT_FAILED hoặc SCORING_FAILED. |
 | `contact_revealed` | `INTEGER, NN, D=0` | Cờ đánh dấu thông tin liên hệ đã được mở hay chưa (0: ẩn, 1: đã mở). |
@@ -142,49 +139,26 @@ Lưu mã truy cập riêng tư cho phép ứng viên tự theo dõi tiến trìn
 | `expires_at` | `TEXT, NN` | Thời điểm hết hiệu lực của mã tra cứu. |
 | `created_at` | `TEXT, NN` | Thời điểm cấp mã truy cập (UTC). |
 
-## 3.8.8 Bảng `field_reviews`
-
-Lưu lịch sử đánh giá và hiệu chỉnh độ tin cậy theo từng trường dữ liệu trích xuất.
-
-**Bảng 3.8.8. Mô tả cấu trúc bảng `field_reviews`**
-
-| Thuộc tính | Kiểu dữ liệu | Mô tả |
-| :--- | :--- | :--- |
-| `id` | `TEXT, PK` | Mã định danh duy nhất (UUID) của bản ghi duyệt độ tin cậy. |
-| `submission_id` | `TEXT, REF, NN` | Mã hồ sơ được đánh giá (tham chiếu submissions.id). |
-| `field` | `TEXT, NN` | Đường dẫn hoặc tên trường dữ liệu trích xuất được thẩm định. |
-| `value` | `TEXT` | Giá trị của trường dữ liệu tại thời điểm thẩm định. |
-| `confidence` | `REAL, NN` | Mức độ tin cậy ghi nhận chung cho trường dữ liệu. |
-| `model_confidence` | `REAL` | Độ tin cậy gốc do mô-đun trích xuất tạo ra (luôn được bảo toàn). |
-| `recruiter_confidence` | `REAL` | Độ tin cậy do nhà tuyển dụng hiệu chỉnh riêng biệt. |
-| `effective_confidence` | `REAL` | Độ tin cậy của lần review. Ứng dụng điều chỉnh điểm nhóm khi tên field ánh xạ được về nhóm tiêu chí. |
-| `source` | `TEXT, NN` | Nguồn gốc đánh giá (hệ thống tự động hoặc nhà tuyển dụng). |
-| `review_status` | `TEXT, NN` | Trạng thái duyệt (giá trị mặc định khi lưu review là accepted). |
-| `reviewed_at` | `TEXT, NN` | Thời điểm thực hiện duyệt độ tin cậy (UTC). |
-| `session_id` | `TEXT, REF` | Mã phiên đăng nhập thực hiện thao tác duyệt (tham chiếu sessions.id). |
-| `ip` | `TEXT` | Địa chỉ IP của nhà tuyển dụng tại thời điểm duyệt. |
-
-## 3.8.9 Bảng `contact_reveal_audits`
+## 3.8.8 Bảng `contact_reveal_audits`
 
 Nhật ký ghi nhận thao tác mở liên hệ. Bản ghi có thể bị xóa cùng hồ sơ; không có cơ chế bất biến ở tầng lưu trữ.
 
-**Bảng 3.8.9. Mô tả cấu trúc bảng `contact_reveal_audits`**
+**Bảng 3.8.8. Mô tả cấu trúc bảng `contact_reveal_audits`**
 
 | Thuộc tính | Kiểu dữ liệu | Mô tả |
 | :--- | :--- | :--- |
 | `id` | `TEXT, PK` | Mã định danh duy nhất (UUID) của bản ghi kiểm toán mở liên hệ. |
 | `submission_id` | `TEXT, REF, NN` | Mã hồ sơ bị mở thông tin liên hệ (tham chiếu submissions.id). |
 | `recruiter_id` | `TEXT, REF, NN` | Mã nhà tuyển dụng thực hiện mở liên hệ (tham chiếu recruiters.id). |
-| `reason` | `TEXT, NN` | Lý do đã nhập hoặc nội dung mặc định khi để trống. |
 | `revealed_at` | `TEXT, NN` | Thời điểm thực hiện giải mã và hiển thị liên hệ (UTC). |
 | `session_id` | `TEXT, REF` | Mã phiên làm việc thực hiện thao tác (tham chiếu sessions.id). |
 | `ip` | `TEXT` | Địa chỉ IP thực hiện yêu cầu mở liên hệ. |
 
-## 3.8.10 Bảng `audit_events`
+## 3.8.9 Bảng `audit_events`
 
 Nhật ký kiểm toán tổng hợp cho toàn bộ thao tác nghiệp vụ và sự kiện bảo mật trong hệ thống.
 
-**Bảng 3.8.10. Mô tả cấu trúc bảng `audit_events`**
+**Bảng 3.8.9. Mô tả cấu trúc bảng `audit_events`**
 
 | Thuộc tính | Kiểu dữ liệu | Mô tả |
 | :--- | :--- | :--- |

@@ -69,6 +69,12 @@ def _postgres_sql(query: str) -> str:
         query,
         flags=re.IGNORECASE,
     )
+    query = re.sub(
+        r"\b(alter\s+table\s+\w+\s+drop\s+column)(\s+)(?!if\s+exists\b)",
+        r"\1 IF EXISTS\2",
+        query,
+        flags=re.IGNORECASE,
+    )
 
     # SQL in this project uses question marks only as positional placeholders.
     # Psycopg also treats percent signs as interpolation markers, so preserve

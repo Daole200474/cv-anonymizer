@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en-US">
+  <head>
+    <meta charset="UTF-8">
+
+<!-- Begin Jekyll SEO tag v2.8.0 -->
+<title>Tesseract User Manual | tessdoc</title>
+<meta name="generator" content="Jekyll v3.10.0" />
+<meta property="og:title" content="Tesseract User Manual" />
+<meta property="og:locale" content="en_US" />
+<meta name="description" content="Tesseract documentation" />
+<meta property="og:description" content="Tesseract documentation" />
+<link rel="canonical" href="https://tesseract-ocr.github.io/tessdoc/" />
+<meta property="og:url" content="https://tesseract-ocr.github.io/tessdoc/" />
+<meta property="og:site_name" content="tessdoc" />
+<meta property="og:type" content="website" />
+<meta name="twitter:card" content="summary" />
+<meta property="twitter:title" content="Tesseract User Manual" />
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebSite","description":"Tesseract documentation","headline":"Tesseract User Manual","name":"tessdoc","url":"https://tesseract-ocr.github.io/tessdoc/"}</script>
+<!-- End Jekyll SEO tag -->
+
+    <link rel="preconnect" href="https://fonts.gstatic.com">
+    <link rel="preload" href="https://fonts.googleapis.com/css?family=Open+Sans:400,700&display=swap" as="style" type="text/css" crossorigin>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#157878">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <link rel="stylesheet" href="/tessdoc/assets/css/style.css?v=186d1d64db052693be55367430f9cdc7e31a9aec">
+    <!-- start custom head snippets, customize with your own _includes/head-custom.html file -->
+
+<!-- Setup Google Analytics -->
+
+
+
+<!-- You can set your favicon here -->
+<!-- link rel="shortcut icon" type="image/x-icon" href="/tessdoc/favicon.ico" -->
+
+<!-- end custom head snippets -->
+
+  </head>
+  <body>
+    <a id="skip-to-content" href="#content">Skip to the content.</a>
+
+    <header class="page-header" role="banner">
+      <h1 class="project-name">Tesseract User Manual</h1>
+      <h2 class="project-tagline">Tesseract documentation</h2>
+      
+        <a href="https://github.com/tesseract-ocr/tessdoc" class="btn">View on GitHub</a>
+      
+      
+    </header>
+
+    <main id="content" class="main-content" role="main">
+      <h1 id="tesseract-user-manual">Tesseract User Manual</h1>
+
+<p>This user manual is for Tesseract versions <code class="language-plaintext highlighter-rouge">5.x</code>.
+For versions <code class="language-plaintext highlighter-rouge">4.x.x</code>, <code class="language-plaintext highlighter-rouge">3.05.02</code> and older, see the <a href="/tessdoc/OldVersionDocs.html">documentation for old versions</a>.</p>
+
+<ul>
+  <li><a href="#tesseract-user-manual">Tesseract User Manual</a>
+    <ul>
+      <li><a href="#introduction">Introduction</a></li>
+      <li><a href="#releases-and-changelog">Releases and Changelog</a></li>
+      <li><a href="#tesseract-with-lstm">Tesseract with LSTM</a></li>
+      <li><a href="#5xx">5.x.x</a>
+        <ul>
+          <li><a href="#source-code">Source Code</a></li>
+          <li><a href="#binaries">Binaries</a></li>
+          <li><a href="#traineddata-files">Traineddata Files</a></li>
+          <li><a href="#compiling-and-installation">Compiling and Installation</a></li>
+          <li><a href="#usage">Usage</a></li>
+          <li><a href="#api-examples">API Examples</a></li>
+          <li><a href="#technical-information">Technical Information</a></li>
+          <li><a href="#training-for-tesseract-5">Training for Tesseract 5</a></li>
+          <li><a href="#testing">Testing</a></li>
+          <li><a href="#external-projects">External Projects</a></li>
+        </ul>
+      </li>
+      <li><a href="#user-manual-for-old-versions">User Manual for Old Versions</a></li>
+    </ul>
+  </li>
+</ul>
+
+<h2 id="introduction">Introduction</h2>
+
+<p>Tesseract is an open source <a href="https://en.wikipedia.org/wiki/Optical_character_recognition">text recognition (OCR)</a> Engine, available under the <a href="http://www.apache.org/licenses/LICENSE-2.0">Apache 2.0 license</a>.</p>
+<ul>
+  <li>Major version 5 is the current stable version and started with release <a href="https://github.com/tesseract-ocr/tesseract/releases/tag/5.0.0">5.0.0</a> on November 30, 2021.</li>
+  <li>Newer minor versions and bugfix versions are available from
+<a href="https://github.com/tesseract-ocr/tesseract/releases/">GitHub</a>.</li>
+  <li>Latest source code is available from <a href="https://github.com/tesseract-ocr/tesseract/tree/main">main branch on GitHub</a>.
+Open issues can be found in <a href="https://github.com/tesseract-ocr/tesseract/issues">issue tracker</a>,
+and <a href="https://tesseract-ocr.github.io/tessdoc/Planning.html">planning documentation</a>.</li>
+</ul>
+
+<p>Tesseract can be used directly via <a href="/tessdoc/Command-Line-Usage.html">command line</a>, or (for programmers) by using an <a href="https://github.com/tesseract-ocr/tesseract/blob/main/include/tesseract/baseapi.h">API</a> to extract printed text from images. It supports a <a href="/tessdoc/Data-Files-in-different-versions.html">wide variety of languages</a>. Tesseract doesn’t have a built-in GUI, but there are several available from the <a href="/tessdoc/User-Projects-%E2%80%93-3rdParty.html">3rdParty</a> page. External tools, wrappers and training projects for Tesseract are listed under <a href="/tessdoc/AddOns.html">AddOns</a>.</p>
+
+<p>Tesseract can be used in your own project, under the terms of the <a href="http://www.apache.org/licenses/LICENSE-2.0">Apache License 2.0.</a> It has a fully featured API, and can be compiled for a variety of targets including Android and the iPhone. See the <a href="/tessdoc/User-Projects-%E2%80%93-3rdParty.html">3rdParty</a> and <a href="/tessdoc/AddOns.html">AddOns</a> pages for samples of what has been done with it.</p>
+
+<p>If you have a question, first read the <a href="https://tesseract-ocr.github.io/">documentation</a>,
+particularly the <strong><a href="/tessdoc/FAQ.html">FAQ</a></strong> to see if your problem is addressed there.
+If not, search the <a href="https://github.com/tesseract-ocr/tesseract/issues">Issues List</a>,
+<a href="http://groups.google.com/group/tesseract-ocr">Tesseract user forum</a>,
+and if you still can’t find what you need, please ask your question in
+<a href="http://groups.google.com/group/tesseract-ocr">Tesseract user forum Google group</a>.</p>
+
+<p>Tesseract is free software, so if you want to pitch in and help, please do!
+If you find a bug and fix it yourself, the best thing to do is to attach the patch to your bug report in the <a href="https://github.com/tesseract-ocr/tesseract/issues">Issues List</a>.</p>
+
+<h2 id="releases-and-changelog">Releases and Changelog</h2>
+
+<ul>
+  <li><a href="/tessdoc/Planning.html">Release Planning</a></li>
+  <li><a href="https://abi-laboratory.pro/?view=timeline&amp;l=tesseract">API/ABI changes review for Tesseract</a></li>
+  <li><a href="/tessdoc/Downloads.html">Downloads</a></li>
+  <li><a href="https://github.com/tesseract-ocr/tesseract/releases">Releases</a></li>
+  <li><a href="/tessdoc/ReleaseNotes.html">Release Notes</a></li>
+  <li><a href="https://github.com/tesseract-ocr/tesseract/blob/main/ChangeLog">Changelog</a></li>
+</ul>
+
+<h2 id="tesseract-with-lstm">Tesseract with LSTM</h2>
+
+<p>Tesseract <strong>4.0</strong> added a new OCR engine based on LSTM neural networks. It works well on x86/Linux with official Language Model data available for <a href="/tessdoc/Data-Files-in-different-versions.html">100+ languages and 35+ scripts</a>. See <a href="/tessdoc/tess4/4.0x-Changelog.html">4.0x-Changelog</a> for more details.</p>
+
+<h2 id="5xx">5.x.x</h2>
+
+<h3 id="source-code">Source Code</h3>
+
+<p>Tesseract <strong>5.x.x</strong> source code is available in the <code class="language-plaintext highlighter-rouge">main</code> branch of the <a href="https://github.com/tesseract-ocr/tesseract">repository</a>.
+The <code class="language-plaintext highlighter-rouge">main</code> branch is using <code class="language-plaintext highlighter-rouge">5.0.0</code> semver versioning because C++ code modernization caused API
+incompatibility with 4.x release.</p>
+
+<h3 id="binaries">Binaries</h3>
+
+<p>Binaries are available from:</p>
+<ul>
+  <li><a href="https://launchpad.net/~alex-p/+archive/ubuntu/tesseract-ocr-devel">Ubuntu - tesseract-ocr-devel PPA</a></li>
+  <li><a href="https://notesalexp.org/tesseract-ocr/#tesseract_5.x">Debian - notesalexp.org</a></li>
+  <li><a href="https://github.com/UB-Mannheim/tesseract/wiki">Windows - Tesseract at UB Mannheim</a></li>
+</ul>
+
+<h3 id="traineddata-files">Traineddata Files</h3>
+
+<p>For detailed information about the different types of models, see <a href="/tessdoc/Data-Files.html">Data Files</a>.</p>
+
+<p>Model files for version <code class="language-plaintext highlighter-rouge">4.00</code> are available from <a href="https://github.com/tesseract-ocr/tessdata/releases/tag/4.00">tessdata tagged 4.00</a>. It has models from November 2016. The individual language file links are available from the following link.</p>
+<ul>
+  <li><a href="/tessdoc/Data-Files.html#data-files-for-version-400-november-29-2016">tessdata 4.00 November 2016</a></li>
+</ul>
+
+<p>Model files for version <code class="language-plaintext highlighter-rouge">4.0.0</code> and later are available from <a href="https://github.com/tesseract-ocr/tessdata/releases/tag/4.0.0">tessdata tagged 4.0.0</a>.
+It has legacy models from September 2017 that have been updated with Integer versions
+of <code class="language-plaintext highlighter-rouge">tessdata_best</code> LSTM models. This set of traineddata files has support for both
+the legacy recognizer with <code class="language-plaintext highlighter-rouge">--oem 0</code> and for LSTM models with <code class="language-plaintext highlighter-rouge">--oem 1</code>.
+These models are available from the following GitHub repo.</p>
+<ul>
+  <li><a href="https://github.com/tesseract-ocr/tessdata">tessdata</a></li>
+</ul>
+
+<p>Two more sets of <code class="language-plaintext highlighter-rouge">official</code> traineddata, trained at Google, are made available in
+the following GitHub repos. These do not have the legacy models and only have
+LSTM models usable with <code class="language-plaintext highlighter-rouge">--oem 1</code>.</p>
+
+<ul>
+  <li><a href="https://github.com/tesseract-ocr/tessdata_best">tessdata_best</a></li>
+  <li><a href="https://github.com/tesseract-ocr/tessdata_fast">tessdata_fast</a></li>
+</ul>
+
+<p>Language model traineddata files same as listed above for version <code class="language-plaintext highlighter-rouge">4.0.0</code> can be used
+with Tesseract <code class="language-plaintext highlighter-rouge">5.x.x</code>. These are available from:</p>
+<ul>
+  <li><a href="https://github.com/tesseract-ocr/tessdata">tessdata</a></li>
+  <li><a href="https://github.com/tesseract-ocr/tessdata_best">tessdata_best</a></li>
+  <li><a href="https://github.com/tesseract-ocr/tessdata_fast">tessdata_fast</a></li>
+  <li><a href="https://github.com/tesseract-ocr/tessdata_contrib">tessdata_contrib</a></li>
+  <li><a href="/tessdoc/Data-Files-Contributions.html">Links to Community Contributions</a></li>
+</ul>
+
+<h3 id="compiling-and-installation">Compiling and Installation</h3>
+
+<ul>
+  <li><a href="/tessdoc/Compiling-%E2%80%93-GitInstallation.html">Compiling and GitInstallation - Linux</a></li>
+  <li><a href="/tessdoc/Compiling.html">Compiling - Other O/S</a></li>
+  <li><a href="/tessdoc/Installation.html">Installation</a></li>
+  <li><a href="/tessdoc/Docker-Containers.html">Docker Containers</a></li>
+</ul>
+
+<h3 id="usage">Usage</h3>
+
+<ul>
+  <li><a href="/tessdoc/ImproveQuality.html">Tips to Improve Recognition</a></li>
+  <li><a href="/tessdoc/Command-Line-Usage.html">Command Line Usage</a></li>
+  <li><a href="/tessdoc/InputFormats.html">Input Formats</a></li>
+  <li><a href="/tessdoc/ViewerDebugging.html">Viewer Debugging</a></li>
+  <li><a href="/tessdoc/Common-Errors-and-Resolutions.html">Common Errors and Resolutions</a></li>
+  <li><a href="/tessdoc/FAQ.html">Frequently Asked Questions</a></li>
+</ul>
+
+<h3 id="api-examples">API Examples</h3>
+
+<ul>
+  <li><a href="/tessdoc/APIExample.html">API Example</a></li>
+  <li><a href="/tessdoc/APIExample-user_patterns.html">API Example - user_patterns</a></li>
+  <li><a href="/tessdoc/User-App-Example.html">User App Example</a></li>
+  <li><a href="/tessdoc/Examples_C++.html">C++ Examples</a></li>
+</ul>
+
+<h3 id="technical-information">Technical Information</h3>
+
+<ul>
+  <li><a href="/tessdoc/tess3/Technical-Documentation.html">Historical Technical Documentation</a></li>
+  <li><a href="https://abi-laboratory.pro/?view=timeline&amp;l=tesseract">API/ABI changes review for Tesseract</a></li>
+  <li><a href="/tessdoc/Documentation.html#manual-pages">Manual Pages</a></li>
+  <li><a href="/tessdoc/Documentation.html#source-documentation-generated-by-Doxygen">Source Documentation generated by Doxygen</a></li>
+  <li><a href="/tessdoc/tess4/NeuralNetsInTesseract4.00.html">Neural Nets in Tesseract</a></li>
+  <li><a href="/tessdoc/tess4/VGSLSpecs.html">VGSL Specs</a></li>
+  <li><a href="https://github.com/mldbai/tensorflow-models/blob/master/street/g3doc/vgslspecs.md">VGSL Specs info from TensorFlow</a></li>
+  <li><a href="/tessdoc/Data-Files-in-tessdata_fast.html">Network spec for tessdata_fast models</a></li>
+  <li><a href="/tessdoc/Data-Files-in-tessdata_best.html">Network spec for tessdata_best models</a></li>
+  <li><a href="https://github.com/tesseract-ocr/docs/tree/master/das_tutorial2016">DAS 2016 tutorial slides</a>
+Slides
+<a href="https://github.com/tesseract-ocr/docs/blob/main/das_tutorial2016/2ArchitectureAndDataStructures.pdf">#2</a>,
+<a href="https://github.com/tesseract-ocr/docs/blob/main/das_tutorial2016/6ModernizationEfforts.pdf">#6</a>,
+<a href="https://github.com/tesseract-ocr/docs/blob/main/das_tutorial2016/7Building%20a%20Multi-Lingual%20OCR%20Engine.pdf">#7</a>
+have information about LSTM integration in Tesseract 4.0x.</li>
+  <li><a href="/tessdoc/TesseractOpenCL.html">Tesseract OpenCL - Experimental</a></li>
+</ul>
+
+<h3 id="training-for-tesseract-5">Training for Tesseract 5</h3>
+
+<p>Training with <code class="language-plaintext highlighter-rouge">tesstrain.sh</code> (a.k.a Tesseract 4 training) is unsupported/abandoned.
+Please use scripts from <a href="https://github.com/tesseract-ocr/tesstrain">tesseract-ocr/tesstrain</a> for training.</p>
+
+<ul>
+  <li><a href="https://github.com/tesseract-ocr/tesstrain">Train Tesseract LSTM with make from Single Line Images and Groundtruth Transcription</a>
+    <ul>
+      <li><a href="https://github.com/tesseract-ocr/tesstrain/wiki">Examples of Training using tesstrain Makefile</a></li>
+    </ul>
+  </li>
+  <li><a href="/tessdoc/tess5/TrainingTesseract-5.html">Training LSTM Tesseract 5</a> - based on <a href="/tessdoc/tess4/TrainingTesseract-4.00.html">detailed Tesseract 4 tutorial and guide by Ray Smith</a></li>
+</ul>
+
+<h3 id="testing">Testing</h3>
+
+<ul>
+  <li><a href="/tessdoc/Benchmarks.html">Benchmarks</a></li>
+  <li><a href="/tessdoc/TestingTesseract.html">TestingTesseract</a></li>
+  <li><a href="/tessdoc/UNLV-Testing-of-Tesseract.html">UNLV Testing of Tesseract</a></li>
+</ul>
+
+<h3 id="external-projects">External Projects</h3>
+
+<ul>
+  <li><a href="/tessdoc/AddOns.html">AddOns</a></li>
+  <li><a href="/tessdoc/User-Projects-%E2%80%93-3rdParty.html">User Projects - 3rdParty</a></li>
+</ul>
+
+<h3 id="user-manual-for-old-versions">User Manual for Old Versions</h3>
+
+<ul>
+  <li><a href="/tessdoc/OldVersionDocs.html#tesseract-4">Tesseract 4 Documentation</a></li>
+  <li><a href="/tessdoc/OldVersionDocs.html#tesseract-3">Tesseract 3 Documentation</a></li>
+</ul>
+
+
+      <footer class="site-footer">
+        
+          <span class="site-footer-owner"><a href="https://github.com/tesseract-ocr/tessdoc">tessdoc</a> is maintained by <a href="https://github.com/tesseract-ocr">tesseract-ocr</a>.</span>
+        
+        <span class="site-footer-credits">This page was generated by <a href="https://pages.github.com">GitHub Pages</a>.</span>
+      </footer>
+    </main>
+  </body>
+</html>

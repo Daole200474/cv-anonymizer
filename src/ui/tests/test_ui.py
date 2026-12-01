@@ -364,8 +364,6 @@ def test_submission_quota_and_recruiter_contact_reveal_audit(tmp_path, monkeypat
     second = client.post(f"/submit/{job_id}", data={"consent": "on", "gemini_consent": "on", "contact_consent": "on", "contact_name": "Candidate 2", "contact_email": "candidate2@example.test", "contact_phone": "0900000001"}, files={"files": ("candidate-2.pdf", make_valid_pdf_bytes("Candidate 2"), "application/pdf")})
     assert second.status_code == 409
     submission = ui.db().execute("select id from submissions where job_id=?", (job_id,)).fetchone()[0]
-    trust = client.post(f"/candidates/{submission}/trust", data={"field": "skills.technical_skills[0]", "value": "API Testing", "confidence": "0.9", "review_status": "accepted"}, follow_redirects=False)
-    assert trust.status_code == 303
     hidden = client.get(f"/candidates/{submission}")
     assert "Thông tin liên hệ" in hidden.text and "Shortlist ứng viên" not in hidden.text
     reveal = client.post(f"/candidates/{submission}/reveal", follow_redirects=False)
@@ -376,7 +374,12 @@ def test_submission_quota_and_recruiter_contact_reveal_audit(tmp_path, monkeypat
     assert ui.db().execute("select count(*) from contact_reveal_audits where submission_id=?", (submission,)).fetchone()[0] == 1
     cra_cols = {row[1] for row in ui.db().execute("pragma table_info(contact_reveal_audits)").fetchall()}
     assert "reason" not in cra_cols
-    assert ui.db().execute("select count(*) from field_reviews where submission_id=?", (submission,)).fetchone()[0] == 1
+    tables = {row[0] for row in ui.db().execute("select name from sqlite_master where type='table'").fetchall()}
+    assert "field_reviews" not in tables
+    job_cols = {row[1] for row in ui.db().execute("pragma table_info(jobs)").fetchall()}
+    assert "visibility" not in job_cols
+    sub_cols = {row[1] for row in ui.db().execute("pragma table_info(submissions)").fetchall()}
+    assert "possible_duplicate" not in sub_cols and "custom_weights_json" not in sub_cols
     hidden_again = client.post(f"/candidates/{submission}/hide-contact", follow_redirects=False)
     assert hidden_again.status_code == 303
     assert hidden_again.headers["location"].endswith("#contact-panel")
@@ -836,7 +839,6 @@ def test_recruiter_can_permanently_delete_candidate_data(tmp_path, monkeypatch):
         (sid, jid, "synthetic.pdf", str(raw), "DONE", str(anonymized), str(extracted), ui.now_iso(), ui.now_iso()),
     )
     conn.execute("insert into candidate_access_tokens (token_hash,submission_id,expires_at,created_at) values (?,?,?,?)", ("token", sid, ui.now_iso(), ui.now_iso()))
-    conn.execute("insert into field_reviews (id,submission_id,field,value,confidence,source,review_status,reviewed_at) values (?,?,?,?,?,?,?,?)", ("review", sid, "skills", "Python", 1.0, "recruiter", "accepted", ui.now_iso()))
     conn.commit()
 
     response = client.post(f"/candidates/{sid}/delete", follow_redirects=False)
@@ -844,7 +846,6 @@ def test_recruiter_can_permanently_delete_candidate_data(tmp_path, monkeypatch):
     assert response.headers["location"] == f"/jobs/{jid}"
     assert ui.db().execute("select 1 from submissions where id=?", (sid,)).fetchone() is None
     assert ui.db().execute("select 1 from candidate_access_tokens where submission_id=?", (sid,)).fetchone() is None
-    assert ui.db().execute("select 1 from field_reviews where submission_id=?", (sid,)).fetchone() is None
     assert ui.db().execute("select 1 from audit_events where action='candidate_data_delete' and object_id=?", (sid,)).fetchone() is not None
     assert not raw.exists() and not anonymized.exists() and not extracted.exists()
 
@@ -1192,18 +1193,16 @@ def test_candidate_weight_override_is_isolated_and_resettable(tmp_path, monkeypa
         follow_redirects=False,
     )
     assert changed.status_code == 303
-    stored = conn.execute("select score_json,custom_weights_json from submissions where id=?", (submission_id,)).fetchone()
+    stored = conn.execute("select score_json from submissions where id=?", (submission_id,)).fetchone()
     changed_score = ui.parse_json(stored["score_json"], {})
     assert changed_score["weight_override"] is True
     assert changed_score["candidate_weights"] == {"skills": 0.6, "tools": 0.4, "experience": 0.0, "education": 0.0, "certifications": 0.0, "languages": 0.0}
     assert changed_score["overall_fit_percent"] == 70.0
-    assert stored["custom_weights_json"]
 
     reset = client.post(f"/candidates/{submission_id}/weights", data={"reset_weights": "1"}, follow_redirects=False)
     assert reset.status_code == 303
-    restored = conn.execute("select score_json,custom_weights_json from submissions where id=?", (submission_id,)).fetchone()
+    restored = conn.execute("select score_json from submissions where id=?", (submission_id,)).fetchone()
     assert "weight_override" not in ui.parse_json(restored["score_json"], {})
-    assert restored["custom_weights_json"] is None
 
 
 def test_jd_weights_edited_before_first_submission_update_current_snapshot(tmp_path, monkeypatch):

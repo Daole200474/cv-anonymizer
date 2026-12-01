@@ -35,7 +35,7 @@
 | GET | `/recruiter/jobs/{job_id}/applications` | Liệt kê application đã ẩn danh, ranking và trạng thái recruiter đánh dấu. |
 | POST | `/candidates/{submission_id}/mark` | Lưu hoặc bỏ đánh dấu hồ sơ do recruiter sở hữu, kèm audit event khi trạng thái đổi. |
 | GET | `/recruiter/applications/{application_id}` | Hiển thị evidence trích xuất và breakdown điểm. |
-| POST | `/recruiter/applications/{application_id}/trust` | Lưu confidence do recruiter chỉnh ở cấp field/entity. |
+| POST | `/candidates/{submission_id}/weights` | Điều chỉnh hoặc khôi phục tỷ trọng riêng cho một hồ sơ. |
 | POST | `/recruiter/applications/{application_id}/reveal-contact` | Hiện ba trường contact và tạo audit event. |
 
 `POST /recruiter/jobs` và `PUT /recruiter/jobs/{job_id}` hỗ trợ nhận sáu tỷ trọng dạng phần trăm: `weight_experience`, `weight_skills`, `weight_tools`, `weight_education`, `weight_certifications`, `weight_languages` (tổng bằng 100%). Khi tạo job mới mà không truyền tỷ trọng tùy chỉnh, hệ thống tự động chia đều 100% cho các tiêu chí có mặt trong JD; thanh tỷ trọng tương tác được dùng ở trang chi tiết/sửa job và trang ứng viên.
