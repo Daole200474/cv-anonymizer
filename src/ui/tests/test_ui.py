@@ -1682,3 +1682,110 @@ def test_superseded_submissions_do_not_consume_quota_or_close_job(tmp_path, monk
     assert "không thể nhỏ hơn số hồ sơ đã nhận (2)" in too_low.text
     detail_html = client.get(f"/jobs/{jid}").text
     assert 'id="advanced-max-submissions" name="max_submissions" type="number" min="2"' in detail_html
+
+
+def test_job_detail_reorders_candidate_dom_on_sort(tmp_path, monkeypatch):
+    monkeypatch.setattr(ui, "DATABASE_URL", "")
+    monkeypatch.setattr(ui, "DB_PATH", tmp_path / "test.sqlite3")
+    monkeypatch.setattr(ui, "UPLOAD_ROOT", tmp_path / "uploads")
+    client = TestClient(ui.app)
+    client.post("/login", data={"username": "demo", "password": "demo-local-only"})
+    jid = client.post(
+        "/jobs", data={"title": "Sort Order QA", "status": "open", "confirm_jd": "on"}, follow_redirects=False
+    ).headers["location"].rsplit("/", 1)[-1]
+    conn = ui.db()
+    conn.execute(
+        "insert into submissions (id,job_id,filename,path,status,score,created_at,updated_at) values (?,?,?,?,?,?,?,?)",
+        ("cand-oldest-high", jid, "a.pdf", "a.pdf", "DONE", 92.0, "2026-01-01T10:00:00+00:00", "2026-01-01T10:00:00+00:00"),
+    )
+    conn.execute(
+        "insert into submissions (id,job_id,filename,path,status,score,created_at,updated_at) values (?,?,?,?,?,?,?,?)",
+        ("cand-newest-low", jid, "b.pdf", "b.pdf", "DONE", 55.0, "2026-01-03T10:00:00+00:00", "2026-01-03T10:00:00+00:00"),
+    )
+    conn.commit()
+    conn.close()
+
+    html = client.get(f"/jobs/{jid}").text
+    assert "filtered.forEach(item => wrapper.appendChild(item));" in html
+    assert 'data-value="newest"' in html
+    assert 'data-value="oldest"' in html
+    assert 'data-value="score"' in html
+    assert 'data-created-at="2026-01-01T10:00:00+00:00"' in html
+    assert 'data-created-at="2026-01-03T10:00:00+00:00"' in html
+
+
+def test_expired_job_automatically_transitions_to_closed(tmp_path, monkeypatch):
+    monkeypatch.setattr(ui, "DATABASE_URL", "")
+    monkeypatch.setattr(ui, "DB_PATH", tmp_path / "test.sqlite3")
+    monkeypatch.setattr(ui, "UPLOAD_ROOT", tmp_path / "uploads")
+    client = TestClient(ui.app)
+    client.post("/login", data={"username": "demo", "password": "demo-local-only"})
+
+    def make_expired_open_job(title: str) -> str:
+        jid = client.post(
+            "/jobs", data={"title": title, "status": "open", "confirm_jd": "on"}, follow_redirects=False
+        ).headers["location"].rsplit("/", 1)[-1]
+        past_deadline = (datetime.now(timezone.utc) - timedelta(minutes=5)).isoformat()
+        conn = ui.db()
+        conn.execute("update jobs set close_at=? where id=?", (past_deadline, jid))
+        conn.commit()
+        conn.close()
+        return jid
+
+    # 1. Recruiter /jobs dashboard auto-closes expired job and updates tab counts
+    job_list_id = make_expired_open_job("Expired On List")
+    jobs_page = client.get("/jobs")
+    assert jobs_page.status_code == 200
+    assert ui.db().execute("select status from jobs where id=?", (job_list_id,)).fetchone()[0] == "closed"
+    assert '<span class="tab-badge" id="badge-open">0</span>' in jobs_page.text
+    assert '<span class="tab-badge" id="badge-closed">1</span>' in jobs_page.text
+
+    # 2. Recruiter /jobs/{id} detail page auto-closes expired job and renders closed pill
+    job_detail_id = make_expired_open_job("Expired On Detail")
+    detail_page = client.get(f"/jobs/{job_detail_id}")
+    assert detail_page.status_code == 200
+    assert "status-pill-closed" in detail_page.text
+    assert ui.db().execute("select status from jobs where id=?", (job_detail_id,)).fetchone()[0] == "closed"
+
+    # 3. Polling endpoint /recruiter/jobs/{id}/applications auto-closes expired job
+    job_poll_id = make_expired_open_job("Expired On Poll")
+    poll_res = client.get(f"/recruiter/jobs/{job_poll_id}/applications")
+    assert poll_res.status_code == 200
+    assert poll_res.json()["job_status"] == "closed"
+    assert ui.db().execute("select status from jobs where id=?", (job_poll_id,)).fetchone()[0] == "closed"
+
+    # 4. Candidate submission on expired open job auto-closes it persistently (not rolled back)
+    job_submit_id = make_expired_open_job("Expired On Submit")
+    sub_res = client.post(
+        f"/submit/{job_submit_id}",
+        data={
+            "consent": "on",
+            "contact_name": "Candidate Late",
+            "contact_email": "late@example.test",
+            "contact_phone": "0900000099",
+        },
+        files={"files": ("late.pdf", make_valid_pdf_bytes("Late CV"), "application/pdf")},
+    )
+    assert sub_res.status_code == 409
+    assert ui.db().execute("select status from jobs where id=?", (job_submit_id,)).fetchone()[0] == "closed"
+
+    # 5. Reopening a job whose close_at is still in the past is rejected with 409 until deadline is updated
+    reopen_blocked = client.post(
+        f"/jobs/{job_detail_id}/status", data={"status": "open"}, follow_redirects=False
+    )
+    assert reopen_blocked.status_code == 409
+    assert ui.db().execute("select status from jobs where id=?", (job_detail_id,)).fetchone()[0] == "closed"
+
+    # Updating deadline to future allows reopening cleanly
+    future_local = (datetime.now(timezone(timedelta(hours=7))) + timedelta(days=2)).strftime("%Y-%m-%dT%H:%M")
+    edit_res = client.post(
+        f"/jobs/{job_detail_id}/edit",
+        data={"title": "Expired On Detail", "close_at": future_local},
+        follow_redirects=False,
+    )
+    assert edit_res.status_code == 303
+    reopen_ok = client.post(
+        f"/jobs/{job_detail_id}/status", data={"status": "open"}, follow_redirects=False
+    )
+    assert reopen_ok.status_code == 303
+    assert ui.db().execute("select status from jobs where id=?", (job_detail_id,)).fetchone()[0] == "open"

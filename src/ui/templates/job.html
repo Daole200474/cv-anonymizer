@@ -528,6 +528,7 @@
     }
 
     function renderCandidatePagination() {
+      const wrapper = document.getElementById('candidate-list-wrapper');
       const allItems = Array.from(document.querySelectorAll('.candidate-item'));
       if (allItems.length === 0) return;
 
@@ -541,8 +542,8 @@
         return true;
       }).filter(item => {
         if (!periodStart) return true;
-        const createdAt = Date.parse(item.dataset.createdAt || '');
-        return Number.isFinite(createdAt) && createdAt >= periodStart.getTime();
+        const createdAt = candidateTimestamp(item);
+        return createdAt > 0 && createdAt >= periodStart.getTime();
       }).sort(compareCandidateRows);
 
       const totalItems = filtered.length;
@@ -551,6 +552,9 @@
       if (currentCandPage < 1) currentCandPage = 1;
 
       allItems.forEach(item => item.style.display = 'none');
+      if (wrapper) {
+        filtered.forEach(item => wrapper.appendChild(item));
+      }
 
       const emptyFilterMsg = document.getElementById('candidate-empty-filter');
       const paginationBar = document.getElementById('candidate-pagination');
@@ -588,20 +592,32 @@
       return null;
     }
 
+    function candidateTimestamp(row) {
+      const raw = (row.dataset.createdAt || '').trim();
+      if (!raw) return 0;
+      const parsed = Date.parse(raw);
+      if (Number.isFinite(parsed)) return parsed;
+      const normalized = Date.parse(raw.replace(' ', 'T'));
+      return Number.isFinite(normalized) ? normalized : 0;
+    }
+
     function compareCandidateRows(left, right) {
-      const leftDate = Date.parse(left.dataset.createdAt || '') || 0;
-      const rightDate = Date.parse(right.dataset.createdAt || '') || 0;
+      const leftRaw = (left.dataset.createdAt || '').trim();
+      const rightRaw = (right.dataset.createdAt || '').trim();
+      const leftDate = candidateTimestamp(left);
+      const rightDate = candidateTimestamp(right);
       const leftScore = candidateScore(left);
       const rightScore = candidateScore(right);
 
       if (currentCandSort === 'oldest') {
         if (leftDate !== rightDate) return leftDate - rightDate;
+        if (leftRaw !== rightRaw) return leftRaw.localeCompare(rightRaw);
         if (leftScore !== rightScore) {
           if (leftScore === null) return 1;
           if (rightScore === null) return -1;
           return rightScore - leftScore;
         }
-        return 0;
+        return (left.dataset.applicationId || '').localeCompare(right.dataset.applicationId || '');
       }
 
       if (currentCandSort === 'score') {
@@ -610,17 +626,20 @@
         if (leftScore !== rightScore) {
           return (rightScore || 0) - (leftScore || 0);
         }
-        return rightDate - leftDate;
+        if (rightDate !== leftDate) return rightDate - leftDate;
+        if (rightRaw !== leftRaw) return rightRaw.localeCompare(leftRaw);
+        return (right.dataset.applicationId || '').localeCompare(left.dataset.applicationId || '');
       }
 
       // Default: 'newest'
       if (rightDate !== leftDate) return rightDate - leftDate;
+      if (rightRaw !== leftRaw) return rightRaw.localeCompare(leftRaw);
       if (leftScore !== rightScore) {
         if (leftScore === null) return 1;
         if (rightScore === null) return -1;
         return rightScore - leftScore;
       }
-      return 0;
+      return (right.dataset.applicationId || '').localeCompare(left.dataset.applicationId || '');
     }
 
     function filterCandidatePeriod(period) {

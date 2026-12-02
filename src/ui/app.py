@@ -66,21 +66,38 @@ templates = Jinja2Templates(directory=str(Path(__file__).with_name("templates"))
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    from .pipeline_worker import (
+        recover_pending_submissions,
+        start_submission_worker,
+        stop_submission_worker,
+    )
+
     if os.environ.get("SCORING_REQUIRE_SEMANTIC", "").strip().lower() in {"1", "true", "yes"}:
         from src.scoring.semantic import require_semantic_matcher
 
         matcher = await asyncio.to_thread(require_semantic_matcher)
         logging.getLogger("uvicorn.error").info("Semantic matching ready: %s", matcher.backend_name)
     cleanup_expired_uploads()
+    if DATABASE_URL or DB_PATH.exists():
+        close_expired_jobs()
+    start_submission_worker()
+    if DATABASE_URL or DB_PATH.exists():
+        recovered = recover_pending_submissions(db_path=DATABASE_URL or DB_PATH, runtime=RUNTIME)
+        if recovered:
+            logging.getLogger("uvicorn.error").info("Recovered %d pending CV submission(s) into sequential queue", recovered)
     cleanup_task = asyncio.create_task(scheduled_cleanup_loop())
+    expiration_task = asyncio.create_task(scheduled_job_expiration_loop())
     try:
         yield
     finally:
         cleanup_task.cancel()
-        try:
-            await cleanup_task
-        except asyncio.CancelledError:
-            pass
+        expiration_task.cancel()
+        for task in (cleanup_task, expiration_task):
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
+        stop_submission_worker()
 
 
 app = FastAPI(title="CV Anonymizer Local MVP", lifespan=lifespan)
@@ -460,6 +477,19 @@ async def scheduled_cleanup_loop(interval_seconds: int = 3600) -> None:
             pass
 
 
+async def scheduled_job_expiration_loop(interval_seconds: int = 60) -> None:
+    """Periodically close open jobs whose application deadline has passed."""
+    while True:
+        try:
+            await asyncio.sleep(interval_seconds)
+            if DATABASE_URL or DB_PATH.exists():
+                close_expired_jobs()
+        except asyncio.CancelledError:
+            break
+        except Exception:
+            pass
+
+
 def parse_json(value: str | None, default: object) -> object:
     try:
         return json.loads(value) if value else default
@@ -761,36 +791,114 @@ def normalized_jd_preview(title: str, fields: dict[str, object], raw_text: str, 
     })
 
 
+def _parse_utc_datetime(value: str | None) -> datetime | None:
+    if not value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc)
+
+
+def is_job_expired(close_at: str | None, *, now: datetime | None = None) -> bool:
+    closing = _parse_utc_datetime(close_at)
+    if closing is None:
+        return False
+    current = now or datetime.now(timezone.utc)
+    return closing <= current
+
+
+def close_expired_jobs(conn: sqlite3.Connection | None = None, *, job_id: str | None = None) -> int:
+    """Auto-close open jobs whose close_at deadline has passed."""
+    own_conn = conn is None
+    active_conn = conn or db()
+    now = datetime.now(timezone.utc)
+    try:
+        if job_id:
+            rows = active_conn.execute(
+                "select id, close_at from jobs where id=? and status='open' and close_at is not null and close_at<>''",
+                (job_id,),
+            ).fetchall()
+        else:
+            rows = active_conn.execute(
+                "select id, close_at from jobs where status='open' and close_at is not null and close_at<>''"
+            ).fetchall()
+        expired_ids = [row["id"] for row in rows if is_job_expired(row["close_at"], now=now)]
+        if not expired_ids:
+            return 0
+        updated_at = now.isoformat()
+        closed_count = 0
+        for expired_id in expired_ids:
+            cur = active_conn.execute(
+                "update jobs set status='closed', updated_at=? where id=? and status='open'",
+                (updated_at, expired_id),
+            )
+            if cur.rowcount == 1:
+                closed_count += 1
+                audit_event(
+                    active_conn,
+                    None,
+                    "job_auto_closed",
+                    "job",
+                    expired_id,
+                    actor="system",
+                    result="deadline_expired",
+                )
+        if own_conn and closed_count > 0:
+            active_conn.commit()
+        return closed_count
+    finally:
+        if own_conn:
+            active_conn.close()
+
+
 def job_is_open(job: sqlite3.Row, conn: sqlite3.Connection | None = None) -> bool:
     if job["status"] != "open":
         return False
+    now = datetime.now(timezone.utc)
     if job["open_at"]:
-        try:
-            opening = datetime.fromisoformat(job["open_at"])
-            if opening.tzinfo is None:
-                opening = opening.replace(tzinfo=timezone.utc)
-            if opening > datetime.now(timezone.utc):
-                return False
-        except ValueError:
+        opening = _parse_utc_datetime(job["open_at"])
+        if opening is None or opening > now:
             return False
-    if job["close_at"]:
-        try:
-            closing = datetime.fromisoformat(job["close_at"])
-            if closing.tzinfo is None:
-                closing = closing.replace(tzinfo=timezone.utc)
-            if closing <= datetime.now(timezone.utc):
-                return False
-        except ValueError:
-            return False
+    own_conn = conn is None
     active_conn = conn or db()
-    if job["max_submissions"] is not None:
-        count = active_conn.execute("select count(*) from submissions where job_id=? and is_superseded=0", (job["id"],)).fetchone()[0]
-        if count >= job["max_submissions"]:
-            active_conn.execute("update jobs set status='closed',updated_at=? where id=? and status='open'", (now_iso(), job["id"]))
-            if conn is None:
-                active_conn.commit()
-            return False
-    return True
+    try:
+        if job["close_at"]:
+            closing = _parse_utc_datetime(job["close_at"])
+            if closing is None:
+                return False
+            if closing <= now:
+                cur = active_conn.execute(
+                    "update jobs set status='closed',updated_at=? where id=? and status='open'",
+                    (now.isoformat(), job["id"]),
+                )
+                if cur.rowcount == 1:
+                    audit_event(
+                        active_conn,
+                        None,
+                        "job_auto_closed",
+                        "job",
+                        job["id"],
+                        actor="system",
+                        result="deadline_expired",
+                    )
+                if own_conn:
+                    active_conn.commit()
+                return False
+        if job["max_submissions"] is not None:
+            count = active_conn.execute("select count(*) from submissions where job_id=? and is_superseded=0", (job["id"],)).fetchone()[0]
+            if count >= job["max_submissions"]:
+                active_conn.execute("update jobs set status='closed',updated_at=? where id=? and status='open'", (now.isoformat(), job["id"]))
+                if own_conn:
+                    active_conn.commit()
+                return False
+        return True
+    finally:
+        if own_conn:
+            active_conn.close()
 
 
 def job_context(job: sqlite3.Row, submissions: list[sqlite3.Row]) -> dict[str, object]:
@@ -962,7 +1070,10 @@ def home(request: Request):
 
 @app.get("/jobs/open", response_class=HTMLResponse)
 def open_jobs(request: Request):
-    rows = db().execute("select * from jobs where status='open' order by coalesce(last_opened_at, open_at) desc, id desc").fetchall()
+    conn = db()
+    if close_expired_jobs(conn):
+        conn.commit()
+    rows = conn.execute("select * from jobs where status='open' order by coalesce(last_opened_at, open_at) desc, id desc").fetchall()
     now = datetime.now(timezone.utc)
     jobs_list = []
     for row in rows:
@@ -1484,6 +1595,8 @@ def jobs(request: Request):
     if not rid:
         return RedirectResponse("/recruiter/login", status_code=303)
     conn = db()
+    if close_expired_jobs(conn):
+        conn.commit()
     rows = conn.execute("select * from jobs where recruiter_id=? order by coalesce(last_opened_at, open_at) desc, id desc", (rid,)).fetchall()
     rows = [
         {
@@ -1642,6 +1755,8 @@ async def create_job(
     if status == "open" and not jd_confirmed:
         status = "draft"
         open_at = None
+    if status == "open" and is_job_expired(close_at):
+        status = "closed"
     conn.execute("insert into jobs (id,recruiter_id,title,description,jd_input,status,open_at,close_at,last_opened_at,max_submissions,scoring_weights,jd_confirmed) values (?,?,?,?,?,?,?,?,?,?,?,?)", (jid, rid, title.strip(), description.strip(), json.dumps(jd_input, ensure_ascii=False), status, open_at, close_at, opened_timestamp(open_at) if status == "open" else None, int(max_submissions) if max_submissions else None, json.dumps(weights), jd_confirmed))
     if normalized:
         source_snapshot = json.dumps({"title": title.strip(), "description": description.strip(), "jd_input": jd_input}, ensure_ascii=False)
@@ -1657,12 +1772,14 @@ def update_job_status(request: Request, job_id: str, status: str = Form(...), re
     if not rid or status not in JOB_STATUSES:
         return HTMLResponse("Invalid request", status_code=400)
     conn = db()
-    job = conn.execute("select jd_input,status,open_at,jd_confirmed from jobs where id=? and recruiter_id=?", (job_id, rid)).fetchone()
+    job = conn.execute("select jd_input,status,open_at,close_at,jd_confirmed from jobs where id=? and recruiter_id=?", (job_id, rid)).fetchone()
     if job is None:
         return HTMLResponse("Not found", status_code=404)
     jd = parse_json(job["jd_input"], {})
     if status == "open" and (jd.get("validation_status") != "valid" or not job["jd_confirmed"]):
         return HTMLResponse("JD must be reviewed and confirmed before publishing", status_code=409)
+    if status == "open" and is_job_expired(job["close_at"]):
+        return HTMLResponse("Hạn nộp hồ sơ đã qua. Vui lòng cập nhật hoặc xóa hạn nộp trước khi mở lại tuyển dụng.", status_code=409)
     if status == "open" and job["status"] != "open":
         opened = now_iso()
         conn.execute("update jobs set status=?,open_at=?,last_opened_at=?,version=version+1,updated_at=?,updated_by=? where id=? and recruiter_id=?", (status, opened, opened, now_iso(), rid, job_id, rid))
@@ -1734,6 +1851,8 @@ def job_detail(request: Request, job_id: str):
     if not rid:
         return RedirectResponse("/recruiter/login", status_code=303)
     conn = db()
+    if close_expired_jobs(conn, job_id=job_id):
+        conn.commit()
     job = conn.execute("select * from jobs where id=? and recruiter_id=?", (job_id, rid)).fetchone()
     if job is None:
         return HTMLResponse("Not found", status_code=404)
@@ -1881,6 +2000,8 @@ async def edit_job(
         jd["normalized"]["weights"] = weights
     jd["confirmed"] = bool(jd_confirmed)
     status = job["status"] if jd.get("validation_status") == "valid" and jd_confirmed else "draft"
+    if status == "open" and is_job_expired(end):
+        status = "closed"
     if status == "open" and not start:
         start = now_iso()
     opened = job["last_opened_at"]
@@ -2022,7 +2143,10 @@ def _submit_error_response(
 
 @app.get("/apply/{job_id}", response_class=HTMLResponse)
 def apply_page(request: Request, job_id: str):
-    job = db().execute("select * from jobs where id=?", (job_id,)).fetchone()
+    conn = db()
+    if close_expired_jobs(conn, job_id=job_id):
+        conn.commit()
+    job = conn.execute("select * from jobs where id=?", (job_id,)).fetchone()
     if job is None:
         return _submit_error_response(request, "sub_err_not_found", 404)
     if not job_is_open(job):
@@ -2086,7 +2210,10 @@ async def submit_cv(
             conn.execute("ROLLBACK")
             return _submit_error_response(request, "sub_err_not_found", 404, job_id=job_id)
         if not job_is_open(job, conn=conn):
-            conn.execute("ROLLBACK")
+            if job["status"] == "open":
+                conn.commit()
+            else:
+                conn.execute("ROLLBACK")
             return _submit_error_response(request, "sub_err_closed", 409, job_id=job_id)
 
         # Atomic quota check (exclude superseded records; replacing own active CV does not consume extra quota)
@@ -2178,9 +2305,9 @@ async def submit_cv(
         raise
     finally:
         conn.close()
-    from .pipeline_worker import process_submission
+    from .pipeline_worker import enqueue_submission
     for link in candidate_links:
-        background_tasks.add_task(process_submission, link["submission_id"], db_path=DATABASE_URL or DB_PATH, runtime=RUNTIME)
+        background_tasks.add_task(enqueue_submission, link["submission_id"], db_path=DATABASE_URL or DB_PATH, runtime=RUNTIME)
     return templates.TemplateResponse(
         request=request,
         name="submitted.html",
@@ -2601,8 +2728,8 @@ def retry_submission(request: Request, submission_id: str, background_tasks: Bac
     audit_event(conn, request, "submission_retry", "submission", submission_id, actor=rid, result=new_status)
     conn.commit()
     if new_status in {"ANONYMIZING", "EXTRACTING", "SCORING"}:
-        from .pipeline_worker import process_submission
-        background_tasks.add_task(process_submission, submission_id, db_path=DATABASE_URL or DB_PATH, runtime=RUNTIME, start_at=new_status)
+        from .pipeline_worker import enqueue_submission
+        background_tasks.add_task(enqueue_submission, submission_id, db_path=DATABASE_URL or DB_PATH, runtime=RUNTIME, start_at=new_status)
     return RedirectResponse(f"/candidates/{submission_id}", status_code=303)
 
 
@@ -2632,10 +2759,10 @@ def reprocess_submission(request: Request, submission_id: str, background_tasks:
     )
     audit_event(conn, request, "submission_reprocess", "submission", submission_id, actor=rid)
     conn.commit()
-    from .pipeline_worker import process_submission
+    from .pipeline_worker import enqueue_submission
 
     background_tasks.add_task(
-        process_submission,
+        enqueue_submission,
         submission_id,
         db_path=DATABASE_URL or DB_PATH,
         runtime=RUNTIME,
@@ -2973,6 +3100,8 @@ def api_recruiter_list_applications(request: Request, job_id: str):
     if not rid:
         return JSONResponse({"error": "UNAUTHORIZED"}, status_code=401)
     conn = db()
+    if close_expired_jobs(conn, job_id=job_id):
+        conn.commit()
     job = conn.execute("select * from jobs where id=? and recruiter_id=?", (job_id, rid)).fetchone()
     if not job:
         return JSONResponse({"error": "NOT_FOUND"}, status_code=404)
