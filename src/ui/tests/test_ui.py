@@ -53,7 +53,9 @@ def test_recruiter_auth_and_job_isolation(tmp_path, monkeypatch):
     assert created.status_code == 303
 
 
-def test_recruiter_can_delete_empty_job_but_not_job_with_submissions(tmp_path, monkeypatch):
+def test_recruiter_can_delete_empty_job_and_cascade_delete_when_enabled(tmp_path, monkeypatch):
+    monkeypatch.setattr(ui, "DATABASE_URL", "")
+    monkeypatch.setattr(ui, "RUNTIME", tmp_path)
     monkeypatch.setattr(ui, "DB_PATH", tmp_path / "test.sqlite3")
     monkeypatch.setattr(ui, "UPLOAD_ROOT", tmp_path / "uploads")
     client = TestClient(ui.app)
@@ -65,27 +67,78 @@ def test_recruiter_can_delete_empty_job_but_not_job_with_submissions(tmp_path, m
     detail = client.get(f"/jobs/{empty_job}")
     assert f'action="/jobs/{empty_job}/delete"' in detail.text
     assert "Xóa Job" in detail.text
+    assert 'id="job-delete-modal"' in detail.text
     deleted = client.post(f"/jobs/{empty_job}/delete", follow_redirects=False)
     assert deleted.status_code == 303
     assert deleted.headers["location"] == "/jobs"
     assert ui.db().execute("select 1 from jobs where id=?", (empty_job,)).fetchone() is None
     assert ui.db().execute("select 1 from audit_events where action='job_delete' and object_id=?", (empty_job,)).fetchone() is not None
 
+    # Default temporary testing mode (ALLOW_CASCADE_JOB_DELETE=True): deleting a job removes its submissions & artifacts
     job_with_submission = client.post(
         "/jobs", data={"title": "Job With Submission", "confirm_jd": "on"}, follow_redirects=False
+    ).headers["location"].rsplit("/", 1)[-1]
+    raw_file = tmp_path / "uploads" / job_with_submission / "raw.pdf"
+    anon_file = tmp_path / "cv" / "anonymized" / "cascade-sub.pdf"
+    ext_file = tmp_path / "cv" / "extracted" / "cascade-sub.json"
+    for f in (raw_file, anon_file, ext_file):
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_bytes(b"synthetic")
+    conn = ui.db()
+    conn.execute(
+        "insert into submissions (id,job_id,filename,path,anonymized_path,extracted_path,status) values (?,?,?,?,?,?,?)",
+        ("cascade-sub", job_with_submission, "synthetic.pdf", str(raw_file), str(anon_file), str(ext_file), "DONE"),
+    )
+    conn.execute(
+        "insert into candidate_access_tokens (token_hash,submission_id,expires_at,created_at) values (?,?,?,?)",
+        ("tok-hash", "cascade-sub", "2099-01-01T00:00:00+00:00", "2026-01-01T00:00:00+00:00"),
+    )
+    conn.execute(
+        "insert into contact_reveal_audits (id,submission_id,recruiter_id,revealed_at) values (?,?,?,?)",
+        ("audit-1", "cascade-sub", "rec-1", "2026-01-01T00:00:00+00:00"),
+    )
+    conn.commit()
+    conn.close()
+
+    cascade_detail = client.get(f"/jobs/{job_with_submission}").text
+    assert f'action="/jobs/{job_with_submission}/delete"' in cascade_detail
+    assert 'data-submission-count="1"' in cascade_detail
+    assert 'disabled aria-describedby="job-delete-help"' not in cascade_detail
+
+    cascade_deleted = client.post(f"/jobs/{job_with_submission}/delete", follow_redirects=False)
+    assert cascade_deleted.status_code == 303
+    assert cascade_deleted.headers["location"] == "/jobs"
+    check_conn = ui.db()
+    assert check_conn.execute("select 1 from jobs where id=?", (job_with_submission,)).fetchone() is None
+    assert check_conn.execute("select 1 from submissions where job_id=?", (job_with_submission,)).fetchone() is None
+    assert check_conn.execute("select 1 from candidate_access_tokens where submission_id='cascade-sub'").fetchone() is None
+    assert check_conn.execute("select 1 from contact_reveal_audits where submission_id='cascade-sub'").fetchone() is None
+    assert check_conn.execute("select 1 from jd_versions where job_id=?", (job_with_submission,)).fetchone() is None
+    assert check_conn.execute(
+        "select result from audit_events where action='job_delete' and object_id=?", (job_with_submission,)
+    ).fetchone()[0] == "cascade_deleted"
+    check_conn.close()
+    assert not raw_file.exists()
+    assert not anon_file.exists()
+    assert not ext_file.exists()
+
+    # Restoring strict mode (ALLOW_CASCADE_JOB_DELETE=False) blocks deleting a job with submissions
+    monkeypatch.setattr(ui, "ALLOW_CASCADE_JOB_DELETE", False)
+    strict_job = client.post(
+        "/jobs", data={"title": "Strict Job", "confirm_jd": "on"}, follow_redirects=False
     ).headers["location"].rsplit("/", 1)[-1]
     conn = ui.db()
     conn.execute(
         "insert into submissions (id,job_id,filename,path,status) values (?,?,?,?,?)",
-        ("delete-blocked-submission", job_with_submission, "synthetic.pdf", "synthetic", "DONE"),
+        ("delete-blocked-submission", strict_job, "synthetic.pdf", "synthetic", "DONE"),
     )
     conn.commit()
     conn.close()
-    blocked_detail = client.get(f"/jobs/{job_with_submission}").text
+    blocked_detail = client.get(f"/jobs/{strict_job}").text
     assert 'disabled aria-describedby="job-delete-help"' in blocked_detail
-    blocked = client.post(f"/jobs/{job_with_submission}/delete", follow_redirects=False)
+    blocked = client.post(f"/jobs/{strict_job}/delete", follow_redirects=False)
     assert blocked.status_code == 409
-    assert ui.db().execute("select 1 from jobs where id=?", (job_with_submission,)).fetchone() is not None
+    assert ui.db().execute("select 1 from jobs where id=?", (strict_job,)).fetchone() is not None
 
 
 def test_recruiter_can_download_only_normalized_jd_json(tmp_path, monkeypatch):

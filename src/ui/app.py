@@ -118,6 +118,9 @@ SUBMISSION_STATUSES = {
 }
 MAX_CV_BYTES = 10 * 1024 * 1024
 MAX_SUBMISSIONS_PER_JOB = 100
+# Temporary testing flag: allow deleting a job together with all of its
+# candidate submissions and artifacts. Set to False to restore strict blocking.
+ALLOW_CASCADE_JOB_DELETE = True
 def contact_cipher_from_environment(environment: str | None = None) -> Fernet:
     """Load the contact cipher and reject missing keys in production."""
     key_material = os.getenv("CONTACT_ENCRYPTION_KEY")
@@ -1795,7 +1798,12 @@ def update_job_status(request: Request, job_id: str, status: str = Form(...), re
 
 @app.post("/jobs/{job_id}/delete")
 def delete_job(request: Request, job_id: str):
-    """Permanently delete an empty job owned by the signed-in recruiter."""
+    """Permanently delete a job owned by the signed-in recruiter.
+
+    When ``ALLOW_CASCADE_JOB_DELETE`` is enabled (temporary testing helper),
+    all candidate submissions, tokens, reveal audits, and stored artifacts
+    belonging to the job are also permanently removed.
+    """
     rid = recruiter_id(request)
     if not rid:
         return RedirectResponse("/recruiter/login", status_code=303)
@@ -1807,20 +1815,45 @@ def delete_job(request: Request, job_id: str):
     if job is None:
         return HTMLResponse("Not found", status_code=404)
 
-    has_submissions = conn.execute(
-        "select 1 from submissions where job_id=? limit 1", (job_id,)
-    ).fetchone()
-    if has_submissions is not None:
+    submission_rows = conn.execute(
+        "select id, path, anonymized_path, extracted_path from submissions where job_id=?",
+        (job_id,),
+    ).fetchall()
+    if submission_rows and not ALLOW_CASCADE_JOB_DELETE:
         return HTMLResponse(
             "Không thể xóa Job đã có hồ sơ ứng viên. Hãy xóa từng hồ sơ trước.",
             status_code=409,
         )
 
+    artifacts: list[str | None] = []
+    if submission_rows:
+        for row in submission_rows:
+            artifacts.extend((row["path"], row["anonymized_path"], row["extracted_path"]))
+        conn.execute(
+            "delete from candidate_access_tokens where submission_id in (select id from submissions where job_id=?)",
+            (job_id,),
+        )
+        conn.execute(
+            "delete from contact_reveal_audits where submission_id in (select id from submissions where job_id=?)",
+            (job_id,),
+        )
+        conn.execute("delete from submissions where job_id=?", (job_id,))
+
     conn.execute("delete from jd_versions where job_id=?", (job_id,))
     conn.execute("delete from jobs where id=? and recruiter_id=?", (job_id, rid))
     # Keep a minimal audit record without retaining the job content.
-    audit_event(conn, request, "job_delete", "job", job_id, actor=rid, result="requested")
+    audit_event(
+        conn,
+        request,
+        "job_delete",
+        "job",
+        job_id,
+        actor=rid,
+        result="cascade_deleted" if submission_rows else "requested",
+    )
     conn.commit()
+    if artifacts:
+        delete_runtime_artifacts(*artifacts)
     return RedirectResponse("/jobs", status_code=303)
 
 
@@ -1872,9 +1905,11 @@ def job_detail(request: Request, job_id: str):
         (job_id,),
     ).fetchall()
     context = job_context(job, submissions)
-    context["can_delete_job"] = conn.execute(
-        "select 1 from submissions where job_id=? limit 1", (job_id,)
-    ).fetchone() is None
+    total_submission_count = conn.execute(
+        "select count(*) from submissions where job_id=?", (job_id,)
+    ).fetchone()[0]
+    context["total_submission_count"] = total_submission_count
+    context["can_delete_job"] = ALLOW_CASCADE_JOB_DELETE or (total_submission_count == 0)
     context.update(recruiter_nav_context(conn, rid))
     return templates.TemplateResponse(request=request, name="job.html", context=context)
 
