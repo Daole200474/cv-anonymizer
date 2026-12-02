@@ -217,3 +217,111 @@ def test_synthetic_pdf_submission_runs_the_complete_pipeline(tmp_path: Path, mon
         anonymized_text = "".join(page.get_text() for page in document)
     assert "Synthetic Candidate" not in anonymized_text
     assert "cv@example.test" not in anonymized_text
+
+
+def test_sequential_submission_queue_processes_one_at_a_time_fifo(tmp_path: Path, monkeypatch):
+    """Concurrent enqueues run strictly one CV at a time in FIFO order without dropping items on error."""
+    import threading
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+
+    from src.ui import pipeline_worker
+
+    events: list[tuple[str, str]] = []
+    state_lock = threading.Lock()
+    in_flight = 0
+    max_in_flight = 0
+
+    def fake_process(submission_id: str, **_kwargs):
+        nonlocal in_flight, max_in_flight
+        with state_lock:
+            in_flight += 1
+            max_in_flight = max(max_in_flight, in_flight)
+            events.append(("start", submission_id))
+        try:
+            time.sleep(0.03)
+            if submission_id == "sub-2":
+                raise RuntimeError("simulated unexpected failure")
+        finally:
+            with state_lock:
+                events.append(("end", submission_id))
+                in_flight -= 1
+
+    monkeypatch.setattr(pipeline_worker, "process_submission", fake_process)
+    q = pipeline_worker.SequentialSubmissionQueue()
+    q.start()
+    try:
+        ids = ["sub-1", "sub-2", "sub-3", "sub-4", "sub-5"]
+        for sid in ids:
+            assert q.enqueue(sid, db_path=tmp_path / "db.sqlite3", runtime=tmp_path) is True
+        # Duplicate enqueue while pending/active must be ignored
+        assert q.enqueue("sub-5", db_path=tmp_path / "db.sqlite3", runtime=tmp_path) is False
+        assert q.wait_until_idle(timeout=10.0) is True
+        assert max_in_flight == 1
+        assert [sid for kind, sid in events if kind == "start"] == ids
+        # Strictly non-overlapping: start/end pairs alternate
+        for idx in range(0, len(events), 2):
+            assert events[idx][0] == "start"
+            assert events[idx + 1] == ("end", events[idx][1])
+
+        # Also verify concurrent multi-thread enqueue calls stay serialized
+        events.clear()
+        max_in_flight = 0
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            futures = [
+                pool.submit(q.enqueue, f"concurrent-{i}", db_path=tmp_path / "db.sqlite3", runtime=tmp_path)
+                for i in range(6)
+            ]
+            for fut in futures:
+                fut.result()
+        assert q.wait_until_idle(timeout=10.0) is True
+        assert max_in_flight == 1
+        assert len([sid for kind, sid in events if kind == "start"]) == 6
+    finally:
+        q.stop()
+
+
+def test_lifespan_closes_expired_jobs_and_recovers_pending_submissions_sequentially(tmp_path: Path, monkeypatch):
+    """App startup auto-closes expired jobs and drains pending RECEIVED CVs sequentially."""
+    from datetime import datetime, timedelta, timezone
+    from src.ui import pipeline_worker
+
+    runtime = tmp_path / "runtime"
+    db_path = runtime / "ui.sqlite3"
+    monkeypatch.setattr(ui, "DATABASE_URL", "")
+    monkeypatch.setattr(ui, "DB_PATH", db_path)
+    monkeypatch.setattr(ui, "RUNTIME", runtime)
+    monkeypatch.setattr(ui, "UPLOAD_ROOT", runtime / "uploads")
+
+    conn = ui.db()
+    past_deadline = (datetime.now(timezone.utc) - timedelta(minutes=10)).isoformat()
+    conn.execute(
+        "insert into jobs (id,recruiter_id,title,description,status,close_at) values (?,?,?,?,?,?)",
+        ("expired-startup-job", "rec-1", "Expired Startup Job", "", "open", past_deadline),
+    )
+    conn.execute(
+        "insert into submissions (id,job_id,filename,path,status,created_at,updated_at) values (?,?,?,?,?,?,?)",
+        ("pending-first", "expired-startup-job", "first.pdf", "first.pdf", "RECEIVED", "2026-01-01T00:00:01+00:00", "2026-01-01T00:00:01+00:00"),
+    )
+    conn.execute(
+        "insert into submissions (id,job_id,filename,path,status,created_at,updated_at) values (?,?,?,?,?,?,?)",
+        ("pending-second", "expired-startup-job", "second.pdf", "second.pdf", "RECEIVED", "2026-01-01T00:00:02+00:00", "2026-01-01T00:00:02+00:00"),
+    )
+    conn.commit()
+    conn.close()
+
+    processed_order: list[str] = []
+
+    def fake_process(submission_id: str, **_kwargs):
+        processed_order.append(submission_id)
+
+    monkeypatch.setattr(pipeline_worker, "process_submission", fake_process)
+
+    with TestClient(ui.app):
+        assert pipeline_worker.submission_queue.is_running() is True
+        assert pipeline_worker.submission_queue.wait_until_idle(timeout=5.0) is True
+        status = ui.db().execute("select status from jobs where id=?", ("expired-startup-job",)).fetchone()[0]
+        assert status == "closed"
+        assert processed_order == ["pending-first", "pending-second"]
+
+    assert pipeline_worker.submission_queue.is_running() is False

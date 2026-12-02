@@ -6,18 +6,23 @@ doing work, and a failure keeps artifacts from earlier successful stages.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 import json
+import logging
+import queue
 import sqlite3
 import shutil
 import sys
 import os
 import tempfile
+import threading
 from datetime import datetime, timezone
 from pathlib import Path
 from .database import connect as connect_database
 from .file_storage import FileStorage
 
 EXTRACTION_READER = "layout-gemini"
+logger = logging.getLogger("cv_anonymizer.pipeline_worker")
 
 
 def _now() -> str:
@@ -344,3 +349,219 @@ def process_submission(
         conn.close()
         if temporary_root:
             shutil.rmtree(temporary_root, ignore_errors=True)
+
+
+@dataclass(frozen=True)
+class QueuedSubmission:
+    submission_id: str
+    db_path: Path | str
+    runtime: Path
+    start_at: str = "ANONYMIZING"
+    force_extract: bool = False
+
+
+class SequentialSubmissionQueue:
+    """Single-worker FIFO queue so concurrent CV submissions run one at a time.
+
+    When ``start()`` has been called (normal FastAPI lifespan in production),
+    ``enqueue()`` pushes the job onto an in-process FIFO queue and returns
+    immediately while one dedicated daemon thread processes items sequentially.
+
+    When ``start()`` has not been called (for example, direct route tests using
+    ``TestClient(app)`` without entering lifespan), ``enqueue()`` runs inline
+    under the same single-execution lock so concurrent requests still never
+    execute in parallel while preserving synchronous test expectations.
+    """
+
+    def __init__(self) -> None:
+        self._state_lock = threading.Lock()
+        self._idle_condition = threading.Condition(self._state_lock)
+        self._execution_lock = threading.Lock()
+        self._queue: queue.Queue[QueuedSubmission | None] = queue.Queue()
+        self._pending: set[str] = set()
+        self._active_submission_id: str | None = None
+        self._thread: threading.Thread | None = None
+        self._running = False
+
+    def is_running(self) -> bool:
+        with self._state_lock:
+            return self._running and self._thread is not None and self._thread.is_alive()
+
+    def start(self) -> None:
+        with self._state_lock:
+            if self._running and self._thread is not None and self._thread.is_alive():
+                return
+            self._queue = queue.Queue()
+            self._pending.clear()
+            self._active_submission_id = None
+            self._running = True
+            self._thread = threading.Thread(
+                target=self._worker_loop,
+                name="cv-submission-worker",
+                daemon=True,
+            )
+            self._thread.start()
+
+    def stop(self, timeout: float = 5.0) -> None:
+        with self._state_lock:
+            if not self._running:
+                return
+            self._running = False
+            target_queue = self._queue
+            thread = self._thread
+            self._thread = None
+        target_queue.put(None)
+        if thread is not None and thread.is_alive() and thread is not threading.current_thread():
+            thread.join(timeout=timeout)
+        with self._idle_condition:
+            self._pending.clear()
+            self._active_submission_id = None
+            self._idle_condition.notify_all()
+
+    def enqueue(
+        self,
+        submission_id: str,
+        *,
+        db_path: Path | str,
+        runtime: Path,
+        start_at: str = "ANONYMIZING",
+        force_extract: bool = False,
+    ) -> bool:
+        item = QueuedSubmission(
+            submission_id=submission_id,
+            db_path=db_path,
+            runtime=runtime,
+            start_at=start_at,
+            force_extract=force_extract,
+        )
+        with self._state_lock:
+            if self._running and self._thread is not None and self._thread.is_alive():
+                if submission_id in self._pending:
+                    return False
+                self._pending.add(submission_id)
+                self._queue.put(item)
+                return True
+        self._run_serialized(item)
+        return True
+
+    def _run_serialized(self, item: QueuedSubmission) -> None:
+        with self._execution_lock:
+            with self._state_lock:
+                self._active_submission_id = item.submission_id
+            try:
+                process_submission(
+                    item.submission_id,
+                    db_path=item.db_path,
+                    runtime=item.runtime,
+                    start_at=item.start_at,
+                    force_extract=item.force_extract,
+                )
+            finally:
+                with self._idle_condition:
+                    if self._active_submission_id == item.submission_id:
+                        self._active_submission_id = None
+                    self._idle_condition.notify_all()
+
+    def _worker_loop(self) -> None:
+        work_queue = self._queue
+        while True:
+            item = work_queue.get()
+            if item is None:
+                work_queue.task_done()
+                return
+            try:
+                self._run_serialized(item)
+            except Exception:  # pragma: no cover - process_submission already persists failures
+                logger.exception("Unhandled error while processing submission %s", item.submission_id)
+            finally:
+                with self._idle_condition:
+                    self._pending.discard(item.submission_id)
+                    if self._active_submission_id == item.submission_id:
+                        self._active_submission_id = None
+                    self._idle_condition.notify_all()
+                work_queue.task_done()
+
+    def wait_until_idle(self, timeout: float | None = 30.0) -> bool:
+        with self._idle_condition:
+            return self._idle_condition.wait_for(
+                lambda: not self._pending and self._active_submission_id is None,
+                timeout=timeout,
+            )
+
+    def status_snapshot(self) -> dict[str, object]:
+        with self._state_lock:
+            running = self._running and self._thread is not None and self._thread.is_alive()
+            return {
+                "running": running,
+                "queued_count": max(0, len(self._pending) - (1 if self._active_submission_id else 0)),
+                "active_submission_id": self._active_submission_id,
+                "pending_count": len(self._pending),
+            }
+
+
+submission_queue = SequentialSubmissionQueue()
+
+
+def start_submission_worker() -> None:
+    submission_queue.start()
+
+
+def stop_submission_worker(timeout: float = 5.0) -> None:
+    submission_queue.stop(timeout=timeout)
+
+
+def enqueue_submission(
+    submission_id: str,
+    *,
+    db_path: Path | str,
+    runtime: Path,
+    start_at: str = "ANONYMIZING",
+    force_extract: bool = False,
+) -> bool:
+    return submission_queue.enqueue(
+        submission_id,
+        db_path=db_path,
+        runtime=runtime,
+        start_at=start_at,
+        force_extract=force_extract,
+    )
+
+
+def recover_pending_submissions(*, db_path: Path | str, runtime: Path) -> int:
+    """Re-enqueue submissions left in RECEIVED or interrupted in-flight states on startup."""
+    database_url = os.getenv("DATABASE_URL", "").strip()
+    if database_url and str(db_path) == database_url:
+        conn = connect_database(database_url, None)
+    else:
+        path = Path(db_path)
+        if not path.exists():
+            return 0
+        conn = connect_database(None, path)
+    try:
+        rows = conn.execute(
+            "select id, status, anonymized_path, extracted_json from submissions "
+            "where status in ('RECEIVED', 'ANONYMIZING', 'EXTRACTING', 'SCORING') "
+            "order by created_at asc, id asc"
+        ).fetchall()
+    except Exception:
+        return 0
+    finally:
+        conn.close()
+
+    recovered = 0
+    for row in rows:
+        status = str(row["status"])
+        if status == "SCORING" and row["extracted_json"]:
+            start_at = "SCORING"
+        elif status == "EXTRACTING" and row["anonymized_path"]:
+            start_at = "EXTRACTING"
+        else:
+            start_at = "ANONYMIZING"
+        if enqueue_submission(
+            str(row["id"]),
+            db_path=db_path,
+            runtime=runtime,
+            start_at=start_at,
+        ):
+            recovered += 1
+    return recovered
