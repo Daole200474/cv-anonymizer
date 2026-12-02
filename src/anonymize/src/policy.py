@@ -15,7 +15,7 @@ class Policy:
     high_privacy: bool = True
     require_manual_review_for_indirect_identifiers: bool = True
     block_if_unreadable_embedded_media: bool = True
-    minimum_ocr_confidence: float = 0.85
+    minimum_ocr_confidence: float = 0.80
     redact_school: bool = True
     redact_company: bool = True
     redact_city: bool = True
@@ -50,7 +50,7 @@ def load_policy(path: Path | str | None = None) -> Policy:
         high_privacy=privacy.get("policy", "high_privacy") == "high_privacy",
         require_manual_review_for_indirect_identifiers=bool(privacy.get("require_manual_review_for_indirect_identifiers", True)),
         block_if_unreadable_embedded_media=bool(privacy.get("block_if_unreadable_embedded_media", True)),
-        minimum_ocr_confidence=float(quality.get("minimum_ocr_confidence", 0.85)),
+        minimum_ocr_confidence=float(quality.get("minimum_ocr_confidence", 0.80)),
         redact_school=bool(privacy.get("redact_school", True)),
         redact_company=bool(privacy.get("redact_company", True)),
         redact_city=bool(privacy.get("redact_city", True)),
