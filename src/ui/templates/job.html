@@ -126,7 +126,7 @@
             </select>
           </form>
           {% if can_delete_job %}
-          <form method="post" action="/jobs/{{ job.id }}/delete" class="job-delete-form" id="job-delete-form">
+          <form method="post" action="/jobs/{{ job.id }}/delete" class="job-delete-form" id="job-delete-form" data-submission-count="{{ total_submission_count if total_submission_count is defined else submissions|length }}">
             <button type="submit" class="btn job-delete-action" data-i18n="job_btn_delete">Xóa Job</button>
           </form>
           {% else %}
@@ -986,12 +986,65 @@
       initCustomStatusDropdown();
       initCustomPeriodDropdown();
       const deleteForm = document.getElementById('job-delete-form');
+      const deleteModal = document.getElementById('job-delete-modal');
+      const deleteModalTitle = document.getElementById('job-delete-modal-title');
+      const deleteModalMsg = document.getElementById('job-delete-modal-message');
+      const deleteModalCancel = document.getElementById('job-delete-modal-cancel');
+      const deleteModalConfirm = document.getElementById('job-delete-modal-confirm');
+      let deleteConfirmed = false;
+
+      function closeJobDeleteModal() {
+        if (deleteModal) deleteModal.style.display = 'none';
+      }
+
       if (deleteForm) {
         deleteForm.addEventListener('submit', (event) => {
-          const message = document.documentElement.lang === 'en'
-            ? 'Permanently delete this job? This action cannot be undone.'
-            : 'Xóa vĩnh viễn Job này? Thao tác không thể hoàn tác.';
-          if (!window.confirm(message)) event.preventDefault();
+          if (deleteConfirmed) return;
+          event.preventDefault();
+          const isEnglish = document.documentElement.lang === 'en';
+          const initialCount = Number(deleteForm.dataset.submissionCount || '0') || 0;
+          const visibleCount = document.querySelectorAll('.candidate-item').length;
+          const subCount = Math.max(initialCount, visibleCount);
+          const title = isEnglish ? 'Warning: Permanent Data Deletion' : 'Cảnh báo mất dữ liệu';
+          const message = subCount > 0
+            ? (isEnglish
+                ? `This job currently has ${subCount} candidate application(s). Confirming will permanently delete all candidate applications, uploaded CV files, and this job. This action cannot be undone.`
+                : `Job này đang có ${subCount} hồ sơ ứng viên. Nếu xác nhận, hệ thống sẽ xóa vĩnh viễn toàn bộ hồ sơ ứng viên, tệp CV liên quan và Job này. Thao tác không thể hoàn tác.`)
+            : (isEnglish
+                ? 'Confirming will permanently delete this job and its configuration. This action cannot be undone.'
+                : 'Nếu xác nhận, hệ thống sẽ xóa vĩnh viễn Job này cùng toàn bộ cấu hình liên quan. Thao tác không thể hoàn tác.');
+          if (deleteModal && deleteModalTitle && deleteModalMsg && deleteModalConfirm && deleteModalCancel) {
+            deleteModalTitle.textContent = title;
+            deleteModalMsg.textContent = message;
+            deleteModalCancel.textContent = isEnglish ? 'Cancel' : 'Hủy bỏ';
+            deleteModalConfirm.textContent = isEnglish ? 'Confirm Delete' : 'Xác nhận xóa';
+            deleteModal.style.display = 'flex';
+            deleteModalCancel.focus();
+          } else if (window.confirm(message)) {
+            deleteConfirmed = true;
+            deleteForm.submit();
+          }
+        });
+      }
+
+      if (deleteModalCancel) {
+        deleteModalCancel.addEventListener('click', closeJobDeleteModal);
+      }
+      if (deleteModalConfirm && deleteForm) {
+        deleteModalConfirm.addEventListener('click', () => {
+          deleteConfirmed = true;
+          closeJobDeleteModal();
+          deleteForm.submit();
+        });
+      }
+      if (deleteModal) {
+        deleteModal.addEventListener('click', (event) => {
+          if (event.target === deleteModal) closeJobDeleteModal();
+        });
+        document.addEventListener('keydown', (event) => {
+          if (event.key === 'Escape' && deleteModal.style.display === 'flex') {
+            closeJobDeleteModal();
+          }
         });
       }
       updateCandidateListTitles();
@@ -1046,6 +1099,21 @@
     attachJdProcessingHandler('retry-jd-form');
     attachJdProcessingHandler('job-advanced-settings');
   </script>
+
+  <!-- POPUP XÁC NHẬN XÓA JOB VÀ CẢNH BÁO MẤT DỮ LIỆU -->
+  <div id="job-delete-modal" class="app-modal-backdrop" style="display:none" role="dialog" aria-modal="true" aria-labelledby="job-delete-modal-title">
+    <div class="app-modal-dialog" style="max-width:460px">
+      <div class="app-modal-icon-badge danger">!</div>
+      <h3 id="job-delete-modal-title" class="app-modal-title">Cảnh báo mất dữ liệu</h3>
+      <p id="job-delete-modal-message" class="app-modal-message">
+        Nếu xác nhận, hệ thống sẽ xóa vĩnh viễn toàn bộ hồ sơ ứng viên và Job này. Thao tác không thể hoàn tác.
+      </p>
+      <div class="app-modal-actions">
+        <button type="button" class="btn light" id="job-delete-modal-cancel">Hủy bỏ</button>
+        <button type="button" class="btn job-delete-action" id="job-delete-modal-confirm">Xác nhận xóa</button>
+      </div>
+    </div>
+  </div>
 
   <!-- POPUP TIẾN TRÌNH XỬ LÝ VÀ CHUẨN HÓA JD -->
   <div id="jd-processing-modal" class="app-modal-backdrop" style="display:none" role="dialog" aria-modal="true" aria-labelledby="jd-processing-title">
