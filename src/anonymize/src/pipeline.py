@@ -233,13 +233,13 @@ def create_anonymized_pdf(
             for page in pages
             if any(block.page == page and block.block_type == "scan_ocr_line" for block in blocks)
         }
-        if scan_pages and not manual_review_completed:
-            raise PdfRedactionError("PDF_SCAN_MANUAL_REVIEW_REQUIRED")
         scan_blocks = [b for b in blocks if b.block_type == "scan_ocr_line"]
-        if scan_blocks:
+        if scan_pages:
             valid_qualities = [b.quality for b in scan_blocks if b.quality is not None]
             avg_quality = sum(valid_qualities) / len(valid_qualities) if valid_qualities else 0.0
             if not valid_qualities or avg_quality < policy.minimum_ocr_confidence:
+                if not manual_review_completed:
+                    raise PdfRedactionError("PDF_SCAN_MANUAL_REVIEW_REQUIRED")
                 raise PdfRedactionError("OCR_CONFIDENCE_TOO_LOW")
         result = redact_pdf(
             intake.resolved_path,

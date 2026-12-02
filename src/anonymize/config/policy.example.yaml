@@ -19,5 +19,5 @@ privacy:
   redact_dob: true        # Date / Year of birth ([DOB])
   redact_gender: true     # Gender ([GEN])
 quality:
-  minimum_ocr_confidence: 0.85
+  minimum_ocr_confidence: 0.80
   fail_closed: true

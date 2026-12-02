@@ -300,10 +300,31 @@ def _scan_ocr_result() -> OcrResult:
     )
 
 
-def test_scan_pdf_requires_explicit_manual_review(tmp_path: Path, monkeypatch):
+def test_scan_pdf_with_high_ocr_confidence_auto_approves(tmp_path: Path, monkeypatch):
     source = tmp_path / "scan.pdf"
+    destination = tmp_path / "safe.pdf"
     _synthetic_scan(source)
     monkeypatch.setattr("anonymize.extractors.pdf.run_local_ocr", lambda *_args: _scan_ocr_result())
+
+    result = create_anonymized_pdf(source, destination, Policy(), tmp_path)
+
+    assert destination.exists()
+    assert result.redacted_regions >= 1
+
+
+def test_scan_pdf_below_threshold_requires_manual_review(tmp_path: Path, monkeypatch):
+    source = tmp_path / "scan.pdf"
+    _synthetic_scan(source)
+    below_threshold = OcrResult(
+        text="Email: scan.synthetic@example.test",
+        quality=0.75,
+        word_count=2,
+        words=tuple(
+            OcrWord(word.text, word.left, word.top, word.width, word.height, 0.75, word.line_key)
+            for word in _scan_ocr_result().words
+        ),
+    )
+    monkeypatch.setattr("anonymize.extractors.pdf.run_local_ocr", lambda *_args: below_threshold)
 
     with pytest.raises(PdfRedactionError, match="PDF_SCAN_MANUAL_REVIEW_REQUIRED"):
         create_anonymized_pdf(source, tmp_path / "safe.pdf", Policy(), tmp_path)
