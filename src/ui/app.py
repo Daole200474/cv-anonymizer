@@ -64,6 +64,10 @@ FILE_STORAGE = FileStorage()
 templates = Jinja2Templates(directory=str(Path(__file__).with_name("templates")))
 
 
+def _has_configured_database() -> bool:
+    return bool(DATABASE_URL or os.getenv("PGHOST", "").strip() or DB_PATH.exists())
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     from .pipeline_worker import (
@@ -78,10 +82,10 @@ async def lifespan(app: FastAPI):
         matcher = await asyncio.to_thread(require_semantic_matcher)
         logging.getLogger("uvicorn.error").info("Semantic matching ready: %s", matcher.backend_name)
     cleanup_expired_uploads()
-    if DATABASE_URL or DB_PATH.exists():
+    if _has_configured_database():
         close_expired_jobs()
     start_submission_worker()
-    if DATABASE_URL or DB_PATH.exists():
+    if _has_configured_database():
         recovered = recover_pending_submissions(db_path=DATABASE_URL or DB_PATH, runtime=RUNTIME)
         if recovered:
             logging.getLogger("uvicorn.error").info("Recovered %d pending CV submission(s) into sequential queue", recovered)
@@ -485,7 +489,7 @@ async def scheduled_job_expiration_loop(interval_seconds: int = 60) -> None:
     while True:
         try:
             await asyncio.sleep(interval_seconds)
-            if DATABASE_URL or DB_PATH.exists():
+            if _has_configured_database():
                 close_expired_jobs()
         except asyncio.CancelledError:
             break

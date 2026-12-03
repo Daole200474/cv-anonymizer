@@ -325,3 +325,38 @@ def test_lifespan_closes_expired_jobs_and_recovers_pending_submissions_sequentia
         assert processed_order == ["pending-first", "pending-second"]
 
     assert pipeline_worker.submission_queue.is_running() is False
+
+
+def test_recover_pending_submissions_connects_via_pghost_without_sqlite_file(tmp_path: Path, monkeypatch):
+    """Startup recovery must work on AWS Docker Compose where PGHOST is set and no SQLite file exists."""
+    from src.ui import pipeline_worker
+
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.setenv("PGHOST", "postgres")
+
+    class FakeCursor:
+        def fetchall(self):
+            return [
+                {"id": "pg-sub-1", "status": "EXTRACTING", "anonymized_path": "s3://bucket/a.pdf", "extracted_json": None},
+                {"id": "pg-sub-2", "status": "RECEIVED", "anonymized_path": None, "extracted_json": None},
+            ]
+
+    class FakeConn:
+        def execute(self, _sql, _params=()):
+            return FakeCursor()
+
+        def close(self):
+            pass
+
+    enqueued: list[tuple[str, str]] = []
+    monkeypatch.setattr(pipeline_worker, "connect_database", lambda url, path: FakeConn())
+    monkeypatch.setattr(
+        pipeline_worker,
+        "enqueue_submission",
+        lambda sid, *, start_at="ANONYMIZING", **_kwargs: enqueued.append((sid, start_at)) or True,
+    )
+
+    missing_sqlite = tmp_path / "does-not-exist.sqlite3"
+    recovered = pipeline_worker.recover_pending_submissions(db_path=missing_sqlite, runtime=tmp_path)
+    assert recovered == 2
+    assert enqueued == [("pg-sub-1", "EXTRACTING"), ("pg-sub-2", "ANONYMIZING")]
