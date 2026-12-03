@@ -530,8 +530,11 @@ def enqueue_submission(
 def recover_pending_submissions(*, db_path: Path | str, runtime: Path) -> int:
     """Re-enqueue submissions left in RECEIVED or interrupted in-flight states on startup."""
     database_url = os.getenv("DATABASE_URL", "").strip()
+    pghost = os.getenv("PGHOST", "").strip()
     if database_url and str(db_path) == database_url:
         conn = connect_database(database_url, None)
+    elif pghost:
+        conn = connect_database(None, None)
     else:
         path = Path(db_path)
         if not path.exists():
@@ -543,7 +546,8 @@ def recover_pending_submissions(*, db_path: Path | str, runtime: Path) -> int:
             "where status in ('RECEIVED', 'ANONYMIZING', 'EXTRACTING', 'SCORING') "
             "order by created_at asc, id asc"
         ).fetchall()
-    except Exception:
+    except Exception as exc:
+        logger.warning("Failed to query pending submissions during startup recovery: %s", exc)
         return 0
     finally:
         conn.close()
