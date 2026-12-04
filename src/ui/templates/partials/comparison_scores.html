@@ -1,0 +1,12 @@
+{% macro render_group_heading(score, key, label, translation) %}
+{% set criterion = (score.get('criteria') or {}).get(key, {}) %}
+{% set value = criterion.get('score', (score.get('axis_scores') or {}).get(key)) %}
+{% set numeric = value is number %}
+{% set percent = [0, [100, value]|min]|max if numeric else none %}
+<div class="comparison-category-heading" data-score-group="{{ key }}">
+  <span class="compare-category-label" data-i18n="{{ translation }}">{{ label }}</span>
+  <span class="comparison-inline-percent {% if percent == 100 %}is-complete{% elif percent == 0 %}is-zero{% elif numeric %}is-partial{% endif %}">
+    {% if numeric %}{{ '%.2f'|format(percent)|replace('.00', '') }}%{% else %}<span data-i18n="score_axis_not_applicable">Không áp dụng</span>{% endif %}
+  </span>
+</div>
+{% endmacro %}

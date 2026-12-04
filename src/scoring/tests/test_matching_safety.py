@@ -83,6 +83,38 @@ def test_vietnamese_decomposed_unicode_uses_the_same_aliases():
     assert match_detail(phrase, "manual testing", allow_semantic=False)[0]
 
 
+@pytest.mark.parametrize("requirement,evidence,matched", [
+    ("MS Office", "Microsoft Excel", True),
+    ("Microsoft Office", "MS Excel", True),
+    ("MS Office", "Microsoft Word", True),
+    ("Microsoft Office Suite", "Microsoft PowerPoint", True),
+    ("MS Office", "Used Microsoft Excel to prepare test reports.", True),
+    ("Microsoft Excel", "MS Office", False),
+    ("Microsoft Word", "Microsoft Excel", False),
+    ("Microsoft Excel", "Microsoft Word", False),
+    ("MS Office", "No experience with Microsoft Excel", False),
+    ("MS Office", "Postman", False),
+    ("MS Office", "Microsoft Teams", False),
+])
+def test_office_suite_accepts_member_evidence_without_equating_products(requirement, evidence, matched):
+    assert match_detail(requirement, evidence, allow_semantic=False)[0] is matched
+
+
+def test_office_requirement_scores_excel_with_original_evidence_for_highlighting():
+    candidate = cv()
+    candidate["skills"]["technical_skills"] = []
+    candidate["skills"]["tools"] = [{"name": "Microsoft Excel"}]
+    candidate["work_experience"] = []
+    candidate["projects"] = []
+    contract = jd()
+    contract["requirements"] = [{"id": "office", "criterion": "tools", "priority": "required",
+                                 "name": "MS Office"}]
+    row = score_cv(candidate, contract, semantic_matcher=NullSemanticMatcher())["requirement_results"][0]
+    assert row["status"] == "matched"
+    assert row["evidence"][0]["match_tier"] == "capability_group"
+    assert row["evidence"][0]["path"] == "skills.tools[0]"
+
+
 @pytest.mark.parametrize("requirement,evidence", [
     ("Test Case Design", "Thiết kế ca kiểm thử"),
     ("Test Case Design", "thiet ke cac ca kiem thu"),

@@ -23,6 +23,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Optional
+from urllib.parse import urlencode
 
 import bcrypt
 from cryptography.fernet import Fernet, InvalidToken
@@ -44,7 +45,7 @@ from .auth import (
 )
 from .database import connect as connect_database
 from .file_storage import FileStorage
-from .comparison import build_comparison_summary, matched_evidence_paths, path_was_used
+from .comparison import build_comparison_summary, comparison_links, matched_evidence_paths, path_was_used
 from fastapi import BackgroundTasks, FastAPI, File, Form, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -557,7 +558,7 @@ def extraction_summary(payload: object, *, matched_paths: set[str] | None = None
                 parts = [part for part in (value_of(item.get("degree")), value_of(item.get("major"))) if part]
                 title = " · ".join(parts) or "Học vấn"
                 subtitle = " · ".join(part for part in (value_of(item.get("start_year")), value_of(item.get("end_year"))) if part)
-                entry = {"title": title, "subtitle": subtitle, "parts": parts, "evidence": text_list(item.get("responsibilities"))[:3]}
+                entry = {"title": title, "subtitle": subtitle, "parts": parts, "path": f"education[{index}]", "evidence": text_list(item.get("responsibilities"))[:3]}
                 if matched_paths is not None:
                     entry["matched"] = marked(title, f"education[{index}]", parts)["matched"]
                 result.append(entry)
@@ -571,7 +572,7 @@ def extraction_summary(payload: object, *, matched_paths: set[str] | None = None
                 evidence_items = [marked(value_of(value), f"{base}.responsibilities[{child_index}]")
                                   for child_index, value in enumerate(item.get("responsibilities") or []) if value_of(value)]
                 selected = [value for child_index, value in enumerate(evidence_items) if child_index < 3 or value["matched"]]
-                entry.update(matched=base in matched_paths, evidence_items=selected,
+                entry.update(path=base, matched=base in matched_paths, evidence_items=selected,
                              evidence=[value["label"] for value in selected])
             result.append(entry)
         return result
@@ -2435,17 +2436,8 @@ async def submit_cv(
     )
 
 
-@app.get("/candidates/{submission_id}", response_class=HTMLResponse)
-def candidate_detail(request: Request, submission_id: str):
-    rid = recruiter_id(request)
-    if not rid:
-        return RedirectResponse("/recruiter/login", status_code=303)
-    conn = db()
-    row = conn.execute("select submissions.*, jobs.title, jobs.description as job_description, jobs.jd_input, jobs.id as job_id from submissions join jobs on jobs.id=submissions.job_id where submissions.id=? and jobs.recruiter_id=?", (submission_id, rid)).fetchone()
-    if row is None:
-        return HTMLResponse("Not found", status_code=404)
-    total = conn.execute("select count(*) from submissions where job_id=? and is_superseded=0 and score is not null", (row["job_id"],)).fetchone()[0]
-    rank = None if row["score"] is None else conn.execute("select count(*) from submissions where job_id=? and is_superseded=0 and score is not null and score>?", (row["job_id"], row["score"])).fetchone()[0] + 1
+def comparison_context(conn, row):
+    """Build the same evidence-backed view for both authorized audiences."""
     score = parse_json(row["score_json"], {})
     score = score if isinstance(score, dict) else {}
     extracted = parse_json(row["extracted_json"], {})
@@ -2485,6 +2477,7 @@ def candidate_detail(request: Request, submission_id: str):
                         if requirement.get("criterion") == "languages":
                             matched_language_evidence.append({
                                 "value": str(value).strip(),
+                                "path": evidence.get("path"),
                                 "cefr": evidence.get("cefr"),
                                 "proficiency": evidence.get("proficiency"),
                                 "test_type": evidence.get("test_type"),
@@ -2540,11 +2533,8 @@ def candidate_detail(request: Request, submission_id: str):
         if isinstance(normalized_jd, (dict, list))
         else ""
     )
-    contact = decrypt_contact(row["contact_json"])
-    revealed = bool(row["contact_revealed"])
     cand_dict = dict(row)
-    if not (revealed and contact):
-        cand_dict["filename"] = f"Ứng viên #{row['id'][:8]}"
+    cand_dict["filename"] = f"Ứng viên #{row['id'][:8]}"
     cand_dict["extracted_json_pretty"] = (
         json.dumps(extracted, ensure_ascii=False, indent=2)
         if isinstance(extracted, (dict, list))
@@ -2564,7 +2554,7 @@ def candidate_detail(request: Request, submission_id: str):
         value = label.split(" · ", 1)[0].strip()
         mentions = language_mentions(value)
         displayed_languages.add(mentions[0][0].casefold() if mentions else value.casefold())
-        language_evidence.append({"label": label, "matched": language_item["matched"]})
+        language_evidence.append({"label": label, "path": language_item["path"], "matched": language_item["matched"]})
     for evidence in matched_language_evidence:
         value = str(evidence["value"] or "").strip()
         mentions = language_mentions(value)
@@ -2576,9 +2566,31 @@ def candidate_detail(request: Request, submission_id: str):
             for key in ("cefr", "proficiency", "test_type", "score")
             if evidence.get(key) not in (None, "")
         ]
-        language_evidence.append({"label": " · ".join([value, *details]), "matched": True})
+        language_evidence.append({"label": " · ".join([value, *details]), "path": evidence.get("path"), "matched": True})
         displayed_languages.add(language_key)
-    return templates.TemplateResponse(request=request, name="candidate.html", context={"candidate": cand_dict, "rank": rank, "total": total, "score": score if isinstance(score, dict) else {}, "extracted": extracted_summary, "extracted_raw": extracted if isinstance(extracted, dict) else {}, "language_evidence": language_evidence, "comparison_summary": comparison_summary, "candidate_jd": candidate_jd, "normalized_jd": normalized_jd, "normalized_jd_pretty": normalized_jd_pretty, "matched_cv_values": matched_cv_values, "matched_jd_values": sorted(matched_jd_values), "unmatched_jd_values": sorted(unmatched_jd_values), "matched_req_ids": sorted(matched_req_ids), "unmatched_req_ids": sorted(unmatched_req_ids), "not_evidenced_req_ids": sorted(not_evidenced_req_ids), "jd_source": jd_source, "contact": contact if revealed and isinstance(contact, dict) else None, "revealed": revealed, **recruiter_nav_context(conn, rid)})
+    return {"comparison_links": comparison_links(score), "candidate": cand_dict, "score": score if isinstance(score, dict) else {}, "extracted": extracted_summary, "extracted_raw": extracted if isinstance(extracted, dict) else {}, "language_evidence": language_evidence, "comparison_summary": comparison_summary, "candidate_jd": candidate_jd, "normalized_jd": normalized_jd, "normalized_jd_pretty": normalized_jd_pretty, "matched_cv_values": matched_cv_values, "matched_jd_values": sorted(matched_jd_values), "unmatched_jd_values": sorted(unmatched_jd_values), "matched_req_ids": sorted(matched_req_ids), "unmatched_req_ids": sorted(unmatched_req_ids), "not_evidenced_req_ids": sorted(not_evidenced_req_ids), "jd_source": jd_source}
+
+
+@app.get("/candidates/{submission_id}", response_class=HTMLResponse)
+def candidate_detail(request: Request, submission_id: str):
+    rid = recruiter_id(request)
+    if not rid:
+        return RedirectResponse("/recruiter/login", status_code=303)
+    conn = db()
+    row = conn.execute("select submissions.*, jobs.title, jobs.description as job_description, jobs.jd_input, jobs.id as job_id from submissions join jobs on jobs.id=submissions.job_id where submissions.id=? and jobs.recruiter_id=?", (submission_id, rid)).fetchone()
+    if row is None:
+        return HTMLResponse("Not found", status_code=404)
+    total = conn.execute("select count(*) from submissions where job_id=? and is_superseded=0 and score is not null", (row["job_id"],)).fetchone()[0]
+    rank = None if row["score"] is None else conn.execute("select count(*) from submissions where job_id=? and is_superseded=0 and score is not null and score>?", (row["job_id"], row["score"])).fetchone()[0] + 1
+    context = comparison_context(conn, row)
+    revealed = bool(row["contact_revealed"])
+    contact = decrypt_contact(row["contact_json"]) if revealed else None
+    if revealed and contact:
+        context["candidate"]["filename"] = row["filename"]
+    return templates.TemplateResponse(request=request, name="candidate.html", context={
+        **context, "rank": rank, "total": total, "contact": contact, "revealed": revealed,
+        **recruiter_nav_context(conn, rid),
+    })
 
 
 @app.get("/candidates/{submission_id}/progress")
@@ -2614,12 +2626,17 @@ def view_anonymized_cv(request: Request, submission_id: str):
         "where submissions.id=? and jobs.recruiter_id=?",
         (submission_id, rid),
     ).fetchone()
-    if row is None or not row["anonymized_path"]:
+    return anonymized_cv_response(submission_id, row["anonymized_path"] if row else None)
+
+
+def anonymized_cv_response(submission_id: str, anonymized_path: str | None):
+    """Serve the authorized artifact, with the same path boundary for both views."""
+    if not anonymized_path:
         return HTMLResponse("Anonymized CV is not available yet", status_code=404)
     safe_name = f"cv-anonymized-{submission_id[:8]}.pdf"
-    if row["anonymized_path"].startswith("s3://"):
+    if anonymized_path.startswith("s3://"):
         try:
-            body = FILE_STORAGE.read_bytes(row["anonymized_path"])
+            body = FILE_STORAGE.read_bytes(anonymized_path)
         except Exception:
             return HTMLResponse("Anonymized CV file is not available", status_code=404)
         return Response(
@@ -2627,7 +2644,7 @@ def view_anonymized_cv(request: Request, submission_id: str):
             media_type="application/pdf",
             headers={"Content-Disposition": f'inline; filename="{safe_name}"', "Cache-Control": "no-store"},
         )
-    artifact = Path(row["anonymized_path"]).resolve()
+    artifact = Path(anonymized_path).resolve()
     permitted_root = (RUNTIME / "cv" / "anonymized").resolve()
     try:
         artifact.relative_to(permitted_root)
@@ -2638,7 +2655,7 @@ def view_anonymized_cv(request: Request, submission_id: str):
     return FileResponse(
         artifact,
         media_type="application/pdf",
-        headers={"Content-Disposition": f'inline; filename="{safe_name}"'},
+        headers={"Content-Disposition": f'inline; filename="{safe_name}"', "Cache-Control": "no-store"},
     )
 
 
@@ -2990,6 +3007,42 @@ def api_application_result(request: Request, application_id: str):
         "gaps": score_data.get("gaps", []),
         "missing": score_data.get("missing", []),
     }
+
+
+@app.get("/applications/{application_id}/comparison", response_class=HTMLResponse)
+def application_comparison(request: Request, application_id: str):
+    conn = db()
+    headers = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"}
+    if not _verify_candidate_token(conn, request, application_id):
+        return HTMLResponse("Unauthorized", status_code=401, headers=headers)
+    row = conn.execute(
+        "select submissions.*, jobs.title, jobs.description as job_description, jobs.jd_input, jobs.id as job_id "
+        "from submissions join jobs on jobs.id=submissions.job_id where submissions.id=?",
+        (application_id,),
+    ).fetchone()
+    if row is None:
+        return HTMLResponse("Not found", status_code=404, headers=headers)
+    if row["status"] != "DONE":
+        return HTMLResponse("Kết quả đang được xử lý.", status_code=409, headers=headers)
+    context = comparison_context(conn, row)
+    # No contact, ranking, original CV, internal comments or technical downloads.
+    context["candidate"] = {key: context["candidate"].get(key) for key in
+                            ("id", "status", "extracted_json", "anonymized_path", "extracted_json_pretty")}
+    context.update(candidate_view=True, anonymized_url=(
+        f"/applications/{application_id}/anonymized?" + urlencode({"token": _extract_candidate_token(request)})
+    ))
+    return templates.TemplateResponse(request=request, name="application_comparison.html", context=context, headers=headers)
+
+
+@app.get("/applications/{application_id}/anonymized")
+def application_anonymized_cv(request: Request, application_id: str):
+    conn = db()
+    if not _verify_candidate_token(conn, request, application_id):
+        return HTMLResponse("Unauthorized", status_code=401, headers={"Cache-Control": "no-store"})
+    row = conn.execute("select status, anonymized_path from submissions where id=?", (application_id,)).fetchone()
+    if row is None or row["status"] != "DONE":
+        return HTMLResponse("Not found", status_code=404, headers={"Cache-Control": "no-store"})
+    return anonymized_cv_response(application_id, row["anonymized_path"])
 
 
 @app.get("/jobs/{job_id}/apply")

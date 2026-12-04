@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Đối chiếu hồ sơ với JD</title>
+  <link rel="stylesheet" href="/static/styles.css?v=shared-comparison-20261205">
+  <link rel="stylesheet" href="/static/comparison.css?v=20261205-preview">
+</head>
+<body class="application-comparison-document">
+  <main id="application-comparison-content">
+    {% include "partials/cv_jd_comparison.html" %}
+  </main>
+  <script src="/static/i18n.js?v=20261118-candidate-toggle"></script>
+  <script src="/static/comparison.js?v=20261205-preview"></script>
+  <script>
+    const content = document.getElementById('application-comparison-content');
+    const publishHeight = () => parent.postMessage({type: 'comparison-height', height: Math.ceil(content.getBoundingClientRect().height)}, location.origin);
+    new ResizeObserver(publishHeight).observe(content);
+    window.addEventListener('load', publishHeight);
+  </script>
+</body>
+</html>

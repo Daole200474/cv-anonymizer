@@ -15,6 +15,19 @@ def path_was_used(path: str, paths: set[str]) -> bool:
     return any(value == path or value.startswith(path + ".") or value.startswith(path + "[") for value in paths)
 
 
+def comparison_links(score: dict) -> list[dict]:
+    """Expose only recorded matched requirement IDs and their proof paths to the UI."""
+    links = []
+    for row in score.get("requirement_results") or []:
+        if not isinstance(row, dict) or row.get("status") != "matched" or not row.get("id"):
+            continue
+        paths = sorted({str(item["path"]).strip() for item in row.get("evidence") or []
+                        if isinstance(item, dict) and item.get("path") and str(item["path"]).strip()})
+        if paths:
+            links.append({"id": str(row["id"]), "criterion": row.get("criterion"), "paths": paths})
+    return links
+
+
 def build_comparison_summary(cv_role: str | None, jd_role: str | None, score: dict) -> dict:
     result = {"position":"unknown", "experience":"unknown", "experience_reason":None}
     if cv_role and jd_role:

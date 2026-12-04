@@ -69,6 +69,13 @@ Role colors reuse this deterministic matcher before the UI role-family fallback,
 so new canonical aliases can apply to both scoring and role presentation.
 Related role families remain neutral rather than a proven exact match.
 
+For a generic `MS Office` / `Microsoft Office` requirement, an explicitly named
+Office application such as Microsoft Excel, Word or PowerPoint is accepted
+through a one-way capability group. This project policy does not establish
+mastery of the entire suite: a specific Word requirement still needs Word
+evidence, and generic Office evidence does not establish Excel or its advanced
+features. Product names normalize individually; Excel and Word are not aliases.
+
 The 2026-12-04 collected QA batch was imported additively: 406 aliases were
 added while all 627 pre-existing mappings were preserved. English, Vietnamese
 and unaccented variants resolve to the existing canonical names. Existing
@@ -80,6 +87,16 @@ Product/activity phrases such as `Postman API testing` are kept as evidence of
 both terms rather than replaced with a bare product name. The batch changes
 vocabulary coverage; it does not calibrate the semantic threshold or establish
 an accuracy percentage on real CV/JD data.
+
+The [source-backed alias study](../../docs/modules/alias-evidence.md) documents
+the source selection, four further additive ISTQB synonyms and known legacy
+conflations. Its 33 development cases include explicit synonym definitions,
+source-based distinctions, project policies and local translations separately.
+Run `python src/scoring/scripts/audit_alias_evidence.py` from the repository
+root to inspect alias equivalence separately from directional satisfaction.
+The audit does not change mappings or invoke a model; a successful process
+exit does not mean all evidence cases pass. It is not independent validation
+of overall candidate scores or of the semantic threshold.
 
 General `Software Quality Assessment` / `Đánh giá chất lượng phần mềm`
 requirements accept concrete testing evidence such as System Testing through
@@ -107,8 +124,40 @@ directional capability groups, not aliases that equate every AI product.
 The UI image installs the same pinned FastEmbed version as this module's
 `semantic` extra (`0.7.4`) and downloads the public MiniLM ONNX model at build
 time. Runtime inference is CPU-only and uses cached weights without downloading
-models or sending CV/JD text to an embedding API. The cosine threshold remains
-`0.72`; existing entity/qualifier guards and JD policy settings remain in force.
+models or sending CV/JD text to an embedding API. The default cosine threshold is
+`0.50` for manual testing, as requested after the local pilot. This is not an
+independently validated production optimum. Existing entity/qualifier guards
+and explicit JD policy overrides remain in force. Restart the backend and rerun
+scoring to apply it to existing candidates; saved scores are not recalculated
+automatically.
+
+The [threshold study](../../docs/modules/semantic-threshold-study.md) records a
+local synthetic pilot, a development-only selector and task-disjoint holdout
+diagnostics. Its selected threshold is not automatically applied to production.
+Reproduce it with `python src/scoring/scripts/calibrate_semantic_threshold.py
+--output data/private/results/evaluation/threshold-study-20261204/report.json`
+from the root, using a locally cached real semantic backend. Add `--plot` with
+optional Matplotlib for PNG/SVG figures. Runtime JSON includes full-precision
+scores and model/input/code hashes. See the study for the measured environment,
+which may differ from the deployment dependency pin. The older 80-pair benchmark
+is exploratory and does not establish an independently validated threshold.
+
+The [larger local corpus plan](../../docs/modules/threshold-validation-plan.md)
+describes `prepare_threshold_corpus.py`: explicit authorized CV/JD directories,
+document-disjoint partitions, source clauses for JD normalization and blank
+independent annotation sheets. It never invents ground-truth labels or exposes
+model predictions to annotators. Runtime snapshots and source paths remain
+under `data/private/results/evaluation/`; preparation is not a completed
+threshold evaluation. Its confirmation flags belong only to offline research
+and do not gate the product scoring pipeline.
+
+The [bounded Gemini pilot](../../docs/modules/gemini-threshold-pilot.md) uses
+at most 15 redacted technical CV snapshots and a persisted 20-request ceiling.
+It produces unconfirmed annotation drafts, never candidate scores for the live
+product. The completed run used verbatim JD clauses after normalization attempts
+failed; its threshold is therefore diagnostic, not production calibration.
+`run_gemini_threshold_pilot.py --score-only --output <existing-private-run>`
+replays local evaluation without credentials or further Gemini requests.
 
 AWS sets `SCORING_REQUIRE_SEMANTIC=1`: the web process must successfully encode
 a synthetic phrase before accepting requests. A missing dependency, disabled

@@ -67,7 +67,10 @@ dung CV/JD ra dịch vụ nhúng. Gemini vẫn phục vụ trích xuất CV và 
 AWS bắt buộc tầng ngữ nghĩa sẵn sàng bằng `SCORING_REQUIRE_SEMANTIC=1`.
 Nếu mô hình không nạp/chạy được, ứng dụng dừng khởi động; không âm thầm giảm
 xuống bốn tầng. Khi khởi động thành công, log có dòng `Semantic matching ready`.
-Ngưỡng mặc định vẫn là 0,72; chính sách tắt ngữ nghĩa riêng trong JD vẫn có hiệu lực.
+Ngưỡng mặc định là 0,50 để test thủ công sau pilot local; chưa phải ngưỡng tối ưu
+đã được xác nhận độc lập. Cấu hình ngưỡng hoặc tắt ngữ nghĩa riêng trong JD vẫn
+có hiệu lực. Khởi động lại backend (build lại image nếu dùng Docker) và chạy lại
+scoring để áp dụng; kết quả đã lưu không tự thay đổi.
 
 Container dùng một luồng ONNX, batch 8, cache tối đa 1.024 vector và một worker
 Uvicorn. Kiểm tra image Linux không có mạng, giới hạn 1 CPU: nạp mô hình đạt

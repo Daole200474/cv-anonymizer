@@ -20,7 +20,7 @@ import numpy as np
 os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
 
 DEFAULT_MODEL_NAME = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
-DEFAULT_SEMANTIC_THRESHOLD = 0.72
+DEFAULT_SEMANTIC_THRESHOLD = 0.50
 _MAX_VECTOR_CACHE = 32768
 _CLAUSE_SPLIT_RE = None
 
