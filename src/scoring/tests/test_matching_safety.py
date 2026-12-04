@@ -1,0 +1,177 @@
+"""Synthetic regressions for negated evidence and overlapping employment."""
+from copy import deepcopy
+import unicodedata
+
+import pytest
+
+from src.scoring.rubric import match_detail, score_cv
+from src.scoring.semantic import NullSemanticMatcher, MappingSemanticMatcher
+from test_scoring import cv, jd
+from src.scoring import rubric
+
+
+def test_alias_chain_is_flattened_before_pair_and_phrase_matching(monkeypatch):
+    aliases = rubric._resolve_alias_targets({
+        "manual test": "kiểm thử thủ công", "kiểm thử thủ công": "manual testing"})
+    assert set(aliases.values()) == {"manual testing"}
+    monkeypatch.setattr(rubric, "_ALIAS_TABLE", aliases)
+    monkeypatch.setattr(rubric, "_ALIAS_PATTERN", rubric._boundary_pattern(list(set(aliases) | set(aliases.values()))))
+    for expected in ("manual test", "kiểm thử thủ công", "manual testing"):
+        for observed in ("manual test", "kiểm thử thủ công", "manual testing"):
+            assert match_detail(expected, observed, allow_semantic=False)[:2] == (True, "exact_or_alias")
+        assert match_detail(expected, "Performed manual test on a web portal.", allow_semantic=False)[0]
+
+
+def test_alias_graph_handles_long_chains_self_references_and_cycles_without_recursion():
+    assert rubric._resolve_alias_targets({"a": "b", "b": "a", "c": "b", "d": "d"}) == {
+        "a": "a", "b": "a", "c": "a", "d": "d"}
+    chain = {f"term-{i}": f"term-{i+1}" for i in range(1500)}
+    assert set(rubric._resolve_alias_targets(chain).values()) == {"term-1500"}
+
+
+def test_canonical_targets_are_not_rewritten_by_shorter_alias_substrings(monkeypatch):
+    aliases = rubric._resolve_alias_targets({"software testing": "qa", "stlc": "software testing life cycle"})
+    monkeypatch.setattr(rubric, "_ALIAS_TABLE", aliases)
+    monkeypatch.setattr(rubric, "_ALIAS_PATTERN", rubric._boundary_pattern(list(set(aliases) | set(aliases.values()))))
+    canonical = rubric._canonical_phrase("STLC")
+    assert canonical == "software testing life cycle"
+    assert rubric._canonical_phrase(canonical) == canonical
+
+
+@pytest.mark.parametrize("requirement,evidence,matched", [
+    ("Kiểm thử", "manual testing", True),
+    ("Kiểm thử", "API testing", True),
+    ("Kiểm Soát Chất Lượng Sản Phẩm Số", "Manual Tester", True),
+    ("Manual Testing", "Kiểm thử", False),
+    ("Manual Testing", "Automation Testing", False),
+    ("Kiểm thử", "No manual testing experience", False),
+    ("Power Apps", "Microsoft Dynamics", False),
+    ("Power Automate", "Power Apps", False),
+    ("SecOps", "DevSecOps", False),
+    ("Đánh giá chất lượng phần mềm", "System Testing", True),
+    ("Software Quality Evaluation", "Kiểm thử hệ thống", True),
+    ("Đánh giá chất lượng phần mềm", "Performed system testing before release.", True),
+    ("Đánh giá chất lượng phần mềm", "No system testing experience", False),
+    ("System Testing", "Đánh giá chất lượng phần mềm", False),
+])
+def test_broad_testing_accepts_specialties_without_equating_siblings(requirement, evidence, matched):
+    assert match_detail(requirement, evidence, allow_semantic=False)[0] is matched
+
+
+def test_high_semantic_similarity_does_not_reverse_a_capability_relationship():
+    matcher = MappingSemanticMatcher({("system testing", "software quality assessment"): 1.0})
+    assert not match_detail("System Testing", "Đánh giá chất lượng phần mềm", semantic_matcher=matcher)[0]
+
+
+def test_system_testing_provides_scoreable_evidence_for_general_quality_assessment():
+    candidate = cv()
+    candidate["skills"]["technical_skills"] = [{"name": "System Testing", "canonical_name": "System Testing"}]
+    candidate["skills"]["tools"] = []
+    candidate["work_experience"] = []
+    candidate["projects"] = []
+    contract = jd()
+    contract["requirements"] = [{"id": "quality", "criterion": "skills", "priority": "required",
+                                 "name": "Đánh giá chất lượng phần mềm"}]
+    row = score_cv(candidate, contract, semantic_matcher=NullSemanticMatcher())["requirement_results"][0]
+    assert row["status"] == "matched"
+    assert row["evidence"][0]["path"] == "skills.technical_skills[0]"
+    assert row["evidence"][0]["match_tier"] == "capability_group"
+
+
+def test_vietnamese_decomposed_unicode_uses_the_same_aliases():
+    phrase = unicodedata.normalize("NFD", "Kiểm thử")
+    assert match_detail(phrase, "manual testing", allow_semantic=False)[0]
+
+
+@pytest.mark.parametrize("requirement,evidence", [
+    ("Test Case Design", "Thiết kế ca kiểm thử"),
+    ("Test Case Design", "thiet ke cac ca kiem thu"),
+    ("Test Case Design", "testcase design"),
+    ("Manual Testing", "kiem thu thu cong"),
+    ("Regression Testing", "test hoi quy"),
+    ("Integration Testing", "kiểm tra tích hợp"),
+    ("Software Testing Life Cycle", "vong doi kiem thu phan mem"),
+    ("SQL Querying", "viết truy vấn SQL"),
+    ("BVT", "build verification testing"),
+    ("Jira", "Atlassian Jira Software"),
+    ("Postman", "Postman API Client"),
+])
+def test_collected_spellings_match_in_both_directions_without_a_model(requirement, evidence):
+    assert match_detail(requirement, evidence, allow_semantic=False)[:2] == (True, "exact_or_alias")
+    assert match_detail(evidence, requirement, allow_semantic=False)[:2] == (True, "exact_or_alias")
+
+
+@pytest.mark.parametrize("requirement,evidence,matched", [
+    ("Non-functional Testing", "compatibility tests", True),
+    ("Compatibility Testing", "Non-functional Testing", False),
+    ("Software Testing", "whitebox testing", True),
+    ("White Box Testing", "Software Testing", False),
+    ("API Testing", "Postman API Client", False),
+    ("SQL Querying", "Microsoft SQL Server Database", False),
+    ("Manual Testing", "test tu dong", False),
+    ("Test Case Design", "No experience with designing test cases", False),
+    ("API Testing", "Performed Postman API testing", True),
+    ("API Testing", "Performed SoapUI API testing", True),
+    ("Selenium", "Postman API Client", False),
+    ("Postman", "SoapUI tool", False),
+])
+def test_collected_variants_keep_scope_product_and_negation_guards(requirement, evidence, matched):
+    assert match_detail(requirement, evidence, allow_semantic=False)[0] is matched
+
+
+def test_new_vietnamese_alias_produces_score_and_original_evidence_path():
+    candidate = cv()
+    candidate["skills"]["technical_skills"] = [{"name": "Thiết kế ca kiểm thử"}]
+    candidate["skills"]["tools"] = []
+    candidate["work_experience"] = []
+    candidate["projects"] = []
+    contract = jd()
+    contract["requirements"] = [{"id": "design", "criterion": "skills", "priority": "required",
+                                 "name": "Test Case Design"}]
+    row = score_cv(candidate, contract, semantic_matcher=NullSemanticMatcher())["requirement_results"][0]
+    assert row["status"] == "matched"
+    assert row["evidence"][0]["match_tier"] == "exact_or_alias"
+    assert row["evidence"][0]["path"] == "skills.technical_skills[0]"
+
+
+@pytest.mark.parametrize("requirement,text,expected", [
+    ("API Testing", "No experience with API testing", False),
+    ("SQL Querying", "No SQL querying experience", False),
+    ("Kafka", "Have not used Kafka", False),
+    ("Kafka", "Chưa từng sử dụng Kafka", False),
+    ("Python", "No experience with Java, Python or C#", False),
+    ("RabbitMQ", "No Kafka experience, but used RabbitMQ", True),
+    ("SQL Querying", "Wrote SQL queries with no errors", True),
+    ("NoSQL", "NoSQL", True),
+    ("Kafka", "Not only Kafka but also RabbitMQ", True),
+    ("Kafka", "Worked on Kafka without errors", True),
+    ("API Testing", "Performed API testing for endpoints that were not returning data", True),
+    ("RabbitMQ", "Built RabbitMQ without Kafka", True),
+    ("Kafka", "Built RabbitMQ without Kafka", False),
+    ("SQL Querying", "Wrote SQL queries without losing data", True),
+])
+def test_positive_evidence_cannot_be_created_from_negation(requirement, text, expected):
+    assert match_detail(requirement, text, semantic_matcher=NullSemanticMatcher())[0] is expected
+
+
+@pytest.mark.parametrize("periods,minimum,expected", [
+    ([("2020-01", "2022-01"), ("2020-01", "2022-01")], 3, False),
+    ([("2020-01", "2022-01"), ("2021-01", "2023-01")], 4, False),
+    ([("2017-01", "2019-01"), ("2021-01", "2023-01")], 4, True),
+    ([("2020-01", "2021-01"), ("2021-01", "2022-01")], 2.1, False),
+])
+@pytest.mark.parametrize("choice", [False, True])
+def test_scoped_years_count_calendar_time_once(periods, minimum, expected, choice):
+    candidate = cv()
+    record = candidate["work_experience"][0]
+    candidate["work_experience"] = [dict(deepcopy(record), id=f"work-{index}", role="Backend Developer",
+        start_date=start, end_date=end, date_precision="month") for index, (start, end) in enumerate(periods)]
+    candidate["projects"] = []
+    contract = jd()
+    req = {"id":"backend", "criterion":"experience", "priority":"required", "name":"Backend",
+           "minimum_years":minimum, "experience_scope":"evidence_scoped"}
+    if choice:
+        req.update(alternatives=["Backend", "QA"], minimum_matches=1)
+    contract["requirements"] = [req]
+    row = score_cv(candidate, contract, semantic_matcher=NullSemanticMatcher())["requirement_results"][0]
+    assert (row["status"] == "matched") is expected

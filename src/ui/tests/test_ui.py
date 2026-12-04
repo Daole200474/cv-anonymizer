@@ -1842,3 +1842,69 @@ def test_expired_job_automatically_transitions_to_closed(tmp_path, monkeypatch):
     )
     assert reopen_ok.status_code == 303
     assert ui.db().execute("select status from jobs where id=?", (job_detail_id,)).fetchone()[0] == "open"
+
+
+def test_jd_display_includes_responsibilities_summary_and_req_ids(tmp_path, monkeypatch):
+    monkeypatch.setattr(ui, "DATABASE_URL", "")
+    monkeypatch.setattr(ui, "DB_PATH", tmp_path / "test.sqlite3")
+    monkeypatch.setattr(ui, "UPLOAD_ROOT", tmp_path / "uploads")
+    display = ui.jd_for_display({
+        "normalized": {
+            "job_profile": {"title": "Backend Developer", "role": "Backend Engineer", "target_level": "Junior"},
+            "requirements": [
+                {"id": "req-skill-1", "criterion": "skills", "priority": "required", "name": "Python"},
+                {"id": "req-edu-1", "criterion": "education", "priority": "required", "name": "Đại học/Cao đẳng", "degree": "Đại học/Cao đẳng", "major": "Công nghệ thông tin"},
+                {"id": "req-tool-1", "criterion": "tools", "priority": "preferred", "name": "Docker"},
+            ],
+            "responsibilities": [
+                "Phát triển API hệ thống tuyển dụng.",
+                "Tối ưu truy vấn PostgreSQL.",
+            ],
+            "review_requirements": [
+                {"id": "rev-1", "category": "soft_skill", "priority": "required", "text": "Giao tiếp và làm việc nhóm tốt"}
+            ],
+        }
+    })
+    norm = display["normalized"]
+    assert norm["responsibilities"] == ["Phát triển API hệ thống tuyển dụng.", "Tối ưu truy vấn PostgreSQL."]
+    assert norm["jd_summary"] == {
+        "required_count": 2,
+        "preferred_count": 1,
+        "responsibilities_count": 2,
+        "review_count": 1,
+    }
+    assert norm["must_have"]["education"] == ["Đại học/Cao đẳng (Công nghệ thông tin)"]
+    assert norm["must_have_items"]["education"] == [{"id": "req-edu-1", "label": "Đại học/Cao đẳng (Công nghệ thông tin)"}]
+    assert norm["must_have_items"]["skills"] == [{"id": "req-skill-1", "label": "Python"}]
+
+    client = TestClient(ui.app)
+    client.post("/login", data={"username": "demo", "password": "demo-local-only"})
+    jid = client.post("/jobs", data={"title": "Backend Developer", "status": "open", "confirm_jd": "on"}, follow_redirects=False).headers["location"].rsplit("/", 1)[-1]
+    conn = ui.db()
+    jd_input = ui.parse_json(conn.execute("select jd_input from jobs where id=?", (jid,)).fetchone()[0], {})
+    jd_input["normalized"]["responsibilities"] = ["Phát triển API hệ thống tuyển dụng."]
+    jd_input["normalized"]["review_requirements"] = [{"id": "rev-1", "category": "soft_skill", "priority": "required", "text": "Giao tiếp tốt"}]
+    conn.execute("update jobs set jd_input=? where id=?", (json.dumps(jd_input, ensure_ascii=False), jid))
+    conn.commit()
+    conn.close()
+
+    detail_html = client.get(f"/jobs/{jid}").text
+    assert "Mô tả công việc và trách nhiệm chính" in detail_html
+    assert "Phát triển API hệ thống tuyển dụng." in detail_html
+    assert "Kỹ năng mềm" in detail_html
+
+    apply_html = client.get(f"/apply/{jid}").text
+    assert "Mô tả công việc và trách nhiệm chính" in apply_html
+    assert "Phát triển API hệ thống tuyển dụng." in apply_html
+
+
+def test_jd_display_keeps_tool_source_name_for_equivalent_capability():
+    normalized = {
+        "requirements": [{
+            "id": "jira-equivalent", "criterion": "tools", "priority": "required",
+            "name": "Jira hoặc công cụ tương đương",
+            "canonical_name": "Issue Tracking / Defect Management Tool",
+        }],
+    }
+    display = ui.jd_for_display(normalized)
+    assert display["normalized"]["must_have"]["tools"] == ["Jira hoặc công cụ tương đương"]

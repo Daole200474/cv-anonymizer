@@ -27,6 +27,7 @@ from typing import Optional
 import bcrypt
 from cryptography.fernet import Fernet, InvalidToken
 from src.scoring.jd import JDParserBlocked, JDValidationError, active_criteria, equal_active_weights, normalize_jd_json, normalize_jd_text, validate_jd
+from src.common.language_capabilities import SKILL_LABELS, expand_language_requirements, language_mentions
 from .auth import (
     LOGIN_LOCKOUT_MINUTES,
     MAX_FAILED_LOGIN_ATTEMPTS,
@@ -43,6 +44,7 @@ from .auth import (
 )
 from .database import connect as connect_database
 from .file_storage import FileStorage
+from .comparison import build_comparison_summary, matched_evidence_paths, path_was_used
 from fastapi import BackgroundTasks, FastAPI, File, Form, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -504,10 +506,16 @@ def parse_json(value: str | None, default: object) -> object:
         return default
 
 
-def extraction_summary(payload: object) -> dict[str, object]:
+def extraction_summary(payload: object, *, matched_paths: set[str] | None = None,
+                       matched_values: set[str] | None = None) -> dict[str, object]:
     """Convert validated extraction JSON into a concise recruiter-facing CV profile."""
     if not isinstance(payload, dict):
         return {}
+
+    def marked(label: str, path: str, aliases=()) -> dict:
+        used = path_was_used(path, matched_paths) if matched_paths else any(
+            str(value).strip().casefold() in (matched_values or set()) for value in (label, *aliases))
+        return {"label":label, "path":path, "matched":used}
 
     def value_of(value: object) -> str:
         if isinstance(value, dict):
@@ -518,44 +526,71 @@ def extraction_summary(payload: object) -> dict[str, object]:
         values = value if isinstance(value, list) else []
         return [item for item in (value_of(entry) for entry in values) if item]
 
+    def named_items(values: object, path: str) -> list[dict]:
+        return [marked(value_of(item), f"{path}[{index}]")
+                for index, item in enumerate(values if isinstance(values, list) else []) if value_of(item)]
+
     profile = payload.get("candidate_profile") if isinstance(payload.get("candidate_profile"), dict) else {}
     skills = payload.get("skills") if isinstance(payload.get("skills"), dict) else {}
     languages = []
-    for item in skills.get("languages", []) if isinstance(skills.get("languages"), list) else []:
+    language_items = []
+    for index, item in enumerate(skills.get("languages", []) if isinstance(skills.get("languages"), list) else []):
         if isinstance(item, dict):
             name = value_of(item.get("language"))
             level = value_of(item.get("proficiency"))
-            languages.append(" · ".join(part for part in (name, level) if part))
+            label = " · ".join(part for part in (name, level) if part)
+            languages.append(label)
+            language_items.append(marked(label, f"skills.languages[{index}]", (name,)))
         else:
             languages.append(value_of(item))
+            language_items.append(marked(value_of(item), f"skills.languages[{index}]"))
 
     def build_entries(items: object, *, kind: str) -> list[dict[str, object]]:
         result: list[dict[str, object]] = []
-        for item in items if isinstance(items, list) else []:
+        for index, item in enumerate(items if isinstance(items, list) else []):
             if not isinstance(item, dict):
                 continue
             if kind == "work":
                 title = value_of(item.get("role")) or "Kinh nghiệm làm việc"
                 subtitle = " · ".join(part for part in (value_of(item.get("start_date")), value_of(item.get("end_date")) or ("Hiện tại" if item.get("is_current") else "")) if part)
             elif kind == "education":
-                title = " · ".join(part for part in (value_of(item.get("degree")), value_of(item.get("major"))) if part) or "Học vấn"
+                parts = [part for part in (value_of(item.get("degree")), value_of(item.get("major"))) if part]
+                title = " · ".join(parts) or "Học vấn"
                 subtitle = " · ".join(part for part in (value_of(item.get("start_year")), value_of(item.get("end_year"))) if part)
+                entry = {"title": title, "subtitle": subtitle, "parts": parts, "evidence": text_list(item.get("responsibilities"))[:3]}
+                if matched_paths is not None:
+                    entry["matched"] = marked(title, f"education[{index}]", parts)["matched"]
+                result.append(entry)
+                continue
             else:
                 title = value_of(item.get("name")) or value_of(item.get("project_name")) or value_of(item.get("label")) or "Dự án"
                 subtitle = value_of(item.get("role"))
-            result.append({"title": title, "subtitle": subtitle, "evidence": text_list(item.get("responsibilities"))[:3]})
+            entry = {"title": title, "subtitle": subtitle, "evidence": text_list(item.get("responsibilities"))[:3]}
+            if matched_paths is not None:
+                base = f"{'work_experience' if kind == 'work' else ('personal_projects' if payload.get('personal_projects') else 'projects')}[{index}]"
+                evidence_items = [marked(value_of(value), f"{base}.responsibilities[{child_index}]")
+                                  for child_index, value in enumerate(item.get("responsibilities") or []) if value_of(value)]
+                selected = [value for child_index, value in enumerate(evidence_items) if child_index < 3 or value["matched"]]
+                entry.update(matched=base in matched_paths, evidence_items=selected,
+                             evidence=[value["label"] for value in selected])
+            result.append(entry)
         return result
 
-    certifications = []
-    for item in payload.get("certifications", []) if isinstance(payload.get("certifications"), list) else []:
+    certifications, certification_items = [], []
+    for index, item in enumerate(payload.get("certifications", []) if isinstance(payload.get("certifications"), list) else []):
         if isinstance(item, dict):
             certifications.append(" · ".join(part for part in (value_of(item.get("name")), value_of(item.get("issuer")), value_of(item.get("year"))) if part))
         else:
             certifications.append(value_of(item))
+        certification_items.append(marked(certifications[-1], f"certifications[{index}]",
+                                          (value_of(item.get("name")),) if isinstance(item, dict) else ()))
 
     return {
         "target_role": value_of(profile.get("target_role")), "years": value_of(profile.get("total_years_experience")),
         "skills": text_list(skills.get("technical_skills")), "tools": text_list(skills.get("tools")) + text_list(skills.get("tools_and_frameworks")),
+        "skill_items": named_items(skills.get("technical_skills"), "skills.technical_skills"),
+        "tool_items": named_items(skills.get("tools"), "skills.tools") + named_items(skills.get("tools_and_frameworks"), "skills.tools_and_frameworks"),
+        "certification_items": certification_items, "language_items": language_items,
         "languages": [item for item in languages if item], "work": build_entries(payload.get("work_experience"), kind="work"),
         "projects": build_entries(payload.get("personal_projects") or payload.get("projects"), kind="project"), "education": build_entries(payload.get("education"), kind="education"),
         "certifications": [item for item in certifications if item],
@@ -656,14 +691,26 @@ def jd_for_display(jd: object) -> dict[str, object]:
         "required": {"skills": [], "tools": [], "experience_requirements": [], "min_years_experience": None, "education": [], "certifications": [], "languages": []},
         "preferred": {"skills": [], "tools": [], "experience_requirements": [], "min_years_experience": None, "education": [], "certifications": [], "languages": []},
     }
-    for item in normalized["requirements"]:
+    display_items = {
+        "required": {"skills": [], "tools": [], "education": [], "certifications": [], "languages": []},
+        "preferred": {"skills": [], "tools": [], "education": [], "certifications": [], "languages": []},
+    }
+    required_count = 0
+    preferred_count = 0
+    for item in expand_language_requirements(normalized["requirements"]):
         if not isinstance(item, dict):
             continue
         priority = item.get("priority")
         criterion = item.get("criterion")
         if priority not in display:
             continue
+        if priority == "required":
+            required_count += 1
+        else:
+            preferred_count += 1
         group = display[priority]
+        item_group = display_items[priority]
+        req_id = item.get("id")
         alternatives = item.get("alternatives") if isinstance(item.get("alternatives"), list) else []
         minimum_matches = item.get("minimum_matches")
         if alternatives:
@@ -681,7 +728,7 @@ def jd_for_display(jd: object) -> dict[str, object]:
             else:
                 label = raw_name or "Kinh nghiệm liên quan"
             group["experience_requirements"].append({
-                "id": item.get("id"),
+                "id": req_id,
                 "label": label,
                 "minimum_years": years,
                 "minimum_duration_label": format_experience_duration(years),
@@ -693,6 +740,9 @@ def jd_for_display(jd: object) -> dict[str, object]:
         elif criterion == "languages":
             value = choice_value or item.get("language") or item.get("name") or item.get("canonical_name")
             if value:
+                abilities = item.get("language_skills") or []
+                if abilities:
+                    value = f"{value} · {', '.join(SKILL_LABELS[skill] for skill in abilities)}"
                 level = item.get("minimum_cefr")
                 score_type = str(item.get("score_type") or "").strip()
                 minimum_score = item.get("minimum_score")
@@ -702,33 +752,45 @@ def jd_for_display(jd: object) -> dict[str, object]:
                     score = f"{minimum_score:g}"
                     value = f"{value} · {score_type.upper()} tối thiểu {score}"
                 group["languages"].append(value)
+                item_group["languages"].append({"id": req_id, "label": value})
         elif criterion == "education":
             if choice_value:
                 value = choice_value
             else:
                 label = item.get("name") or item.get("canonical_name")
-                details = [value for value in (item.get("degree"), item.get("major")) if value]
+                degree_val = str(item.get("degree") or "").strip()
+                major_val = str(item.get("major") or "").strip()
+                details = [detail for detail in (degree_val, major_val) if detail]
                 if label and details:
                     normalized_label = str(label).casefold()
-                    mentions_degree = any(token in normalized_label for token in ("degree", "bachelor", "master", "đại học", "cao đẳng"))
-                    value = label if mentions_degree or all(str(detail).casefold() in normalized_label for detail in details) else f"{label} ({' · '.join(details)})"
+                    mentions_degree = any(
+                        token in normalized_label
+                        for token in ("degree", "bachelor", "master", "associate", "phd", "đại học", "cao đẳng", "cử nhân", "kỹ sư", "thạc sĩ", "tiến sĩ")
+                    )
+                    if major_val and major_val.casefold() not in normalized_label:
+                        value = f"{label} ({major_val})"
+                    elif mentions_degree or all(detail.casefold() in normalized_label for detail in details):
+                        value = label
+                    else:
+                        value = f"{label} ({' · '.join(details)})"
                 else:
                     value = label or " · ".join(details)
             if value:
                 group["education"].append(value)
+                item_group["education"].append({"id": req_id, "label": value})
         elif criterion in {"skills", "tools", "certifications"}:
             value = choice_value or item.get("canonical_name") or item.get("name") or item.get("degree") or item.get("major")
+            if criterion == "tools" and not choice_value:
+                value = item.get("name") or value
             if value:
                 group[criterion].append(value)
-    normalized_view = dict(normalized)
-    normalized_view["must_have"] = display["required"]
-    normalized_view["nice_to_have"] = display["preferred"]
-    normalized_view["active_criteria"] = active_criteria(normalized.get("requirements"))
-    normalized_view["target_level_needs_confirmation"] = any(
-        isinstance(item, dict) and item.get("reason_code") == "CONFLICTING_TARGET_LEVEL"
-        for item in normalized.get("uncertain_fields", [])
-    )
-    normalized_view["review_requirements"] = [
+                item_group[criterion].append({"id": req_id, "label": value})
+    responsibilities = [
+        str(entry).strip()
+        for entry in (normalized.get("responsibilities") or [])
+        if str(entry or "").strip()
+    ]
+    review_items = [
         {
             "text": str(item.get("text") or "").strip(),
             "priority": item.get("priority"),
@@ -737,6 +799,24 @@ def jd_for_display(jd: object) -> dict[str, object]:
         for item in normalized.get("review_requirements", [])
         if isinstance(item, dict) and str(item.get("text") or "").strip()
     ]
+    normalized_view = dict(normalized)
+    normalized_view["must_have"] = display["required"]
+    normalized_view["nice_to_have"] = display["preferred"]
+    normalized_view["must_have_items"] = display_items["required"]
+    normalized_view["nice_to_have_items"] = display_items["preferred"]
+    normalized_view["responsibilities"] = responsibilities
+    normalized_view["active_criteria"] = active_criteria(normalized.get("requirements"))
+    normalized_view["target_level_needs_confirmation"] = any(
+        isinstance(item, dict) and item.get("reason_code") == "CONFLICTING_TARGET_LEVEL"
+        for item in normalized.get("uncertain_fields", [])
+    )
+    normalized_view["review_requirements"] = review_items
+    normalized_view["jd_summary"] = {
+        "required_count": required_count,
+        "preferred_count": preferred_count,
+        "responsibilities_count": len(responsibilities),
+        "review_count": len(review_items),
+    }
     result["normalized"] = normalized_view
     return result
 
@@ -2367,15 +2447,17 @@ def candidate_detail(request: Request, submission_id: str):
     total = conn.execute("select count(*) from submissions where job_id=? and is_superseded=0 and score is not null", (row["job_id"],)).fetchone()[0]
     rank = None if row["score"] is None else conn.execute("select count(*) from submissions where job_id=? and is_superseded=0 and score is not null and score>?", (row["job_id"], row["score"])).fetchone()[0] + 1
     score = parse_json(row["score_json"], {})
+    score = score if isinstance(score, dict) else {}
     extracted = parse_json(row["extracted_json"], {})
     matched_cv_values = set()
     matched_jd_values = set()
     unmatched_jd_values = set()
     matched_req_ids: set[str] = set()
     unmatched_req_ids: set[str] = set()
+    not_evidenced_req_ids: set[str] = set()
     matched_language_evidence: list[dict[str, object]] = []
     if isinstance(score, dict):
-        for requirement in score.get("requirement_results", []):
+        for requirement in score.get("requirement_results") or []:
             if not isinstance(requirement, dict):
                 continue
             status = requirement.get("status")
@@ -2384,6 +2466,8 @@ def candidate_detail(request: Request, submission_id: str):
             req_id = str(requirement.get("id") or "").strip()
             if req_id:
                 (matched_req_ids if status == "matched" else unmatched_req_ids).add(req_id)
+                if status == "not_evidenced":
+                    not_evidenced_req_ids.add(req_id)
             jd_values = matched_jd_values if status == "matched" else unmatched_jd_values
             requirement_value = requirement.get("requirement")
             if requirement_value is not None:
@@ -2393,7 +2477,7 @@ def candidate_detail(request: Request, submission_id: str):
                     jd_values.add(str(alternative).strip().casefold())
             if status != "matched":
                 continue
-            for evidence in requirement.get("evidence", []):
+            for evidence in requirement.get("evidence") or []:
                 if isinstance(evidence, dict):
                     value = evidence.get("value")
                     if value is not None:
@@ -2466,35 +2550,26 @@ def candidate_detail(request: Request, submission_id: str):
         if isinstance(extracted, (dict, list))
         else (row["extracted_json"] or "")
     )
-    extracted_summary = extraction_summary(extracted)
-    comparison_summary = {"position": "unknown", "experience": "unknown", "experience_reason": None}
+    extracted_summary = extraction_summary(extracted, matched_paths=matched_evidence_paths(score), matched_values=matched_cv_values)
     job_profile = candidate_jd.get("job_profile", {}) if isinstance(candidate_jd, dict) else {}
-    jd_position = job_profile.get("role") or job_profile.get("title") if isinstance(job_profile, dict) else None
-    cv_position = extracted_summary.get("target_role")
-    if isinstance(cv_position, str) and cv_position.strip() and isinstance(jd_position, str) and jd_position.strip():
-        cv_role_tokens = _normalized_role_tokens(cv_position)
-        jd_role_tokens = _normalized_role_tokens(jd_position)
-        if cv_role_tokens and jd_role_tokens:
-            comparison_summary["position"] = "matched" if cv_role_tokens & jd_role_tokens else "unmatched"
-    experience_statuses = [
-        item.get("status")
-        for item in score.get("requirement_results", []) if isinstance(item, dict) and item.get("criterion") == "experience"
-    ] if isinstance(score, dict) else []
-    if comparison_summary["position"] == "matched" and experience_statuses:
-        comparison_summary["experience"] = "matched" if all(status == "matched" for status in experience_statuses) else "unmatched"
-    elif comparison_summary["position"] == "unmatched":
-        comparison_summary["experience_reason"] = "position_mismatch"
+    comparison_summary = build_comparison_summary(
+        extracted_summary.get("target_role"), job_profile.get("role") or job_profile.get("title"), score,
+    )
     language_evidence: list[dict[str, object]] = []
     displayed_languages: set[str] = set()
-    for label in extracted_summary.get("languages", []):
+    for language_item in extracted_summary.get("language_items", []):
+        label = language_item["label"]
         if not isinstance(label, str) or not label.strip():
             continue
         value = label.split(" · ", 1)[0].strip()
-        displayed_languages.add(value.casefold())
-        language_evidence.append({"label": label, "matched": value.casefold() in matched_cv_values})
+        mentions = language_mentions(value)
+        displayed_languages.add(mentions[0][0].casefold() if mentions else value.casefold())
+        language_evidence.append({"label": label, "matched": language_item["matched"]})
     for evidence in matched_language_evidence:
         value = str(evidence["value"] or "").strip()
-        if not value or value.casefold() in displayed_languages:
+        mentions = language_mentions(value)
+        language_key = mentions[0][0].casefold() if mentions else value.casefold()
+        if not value or language_key in displayed_languages:
             continue
         details = [
             str(evidence[key]).strip()
@@ -2502,69 +2577,8 @@ def candidate_detail(request: Request, submission_id: str):
             if evidence.get(key) not in (None, "")
         ]
         language_evidence.append({"label": " · ".join([value, *details]), "matched": True})
-        displayed_languages.add(value.casefold())
-    return templates.TemplateResponse(request=request, name="candidate.html", context={"candidate": cand_dict, "rank": rank, "total": total, "score": score if isinstance(score, dict) else {}, "extracted": extracted_summary, "extracted_raw": extracted if isinstance(extracted, dict) else {}, "language_evidence": language_evidence, "comparison_summary": comparison_summary, "candidate_jd": candidate_jd, "normalized_jd": normalized_jd, "normalized_jd_pretty": normalized_jd_pretty, "matched_cv_values": matched_cv_values, "matched_jd_values": sorted(matched_jd_values), "unmatched_jd_values": sorted(unmatched_jd_values), "matched_req_ids": sorted(matched_req_ids), "unmatched_req_ids": sorted(unmatched_req_ids), "jd_source": jd_source, "contact": contact if revealed and isinstance(contact, dict) else None, "revealed": revealed, **recruiter_nav_context(conn, rid)})
-
-
-_ROLE_IGNORED_TOKENS = {
-    "junior", "middle", "mid", "senior", "lead", "leader", "intern", "fresher",
-    "principal", "staff", "specialist", "officer", "associate",
-    "chuyên", "viên", "nhân", "thực", "tập", "sinh",
-}
-_ROLE_GENERIC_SUFFIX_TOKENS = {
-    "engineer", "developer", "engineering", "development", "programmer",
-    "kỹ", "sư", "lập", "trình",
-}
-_ROLE_PHRASE_FAMILIES: tuple[tuple[str, str], ...] = (
-    ("quality assurance", "qa_testing"),
-    ("quality control", "qa_testing"),
-    ("kiểm thử", "qa_testing"),
-    ("thử nghiệm", "qa_testing"),
-    ("front-end", "frontend"),
-    ("front end", "frontend"),
-    ("giao diện", "frontend"),
-    ("back-end", "backend"),
-    ("back end", "backend"),
-    ("full-stack", "fullstack"),
-    ("full stack", "fullstack"),
-    ("business analyst", "business_analyst"),
-    ("phân tích nghiệp vụ", "business_analyst"),
-    ("product owner", "product_management"),
-    ("product manager", "product_management"),
-    ("data analyst", "data_analytics"),
-    ("data scientist", "data_science"),
-    ("data engineer", "data_engineering"),
-    ("phân tích dữ liệu", "data_analytics"),
-)
-_ROLE_TOKEN_FAMILIES = {
-    "qa": "qa_testing",
-    "qc": "qa_testing",
-    "tester": "qa_testing",
-    "testing": "qa_testing",
-    "test": "qa_testing",
-    "frontend": "frontend",
-    "backend": "backend",
-    "fullstack": "fullstack",
-    "devops": "devops",
-    "sre": "devops",
-    "devsecops": "devops",
-    "ba": "business_analyst",
-}
-
-
-def _normalized_role_tokens(role_value: str) -> set[str]:
-    text = " ".join(str(role_value or "").casefold().split())
-    families: set[str] = set()
-    for phrase, canonical in _ROLE_PHRASE_FAMILIES:
-        if phrase in text:
-            families.add(canonical)
-            text = text.replace(phrase, " ")
-    raw_tokens = set(re.findall(r"[^\W_]+", text, re.UNICODE)) - _ROLE_IGNORED_TOKENS
-    mapped = {_ROLE_TOKEN_FAMILIES.get(tok, tok) for tok in raw_tokens} | families
-    if "fullstack" in mapped:
-        mapped |= {"frontend", "backend"}
-    specific = mapped - _ROLE_GENERIC_SUFFIX_TOKENS - {"control", "assurance", "quality"}
-    return specific if specific else mapped
+        displayed_languages.add(language_key)
+    return templates.TemplateResponse(request=request, name="candidate.html", context={"candidate": cand_dict, "rank": rank, "total": total, "score": score if isinstance(score, dict) else {}, "extracted": extracted_summary, "extracted_raw": extracted if isinstance(extracted, dict) else {}, "language_evidence": language_evidence, "comparison_summary": comparison_summary, "candidate_jd": candidate_jd, "normalized_jd": normalized_jd, "normalized_jd_pretty": normalized_jd_pretty, "matched_cv_values": matched_cv_values, "matched_jd_values": sorted(matched_jd_values), "unmatched_jd_values": sorted(unmatched_jd_values), "matched_req_ids": sorted(matched_req_ids), "unmatched_req_ids": sorted(unmatched_req_ids), "not_evidenced_req_ids": sorted(not_evidenced_req_ids), "jd_source": jd_source, "contact": contact if revealed and isinstance(contact, dict) else None, "revealed": revealed, **recruiter_nav_context(conn, rid)})
 
 
 @app.get("/candidates/{submission_id}/progress")

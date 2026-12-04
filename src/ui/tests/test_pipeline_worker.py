@@ -36,7 +36,8 @@ def test_scoring_retry_works_after_raw_upload_retention(tmp_path: Path):
         "responsibilities": [],
         "weights": {"skills": 0.3, "tools": 0.25, "experience": 0.2, "projects": 0.1, "education_certifications": 0.1, "languages": 0.05},
         "scoring_policy": {}, "uncertain_fields": [],
-        "source": {"type": "synthetic", "parser": "test", "confidence": 1.0},
+        "source": {"type": "synthetic", "parser": "test", "confidence": 1.0,
+                   "scoring_readiness": {"status": "review_required", "reasons": ["CONDITIONAL_EXPERIENCE_REQUIREMENT"]}},
     }
 
     with sqlite3.connect(db_path) as conn:

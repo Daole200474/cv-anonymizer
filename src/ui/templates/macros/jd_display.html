@@ -1,28 +1,56 @@
-{% macro render_jd_requirements(normalized, show_target_level=False, show_review=True) %}
+{% macro render_jd_requirements(normalized, show_target_level=False, show_review=True, show_experience=True) %}
 {% if normalized and normalized.must_have is defined and normalized.nice_to_have is defined %}
   {% set must_have = normalized.must_have %}
   {% set nice_to_have = normalized.nice_to_have %}
-  {% set has_must = must_have.experience_requirements or must_have.skills or must_have.tools or must_have.education or must_have.certifications or must_have.languages %}
-  {% set has_nice = nice_to_have.experience_requirements or nice_to_have.skills or nice_to_have.tools or nice_to_have.education or nice_to_have.certifications or nice_to_have.languages %}
+  {% set must_items = normalized.must_have_items if normalized.must_have_items is defined else none %}
+  {% set nice_items = normalized.nice_to_have_items if normalized.nice_to_have_items is defined else none %}
+  {% set has_must = (show_experience and must_have.experience_requirements) or must_have.skills or must_have.tools or must_have.education or must_have.certifications or must_have.languages %}
+  {% set has_nice = (show_experience and nice_to_have.experience_requirements) or nice_to_have.skills or nice_to_have.tools or nice_to_have.education or nice_to_have.certifications or nice_to_have.languages %}
+  {% set responsibilities = normalized.responsibilities if normalized.responsibilities is defined and normalized.responsibilities else [] %}
+  {% set summary = normalized.jd_summary if normalized.jd_summary is defined else none %}
 
-  {% if show_target_level and normalized.job_profile and normalized.job_profile.target_level %}
-  <div class="jd-profile-meta"><span data-i18n="job_target_level">Cấp bậc mục tiêu</span><div class="jd-requirement-tags"><span>{{ normalized.job_profile.target_level }}</span></div></div>
+  {% if show_target_level and normalized.job_profile and (normalized.job_profile.role or normalized.job_profile.target_level) %}
+  <div class="jd-profile-meta">
+    {% if normalized.job_profile.role %}
+    <span data-i18n="job_profile_role">Vai trò</span>
+    <div class="jd-requirement-tags"><span>{{ normalized.job_profile.role }}</span></div>
+    {% endif %}
+    {% if normalized.job_profile.target_level %}
+    <span data-i18n="job_target_level">Cấp bậc mục tiêu</span>
+    <div class="jd-requirement-tags"><span>{{ normalized.job_profile.target_level }}</span></div>
+    {% endif %}
+  </div>
   {% endif %}
   {% if show_target_level and normalized.target_level_needs_confirmation %}
   <p class="jd-confirmation-note" data-i18n="jd_target_level_conflict">JD có nhiều cấp bậc mâu thuẫn; hãy xác nhận cấp bậc trước khi mở tin tuyển dụng.</p>
   {% endif %}
 
+  {% if summary and (summary.required_count or summary.preferred_count or summary.responsibilities_count or summary.review_count) %}
+  <div class="jd-summary-strip" aria-label="Tóm tắt yêu cầu JD">
+    <span class="jd-summary-item"><strong class="jd-summary-count">{{ summary.required_count }}</strong> <span data-i18n="jd_summary_required">tiêu chí bắt buộc</span></span>
+    {% if summary.preferred_count %}
+    <span class="jd-summary-item"><strong class="jd-summary-count">{{ summary.preferred_count }}</strong> <span data-i18n="jd_summary_preferred">tiêu chí ưu tiên</span></span>
+    {% endif %}
+    {% if summary.responsibilities_count %}
+    <span class="jd-summary-item"><strong class="jd-summary-count">{{ summary.responsibilities_count }}</strong> <span data-i18n="jd_summary_responsibilities">nhiệm vụ công việc</span></span>
+    {% endif %}
+    {% if summary.review_count %}
+    <span class="jd-summary-item"><strong class="jd-summary-count">{{ summary.review_count }}</strong> <span data-i18n="jd_summary_review">yêu cầu tham khảo</span></span>
+    {% endif %}
+  </div>
+  {% endif %}
+
   {% if has_must or has_nice %}
   <div class="jd-requirement-priorities">
-    {% for priority_title, priority_key, group in [('Tiêu chí bắt buộc', 'apply_must_have', must_have), ('Tiêu chí ưu tiên', 'apply_nice_to_have', nice_to_have)] %}
-      {% set has_items = group.experience_requirements or group.skills or group.tools or group.education or group.certifications or group.languages %}
+    {% for priority_title, priority_key, group, item_group in [('Tiêu chí bắt buộc', 'apply_must_have', must_have, must_items), ('Tiêu chí ưu tiên', 'apply_nice_to_have', nice_to_have, nice_items)] %}
+      {% set has_items = (show_experience and group.experience_requirements) or group.skills or group.tools or group.education or group.certifications or group.languages %}
       {% if has_items %}
       <section class="jd-priority-block">
         <h3 data-i18n="{{ priority_key }}">{{ priority_title }}</h3>
         <div class="jd-requirement-groups">
-          {% if group.experience_requirements %}
+          {% if show_experience and group.experience_requirements %}
           <div class="jd-requirement-category">
-            <strong data-i18n="weight_axis_experience">Kinh nghiệm làm việc</strong>
+            <strong data-i18n="cand_jd_field_experience">Yêu cầu kinh nghiệm</strong>
             <div class="jd-requirement-tags">
               {% for item in group.experience_requirements %}
               <span{% if item.id %} data-req-id="{{ item.id }}"{% endif %}>{{ item.label }}{% if item.minimum_years is not none %} · <span data-i18n="apply_exp_min">Tối thiểu</span> {{ item.minimum_duration_label }}{% endif %}{% if item.experience_scope == 'overall' %} · <span data-i18n="apply_exp_scope_overall">Tổng kinh nghiệm</span>{% elif item.experience_scope == 'evidence_scoped' %} · <span data-i18n="apply_exp_scope_related">Kinh nghiệm liên quan</span>{% endif %}</span>
@@ -35,9 +63,15 @@
           <div class="jd-requirement-category">
             <strong data-i18n="weight_axis_skills">Kỹ năng chuyên môn</strong>
             <div class="jd-requirement-tags">
-              {% for item in group.skills %}
-              <span>{{ item }}</span>
-              {% endfor %}
+              {% if item_group and item_group.skills %}
+                {% for item in item_group.skills %}
+                <span{% if item.id %} data-req-id="{{ item.id }}"{% endif %}>{{ item.label }}</span>
+                {% endfor %}
+              {% else %}
+                {% for item in group.skills %}
+                <span>{{ item }}</span>
+                {% endfor %}
+              {% endif %}
             </div>
           </div>
           {% endif %}
@@ -46,9 +80,15 @@
           <div class="jd-requirement-category">
             <strong data-i18n="weight_axis_tools">Công cụ và công nghệ</strong>
             <div class="jd-requirement-tags">
-              {% for item in group.tools %}
-              <span>{{ item }}</span>
-              {% endfor %}
+              {% if item_group and item_group.tools %}
+                {% for item in item_group.tools %}
+                <span{% if item.id %} data-req-id="{{ item.id }}"{% endif %}>{{ item.label }}</span>
+                {% endfor %}
+              {% else %}
+                {% for item in group.tools %}
+                <span>{{ item }}</span>
+                {% endfor %}
+              {% endif %}
             </div>
           </div>
           {% endif %}
@@ -57,9 +97,15 @@
           <div class="jd-requirement-category">
             <strong data-i18n="cat_education">Học vấn</strong>
             <div class="jd-requirement-tags">
-              {% for item in group.education %}
-              <span>{{ item }}</span>
-              {% endfor %}
+              {% if item_group and item_group.education %}
+                {% for item in item_group.education %}
+                <span{% if item.id %} data-req-id="{{ item.id }}"{% endif %}>{{ item.label }}</span>
+                {% endfor %}
+              {% else %}
+                {% for item in group.education %}
+                <span>{{ item }}</span>
+                {% endfor %}
+              {% endif %}
             </div>
           </div>
           {% endif %}
@@ -68,9 +114,15 @@
           <div class="jd-requirement-category">
             <strong data-i18n="cat_certifications">Chứng chỉ</strong>
             <div class="jd-requirement-tags">
-              {% for item in group.certifications %}
-              <span>{{ item }}</span>
-              {% endfor %}
+              {% if item_group and item_group.certifications %}
+                {% for item in item_group.certifications %}
+                <span{% if item.id %} data-req-id="{{ item.id }}"{% endif %}>{{ item.label }}</span>
+                {% endfor %}
+              {% else %}
+                {% for item in group.certifications %}
+                <span>{{ item }}</span>
+                {% endfor %}
+              {% endif %}
             </div>
           </div>
           {% endif %}
@@ -79,9 +131,15 @@
           <div class="jd-requirement-category">
             <strong data-i18n="weight_axis_languages">Ngoại ngữ</strong>
             <div class="jd-requirement-tags">
-              {% for item in group.languages %}
-              <span>{{ item }}</span>
-              {% endfor %}
+              {% if item_group and item_group.languages %}
+                {% for item in item_group.languages %}
+                <span{% if item.id %} data-req-id="{{ item.id }}"{% endif %}>{{ item.label }}</span>
+                {% endfor %}
+              {% else %}
+                {% for item in group.languages %}
+                <span>{{ item }}</span>
+                {% endfor %}
+              {% endif %}
             </div>
           </div>
           {% endif %}
@@ -90,10 +148,19 @@
       {% endif %}
     {% endfor %}
   </div>
-  {% else %}
+  {% elif show_experience %}
   <p class="muted" style="font-size:13px;padding:24px 0;text-align:center" data-i18n="job_no_extracted_criteria">
     Chưa có tiêu chí năng lực bóc tách từ JD.
   </p>
+  {% endif %}
+
+  {% if responsibilities %}
+  <section class="jd-responsibilities-panel" aria-labelledby="jd-responsibilities-title">
+    <h3 id="jd-responsibilities-title" data-i18n="jd_responsibilities_title">Mô tả công việc và trách nhiệm chính</h3>
+    <ul class="jd-review-list">
+      {% for duty in responsibilities %}<li>{{ duty }}</li>{% endfor %}
+    </ul>
+  </section>
   {% endif %}
 
   {% if show_review and normalized.review_requirements %}
@@ -101,7 +168,14 @@
     <h3 id="jd-review-title" data-i18n="jd_review_title">Thông tin tham khảo</h3>
     <p data-i18n="jd_review_desc">Các nội dung này dùng để trao đổi khi review hồ sơ, không ảnh hưởng điểm phù hợp.</p>
     <ul class="jd-review-list">
-      {% for item in normalized.review_requirements %}<li>{{ item.text }}</li>{% endfor %}
+      {% for item in normalized.review_requirements %}
+      <li>
+        {% if item.category %}
+        <span class="jd-review-meta-tag" data-i18n="jd_review_cat_{{ item.category }}">{{ {'soft_skill': 'Kỹ năng mềm', 'qualitative_experience': 'Kinh nghiệm định tính', 'work_style': 'Phong cách làm việc', 'domain_context': 'Bối cảnh nghiệp vụ'}.get(item.category, item.category) }}</span>
+        {% endif %}
+        {{ item.text }}
+      </li>
+      {% endfor %}
     </ul>
   </section>
   {% endif %}

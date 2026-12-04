@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import hashlib
 import os
 import re
 import time
@@ -16,6 +17,26 @@ from typing import Any, Protocol
 
 from jsonschema import Draft202012Validator
 from src.common.key_rotator import KeyRotator, get_global_rotator
+from src.common.language_capabilities import language_mentions, language_skills, SKILL_LABELS
+from .prompts import (build_jd_audit_prompt, build_jd_prompt, jd_response_schema,
+                      build_jd_metadata_prompt, jd_metadata_schema)
+from .ledger import MAX_QUALIFICATION_UNITS, extract_qualification_ledger
+from .capabilities import normalize_capabilities
+from .source_rules import refine_grounded_items
+from .readiness import assess_scoring_readiness
+from .experience import repair_duration_ranges
+from .duties import merge_duty_requirements, recover_duty_technologies
+from .languages import recover_source_languages, consolidate_languages
+from .repairs import (
+    repair_nested_education,
+    ground_language_requirements,
+    repair_source_priorities,
+    deduplicate_choice_groups,
+    move_industry_experience_to_review,
+    normalize_qa_skill_lists,
+    recover_system_testing_skills,
+    repair_inherited_experience_years,
+)
 
 DEFAULT_WEIGHTS = {
     "experience": 0.20,
@@ -123,10 +144,20 @@ _LANGUAGE_SCORE_RE = re.compile(
     re.IGNORECASE,
 )
 _EDUCATION_DETAIL_RE = re.compile(
-    r"(?:\b(?P<degree>bachelor'?s|master'?s|ph\.?d|doctorate)\s+(?:degree\s+)?(?:in|of)\s+(?P<major>[^.\n;]{2,120})"
-    r"|\b(?:tốt\s*nghiệp\s*)?(?P<vi_degree>đại\s*học|cử\s*nhân|kỹ\s*sư|thạc\s*sĩ)\s+(?:chuyên\s*ngành|ngành)\s+(?P<vi_major>[^.\n;]{2,120}))",
+    r"(?:\b(?P<degree>(?:associate'?s|college|bachelor'?s|master'?s|ph\.?d|doctorate)(?:\s*(?:/|or)\s*(?:associate'?s|college|bachelor'?s|master'?s|ph\.?d|doctorate))?)\s+(?:degree\s+)?(?:in|of)\s+(?P<major>[^.\n;]{2,120})"
+    r"|\b(?:tốt\s*nghiệp\s*|trình\s*độ\s*|bằng\s*)?(?P<vi_degree>(?:đại\s*học|cao\s*đẳng|cử\s*nhân|kỹ\s*sư|thạc\s*sĩ|tiến\s*sĩ)(?:\s*(?:/|-|hoặc)\s*(?:đại\s*học|cao\s*đẳng|cử\s*nhân|kỹ\s*sư|thạc\s*sĩ|tiến\s*sĩ))?)\s+(?:chuyên\s*ngành|ngành)\s+(?P<vi_major>[^.\n;]{2,120}))",
     re.IGNORECASE,
 )
+_EDUCATION_DEGREE_ONLY_RE = re.compile(
+    r"(?:\b(?:tốt\s*nghiệp|trình\s*độ(?:\s*học\s*vấn)?|học\s*vấn|bằng)\s*:?\s*(?P<vi_degree>(?:đại\s*học|cao\s*đẳng|cử\s*nhân|kỹ\s*sư|thạc\s*sĩ|tiến\s*sĩ)(?:\s*(?:/|-|hoặc)\s*(?:đại\s*học|cao\s*đẳng|cử\s*nhân|kỹ\s*sư|thạc\s*sĩ|tiến\s*sĩ))*)"
+    r"|\b(?P<en_degree>(?:associate'?s|college|bachelor'?s|master'?s|ph\.?d|doctorate)(?:\s*(?:/|or)\s*(?:associate'?s|college|bachelor'?s|master'?s|ph\.?d|doctorate))*\s+degree)\b)",
+    re.IGNORECASE,
+)
+_RESPONSIBILITY_SECTION_HEADINGS = {
+    "job description", "job responsibilities", "responsibilities", "key responsibilities",
+    "what you will do", "what you'll do", "duties", "role overview", "your responsibilities",
+    "mô tả công việc", "trách nhiệm", "trách nhiệm công việc", "nhiệm vụ", "nhiệm vụ chính", "công việc chính",
+}
 _REQUIRED_SECTION_HEADINGS = {"requirements", "qualifications", "must have", "what we are looking for", "what we're looking for", "your skills and experience", "skills and experience", "your skills", "yêu cầu", "yêu cầu công việc", "yêu cầu ứng viên", "yêu cầu bắt buộc", "tiêu chí bắt buộc"}
 _PREFERRED_SECTION_HEADINGS = {"preferred", "nice to have", "nice-to-have", "plus", "ưu tiên", "yêu cầu ưu tiên", "tiêu chí ưu tiên"}
 _NON_REQUIREMENT_SECTION_HEADINGS = {
@@ -147,13 +178,14 @@ _TECHNICAL_LINE_FALLBACKS = (
     (re.compile(r"kiểm\s*thử\s*chức\s*năng", re.IGNORECASE), "skills", "Functional Testing"),
     (re.compile(r"(?:kiểm\s*thử\s*)?tích\s*hợp", re.IGNORECASE), "skills", "Integration Testing"),
     (re.compile(r"(?:kiểm\s*thử\s*)?hồi\s*quy", re.IGNORECASE), "skills", "Regression Testing"),
-    (re.compile(r"\b(?:test\s+case(?:s)?|test\s+design|test\s+scenarios?|test\s+plans?)\b", re.IGNORECASE), "skills", "Test Case Design"),
+    (re.compile(r"\b(?:test\s+case(?:s)?|test\s+design|test\s+scenarios?)\b", re.IGNORECASE), "skills", "Test Case Design"),
+    (re.compile(r"\btest\s+(?:plans?|planning)\b|lập\s*(?:kế\s*hoạch|phương\s*án)\s*kiểm\s*thử", re.IGNORECASE), "skills", "Test Planning"),
     (re.compile(r"(?:thiết\s*kế\s*)?test\s*case", re.IGNORECASE), "skills", "Test Case Design"),
-    (re.compile(r"\b(?:test\s+management|test\s+case\s+management|test\s+planning|tracking\s+(?:defects?|bugs?|issues?)|(?:defect|bug|issue)\s+(?:tracking|management)|test\s+evidence)\b", re.IGNORECASE), "skills", "Test Management and Defect Tracking"),
+    (re.compile(r"\b(?:test\s+management|test\s+case\s+management|tracking\s+(?:defects?|bugs?|issues?)|(?:defect|bug|issue)\s+(?:tracking|management)|test\s+evidence)\b", re.IGNORECASE), "skills", "Test Management and Defect Tracking"),
     (re.compile(r"\b(?:defect|bug|issue)\s+lifecycle\b", re.IGNORECASE), "skills", "Defect Lifecycle Management"),
     (re.compile(r"quản\s*lý\s*vòng\s*đời\s*lỗi", re.IGNORECASE), "skills", "Defect Lifecycle Management"),
     (re.compile(r"\b(?:requirements?\s+analysis|risk\s+assessment)\b", re.IGNORECASE), "skills", "Requirements Analysis and Test Risk Assessment"),
-    (re.compile(r"(?:phân\s*tích\s*yêu\s*cầu|đánh\s*giá\s*rủi\s*ro|phương\s*án\s*kiểm\s*thử)", re.IGNORECASE), "skills", "Requirements Analysis and Test Risk Assessment"),
+    (re.compile(r"(?:phân\s*tích\s*yêu\s*cầu|đánh\s*giá\s*rủi\s*ro)", re.IGNORECASE), "skills", "Requirements Analysis and Test Risk Assessment"),
     (re.compile(r"\b(?:automation\s+testing|automated\s+testing|test\s+automation)\b", re.IGNORECASE), "skills", "Test Automation"),
     (re.compile(r"\bautomated\b(?=.{0,60}\btesting\b)", re.IGNORECASE), "skills", "Test Automation"),
     (re.compile(r"kiểm\s*thử\s*tự\s*động", re.IGNORECASE), "skills", "Test Automation"),
@@ -167,8 +199,6 @@ _TECHNICAL_LINE_FALLBACKS = (
     (re.compile(r"\b(?:azure\s+devops|azure\s+test\s+plans|confluence)\b.*\b(?:comparable|test\s+management|collaboration\s+tools?)\b", re.IGNORECASE), "tools", "Test Management and Collaboration Tool"),
     (re.compile(r"\b(?:non-functional\s+quality|performance|reliability|usability|accessibility|security)\b", re.IGNORECASE), "skills", "Non-functional Quality Testing"),
     (re.compile(r"\bsql\b", re.IGNORECASE), "skills", "SQL"),
-    (re.compile(r"\b(?:real[ -]?time|event[ -]?driven|multi[ -]?service|high[- ]traffic)\b", re.IGNORECASE), "skills", "Real-time and Distributed Systems"),
-    (re.compile(r"(?:thời\s*gian\s*thực|nhiều\s*dịch\s*vụ|lượng\s*truy\s*cập\s*biến\s*động)", re.IGNORECASE), "skills", "Real-time and Distributed Systems"),
     (re.compile(r"\bproduction\s+incidents?\b", re.IGNORECASE), "skills", "Production Incident Analysis"),
     (re.compile(r"sự\s*cố\s*production", re.IGNORECASE), "skills", "Production Incident Analysis"),
 )
@@ -176,11 +206,6 @@ _JIRA_EQUIVALENT_RE = re.compile(
     r"(?:\bjira\s+(?:or|/|and)\s+(?:an?\s+)?equivalent\b|\b(?:an?\s+)?equivalent\s+(?:to\s+)?jira\b|jira\s+hoặc\s+công\s+cụ\s+tương\s+đương)",
     re.IGNORECASE,
 )
-_QUALITATIVE_LANGUAGE_RE = re.compile(
-    r"(?:\b(?:good|strong|excellent|fluent|proficient)\s+(?P<language>english|vietnamese|japanese|korean|chinese)\b|(?:đọc\s*hiểu|giao\s*tiếp|sử\s*dụng)(?:\s+tài\s*liệu\s+kỹ\s*thuật)?\s+bằng\s+(?P<vietnamese_language>tiếng\s*anh|tiếng\s*việt|tiếng\s*nhật|tiếng\s*hàn|tiếng\s*trung))",
-    re.IGNORECASE,
-)
-
 # These are recruitment-post sections or lines that do not provide evidence for
 # CV-to-JD matching. They are removed before text reaches an external parser.
 _NON_MATCHING_SECTION_MARKERS = (
@@ -188,6 +213,7 @@ _NON_MATCHING_SECTION_MARKERS = (
     "lương thưởng", "thời gian làm việc", "địa điểm làm việc", "cách thức ứng tuyển",
     "thông tin liên hệ", "liên hệ", "benefit", "benefits", "compensation", "salary",
     "working time", "working hours", "work location", "how to apply", "contact information",
+    "additional information", "other information", "thông tin khác", "thông tin chung",
 )
 _NON_MATCHING_LINE_MARKERS = _NON_MATCHING_SECTION_MARKERS + (
     "bảo hiểm", "du lịch", "teambuilding", "team building", "nghỉ phép", "thưởng",
@@ -271,7 +297,8 @@ def _matches_marker(text: str, markers: tuple[str, ...]) -> bool:
 
 def _is_non_matching_line(text: str) -> bool:
     """Return whether a line belongs to benefits/contact/logistics content."""
-    return bool(_EMAIL_OR_PHONE.search(text)) or _matches_marker(text, _NON_MATCHING_LINE_MARKERS)
+    logistics = re.search(r"\bcommitment\b.*(?:full[- ]time|\d+\s*days?/(?:week|month))", text, re.IGNORECASE)
+    return bool(logistics or _EMAIL_OR_PHONE.search(text)) or _matches_marker(text, _NON_MATCHING_LINE_MARKERS)
 
 
 def _is_section_heading(line: str, heading: str) -> bool:
@@ -288,6 +315,16 @@ def _section_priority(normalized_heading: str) -> str | None:
     but do not match a fixed heading string.  This helper recognizes those
     headings only; it never classifies a bullet as a section.
     """
+    normalized_heading = re.sub(r"[-–—]+", " ", normalized_heading.strip("*_ :"))
+    normalized_heading = " ".join(normalized_heading.split())
+    if normalized_heading in {"skills required", "required skills", "expected skills", "what we need from you", "what you bring", "who you are", "your profile", "your qualifications", "yêu cầu chung", "yêu cầu khác", "kỹ năng cần có"}:
+        return "required"
+    if normalized_heading in {"skills nice to have", "nice to haves", "good to have", "desired skills"}:
+        return "preferred"
+    if normalized_heading in {"technical skill", "technical skills", "soft skill", "soft skills", "skills", "experience", "education", "certifications", "language", "languages", "knowledge", "kiến thức nền tảng", "kiến thức", "kinh nghiệm", "học vấn", "học vấn và chuyên môn", "trình độ học vấn", "trình độ", "kỹ năng", "kỹ năng kỹ thuật", "kỹ năng chuyên môn", "phẩm chất", "thái độ"}:
+        return "inherit_requirement"
+    if normalized_heading in {"additional information", "other information", "about the role", "role overview", "about the company", "company information", "company profile", "thông tin công ty", "về công ty", "thông tin khác", "thông tin chung"}:
+        return "non_requirement"
     if normalized_heading in _REQUIRED_SECTION_HEADINGS:
         return "required"
     if normalized_heading in _PREFERRED_SECTION_HEADINGS:
@@ -308,7 +345,7 @@ def _section_priority(normalized_heading: str) -> str | None:
         token in normalized_heading for token in ("bắt buộc", "cần có", "tối thiểu")
     ):
         return "required"
-    if "ưu tiên" in normalized_heading or "khuyến khích" in normalized_heading:
+    if re.fullmatch(r"(?:các\s+)?(?:yêu cầu\s+)?(?:ưu tiên|khuyến khích)(?:\s+(?:kỹ năng|kinh nghiệm|ứng viên))?", normalized_heading):
         return "preferred"
     return None
 
@@ -320,6 +357,11 @@ def sanitize_jd_text_for_llm(text: str) -> str:
     reduced transient copy for Gemini, so benefits, logistics and contact data
     are neither parsed as requirements nor sent to the provider.
     """
+    # Markdown emphasis is presentation, not part of a section name.
+    text = re.sub(r"(?m)^(\s*(?:#{1,6}\s*)?)\*\*([^*\n]+?)\*\*\s*:?[ \t]*$", r"\1\2", text)
+    # Job boards link ordinary qualification words. Remove the destination,
+    # then apply the existing contact filter to the visible text itself.
+    text = re.sub(r"(?<!!)\[([^\]\n]+)\]\((?:[^()\n]|\([^()\n]*\))*\)", r"\1", text)
     kept: list[str] = []
     skipping_section = False
     for line in text.splitlines():
@@ -405,6 +447,14 @@ def _requirement(raw: Any, index: int) -> dict[str, Any]:
     language, domain = _text(raw.get("language")), _text(raw.get("domain"))
     degree, major = _text(raw.get("degree")), _text(raw.get("major"))
     minimum_years = _number(raw.get("minimum_years"), field="minimum_years")
+    abilities = raw.get("language_skills") or []
+    if not isinstance(abilities, list) or any(not isinstance(value, str) or value not in SKILL_LABELS for value in abilities):
+        raise JDValidationError("language_skills must contain supported language abilities")
+    if criterion == "languages":
+        mentions = language_mentions(str(language or ""))
+        if mentions:
+            abilities = sorted(set(abilities) | language_skills(str(language)))
+            language = mentions[0][0]
     minimum_score = _number(raw.get("minimum_score"), field="minimum_score")
     alternatives = _alternatives(raw.get("alternatives"), criterion=criterion, field="alternatives")
     minimum_matches = _integer(raw.get("minimum_matches"), field="minimum_matches")
@@ -443,6 +493,7 @@ def _requirement(raw: Any, index: int) -> dict[str, Any]:
         "experience_scope": experience_scope or ("overall" if criterion == "experience" else None),
         "domain": domain,
         "language": language, "minimum_cefr": _text(raw.get("minimum_cefr")),
+        **({"language_skills": sorted(set(abilities))} if criterion == "languages" else {}),
         "score_type": _text(raw.get("score_type")), "minimum_score": minimum_score,
         "degree": degree, "major": major,
         "alternatives": alternatives, "minimum_matches": minimum_matches,
@@ -569,54 +620,52 @@ class GeminiJDParser:
     model: str = "gemini-3.5-flash-lite"
     base_url: str = "https://generativelanguage.googleapis.com/v1beta"
     timeout: float = 120.0
+    audit: bool = True
 
     def parse(self, text: str) -> dict[str, Any]:
-        prompt = (
-            "Return one JSON object with exactly: jd_id, job_profile, requirements, "
-            "responsibilities, review_requirements, weights, scoring_policy, uncertain_fields, source. "
-            "job_profile MUST be an object with title, role and target_level. "
-            "job_profile.title is REQUIRED: copy the explicit job/position title from the "
-            "source, never leave it null or empty. job_profile.role is the specialist role, "
-            "not the seniority. Set target_level only when Junior, Middle, Senior, or another "
-            "supported level is directly stated in the JD title or an explicit level field; "
-            "never infer it from years of experience. Use null for an unknown role or target_level. "
-            "Each requirement has criterion (experience|skills|tools|education|"
-            "certifications|languages), priority (required|preferred), name, canonical_name, "
-            "minimum_years, experience_scope, domain, language, minimum_cefr, score_type, minimum_score, degree, "
-            "major, alternatives and minimum_matches. CRITICAL: criterion MUST be one of the 6 exact strings: "
-            "experience, skills, tools, education, certifications, languages. NEVER use domain, domain_context, "
-            "projects, soft_skills, work_style, or other as a requirement criterion; put industry/domain familiarity, "
-            "soft skills, and work-style traits into review_requirements instead. Extract only explicit requirements. Create one requirement for every "
-            "skill, tool, language, certificate and education degree/major. minimum_years is decimal "
-            "years: explicit '2 years 5 months' equals 2 + 5/12; a decimal such as 2.5 years "
-            "(or 2,5 years) means 2.5 years, not 2 years 5 months. Do not infer from a title "
-            "or include salary, location, benefits, contact data or application instructions. Never create an "
-            "experience requirement from a qualitative statement such as 'experience with SQL' "
-            "unless the JD explicitly states a numeric duration. Put named technologies in skills "
-            "or tools when applicable. When the JD says a candidate needs at least N of several skills, "
-            "return ONE skills or tools requirement with alternatives as the complete list and "
-            "minimum_matches as N; never turn every alternative into a separate mandatory requirement. "
-            "For example, at least 2 of TypeScript, Python and Rust becomes alternatives "
-            "[TypeScript, Python, Rust] and minimum_matches 2. Preserve every explicitly named "
-            "technical requirement, including paired items such as unit and integration testing, "
-            "CI/CD, DevOps, event-driven architecture, cloud-native environments and performance optimization. "
-            "Use review_requirements for explicit, non-scoreable items "
-            "such as teamwork, communication, problem solving, work style, or qualitative experience. "
-            "Each review_requirements item has id, category "
-            "(soft_skill|qualitative_experience|work_style|domain_context), priority and text. "
-            "Do not put scoreable requirements in review_requirements. JSON only.\n\n"
-            "experience_scope MUST be omitted or null for every non-experience requirement. "
-            "For an experience requirement, use exactly overall for total years of work experience, "
-            "or evidence_scoped only when the JD explicitly requires experience in a particular "
-            "domain, role or technology. Never use any other experience_scope value.\n\n"
-            f"JOB DESCRIPTION:\n{text}"
-        )
+        lines = _requirement_section_lines(text)
+        if self.audit and len(lines) > MAX_QUALIFICATION_UNITS:
+            raise JDValidationError("JD_QUALIFICATION_LIMIT: split the source into one bounded JD")
+        if self.audit and lines:
+            payload = self._generate(build_jd_metadata_prompt(text), response_schema=jd_metadata_schema())
+            payload.update(jd_id="jd-" + hashlib.sha256(text.encode()).hexdigest()[:16],
+                           requirements=[], review_requirements=[], scoring_policy={},
+                           source={"parser": "gemini", "confidence": 0.0})
+        else:
+            payload = self._generate(build_jd_prompt(text, lines))
+        if self.audit:
+            if lines:
+                payload = extract_qualification_ledger(payload, lines, self._generate)
+            else:
+                payload = self._generate(build_jd_audit_prompt(text, payload, lines))
+            duty_lines = _duty_section_lines(text)
+            if duty_lines:
+                duty_payload = extract_qualification_ledger(
+                    {"job_profile": payload.get("job_profile"), "source": {}},
+                    [("required", line) for line in duty_lines], self._generate, duties=True,
+                )
+                payload.setdefault("source", {})["duty_ledger"] = duty_payload["source"]["duty_ledger"]
+                merge_duty_requirements(payload, duty_payload["requirements"])
+        source = payload.get("source")
+        if isinstance(source, dict):
+            source["quality_audit"] = self.audit
+        return payload
+
+    def _generate(self, prompt: str, response_schema: dict | None = None) -> dict[str, Any]:
+        generation = {"temperature": 0, "responseMimeType": "application/json",
+                      "responseJsonSchema": response_schema or jd_response_schema(),
+                      "maxOutputTokens": 16384}
+        if self.model.casefold().startswith("gemini-3"):
+            level = os.getenv("LLM_JD_THINKING_LEVEL", "low").casefold()
+            if level not in {"minimal", "low", "medium", "high"}:
+                raise JDValidationError("Invalid LLM_JD_THINKING_LEVEL")
+            generation["thinkingConfig"] = {"thinkingLevel": level.upper()}
         body = json.dumps({
             "contents": [{"role": "user", "parts": [{"text": prompt}]}],
-            "generationConfig": {"temperature": 0, "responseMimeType": "application/json"},
+            "generationConfig": generation,
         }).encode("utf-8")
         rotator = KeyRotator([key.strip() for key in self.api_key.split(",") if key.strip()]) if self.api_key else get_global_rotator()
-        attempts = max(int(os.getenv("LLM_RETRY_ATTEMPTS", "4")), rotator.total_keys)
+        attempts = max(1, int(os.getenv("LLM_RETRY_ATTEMPTS", "4")))
         models = [self.model, *[item.strip() for item in (os.getenv("LLM_FALLBACK_MODELS") or "gemini-3.1-flash-lite").split(",") if item.strip() and item.strip() != self.model]]
         data: dict[str, Any] | None = None
         last_error: Exception | None = None
@@ -673,6 +722,7 @@ def provider_from_environment() -> JDParser:
         model=os.getenv("LLM_MODEL") or os.getenv("GEMINI_MODEL") or "gemini-3.5-flash-lite",
         base_url=os.getenv("LLM_GEMINI_BASE_URL", "https://generativelanguage.googleapis.com/v1beta"),
         timeout=float(os.getenv("LLM_TIMEOUT_SECONDS", "120")),
+        audit=os.getenv("LLM_JD_AUDIT", "1") != "0",
     )
 
 
@@ -994,45 +1044,6 @@ def _recover_experience_choice_groups(payload: dict[str, Any]) -> None:
         item["experience_scope"] = "evidence_scoped"
 
 
-def _move_qualitative_language_to_review(payload: dict[str, Any], source_text: str) -> None:
-    """Keep unbounded language adjectives out of deterministic scoring."""
-    language_aliases = {
-        "tiếng anh": "english", "tiếng việt": "vietnamese", "tiếng nhật": "japanese",
-        "tiếng hàn": "korean", "tiếng trung": "chinese",
-    }
-    qualitative = {
-        language_aliases.get(
-            " ".join((match.group("language") or match.group("vietnamese_language") or "").casefold().split()),
-            " ".join((match.group("language") or match.group("vietnamese_language") or "").casefold().split()),
-        )
-        for match in _QUALITATIVE_LANGUAGE_RE.finditer(source_text)
-    }
-    qualitative.discard("")
-    if not qualitative:
-        return
-    requirements = payload.get("requirements")
-    if not isinstance(requirements, list):
-        return
-    review = payload.get("review_requirements")
-    if not isinstance(review, list):
-        review = []
-        payload["review_requirements"] = review
-    retained: list[Any] = []
-    for index, item in enumerate(requirements, start=1):
-        language = (_text(item.get("language")) or "").casefold() if isinstance(item, dict) else ""
-        has_numeric_or_cefr = isinstance(item, dict) and (item.get("minimum_score") is not None or _text(item.get("minimum_cefr")))
-        if not isinstance(item, dict) or _text(item.get("criterion")) != "languages" or language not in qualitative or has_numeric_or_cefr:
-            retained.append(item)
-            continue
-        review.append({
-            "id": _text(item.get("id")) or f"review-language-{index}",
-            "category": "soft_skill",
-            "priority": _text(item.get("priority")) or "required",
-            "text": f"Good {language.title()} communication skills",
-        })
-    payload["requirements"] = retained
-
-
 def _recover_explicit_language_scores(payload: dict[str, Any], source_text: str) -> None:
     """Restore explicit test-score thresholds omitted by an LLM response."""
     requirements = payload.get("requirements")
@@ -1042,7 +1053,13 @@ def _recover_explicit_language_scores(payload: dict[str, Any], source_text: str)
         "tiếng anh": "English", "tiếng nhật": "Japanese",
         "tiếng hàn": "Korean", "tiếng trung": "Chinese",
     }
-    for match in _LANGUAGE_SCORE_RE.finditer(source_text):
+    source_lines = _requirement_section_lines(source_text)
+    has_duty_heading = any(re.sub(r"^#{1,6}\s*", "", line.strip()).strip(" :").casefold()
+                           in _RESPONSIBILITY_SECTION_HEADINGS for line in source_text.splitlines())
+    if not source_lines and not has_duty_heading:
+        source_lines = [("required", source_text)]
+    for priority, match in ((priority, match) for priority, line in source_lines
+                            for match in _LANGUAGE_SCORE_RE.finditer(line)):
         raw_lang = match.group("language")
         score_type = (match.group("score_type") or match.group("score_type2") or "").upper()
         raw_score = match.group("score") or match.group("score2")
@@ -1065,6 +1082,11 @@ def _recover_explicit_language_scores(payload: dict[str, Any], source_text: str)
                 if isinstance(item, dict)
                 and _text(item.get("criterion")) == "languages"
                 and (_text(item.get("language")) or "").casefold() == language.casefold()
+                and item.get("priority") == priority
+                and (((_text(item.get("score_type")) or "").casefold() == score_type.casefold()
+                      and item.get("minimum_score") == score)
+                     or (not item.get("score_type") and item.get("minimum_score") is None
+                         and not item.get("minimum_cefr")))
             ),
             None,
         )
@@ -1072,7 +1094,7 @@ def _recover_explicit_language_scores(payload: dict[str, Any], source_text: str)
             target = {
                 "id": f"language-score-{len(requirements) + 1}",
                 "criterion": "languages",
-                "priority": "required",
+                "priority": priority,
                 "language": language,
             }
             requirements.append(target)
@@ -1086,7 +1108,7 @@ def _recover_scoped_experience(payload: dict[str, Any]) -> None:
     requirements = payload.get("requirements")
     if not isinstance(requirements, list):
         return
-    generic_labels = {"experience", "work experience", "professional experience", "kinh nghiệm"}
+    generic_labels = {"experience", "work experience", "professional experience", "overall experience", "total experience", "overall work experience", "total work experience", "kinh nghiệm"}
     for item in requirements:
         if not isinstance(item, dict) or _text(item.get("criterion")) != "experience":
             continue
@@ -1098,25 +1120,69 @@ def _recover_scoped_experience(payload: dict[str, Any]) -> None:
 
 
 def _recover_education_details(payload: dict[str, Any], source_text: str) -> None:
-    """Preserve explicit degree-major text when a model only returns the degree."""
+    """Preserve explicit degree-major text or recover omitted education requirements."""
     requirements = payload.get("requirements")
     if not isinstance(requirements, list):
         return
     match = _EDUCATION_DETAIL_RE.search(source_text)
-    if not match:
+    if match:
+        degree = (match.group("degree") or match.group("vi_degree") or "").strip()
+        major = (match.group("major") or match.group("vi_major") or "").strip(" .")
+        has_education = False
+        for item in requirements:
+            if isinstance(item, dict) and _text(item.get("criterion")) == "education":
+                has_education = True
+                item["degree"] = _text(item.get("degree")) or degree
+                item["major"] = _text(item.get("major")) or major
+                if ("liên quan" in major.casefold()
+                        and (item["major"] or "").casefold() in major.casefold()
+                        and "liên quan" not in (item["major"] or "").casefold()):
+                    item["major"] = major
+        if not has_education and (degree or major):
+            req_lines = _requirement_section_lines(source_text)
+            for priority, line in req_lines:
+                if _EDUCATION_DETAIL_RE.search(line):
+                    requirements.append({
+                        "id": f"recovered-education-{len(requirements) + 1}",
+                        "criterion": "education",
+                        "priority": priority,
+                        "name": f"{degree} chuyên ngành {major}" if degree and major else (degree or major),
+                        "degree": degree or None,
+                        "major": major or None,
+                    })
+                    break
         return
-    degree = (match.group("degree") or match.group("vi_degree") or "").strip()
-    major = (match.group("major") or match.group("vi_major") or "").strip(" .")
-    for item in requirements:
-        if isinstance(item, dict) and _text(item.get("criterion")) == "education":
-            item["degree"] = _text(item.get("degree")) or degree
-            item["major"] = _text(item.get("major")) or major
+
+    # Fallback when JD states degree tier(s) without an explicit major (e.g. "Tốt nghiệp Đại học/Cao đẳng")
+    has_education = any(
+        isinstance(item, dict) and _text(item.get("criterion")) == "education"
+        for item in requirements
+    )
+    if has_education:
+        return
+    for priority, line in _requirement_section_lines(source_text):
+        deg_match = _EDUCATION_DEGREE_ONLY_RE.search(line)
+        if deg_match:
+            degree = (deg_match.group("vi_degree") or deg_match.group("en_degree") or "").strip(" .:-")
+            if degree:
+                requirements.append({
+                    "id": f"recovered-education-{len(requirements) + 1}",
+                    "criterion": "education",
+                    "priority": priority,
+                    "name": degree,
+                    "degree": degree,
+                })
+                break
 
 
-def _requirement_section_lines(source_text: str) -> list[tuple[str, str]]:
-    """Return explicit candidate-requirement lines, never duty-only lines."""
-    priority: str | None = None
-    output: list[tuple[str, str]] = []
+def _recover_responsibilities(payload: dict[str, Any], source_text: str) -> None:
+    """Populate responsibilities from explicit duty sections if the model returned none."""
+    existing = payload.get("responsibilities")
+    if isinstance(existing, list) and any(_text(item) for item in existing):
+        return
+    in_duty_section = False
+    recovered: list[str] = []
+    seen: set[str] = set()
     for raw_line in source_text.splitlines():
         line = raw_line.strip()
         if not line:
@@ -1125,17 +1191,93 @@ def _requirement_section_lines(source_text: str) -> list[tuple[str, str]]:
         normalized_heading = " ".join(heading.group("heading").casefold().split()) if heading else ""
         classification = _section_priority(normalized_heading) if heading else None
         if heading and (classification is not None or _is_section_heading(line, heading.group("heading"))):
+            in_duty_section = normalized_heading in _RESPONSIBILITY_SECTION_HEADINGS or any(
+                marker in normalized_heading
+                for marker in ("mô tả công việc", "trách nhiệm", "nhiệm vụ", "responsibilities", "what you will do", "what you'll do")
+            )
+            continue
+        if not in_duty_section or _is_non_matching_line(line):
+            continue
+        cleaned = re.sub(r"^\s*(?:[-*•–—+]|[0-9]+[.)])\s*", "", line).strip()
+        key = cleaned.casefold()
+        if cleaned and len(cleaned) >= 6 and key not in seen:
+            seen.add(key)
+            recovered.append(cleaned)
+    if recovered:
+        payload["responsibilities"] = recovered
+
+
+def _duty_section_lines(source_text: str) -> list[str]:
+    payload: dict[str, Any] = {}
+    _recover_responsibilities(payload, source_text)
+    return payload.get("responsibilities", [])
+
+
+def _is_flat_qualification_child(parent: str, line: str) -> bool:
+    """Recover short list labels when copying a website loses indentation."""
+    intro = parent.splitlines()[0]
+    if not re.search(r"chuyên\s*ngành|\bmajors?\b|degree\s+in|\bdatabases?\b|cơ sở dữ liệu|\brdbms\b", intro, re.IGNORECASE):
+        return False
+    label = re.sub(r"^(?:[-*•]|\d+[.)])\s*", "", line).strip()
+    if not label or len(label) > 100 or label.endswith(":"):
+        return False
+    return not re.match(r"(?:có|thành thạo|hiểu|nắm|biết|tốt nghiệp|độ tuổi|ưu tiên|yêu cầu|sử dụng|viết|chủ động|at least|minimum|must|should|proficien\w*|knowledge|experience|familiar\w*|strong|ability|understand\w*|design|implement|build|write|use|work|develop|know|have)\b", label, re.IGNORECASE)
+
+
+def _requirement_section_lines(source_text: str) -> list[tuple[str, str]]:
+    """Return explicit candidate-requirement lines, never duty-only lines."""
+    priority: str | None = None
+    parent_indent: int | None = None
+    parent_has_indented_children = False
+    output: list[tuple[str, str]] = []
+    for raw_line in source_text.splitlines():
+        line = raw_line.strip()
+        if not line:
+            continue
+        indent = len(raw_line.expandtabs(4)) - len(raw_line.expandtabs(4).lstrip())
+        heading = _HEADING_PREFIX.match(line)
+        normalized_heading = " ".join(heading.group("heading").casefold().split()) if heading else ""
+        classification = _section_priority(normalized_heading) if heading else None
+        if (priority and parent_indent is not None
+                and (indent > parent_indent or (indent == parent_indent
+                     and not parent_has_indented_children and _is_flat_qualification_child(output[-1][1], line)))
+                and classification not in {"required", "preferred", "non_requirement"}):
+            # Degree majors and example technologies need their parent context.
+            # Keep one source unit with its children, rather than isolated names.
+            previous_priority, previous_text = output[-1]
+            output[-1] = (previous_priority, previous_text + "\n" + line)
+            parent_has_indented_children = parent_has_indented_children or indent > parent_indent
+            continue
+        inline = re.match(r"^(?:[-*]\s*)?(?:học vấn|education|kinh nghiệm|experience|skills|kỹ năng|ngoại ngữ|languages|certifications|chứng chỉ)\s*:\s*.+", line, re.IGNORECASE)
+        if inline:
+            output.append((priority or "required", line))
+            parent_indent = None
+            continue
+        list_entry = bool(re.match(r"^(?:[-*•]\s+|\d+[.)]\s+)", line))
+        qualification_intro = bool(priority and classification is None and line.endswith(":")
+                                   and not re.match(r"^#{1,6}\s", line))
+        if (heading and (classification is not None or _is_section_heading(line, heading.group("heading")))
+                and not (priority and list_entry and classification is None)
+                and not qualification_intro):
+            parent_indent = None
             if classification == "required":
                 priority = "required"
             elif classification == "preferred":
                 priority = "preferred"
+            elif classification == "inherit_requirement":
+                priority = priority or "required"
             else:
                 # A new structural heading must not inherit the preceding
                 # section's priority (for example, "About the company").
                 priority = None
             continue
         if priority:
-            output.append((priority, line))
+            line_priority = "preferred" if re.match(
+                r"^\[\s*(?:điểm\s*cộng|bonus|preferred|nice[- ]to[- ]have)\s*\]",
+                line.strip(" -*•\t"), re.IGNORECASE) else priority
+            output.append((line_priority, line))
+            parent_indent = indent if line.endswith(":") else None
+            parent_has_indented_children = False
     return output
 
 
@@ -1157,7 +1299,13 @@ def _recover_explicit_technical_requirements(payload: dict[str, Any], source_tex
         for item in requirements if isinstance(item, dict)
     ).casefold().replace("restful", "rest")
     for priority, line in _requirement_section_lines(source_text):
+        testing_context = bool(re.search(r"\b(?:test\w*|qa|qc|validat\w*|defects?|bugs?)\b|kiểm\s*thử|non-functional\s+quality", line, re.IGNORECASE))
         for pattern, criterion, name in _TECHNICAL_LINE_FALLBACKS:
+            testing_only = any(word in name for word in ("Testing", "Test ", "Defect", "Validation", "Root Cause", "Incident"))
+            if testing_only and not testing_context:
+                continue
+            if pattern.search(known):
+                continue
             normalized_name = name.casefold().replace("restful", "rest")
             if pattern.search(line) and normalized_name not in known:
                 requirements.append({
@@ -1182,8 +1330,8 @@ def _recover_equivalent_issue_tracking_tool(payload: dict[str, Any], source_text
             if not isinstance(item, dict) or item.get("criterion") != "tools":
                 continue
             names = " ".join(str(item.get(field) or "") for field in ("name", "canonical_name"))
-            if "jira" in names.casefold():
-                item["name"] = label
+            if "jira" in names.casefold() or label.casefold() in names.casefold():
+                item["name"] = "Jira hoặc công cụ tương đương" if "hoặc" in line.casefold() else "Jira or equivalent"
                 item["canonical_name"] = label
                 item["priority"] = priority
                 break
@@ -1192,7 +1340,8 @@ def _recover_equivalent_issue_tracking_tool(payload: dict[str, Any], source_text
                 "id": f"recovered-tool-{len(requirements) + 1}",
                 "criterion": "tools",
                 "priority": priority,
-                "name": label,
+                "name": "Jira hoặc công cụ tương đương" if "hoặc" in line.casefold() else "Jira or equivalent",
+                "canonical_name": label,
             })
 
 
@@ -1353,7 +1502,7 @@ def _flag_missing_scoreable_requirements(payload: dict[str, Any]) -> None:
     uncertain.append({
         "path": "requirements",
         "reason_code": "NO_SCOREABLE_REQUIREMENTS",
-        "note": "No explicit scoreable candidate criteria were identified; recruiter configuration is required.",
+        "note": "No explicit scoreable candidate criteria were identified; the result has no active scoring criteria.",
     })
 
 
@@ -1406,22 +1555,50 @@ def normalize_jd_text(
     parsed["source"].setdefault("confidence", 0.0)
     parsed["source"].setdefault("weights_source", "override" if weights else "default")
     parsed["source"]["sanitized_before_llm"] = True
+    repair_duration_ranges(parsed, _requirement_section_lines(sanitized_text))
+    refine_grounded_items(parsed, _requirement_section_lines(sanitized_text))
+    normalize_capabilities(parsed, _requirement_section_lines(sanitized_text))
+    repair_nested_education(parsed, _requirement_section_lines(sanitized_text))
+    qualification_lines = _requirement_section_lines(sanitized_text)
+    technical_sources = qualification_lines + [("required", line) for line in _duty_section_lines(sanitized_text)]
+    repair_source_priorities(parsed, technical_sources or [("required", line) for line in sanitized_text.splitlines()])
     _recover_llm_criteria_and_review_items(parsed)
+    repair_inherited_experience_years(parsed, _requirement_section_lines(sanitized_text))
     _move_unquantified_llm_experience_to_review(parsed)
     _recover_incomplete_llm_language_requirements(parsed)
     _repair_incomplete_choice_groups(parsed)
     _recover_experience_choice_groups(parsed)
-    _move_qualitative_language_to_review(parsed, sanitized_text)
+    ground_language_requirements(parsed, _requirement_section_lines(sanitized_text) or [("required", line) for line in sanitized_text.splitlines()])
+    recover_source_languages(parsed, _requirement_section_lines(sanitized_text))
     _recover_explicit_language_scores(parsed, sanitized_text)
+    consolidate_languages(parsed)
     _recover_scoped_experience(parsed)
     _recover_education_details(parsed, sanitized_text)
-    _recover_explicit_choice_groups(parsed, sanitized_text)
-    _recover_equivalent_issue_tracking_tool(parsed, sanitized_text)
-    _recover_explicit_technical_requirements(parsed, sanitized_text)
+    _recover_responsibilities(parsed, sanitized_text)
+    recover_duty_technologies(parsed, _duty_section_lines(sanitized_text))
+    if not parsed["source"].get("qualification_ledger"):
+        _recover_explicit_choice_groups(parsed, sanitized_text)
+        _recover_equivalent_issue_tracking_tool(parsed, sanitized_text)
+        _recover_explicit_technical_requirements(parsed, sanitized_text)
+    requirement_lines = _requirement_section_lines(sanitized_text)
+    move_industry_experience_to_review(parsed, requirement_lines)
+    recover_system_testing_skills(parsed, requirement_lines)
+    normalize_qa_skill_lists(parsed)
+    deduplicate_choice_groups(parsed)
     _normalize_target_level(parsed, sanitized_text)
+    if parsed["source"].get("fresher_accepted") and not parsed.get("job_profile", {}).get("target_level"):
+        parsed["job_profile"]["target_level"] = "Fresher"
     _flag_conflicting_target_levels(parsed, sanitized_text)
     _flag_missing_scoreable_requirements(parsed)
     _deduplicate_llm_ids(parsed)
+    assess_scoring_readiness(parsed, sanitized_text, requirement_lines)
+    # Keep non-scoreable source context without a human-review step or panel.
+    # The legacy field remains in the contract for persisted JSON compatibility.
+    parsed["source"]["additional_qualifications"] = [
+        {key: value for key, value in item.items() if key != "source_quote"}
+        for item in parsed.get("review_requirements", []) if isinstance(item, dict)
+    ]
+    parsed["review_requirements"] = []
     profile = parsed.get("job_profile")
     if fallback_title and (not isinstance(profile, dict) or not _text(profile.get("title"))):
         parsed["job_profile"] = {

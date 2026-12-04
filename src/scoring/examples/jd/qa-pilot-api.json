@@ -1,0 +1,17 @@
+{
+  "jd_id": "synthetic-pilot-api-qa",
+  "job_profile": {"title": "API QA", "role": "API Tester", "target_level": null},
+  "requirements": [
+    {"id": "api", "criterion": "skills", "priority": "required", "name": "API testing"},
+    {"id": "sql", "criterion": "skills", "priority": "required", "name": "SQL"},
+    {"id": "regression", "criterion": "skills", "priority": "preferred", "name": "Regression testing"},
+    {"id": "postman", "criterion": "tools", "priority": "required", "name": "Postman"},
+    {"id": "jira", "criterion": "tools", "priority": "preferred", "name": "Jira"},
+    {"id": "years", "criterion": "experience", "priority": "required", "minimum_years": 2}
+  ],
+  "responsibilities": [],
+  "weights": {"experience": 0.3, "skills": 0.4, "tools": 0.3, "education": 0, "certifications": 0, "languages": 0},
+  "scoring_policy": {},
+  "uncertain_fields": [],
+  "source": {"type": "json", "parser": "manual", "confidence": 1.0}
+}

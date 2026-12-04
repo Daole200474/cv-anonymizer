@@ -9,6 +9,7 @@ Module này cung cấp giao diện candidate và dashboard recruiter local cho v
 ## 2. What does this directory contain? / Thư mục này chứa những gì?
 
 - [app.py](app.py) — FastAPI routes and local persistence / route FastAPI và lưu trữ local.
+- [comparison.py](comparison.py) — evidence-path and role/experience presentation decisions; it does not calculate candidate scores.
 - [auth.py](auth.py) — Password policy, lockout constants, reset tokens, and SMTP email delivery / chính sách mật khẩu, token đặt lại mật khẩu và gửi email SMTP.
 - [templates/](templates/) — Jinja HTML pages / các trang HTML Jinja.
 - [static/](static/) — browser styles and assets / style và asset trình duyệt.
@@ -68,6 +69,24 @@ the scoreable criteria; they never affect the deterministic suitability score.
 
 Both modes store the normalized JD in `jd_input.normalized`. After a valid CV upload, the background worker runs anonymization, coordinate-backed Gemini extraction and deterministic scoring in sequence. It requires `LLM_API_KEY` in the UI server environment.
 
+Text and JSON jobs offer **Trích lại từ JD gốc** on the detail page even when
+the previous extraction is marked valid. This explicitly reruns normalization
+from the saved source. Saving settings with unchanged valid source text does
+not rerun Gemini. Plain pasted text without Markdown bullets is supported;
+degree/major and database example lists preserve their parent context.
+
+Language criteria display functional abilities such as `English · Giao tiếp`
+or `English · Đọc hiểu`. Unquantified language requirements participate in
+scoring; numeric thresholds are shown and checked only when explicitly stated.
+
+Candidate comparison colors use scored evidence paths to identify the exact CV
+field. Adding an issuer/year to a certificate label does not lose its match color.
+The first three responsibility lines and every later matched line are displayed.
+Related role families alone keep a neutral role card; scored experience is shown
+independently. JD chips use requirement IDs, with exact-label fallback only for
+older score records without IDs; unscored or ambiguous chips stay neutral.
+These display changes read saved scores without automatically rescoring applicants.
+
 Date/time fields are entered in Vietnam local time (UTC+07:00). The creation form lets the recruiter choose `draft` or `open` directly (when normalized JD validation succeeds); jobs created in `draft` require explicit JD confirmation on the detail page before opening.
 
 The detail page provides a segmented 100% weight bar for the active scoring criteria. By default, the system divides the score equally among criteria present in the normalized JD. A recruiter may change these weights before new applications are received; submissions already linked to an earlier JD version retain their original score snapshot.
@@ -91,6 +110,22 @@ Contact được mã hóa bằng Fernet trước khi lưu vào `contact_json`. D
 Tạo khóa một lần bằng lệnh: `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`, sau đó lưu vào secret/environment của máy chạy web.
 
 Mỗi JD dùng đúng sáu nhóm tiêu chí chấm điểm: `experience` (Kinh nghiệm), `skills` (Kỹ năng), `tools` (Công cụ), `education` (Học vấn), `certifications` (Chứng chỉ) và `languages` (Ngoại ngữ). Mặc định hệ thống chia đều tổng 100% cho các nhóm thực sự có trong JD. Khi recruiter sửa tỷ trọng JD sau khi đã có hồ sơ, hệ thống tạo `jd_version` mới. Chỉ CV nộp sau thời điểm đó nhận phiên bản mới; CV cũ giữ snapshot JD và điểm đã chấm. Trong trang ứng viên, recruiter có thể đặt tỷ trọng riêng cho duy nhất một CV, thao tác này lưu audit và có thể khôi phục về tỷ trọng của phiên bản JD đã dùng để chấm CV đó.
+
+JD không cần review để scoring: cờ `review_required` cũ không chặn thử lại bước
+chấm điểm từ CV JSON đã trích. Trích JD mới bổ sung công nghệ/kỹ năng từ nhiệm vụ
+vào tiêu chí và không tạo mục review trên giao diện. Để bổ sung tiêu chí vào JD
+cũ, dùng “Trích lại từ JD gốc”; snapshot của hồ sơ cũ vẫn được giữ nguyên.
+
+Trang so sánh đặt vị trí và kinh nghiệm thành hai cột trong khối đầu của cả
+CV và JD; màn hình nhỏ tự xếp dọc. JD chỉ hiển thị yêu cầu kinh nghiệm tại khối
+đầu, giữ các tiêu chí gốc và mã bằng chứng để tô màu. Ngoại ngữ giao tiếp/đọc/nghe/nói/viết được tách theo
+kết quả scoring. Xanh biểu thị khớp tiêu chí, đỏ là bằng chứng chưa đạt.
+Tiêu chí không có thông tin đối chiếu giữ màu trung tính, không có nhãn hay tooltip bổ sung.
+Điểm đã lưu cần chấm lại để có các kết quả ngoại ngữ riêng.
+
+Màu vị trí dùng chung alias/nhóm năng lực với scoring trước khi đối chiếu nhóm
+nghề của UI. “Kiểm soát chất lượng sản phẩm số” là nhóm kiểm thử phần mềm rộng,
+có thể được đáp ứng bởi Manual Tester; không áp nghĩa này cho QC sản xuất.
 
 Nếu cùng email nộp một CV khác cho cùng job, hồ sơ cũ được đánh dấu `is_superseded=1` và không tham gia xếp hạng hiện tại; hồ sơ cũ vẫn được giữ để audit. Cùng email, cùng hash CV và cùng job trong 24 giờ sẽ bị từ chối là nộp trùng. Nếu cùng hash file xuất hiện với email khác, submission mới được đánh dấu `possible_duplicate=1` để recruiter kiểm tra thủ công, không bị tự động từ chối.
 

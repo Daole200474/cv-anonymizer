@@ -664,7 +664,7 @@
         </div>
         <div class="compare-legend-wrap">
           <span class="legend-pill-matched" data-i18n="cand_legend_matched">Khớp tiêu chí</span>
-          <span class="legend-pill-unmatched" data-i18n="cand_legend_unmatched">Không khớp</span>
+          <span class="legend-pill-unmatched" data-i18n="cand_legend_unmatched">Chưa đạt yêu cầu</span>
         </div>
       </div>
 
@@ -694,13 +694,13 @@
             {% if extracted.skills %}
             <div class="compare-category">
               <span class="compare-category-label" data-i18n="cand_sec_skills">Kỹ năng chuyên môn</span>
-              <div class="extracted-tags">{% for item in extracted.skills %}<span class="{% if item|trim|lower in matched_cv_values %}is-jd-matched{% endif %}">{{ item }}</span>{% endfor %}</div>
+              <div class="extracted-tags">{% for item in extracted.skill_items %}<span data-evidence-path="{{ item.path }}" class="{% if item.matched %}is-jd-matched{% endif %}">{{ item.label }}</span>{% endfor %}</div>
             </div>
             {% endif %}
             {% if extracted.tools %}
             <div class="compare-category" style="margin-top:10px">
               <span class="compare-category-label" data-i18n="cand_sec_tools">Công cụ và công nghệ</span>
-              <div class="extracted-tags">{% for item in extracted.tools %}<span class="{% if item|trim|lower in matched_cv_values %}is-jd-matched{% endif %}">{{ item }}</span>{% endfor %}</div>
+              <div class="extracted-tags">{% for item in extracted.tool_items %}<span data-evidence-path="{{ item.path }}" class="{% if item.matched %}is-jd-matched{% endif %}">{{ item.label }}</span>{% endfor %}</div>
             </div>
             {% endif %}
             {% if language_evidence %}
@@ -712,26 +712,26 @@
             {% if extracted.education %}
             <div class="compare-category" style="margin-top:10px">
               <span class="compare-category-label" data-i18n="cand_sec_education">Học vấn</span>
-              <div class="extracted-tags">{% for item in extracted.education %}<span class="{% if item.title|trim|lower in matched_cv_values %}is-jd-matched{% endif %}">{{ item.title }}{% if item.subtitle %} · {{ item.subtitle }}{% endif %}</span>{% endfor %}</div>
+              <div class="extracted-tags">{% for item in extracted.education %}<span class="{% if item.matched %}is-jd-matched{% endif %}">{{ item.title }}{% if item.subtitle %} · {{ item.subtitle }}{% endif %}</span>{% endfor %}</div>
             </div>
             {% endif %}
             {% if extracted.certifications %}
             <div class="compare-category" style="margin-top:10px">
               <span class="compare-category-label" data-i18n="cand_sec_certifications">Chứng chỉ</span>
-              <div class="extracted-tags">{% for item in extracted.certifications %}<span class="{% if item|trim|lower in matched_cv_values %}is-jd-matched{% endif %}">{{ item }}</span>{% endfor %}</div>
+              <div class="extracted-tags">{% for item in extracted.certification_items %}<span data-evidence-path="{{ item.path }}" class="{% if item.matched %}is-jd-matched{% endif %}">{{ item.label }}</span>{% endfor %}</div>
             </div>
             {% endif %}
           {% if extracted.work or extracted.projects %}
             {% if extracted.work %}
             <div class="compare-category" style="margin-top:10px">
               <span class="compare-category-label" data-i18n="cand_sec_work">Kinh nghiệm làm việc</span>
-              {% for item in extracted.work %}<div class="extracted-entry {% if item.title|trim|lower in matched_cv_values %}is-jd-matched{% endif %}"><b>{{ item.title }}</b>{% if item.subtitle %}<small>{{ item.subtitle }}</small>{% endif %}{% for evidence in item.evidence %}<p class="{% if evidence|trim|lower in matched_cv_values %}is-jd-matched-text{% endif %}">{{ evidence }}</p>{% endfor %}</div>{% endfor %}
+              {% for item in extracted.work %}<div class="extracted-entry {% if item.matched %}is-jd-matched{% endif %}"><b>{{ item.title }}</b>{% if item.subtitle %}<small>{{ item.subtitle }}</small>{% endif %}{% for evidence in item.evidence_items %}<p data-evidence-path="{{ evidence.path }}" class="{% if evidence.matched %}is-jd-matched-text{% endif %}">{{ evidence.label }}</p>{% endfor %}</div>{% endfor %}
             </div>
             {% endif %}
             {% if extracted.projects %}
             <div class="compare-category" style="margin-top:12px">
               <span class="compare-category-label" data-i18n="cand_sec_projects">Dự án</span>
-              {% for item in extracted.projects %}<div class="extracted-entry {% if item.title|trim|lower in matched_cv_values %}is-jd-matched{% endif %}"><b>{{ item.title }}</b>{% if item.subtitle %}<small>{{ item.subtitle }}</small>{% endif %}{% for evidence in item.evidence %}<p class="{% if evidence|trim|lower in matched_cv_values %}is-jd-matched-text{% endif %}">{{ evidence }}</p>{% endfor %}</div>{% endfor %}
+              {% for item in extracted.projects %}<div class="extracted-entry {% if item.matched %}is-jd-matched{% endif %}"><b>{{ item.title }}</b>{% if item.subtitle %}<small>{{ item.subtitle }}</small>{% endif %}{% for evidence in item.evidence_items %}<p data-evidence-path="{{ evidence.path }}" class="{% if evidence.matched %}is-jd-matched-text{% endif %}">{{ evidence.label }}</p>{% endfor %}</div>{% endfor %}
             </div>
             {% endif %}
           {% endif %}
@@ -787,17 +787,32 @@
             </div>
           </div>
 
-          <div class="compare-col-list" id="jd-extracted-panel" role="tabpanel" aria-labelledby="jd-extracted-tab" tabindex="-1" data-matched-jd-values='{{ matched_jd_values|tojson }}' data-unmatched-jd-values='{{ unmatched_jd_values|tojson }}' data-matched-req-ids='{{ (matched_req_ids or [])|tojson }}' data-unmatched-req-ids='{{ (unmatched_req_ids or [])|tojson }}'>
+          <div class="compare-col-list" id="jd-extracted-panel" role="tabpanel" aria-labelledby="jd-extracted-tab" tabindex="-1" data-matched-jd-values='{{ matched_jd_values|tojson }}' data-unmatched-jd-values='{{ unmatched_jd_values|tojson }}' data-matched-req-ids='{{ (matched_req_ids or [])|tojson }}' data-unmatched-req-ids='{{ (unmatched_req_ids or [])|tojson }}' data-not-evidenced-req-ids='{{ (not_evidenced_req_ids or [])|tojson }}'>
             {% if candidate_jd and (candidate_jd.must_have or candidate_jd.nice_to_have) %}
-              {% set required_experience = candidate_jd.must_have.experience_requirements if candidate_jd.must_have else [] %}
-              {% set jd_experience = required_experience[0] if required_experience else none %}
               <div class="compare-block">
                 <div class="extracted-profile-grid" style="margin-bottom:0">
                   <div class="{% if comparison_summary.position == 'matched' %}is-jd-matched{% elif comparison_summary.position == 'unmatched' %}is-jd-unmatched{% endif %}"><small data-i18n="cand_jd_field_title">Vị trí ứng tuyển</small><strong>{% if candidate_jd.job_profile and candidate_jd.job_profile.title %}{{ candidate_jd.job_profile.title }}{% else %}<span data-i18n="cand_val_unspecified">Chưa xác định</span>{% endif %}</strong></div>
-                  <div class="{% if comparison_summary.experience == 'matched' %}is-jd-matched{% elif comparison_summary.experience == 'unmatched' %}is-jd-unmatched{% endif %}"><small data-i18n="cand_jd_field_experience">Yêu cầu kinh nghiệm</small><strong>{% if jd_experience and jd_experience.minimum_duration_label %}<span data-i18n="apply_exp_min">Tối thiểu</span> {{ jd_experience.minimum_duration_label }}{% if jd_experience.experience_scope == 'overall' %} · <span data-i18n="apply_exp_scope_overall">Tổng kinh nghiệm</span>{% elif jd_experience.experience_scope == 'evidence_scoped' %} · <span data-i18n="apply_exp_scope_related">Kinh nghiệm liên quan</span>{% endif %}{% else %}<span data-i18n="cand_val_unspecified">Chưa xác định</span>{% endif %}</strong>{% if comparison_summary.experience_reason == 'position_mismatch' %}<small class="comparison-note" data-i18n="cand_exp_position_mismatch">Chưa đối chiếu do vị trí chưa khớp</small>{% endif %}</div>
+                  <div class="{% if comparison_summary.experience == 'matched' %}is-jd-matched{% else %}cv-neutral{% endif %}">
+                    <small data-i18n="cand_jd_field_experience">Yêu cầu kinh nghiệm</small>
+                    {% set required_experience = candidate_jd.must_have.experience_requirements or [] %}
+                    {% set preferred_experience = candidate_jd.nice_to_have.experience_requirements or [] %}
+                    {% if required_experience or preferred_experience %}
+                    <div class="experience-summary-values">
+                      {% for items, preferred in [(required_experience, false), (preferred_experience, true)] %}
+                      {% for item in items %}
+                      <span class="experience-summary-item"{% if item.id %} data-req-id="{{ item.id }}"{% endif %}>
+                        {% if preferred %}<small data-i18n="apply_nice_to_have">Tiêu chí ưu tiên</small>{% endif %}
+                        <strong>{% if item.minimum_years is not none %}<span data-i18n="apply_exp_min">Tối thiểu</span> {{ item.minimum_duration_label }}{% else %}{{ item.label }}{% endif %}</strong>
+                        <span class="experience-scope">{% if item.experience_scope == 'overall' %}<span data-i18n="apply_exp_scope_overall">Tổng kinh nghiệm</span>{% elif item.experience_scope == 'evidence_scoped' %}<span data-i18n="apply_exp_scope_related">Kinh nghiệm liên quan</span>{% if item.domain %}: {{ item.domain }}{% endif %}{% endif %}</span>
+                      </span>
+                      {% endfor %}
+                      {% endfor %}
+                    </div>
+                    {% else %}<strong data-i18n="cand_val_unspecified">Chưa xác định</strong>{% endif %}
+                  </div>
                 </div>
               </div>
-              {{ render_jd_requirements(candidate_jd, show_target_level=false, show_review=true) }}
+              {{ render_jd_requirements(candidate_jd, show_target_level=false, show_review=true, show_experience=false) }}
             {% else %}
               <div class="empty-state" style="text-align:center;padding:36px 20px">
                 <h3 data-i18n="cand_jd_empty_title">Chưa có yêu cầu JD để đối chiếu</h3>
@@ -1492,11 +1507,13 @@
       let unmatchedValues = [];
       let matchedReqIds = new Set();
       let unmatchedReqIds = new Set();
+      let notEvidencedReqIds = new Set();
       try {
         matchedValues = JSON.parse(panel.dataset.matchedJdValues);
         unmatchedValues = JSON.parse(panel.dataset.unmatchedJdValues || '[]');
         matchedReqIds = new Set(JSON.parse(panel.dataset.matchedReqIds || '[]'));
         unmatchedReqIds = new Set(JSON.parse(panel.dataset.unmatchedReqIds || '[]'));
+        notEvidencedReqIds = new Set(JSON.parse(panel.dataset.notEvidencedReqIds || '[]'));
       } catch (_) {
         return;
       }
@@ -1507,23 +1524,34 @@
       const hasScoredRequirements = matched.length > 0 || unmatched.length > 0 || matchedReqIds.size > 0 || unmatchedReqIds.size > 0;
       if (!hasScoredRequirements) return;
 
-      panel.querySelectorAll('.jd-requirement-tags > span').forEach((chip) => {
+      panel.querySelectorAll('.jd-requirement-tags > span, .experience-summary-values > [data-req-id]').forEach((chip) => {
+        chip.classList.remove('is-jd-matched', 'is-jd-unmatched', 'is-jd-not-evidenced');
         const reqId = chip.dataset.reqId || '';
         if (reqId && matchedReqIds.has(reqId)) {
           chip.classList.add('is-jd-matched');
+          chip.title = 'Có bằng chứng phù hợp trong CV';
+          return;
+        }
+        if (reqId && notEvidencedReqIds.has(reqId)) {
+          chip.title = '';
           return;
         }
         if (reqId && unmatchedReqIds.has(reqId)) {
           chip.classList.add('is-jd-unmatched');
+          chip.title = 'Bằng chứng chưa đạt yêu cầu';
           return;
         }
+        // Known score IDs must never be substituted with a label from another requirement.
+        if (reqId && (matchedReqIds.size > 0 || unmatchedReqIds.size > 0)) return;
         const chipValue = normalize(chip.textContent);
-        const includesValue = (value) => chipValue === value || (value.length > 2 && chipValue.includes(value));
-        if (matched.some(includesValue)) {
+        const isMatched = matched.includes(chipValue);
+        const isUnmatched = unmatched.includes(chipValue);
+        if (isMatched && !isUnmatched) {
           chip.classList.add('is-jd-matched');
-        } else if (unmatched.some(includesValue) || hasScoredRequirements) {
+        } else if (isUnmatched && !isMatched) {
           chip.classList.add('is-jd-unmatched');
         }
+
       });
     }
     renderCandidateRadar();

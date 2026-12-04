@@ -70,6 +70,7 @@
         "experience_scope": {"enum": ["overall", "evidence_scoped", null]},
         "domain": {"$ref": "#/$defs/nullableString"},
         "language": {"$ref": "#/$defs/nullableString"},
+        "language_skills": {"type":"array", "uniqueItems":true, "items":{"enum":["communication", "listening", "speaking", "reading", "writing"]}},
         "minimum_cefr": {"$ref": "#/$defs/nullableString"},
         "score_type": {"$ref": "#/$defs/nullableString"},
         "minimum_score": {"type": ["number", "null"], "minimum": 0},

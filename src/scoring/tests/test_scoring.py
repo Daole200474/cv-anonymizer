@@ -620,3 +620,63 @@ def test_disjunctive_game_or_qa_qc_scoped_experience_matches_senior_qa_engineer(
     req = result["requirement_results"][0]
     assert req["status"] == "matched"
     assert result["axis_scores"]["experience"] == 100.0
+
+
+def test_education_disjunctive_university_or_college_matches_bachelor_and_hierarchy():
+    # Case 1: JD requires "Đại học/Cao đẳng", CV has "Cử nhân" -> matched
+    payload = cv()
+    payload["education"] = [{"degree": "Cử nhân", "major": "Khoa học máy tính"}]
+    scoring_jd = jd()
+    scoring_jd["requirements"] = [
+        {"id": "edu-uni-college", "criterion": "education", "priority": "required", "name": "Đại học/Cao đẳng", "degree": "Đại học/Cao đẳng"}
+    ]
+    res1 = score_cv(payload, scoring_jd, semantic_matcher=NullSemanticMatcher())
+    assert res1["requirement_results"][0]["status"] == "matched"
+    assert res1["axis_scores"]["education"] == 100.0
+
+    # Case 2: JD requires "Cao đẳng", CV has "Cử nhân" (higher degree tier) -> matched
+    scoring_jd["requirements"] = [
+        {"id": "edu-college", "criterion": "education", "priority": "required", "degree": "Cao đẳng"}
+    ]
+    res2 = score_cv(payload, scoring_jd, semantic_matcher=NullSemanticMatcher())
+    assert res2["requirement_results"][0]["status"] == "matched"
+    assert res2["requirement_results"][0]["evidence"][0]["match_tier"] == "degree_hierarchy"
+    assert res2["axis_scores"]["education"] == 100.0
+
+    # Case 3: JD requires "Đại học/Cao đẳng chuyên ngành Công nghệ thông tin hoặc các ngành liên quan"
+    scoring_jd["requirements"] = [
+        {
+            "id": "edu-combined",
+            "criterion": "education",
+            "priority": "required",
+            "name": "Tốt nghiệp Đại học/Cao đẳng chuyên ngành Công nghệ thông tin hoặc các ngành liên quan",
+            "degree": "Đại học/Cao đẳng",
+            "major": "Công nghệ thông tin hoặc các ngành liên quan",
+        }
+    ]
+    res3 = score_cv(payload, scoring_jd, semantic_matcher=NullSemanticMatcher())
+    assert res3["requirement_results"][0]["status"] == "matched"
+    assert res3["axis_scores"]["education"] == 100.0
+
+    # Case 4: Same combined requirement with unrelated major ("Kế toán") -> not matched
+    payload_unrelated = cv()
+    payload_unrelated["education"] = [{"degree": "Cử nhân", "major": "Kế toán"}]
+    res4 = score_cv(payload_unrelated, scoring_jd, semantic_matcher=NullSemanticMatcher())
+    assert res4["requirement_results"][0]["status"] == "not_evidenced"
+    assert res4["axis_scores"]["education"] == 0.0
+
+    # Case 5: JD requires "Đại học", CV has "Thạc sĩ" (higher) -> matched; CV has "Cao đẳng" (lower) -> not_evidenced
+    scoring_jd["requirements"] = [
+        {"id": "edu-bachelor", "criterion": "education", "priority": "required", "degree": "Đại học"}
+    ]
+    payload_master = cv()
+    payload_master["education"] = [{"degree": "Thạc sĩ", "major": "Khoa học máy tính"}]
+    res5a = score_cv(payload_master, scoring_jd, semantic_matcher=NullSemanticMatcher())
+    assert res5a["requirement_results"][0]["status"] == "matched"
+    assert res5a["axis_scores"]["education"] == 100.0
+
+    payload_college = cv()
+    payload_college["education"] = [{"degree": "Cao đẳng", "major": "Công nghệ thông tin"}]
+    res5b = score_cv(payload_college, scoring_jd, semantic_matcher=NullSemanticMatcher())
+    assert res5b["requirement_results"][0]["status"] == "not_evidenced"
+    assert res5b["axis_scores"]["education"] == 0.0
