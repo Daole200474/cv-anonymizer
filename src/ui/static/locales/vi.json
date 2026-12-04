@@ -800,5 +800,18 @@
   "lp_footer_authors": "Nhóm thực hiện: Lê Thành Đạo (22722571), Ngô Văn Ninh (22699421)",
   "lp_footer_contact_prefix": "Liên hệ:",
   "lp_footer_copyright": "© 2026–2027 CV Anonymizer, Khoa Công nghệ Thông tin, Đại học Công Nghiệp TP.HCM.",
-  "lp_footer_note": "Dữ liệu minh họa trên trang chủ là dữ liệu tổng hợp."
+  "lp_footer_note": "Dữ liệu minh họa trên trang chủ là dữ liệu tổng hợp.",
+  "comparison_complete": "Đáp ứng đầy đủ",
+  "comparison_partial": "Đáp ứng một phần",
+  "comparison_zero": "Chưa có điểm đáp ứng",
+  "comparison_no_criteria": "Không có tiêu chí chấm điểm trong nhóm này",
+  "comparison_score_note": "Phần trăm là điểm đáp ứng của từng nhóm theo tiêu chí và trọng số JD. Các mục màu xanh bên dưới cho biết bằng chứng đã khớp.",
+  "comparison_axis_experience": "Kinh nghiệm",
+  "comparison_axis_skills": "Kỹ năng chuyên môn",
+  "comparison_axis_tools": "Công cụ và công nghệ",
+  "comparison_axis_education": "Học vấn",
+  "comparison_axis_certifications": "Chứng chỉ",
+  "comparison_axis_languages": "Ngoại ngữ",
+  "comparison_no_cv_data": "Chưa có thông tin trong CV",
+  "comparison_hover_hint": "Di chuột hoặc dùng phím Tab vào mục đã khớp để làm nổi bật thông tin tương ứng ở cả CV và JD."
 }

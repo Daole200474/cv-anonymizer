@@ -1,0 +1,466 @@
+{
+  "schema_version": 1,
+  "checked_date": "2026-12-04",
+  "purpose": "Development audit, not independent accuracy validation. No runtime import. Negative alias labels do not imply failed capability matching.",
+  "sources": {
+    "skos": {
+      "title": "W3C SKOS Reference",
+      "url": "https://www.w3.org/TR/skos-reference/",
+      "locator": "Sections 5, 8, 10; S45",
+      "supports": "Labels, semantic relations and mapping transitivity are different constructs."
+    },
+    "esco-terms": {
+      "title": "ESCO Non-preferred term",
+      "url": "https://esco.ec.europa.eu/en/about-esco/escopedia/escopedia/non-preferred-term",
+      "locator": "Non-preferred term",
+      "supports": "Alternative labels include synonyms, spelling variants and abbreviations."
+    },
+    "esco-languages": {
+      "title": "ESCO languages",
+      "url": "https://esco.ec.europa.eu/en/about-esco/escopedia/escopedia/esco-languages",
+      "locator": "Languages covered in ESCO v1.2",
+      "supports": "Published list has 28 languages and does not include Vietnamese."
+    },
+    "esco-download": {
+      "title": "ESCO Download",
+      "url": "https://esco.ec.europa.eu/en/use-esco/download",
+      "locator": "Download ESCO Dataset",
+      "supports": "Public dataset export formats for a local vocabulary."
+    },
+    "onet": {
+      "title": "O*NET Database",
+      "url": "https://www.onetcenter.org/database.html",
+      "locator": "Occupation Titles; Skills",
+      "supports": "Occupation titles and software-skill examples are separate datasets, not a universal synonym graph."
+    },
+    "ctfl": {
+      "title": "ISTQB CTFL Syllabus v4.0.1, 2024-09-15",
+      "url": "https://istqb.org/wp-content/uploads/2024/11/ISTQB_CTFL_Syllabus_v4.0.1.pdf",
+      "locator": "Printed pages 17, 19-20, 29-30, 39",
+      "supports": "Explicit equivalent terms and distinctions between QA, testing, activities, artifacts and test levels."
+    },
+    "go": {
+      "title": "The Go Programming Language FAQ",
+      "url": "https://go.dev/doc/faq#go_or_golang",
+      "locator": "Is the language called Go or Golang?",
+      "supports": "Golang is a commonly used label for Go."
+    },
+    "postgres": {
+      "title": "PostgreSQL Project Name",
+      "url": "https://www.postgresql.org/about/policies/project-name/",
+      "locator": "PostgreSQL versus Postgres",
+      "supports": "Postgres is an accepted alias for PostgreSQL."
+    },
+    "kubernetes": {
+      "title": "Kubernetes Overview",
+      "url": "https://kubernetes.io/docs/concepts/overview/",
+      "locator": "Overview",
+      "supports": "K8s is an abbreviation for Kubernetes."
+    },
+    "tsql": {
+      "title": "Microsoft Transact-SQL Reference",
+      "url": "https://learn.microsoft.com/en-us/sql/t-sql/language-reference?view=sql-server-ver17",
+      "locator": "Introduction",
+      "supports": "T-SQL abbreviates Transact-SQL; SQL Server receives commands in this language."
+    },
+    "office": {
+      "title": "Microsoft Office Home 2024",
+      "url": "https://www.microsoft.com/en-us/microsoft-365/p/office-home-2024/CFQ7TTC0PQVJ",
+      "locator": "Product description",
+      "supports": "Excel, Word, PowerPoint and OneNote are Office applications. Member-to-suite scoring is project policy."
+    },
+    "postman": {
+      "title": "Postman API Testing",
+      "url": "https://www.postman.com/api-platform/api-testing/",
+      "locator": "What do you need to begin API testing?",
+      "supports": "Postman is an API testing tool, not the name of the activity."
+    },
+    "copilot": {
+      "title": "GitHub About Copilot",
+      "url": "https://docs.github.com/en/copilot/get-started/about-github-copilot",
+      "locator": "What is GitHub Copilot?",
+      "supports": "Copilot is an AI coding assistant. Generic assistant evidence does not identify a specific product."
+    },
+    "postgres-about": {
+      "title": "PostgreSQL About",
+      "url": "https://www.postgresql.org/about/",
+      "locator": "What is PostgreSQL?",
+      "supports": "PostgreSQL is a database system using SQL, not a synonym for SQL."
+    }
+  },
+  "cases": [
+    {
+      "id": "A01",
+      "jd": "Go",
+      "cv": "Golang",
+      "expected_alias": true,
+      "source_ids": [
+        "go"
+      ],
+      "locator": "FAQ",
+      "label_basis": "explicit_source"
+    },
+    {
+      "id": "A02",
+      "jd": "PostgreSQL",
+      "cv": "Postgres",
+      "expected_alias": true,
+      "source_ids": [
+        "postgres"
+      ],
+      "locator": "Project Name",
+      "label_basis": "explicit_source"
+    },
+    {
+      "id": "A03",
+      "jd": "Kubernetes",
+      "cv": "K8s",
+      "expected_alias": true,
+      "source_ids": [
+        "kubernetes"
+      ],
+      "locator": "Overview",
+      "label_basis": "explicit_source"
+    },
+    {
+      "id": "A04",
+      "jd": "T-SQL",
+      "cv": "Transact-SQL",
+      "expected_alias": true,
+      "source_ids": [
+        "tsql"
+      ],
+      "locator": "Introduction",
+      "label_basis": "explicit_source"
+    },
+    {
+      "id": "A05",
+      "jd": "component testing",
+      "cv": "unit testing",
+      "expected_alias": true,
+      "source_ids": [
+        "ctfl"
+      ],
+      "locator": "2.2.1, p.29",
+      "label_basis": "explicit_source"
+    },
+    {
+      "id": "A06",
+      "jd": "component integration testing",
+      "cv": "unit integration testing",
+      "expected_alias": true,
+      "source_ids": [
+        "ctfl"
+      ],
+      "locator": "2.2.1, p.29",
+      "label_basis": "explicit_source"
+    },
+    {
+      "id": "A07",
+      "jd": "black-box test technique",
+      "cv": "specification-based test technique",
+      "expected_alias": true,
+      "source_ids": [
+        "ctfl"
+      ],
+      "locator": "4.1, p.39",
+      "label_basis": "explicit_source"
+    },
+    {
+      "id": "A08",
+      "jd": "white-box test technique",
+      "cv": "structure-based test technique",
+      "expected_alias": true,
+      "source_ids": [
+        "ctfl"
+      ],
+      "locator": "4.1, p.39",
+      "label_basis": "explicit_source"
+    },
+    {
+      "id": "A09",
+      "jd": "defect",
+      "cv": "bug",
+      "expected_alias": true,
+      "source_ids": [
+        "ctfl"
+      ],
+      "locator": "1.2.3, p.17",
+      "label_basis": "explicit_source"
+    },
+    {
+      "id": "A10",
+      "jd": "user acceptance testing",
+      "cv": "UAT",
+      "expected_alias": true,
+      "source_ids": [
+        "ctfl"
+      ],
+      "locator": "2.2.1, p.29",
+      "label_basis": "explicit_source"
+    },
+    {
+      "id": "N01",
+      "jd": "quality assurance",
+      "cv": "software testing",
+      "expected_alias": false,
+      "source_ids": [
+        "ctfl"
+      ],
+      "locator": "1.2.2, p.17",
+      "label_basis": "distinction_inferred_from_source"
+    },
+    {
+      "id": "N02",
+      "jd": "quality assurance",
+      "cv": "quality control",
+      "expected_alias": false,
+      "source_ids": [
+        "ctfl"
+      ],
+      "locator": "1.2.2, p.17",
+      "label_basis": "distinction_inferred_from_source"
+    },
+    {
+      "id": "N03",
+      "jd": "test case design",
+      "cv": "test case",
+      "expected_alias": false,
+      "source_ids": [
+        "ctfl"
+      ],
+      "locator": "1.4.1-1.4.3, pp.19-20",
+      "label_basis": "distinction_inferred_from_source"
+    },
+    {
+      "id": "N04",
+      "jd": "SQL Server",
+      "cv": "T-SQL",
+      "expected_alias": false,
+      "source_ids": [
+        "tsql"
+      ],
+      "locator": "Introduction",
+      "label_basis": "distinction_inferred_from_source"
+    },
+    {
+      "id": "N05",
+      "jd": "system testing",
+      "cv": "system integration testing",
+      "expected_alias": false,
+      "source_ids": [
+        "ctfl"
+      ],
+      "locator": "2.2.1, p.29",
+      "label_basis": "distinction_inferred_from_source"
+    },
+    {
+      "id": "N06",
+      "jd": "unit testing",
+      "cv": "system testing",
+      "expected_alias": false,
+      "source_ids": [
+        "ctfl"
+      ],
+      "locator": "2.2.1, p.29",
+      "label_basis": "distinction_inferred_from_source"
+    },
+    {
+      "id": "N07",
+      "jd": "acceptance testing",
+      "cv": "user acceptance testing",
+      "expected_alias": false,
+      "source_ids": [
+        "ctfl"
+      ],
+      "locator": "2.2.1, p.29",
+      "label_basis": "distinction_inferred_from_source"
+    },
+    {
+      "id": "N08",
+      "jd": "SQL",
+      "cv": "PostgreSQL",
+      "expected_alias": false,
+      "source_ids": [
+        "postgres-about"
+      ],
+      "locator": "What is PostgreSQL?",
+      "label_basis": "distinction_inferred_from_source"
+    },
+    {
+      "id": "N09",
+      "jd": "Microsoft Word",
+      "cv": "Microsoft Excel",
+      "expected_alias": false,
+      "source_ids": [
+        "office"
+      ],
+      "locator": "Product description",
+      "label_basis": "distinction_inferred_from_source"
+    },
+    {
+      "id": "C01",
+      "jd": "MS Office",
+      "cv": "Microsoft Excel",
+      "expected_alias": false,
+      "source_ids": [
+        "office"
+      ],
+      "locator": "See source locator",
+      "label_basis": "project_directional_policy",
+      "expected_match": true
+    },
+    {
+      "id": "C02",
+      "jd": "Microsoft Excel",
+      "cv": "MS Office",
+      "expected_alias": false,
+      "source_ids": [
+        "office"
+      ],
+      "locator": "See source locator",
+      "label_basis": "project_directional_policy",
+      "expected_match": false
+    },
+    {
+      "id": "C03",
+      "jd": "MS Office",
+      "cv": "Microsoft Word",
+      "expected_alias": false,
+      "source_ids": [
+        "office"
+      ],
+      "locator": "See source locator",
+      "label_basis": "project_directional_policy",
+      "expected_match": true
+    },
+    {
+      "id": "C04",
+      "jd": "Microsoft Word",
+      "cv": "MS Office",
+      "expected_alias": false,
+      "source_ids": [
+        "office"
+      ],
+      "locator": "See source locator",
+      "label_basis": "project_directional_policy",
+      "expected_match": false
+    },
+    {
+      "id": "C05",
+      "jd": "API Testing Tool",
+      "cv": "Postman",
+      "expected_alias": false,
+      "source_ids": [
+        "postman"
+      ],
+      "locator": "See source locator",
+      "label_basis": "project_directional_policy",
+      "expected_match": true
+    },
+    {
+      "id": "C06",
+      "jd": "Postman",
+      "cv": "API Testing Tool",
+      "expected_alias": false,
+      "source_ids": [
+        "postman"
+      ],
+      "locator": "See source locator",
+      "label_basis": "project_directional_policy",
+      "expected_match": false
+    },
+    {
+      "id": "C07",
+      "jd": "AI Coding Tools",
+      "cv": "GitHub Copilot",
+      "expected_alias": false,
+      "source_ids": [
+        "copilot"
+      ],
+      "locator": "See source locator",
+      "label_basis": "project_directional_policy",
+      "expected_match": true
+    },
+    {
+      "id": "C08",
+      "jd": "GitHub Copilot",
+      "cv": "AI Coding Tools",
+      "expected_alias": false,
+      "source_ids": [
+        "copilot"
+      ],
+      "locator": "See source locator",
+      "label_basis": "project_directional_policy",
+      "expected_match": false
+    },
+    {
+      "id": "C09",
+      "jd": "Non-functional Testing",
+      "cv": "Security Testing",
+      "expected_alias": false,
+      "source_ids": [
+        "ctfl"
+      ],
+      "locator": "See source locator",
+      "label_basis": "project_directional_policy",
+      "expected_match": true
+    },
+    {
+      "id": "C10",
+      "jd": "Security Testing",
+      "cv": "Non-functional Testing",
+      "expected_alias": false,
+      "source_ids": [
+        "ctfl"
+      ],
+      "locator": "See source locator",
+      "label_basis": "project_directional_policy",
+      "expected_match": false
+    },
+    {
+      "id": "V01",
+      "jd": "Manual Testing",
+      "cv": "kiem thu thu cong",
+      "expected_alias": true,
+      "source_ids": [
+        "esco-terms"
+      ],
+      "locator": "Local Vietnamese translation; not supplied by ESCO",
+      "label_basis": "project_translation"
+    },
+    {
+      "id": "V02",
+      "jd": "Regression Testing",
+      "cv": "Kiểm thử hồi quy",
+      "expected_alias": true,
+      "source_ids": [
+        "esco-terms"
+      ],
+      "locator": "Local Vietnamese translation; not supplied by ESCO",
+      "label_basis": "project_translation"
+    },
+    {
+      "id": "V03",
+      "jd": "Test Case Design",
+      "cv": "Thiết kế ca kiểm thử",
+      "expected_alias": true,
+      "source_ids": [
+        "esco-terms"
+      ],
+      "locator": "Local Vietnamese translation; not supplied by ESCO",
+      "label_basis": "project_translation"
+    },
+    {
+      "id": "V04",
+      "jd": "SQL Querying",
+      "cv": "viết truy vấn SQL",
+      "expected_alias": true,
+      "source_ids": [
+        "esco-terms"
+      ],
+      "locator": "Local Vietnamese translation; not supplied by ESCO",
+      "label_basis": "project_translation"
+    }
+  ]
+}

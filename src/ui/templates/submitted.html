@@ -47,7 +47,8 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title data-i18n="title_submitted">{% if candidate %}Trạng thái hồ sơ{% else %}Nộp hồ sơ thành công{% endif %} · CV Anonymizer</title>
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v=1">
-  <link rel="stylesheet" href="/static/styles.css?v=pipeline-stepper-unified-20261126">
+  <link rel="stylesheet" href="/static/styles.css?v=shared-comparison-20261205-pipeline-stepper-unified-20261126">
+  <link rel="stylesheet" href="/static/comparison.css?v=20261205-preview">
 </head>
 <body>
   <nav class="nav">
@@ -110,50 +111,7 @@
         </div>
 {{ render_pipeline_stepper(candidate.status) }}
         <p class="application-status-message" data-status-message role="status" data-i18n="sub_msg_updating">Đang cập nhật trạng thái hồ sơ.</p>
-        <div class="application-result" data-result {% if not score or not score.criteria %}hidden{% endif %}>
-          {% if score and score.criteria %}
-          {% set fit_val = score.get('overall_fit_percent') if score.get('overall_fit_percent') is not none else candidate.score %}
-          {% set axis_labels = {
-            'skills': 'Kỹ năng chuyên môn',
-            'tools': 'Công cụ và công nghệ',
-            'experience': 'Kinh nghiệm làm việc',
-            'education': 'Học vấn',
-            'certifications': 'Chứng chỉ',
-            'languages': 'Ngoại ngữ'
-          } %}
-          {% if fit_val is not none %}
-          <div class="application-result-header">
-            <div class="application-result-meta">
-              <h4 data-i18n="sub_overall_fit">Mức độ phù hợp tổng thể</h4>
-              <p data-i18n="sub_fit_desc">Kết quả đánh giá tự động dựa trên tiêu chuẩn yêu cầu của vị trí tuyển dụng.</p>
-            </div>
-            <span class="application-score-pill">{{ '%.2f'|format(fit_val) }}/100</span>
-          </div>
-          {% endif %}
-          <h4 class="application-criteria-title" data-i18n="sub_criteria_details">Chi tiết theo tiêu chí</h4>
-          <div class="application-criteria-list">
-            {% for name, criterion in score.criteria.items() %}
-            <div class="application-criterion">
-              <div class="application-criterion-heading">
-                <strong>{{ axis_labels.get(name, name|replace('_', ' ')|capitalize) }}</strong>
-                {% if criterion.get('score') is not none %}
-                <span>{{ criterion.get('score') }}%</span>
-                {% else %}
-                <span class="muted" data-i18n="score_axis_not_applicable">Không áp dụng</span>
-                {% endif %}
-              </div>
-              {% if criterion.get('score') is not none %}
-              <div class="application-criterion-progress">
-                <div class="application-criterion-bar" style="width:{{ [0, [100, criterion.get('score')|float]|min]|max }}%"></div>
-              </div>
-              {% endif %}
-              <p class="muted"><span data-i18n="sub_matched_evidence">Bằng chứng đã khớp:</span> {% for evidence in criterion.get('evidence', []) %}{{ evidence.get('value', evidence.get('name', evidence.get('text', ''))) if evidence is mapping else evidence }}{% if not loop.last %}, {% endif %}{% else %}Chưa ghi nhận{% endfor %}</p>
-              <p class="muted"><span data-i18n="sub_missing_evidence">Chưa tìm thấy:</span> {% for missing in criterion.get('missing', []) %}{{ missing.get('value', missing.get('name', missing.get('text', ''))) if missing is mapping else missing }}{% if not loop.last %}, {% endif %}{% else %}Không có{% endfor %}</p>
-            </div>
-            {% endfor %}
-          </div>
-          {% endif %}
-        </div>
+        <div class="application-result" data-result hidden></div>
       </article>
       {% endif %}
     </section>
@@ -289,34 +247,6 @@
         return node;
       }
 
-      function formatEvidence(values) {
-        if (!Array.isArray(values)) return '';
-        return values.map((value) => {
-          if (value && typeof value === 'object') {
-            const evidence = value.value ?? value.name ?? value.text ?? value.label;
-            return evidence === undefined || evidence === null ? '' : String(evidence);
-          }
-          return value === undefined || value === null ? '' : String(value);
-        }).filter(Boolean).join(', ');
-      }
-
-      const axisNameMapVi = {
-        skills: 'Kỹ năng chuyên môn',
-        tools: 'Công cụ và công nghệ',
-        experience: 'Kinh nghiệm làm việc',
-        education: 'Học vấn',
-        certifications: 'Chứng chỉ',
-        languages: 'Ngoại ngữ'
-      };
-      const axisNameMapEn = {
-        skills: 'Technical Skills',
-        tools: 'Tools & Technologies',
-        experience: 'Work Experience',
-        education: 'Education',
-        certifications: 'Certifications',
-        languages: 'Languages'
-      };
-
       function renderResult(card, result) {
         card._lastResult = result;
         const container = card.querySelector('[data-result]');
@@ -325,8 +255,9 @@
         container.hidden = false;
         const isEn = getLang() === 'en';
 
-        const score = Number(result.overall_fit_percent ?? result.score);
-        if (Number.isFinite(score)) {
+        const rawScore = result.overall_fit_percent ?? result.score;
+        const score = Number(rawScore);
+        if (rawScore !== null && rawScore !== undefined && Number.isFinite(score)) {
           const header = addText(container, 'div', 'application-result-header', '');
           const meta = addText(header, 'div', 'application-result-meta', '');
           addText(meta, 'h4', '', isEn ? 'Overall Fit Score' : 'Mức độ phù hợp tổng thể');
@@ -334,35 +265,23 @@
           addText(header, 'span', 'application-score-pill', `${score.toFixed(2)}/100`);
         }
 
-        const criteria = result.criteria && typeof result.criteria === 'object' ? Object.entries(result.criteria) : [];
-        if (criteria.length) {
-          addText(container, 'h4', 'application-criteria-title', isEn ? 'Criteria Breakdown' : 'Chi tiết theo tiêu chí');
-          const list = addText(container, 'div', 'application-criteria-list', '');
-          criteria.forEach(([name, criterion]) => {
-            const item = addText(list, 'div', 'application-criterion', '');
-            const heading = addText(item, 'div', 'application-criterion-heading', '');
-            const displayName = (isEn ? axisNameMapEn[name] : axisNameMapVi[name]) || name.replaceAll('_', ' ');
-            addText(heading, 'strong', '', displayName);
-            const critScore = (criterion && criterion.score !== null && criterion.score !== undefined) ? Number(criterion.score) : null;
-            if (critScore !== null && Number.isFinite(critScore)) {
-              addText(heading, 'span', '', `${critScore}%`);
-            } else {
-              addText(heading, 'span', 'muted', isEn ? 'Not applicable' : 'Không áp dụng');
-            }
-            if (critScore !== null && Number.isFinite(critScore)) {
-              const prog = addText(item, 'div', 'application-criterion-progress', '');
-              const bar = addText(prog, 'div', 'application-criterion-bar', '');
-              bar.style.width = `${Math.max(0, Math.min(100, critScore))}%`;
-            }
-            const evidence = Array.isArray(criterion?.evidence) ? criterion.evidence : [];
-            const missing = Array.isArray(criterion?.missing) ? criterion.missing : [];
-            const noneText = isEn ? 'None recorded' : 'Chưa ghi nhận';
-            const noneMissing = isEn ? 'None' : 'Không có';
-            addText(item, 'p', 'muted', `${isEn ? 'Matched evidence: ' : 'Bằng chứng đã khớp: '}${formatEvidence(evidence) || noneText}`);
-            addText(item, 'p', 'muted', `${isEn ? 'Missing: ' : 'Chưa tìm thấy: '}${formatEvidence(missing) || noneMissing}`);
-          });
-        }
+        const frame = document.createElement('iframe');
+        frame.className = 'application-comparison-frame';
+        frame.title = isEn ? 'Detailed CV and JD comparison' : 'Đối chiếu chi tiết CV và JD';
+        frame.referrerPolicy = 'no-referrer';
+        const query = new URLSearchParams({token: card.dataset.token});
+        frame.src = `/applications/${encodeURIComponent(card.dataset.applicationId)}/comparison?${query}`;
+        container.appendChild(frame);
       }
+
+      window.addEventListener('message', (event) => {
+        if (event.origin !== location.origin || event.data?.type !== 'comparison-height') return;
+        document.querySelectorAll('.application-comparison-frame').forEach((frame) => {
+          if (frame.contentWindow === event.source && Number.isFinite(event.data.height) && event.data.height > 0) {
+            frame.style.height = `${Math.ceil(event.data.height) + 4}px`;
+          }
+        });
+      });
 
       function updateCard(card, status) {
         card.dataset.status = status;

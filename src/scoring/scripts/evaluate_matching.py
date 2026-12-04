@@ -1,9 +1,12 @@
-"""Benchmark and threshold calibration script for the CV-JD matching engine.
+"""Exploratory synthetic benchmark for the CV-JD matching engine.
 
 Compares three deterministic configurations on synthetic bilingual & trap pairs:
 1. Legacy 4-tier substring/symmetric-group matcher (pre-upgrade baseline).
 2. Upgraded 4-tier rule matcher (word boundaries + one-way groups + entity guard, no Bi-Encoder).
 3. Upgraded 5-tier Hybrid matcher (4-tier rules + guarded local multilingual Bi-Encoder).
+
+The reused 80-pair fixture is not an independent threshold validation set.
+Use calibrate_semantic_threshold.py for task-group-disjoint development and holdout diagnostics.
 """
 
 from __future__ import annotations
@@ -140,7 +143,7 @@ def main() -> int:
         print("\n=== THRESHOLD SWEEP (HYBRID 5-TIER) ===")
         best_theta = None
         best_res = None
-        for theta in (0.45, 0.48, 0.50, 0.52, 0.55, 0.58, 0.60, 0.65, 0.70):
+        for theta in (0.45, 0.48, 0.50, 0.52, 0.55, 0.58, 0.60, 0.65, 0.70, 0.72, 0.75, 0.80, 0.85, 0.90):
             res = _metrics(
                 pairs,
                 lambda jd_txt, cv_txt, t=theta: match_detail(
@@ -152,7 +155,7 @@ def main() -> int:
                 best_theta = theta
                 best_res = res
 
-        print(f"\nBest threshold: theta={best_theta:.2f} (P={best_res['precision']:.4f}, R={best_res['recall']:.4f}, F1={best_res['f1']:.4f})")
+        print(f"\nExploratory best on this reused fixture (not validation): theta={best_theta:.2f} (P={best_res['precision']:.4f}, R={best_res['recall']:.4f}, F1={best_res['f1']:.4f})")
         if best_res["errors"]:
             print("Remaining errors at best threshold:")
             for kind, pid, cat, j_txt, c_txt in best_res["errors"]:

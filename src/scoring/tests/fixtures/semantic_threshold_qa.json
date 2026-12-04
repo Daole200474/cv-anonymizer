@@ -1,0 +1,1088 @@
+{
+  "description": "Synthetic QA phrase-level threshold study; AI-authored labels, not independent human-confirmed CV/JD evidence. Labels and group split fixed before scoring. No runtime import.",
+  "label_basis": "project_synthetic_unconfirmed",
+  "split_method": "20 task groups shuffled using Python random.Random(42); first 12 groups development, remaining 8 holdout. Never split paraphrases of a task across partitions.",
+  "selection_objective": "Maximize F1 on development semantic-fallback cases only; tie: higher precision, then higher threshold. Grid 0.000 to 1.000 inclusive, step 0.001. Holdout not used for selection.",
+  "pairs": [
+    {
+      "id": "qa-planning-01",
+      "group": "planning",
+      "split": "holdout",
+      "criterion": "skills",
+      "jd": "Lập kế hoạch kiểm thử cho một đợt phát hành",
+      "cv": "Prepared the release testing plan with scope, resources and schedule.",
+      "expected": true
+    },
+    {
+      "id": "qa-planning-02",
+      "group": "planning",
+      "split": "holdout",
+      "criterion": "skills",
+      "jd": "Lập kế hoạch kiểm thử cho một đợt phát hành",
+      "cv": "Xác định phạm vi, nhân lực và lịch chạy test cho bản phát hành.",
+      "expected": true
+    },
+    {
+      "id": "qa-planning-03",
+      "group": "planning",
+      "split": "holdout",
+      "criterion": "skills",
+      "jd": "Lập kế hoạch kiểm thử cho một đợt phát hành",
+      "cv": "Planned testing activities and allocated testers for the upcoming release.",
+      "expected": true
+    },
+    {
+      "id": "qa-planning-04",
+      "group": "planning",
+      "split": "holdout",
+      "criterion": "skills",
+      "jd": "Lập kế hoạch kiểm thử cho một đợt phát hành",
+      "cv": "Published the release marketing announcement.",
+      "expected": false
+    },
+    {
+      "id": "qa-planning-05",
+      "group": "planning",
+      "split": "holdout",
+      "criterion": "skills",
+      "jd": "Lập kế hoạch kiểm thử cho một đợt phát hành",
+      "cv": "Executed assigned test cases using an existing plan.",
+      "expected": false
+    },
+    {
+      "id": "qa-planning-06",
+      "group": "planning",
+      "split": "holdout",
+      "criterion": "skills",
+      "jd": "Lập kế hoạch kiểm thử cho một đợt phát hành",
+      "cv": "Lập lịch họp nội bộ và đặt phòng họp cho nhóm.",
+      "expected": false
+    },
+    {
+      "id": "qa-case-design-01",
+      "group": "case-design",
+      "split": "holdout",
+      "criterion": "skills",
+      "jd": "Thiết kế ca kiểm thử từ yêu cầu nghiệp vụ",
+      "cv": "Derived test cases with inputs and expected outputs from business specifications.",
+      "expected": true
+    },
+    {
+      "id": "qa-case-design-02",
+      "group": "case-design",
+      "split": "holdout",
+      "criterion": "skills",
+      "jd": "Thiết kế ca kiểm thử từ yêu cầu nghiệp vụ",
+      "cv": "Chuyển yêu cầu nghiệp vụ thành các ca test với kết quả mong đợi.",
+      "expected": true
+    },
+    {
+      "id": "qa-case-design-03",
+      "group": "case-design",
+      "split": "holdout",
+      "criterion": "skills",
+      "jd": "Thiết kế ca kiểm thử từ yêu cầu nghiệp vụ",
+      "cv": "Designed test cases covering the specified business rules.",
+      "expected": true
+    },
+    {
+      "id": "qa-case-design-04",
+      "group": "case-design",
+      "split": "holdout",
+      "criterion": "skills",
+      "jd": "Thiết kế ca kiểm thử từ yêu cầu nghiệp vụ",
+      "cv": "Executed the test cases supplied by the lead.",
+      "expected": false
+    },
+    {
+      "id": "qa-case-design-05",
+      "group": "case-design",
+      "split": "holdout",
+      "criterion": "skills",
+      "jd": "Thiết kế ca kiểm thử từ yêu cầu nghiệp vụ",
+      "cv": "Đếm số lượng ca kiểm thử đã thực thi trong ngày.",
+      "expected": false
+    },
+    {
+      "id": "qa-case-design-06",
+      "group": "case-design",
+      "split": "holdout",
+      "criterion": "skills",
+      "jd": "Thiết kế ca kiểm thử từ yêu cầu nghiệp vụ",
+      "cv": "Archived old test results in shared folders.",
+      "expected": false
+    },
+    {
+      "id": "qa-defect-reporting-01",
+      "group": "defect-reporting",
+      "split": "holdout",
+      "criterion": "skills",
+      "jd": "Mô tả lỗi với bước tái hiện và kết quả mong đợi",
+      "cv": "Documented software defects with reproduction steps and expected behavior.",
+      "expected": true
+    },
+    {
+      "id": "qa-defect-reporting-02",
+      "group": "defect-reporting",
+      "split": "holdout",
+      "criterion": "skills",
+      "jd": "Mô tả lỗi với bước tái hiện và kết quả mong đợi",
+      "cv": "Ghi lỗi kèm cách tái hiện và kết quả đúng cần có.",
+      "expected": true
+    },
+    {
+      "id": "qa-defect-reporting-03",
+      "group": "defect-reporting",
+      "split": "holdout",
+      "criterion": "skills",
+      "jd": "Mô tả lỗi với bước tái hiện và kết quả mong đợi",
+      "cv": "Wrote defect reports explaining how to reproduce the problem and what should happen.",
+      "expected": true
+    },
+    {
+      "id": "qa-defect-reporting-04",
+      "group": "defect-reporting",
+      "split": "holdout",
+      "criterion": "skills",
+      "jd": "Mô tả lỗi với bước tái hiện và kết quả mong đợi",
+      "cv": "Counted the number of open defects in a weekly dashboard.",
+      "expected": false
+    },
+    {
+      "id": "qa-defect-reporting-05",
+      "group": "defect-reporting",
+      "split": "holdout",
+      "criterion": "skills",
+      "jd": "Mô tả lỗi với bước tái hiện và kết quả mong đợi",
+      "cv": "Đọc thông báo đóng lỗi do một nhóm khác gửi.",
+      "expected": false
+    },
+    {
+      "id": "qa-defect-reporting-06",
+      "group": "defect-reporting",
+      "split": "holdout",
+      "criterion": "skills",
+      "jd": "Mô tả lỗi với bước tái hiện và kết quả mong đợi",
+      "cv": "Scheduled meetings to discuss project progress.",
+      "expected": false
+    },
+    {
+      "id": "qa-retesting-01",
+      "group": "retesting",
+      "split": "holdout",
+      "criterion": "skills",
+      "jd": "Kiểm tra lại lỗi sau khi lập trình viên sửa",
+      "cv": "Retested resolved defects to confirm that the fixes worked.",
+      "expected": true
+    },
+    {
+      "id": "qa-retesting-02",
+      "group": "retesting",
+      "split": "holdout",
+      "criterion": "skills",
+      "jd": "Kiểm tra lại lỗi sau khi lập trình viên sửa",
+      "cv": "Thực hiện kiểm thử xác nhận sau khi nhận bản sửa lỗi.",
+      "expected": true
+    },
+    {
+      "id": "qa-retesting-03",
+      "group": "retesting",
+      "split": "holdout",
+      "criterion": "skills",
+      "jd": "Kiểm tra lại lỗi sau khi lập trình viên sửa",
+      "cv": "Verified corrected bugs against the original reproduction steps.",
+      "expected": true
+    },
+    {
+      "id": "qa-retesting-04",
+      "group": "retesting",
+      "split": "holdout",
+      "criterion": "skills",
+      "jd": "Kiểm tra lại lỗi sau khi lập trình viên sửa",
+      "cv": "Reported newly discovered defects before a fix was available.",
+      "expected": false
+    },
+    {
+      "id": "qa-retesting-05",
+      "group": "retesting",
+      "split": "holdout",
+      "criterion": "skills",
+      "jd": "Kiểm tra lại lỗi sau khi lập trình viên sửa",
+      "cv": "Thống kê số lỗi chưa được xử lý.",
+      "expected": false
+    },
+    {
+      "id": "qa-retesting-06",
+      "group": "retesting",
+      "split": "holdout",
+      "criterion": "skills",
+      "jd": "Kiểm tra lại lỗi sau khi lập trình viên sửa",
+      "cv": "Created an issue assignment calendar.",
+      "expected": false
+    },
+    {
+      "id": "qa-requirements-analysis-01",
+      "group": "requirements-analysis",
+      "split": "development",
+      "criterion": "skills",
+      "jd": "Phân tích tài liệu yêu cầu để tìm điểm thiếu hoặc mâu thuẫn",
+      "cv": "Reviewed specifications to identify missing details and contradictory requirements.",
+      "expected": true
+    },
+    {
+      "id": "qa-requirements-analysis-02",
+      "group": "requirements-analysis",
+      "split": "development",
+      "criterion": "skills",
+      "jd": "Phân tích tài liệu yêu cầu để tìm điểm thiếu hoặc mâu thuẫn",
+      "cv": "Đọc đặc tả và phát hiện yêu cầu chưa rõ hoặc không nhất quán.",
+      "expected": true
+    },
+    {
+      "id": "qa-requirements-analysis-03",
+      "group": "requirements-analysis",
+      "split": "development",
+      "criterion": "skills",
+      "jd": "Phân tích tài liệu yêu cầu để tìm điểm thiếu hoặc mâu thuẫn",
+      "cv": "Analyzed business requirements and raised ambiguities before implementation.",
+      "expected": true
+    },
+    {
+      "id": "qa-requirements-analysis-04",
+      "group": "requirements-analysis",
+      "split": "development",
+      "criterion": "skills",
+      "jd": "Phân tích tài liệu yêu cầu để tìm điểm thiếu hoặc mâu thuẫn",
+      "cv": "Translated approved requirements into another language.",
+      "expected": false
+    },
+    {
+      "id": "qa-requirements-analysis-05",
+      "group": "requirements-analysis",
+      "split": "development",
+      "criterion": "skills",
+      "jd": "Phân tích tài liệu yêu cầu để tìm điểm thiếu hoặc mâu thuẫn",
+      "cv": "Chép nguyên văn tài liệu đặc tả sang một file mới.",
+      "expected": false
+    },
+    {
+      "id": "qa-requirements-analysis-06",
+      "group": "requirements-analysis",
+      "split": "development",
+      "criterion": "skills",
+      "jd": "Phân tích tài liệu yêu cầu để tìm điểm thiếu hoặc mâu thuẫn",
+      "cv": "Executed approved regression scripts without reviewing requirements.",
+      "expected": false
+    },
+    {
+      "id": "qa-functional-01",
+      "group": "functional",
+      "split": "development",
+      "criterion": "skills",
+      "jd": "Kiểm thử chức năng theo yêu cầu đã mô tả",
+      "cv": "Checked implemented features against their functional specifications.",
+      "expected": true
+    },
+    {
+      "id": "qa-functional-02",
+      "group": "functional",
+      "split": "development",
+      "criterion": "skills",
+      "jd": "Kiểm thử chức năng theo yêu cầu đã mô tả",
+      "cv": "Xác nhận các tính năng hoạt động đúng theo yêu cầu nghiệp vụ.",
+      "expected": true
+    },
+    {
+      "id": "qa-functional-03",
+      "group": "functional",
+      "split": "development",
+      "criterion": "skills",
+      "jd": "Kiểm thử chức năng theo yêu cầu đã mô tả",
+      "cv": "Executed feature tests to verify the specified business behavior.",
+      "expected": true
+    },
+    {
+      "id": "qa-functional-04",
+      "group": "functional",
+      "split": "development",
+      "criterion": "skills",
+      "jd": "Kiểm thử chức năng theo yêu cầu đã mô tả",
+      "cv": "Measured page load times under concurrent traffic.",
+      "expected": false
+    },
+    {
+      "id": "qa-functional-05",
+      "group": "functional",
+      "split": "development",
+      "criterion": "skills",
+      "jd": "Kiểm thử chức năng theo yêu cầu đã mô tả",
+      "cv": "Chỉnh sửa giao diện theo màu sắc thương hiệu.",
+      "expected": false
+    },
+    {
+      "id": "qa-functional-06",
+      "group": "functional",
+      "split": "development",
+      "criterion": "skills",
+      "jd": "Kiểm thử chức năng theo yêu cầu đã mô tả",
+      "cv": "Assigned development tasks for planned features.",
+      "expected": false
+    },
+    {
+      "id": "qa-integration-01",
+      "group": "integration",
+      "split": "development",
+      "criterion": "skills",
+      "jd": "Kiểm thử sự phối hợp và trao đổi dữ liệu giữa các module",
+      "cv": "Verified interfaces and data exchange between interacting application components.",
+      "expected": true
+    },
+    {
+      "id": "qa-integration-02",
+      "group": "integration",
+      "split": "development",
+      "criterion": "skills",
+      "jd": "Kiểm thử sự phối hợp và trao đổi dữ liệu giữa các module",
+      "cv": "Kiểm tra dữ liệu truyền qua lại giữa các module liên kết.",
+      "expected": true
+    },
+    {
+      "id": "qa-integration-03",
+      "group": "integration",
+      "split": "development",
+      "criterion": "skills",
+      "jd": "Kiểm thử sự phối hợp và trao đổi dữ liệu giữa các module",
+      "cv": "Tested how connected modules communicated and worked together.",
+      "expected": true
+    },
+    {
+      "id": "qa-integration-04",
+      "group": "integration",
+      "split": "development",
+      "criterion": "skills",
+      "jd": "Kiểm thử sự phối hợp và trao đổi dữ liệu giữa các module",
+      "cv": "Tested an isolated helper function with all dependencies mocked.",
+      "expected": false
+    },
+    {
+      "id": "qa-integration-05",
+      "group": "integration",
+      "split": "development",
+      "criterion": "skills",
+      "jd": "Kiểm thử sự phối hợp và trao đổi dữ liệu giữa các module",
+      "cv": "Lập danh sách tên các module trong hệ thống.",
+      "expected": false
+    },
+    {
+      "id": "qa-integration-06",
+      "group": "integration",
+      "split": "development",
+      "criterion": "skills",
+      "jd": "Kiểm thử sự phối hợp và trao đổi dữ liệu giữa các module",
+      "cv": "Designed the company network wiring layout.",
+      "expected": false
+    },
+    {
+      "id": "qa-regression-01",
+      "group": "regression",
+      "split": "holdout",
+      "criterion": "skills",
+      "jd": "Kiểm tra tính năng cũ vẫn hoạt động sau thay đổi",
+      "cv": "Reran existing feature tests after code changes to detect unintended breakage.",
+      "expected": true
+    },
+    {
+      "id": "qa-regression-02",
+      "group": "regression",
+      "split": "holdout",
+      "criterion": "skills",
+      "jd": "Kiểm tra tính năng cũ vẫn hoạt động sau thay đổi",
+      "cv": "Chạy lại test các chức năng hiện có sau khi cập nhật phần mềm.",
+      "expected": true
+    },
+    {
+      "id": "qa-regression-03",
+      "group": "regression",
+      "split": "holdout",
+      "criterion": "skills",
+      "jd": "Kiểm tra tính năng cũ vẫn hoạt động sau thay đổi",
+      "cv": "Verified that a new release had not broken previously working functionality.",
+      "expected": true
+    },
+    {
+      "id": "qa-regression-04",
+      "group": "regression",
+      "split": "holdout",
+      "criterion": "skills",
+      "jd": "Kiểm tra tính năng cũ vẫn hoạt động sau thay đổi",
+      "cv": "Designed tests for a brand-new feature before its first implementation.",
+      "expected": false
+    },
+    {
+      "id": "qa-regression-05",
+      "group": "regression",
+      "split": "holdout",
+      "criterion": "skills",
+      "jd": "Kiểm tra tính năng cũ vẫn hoạt động sau thay đổi",
+      "cv": "Tổng hợp danh sách yêu cầu phát triển cho quý tới.",
+      "expected": false
+    },
+    {
+      "id": "qa-regression-06",
+      "group": "regression",
+      "split": "holdout",
+      "criterion": "skills",
+      "jd": "Kiểm tra tính năng cũ vẫn hoạt động sau thay đổi",
+      "cv": "Installed the latest build on a workstation.",
+      "expected": false
+    },
+    {
+      "id": "qa-api-validation-01",
+      "group": "api-validation",
+      "split": "holdout",
+      "criterion": "skills",
+      "jd": "Kiểm tra request và response của API có đúng hợp đồng",
+      "cv": "Validated endpoint requests and responses against the API specification.",
+      "expected": true
+    },
+    {
+      "id": "qa-api-validation-02",
+      "group": "api-validation",
+      "split": "holdout",
+      "criterion": "skills",
+      "jd": "Kiểm tra request và response của API có đúng hợp đồng",
+      "cv": "Đối chiếu dữ liệu gửi và nhận của API với đặc tả.",
+      "expected": true
+    },
+    {
+      "id": "qa-api-validation-03",
+      "group": "api-validation",
+      "split": "holdout",
+      "criterion": "skills",
+      "jd": "Kiểm tra request và response của API có đúng hợp đồng",
+      "cv": "Checked API payloads and returned results for contract compliance.",
+      "expected": true
+    },
+    {
+      "id": "qa-api-validation-04",
+      "group": "api-validation",
+      "split": "holdout",
+      "criterion": "skills",
+      "jd": "Kiểm tra request và response của API có đúng hợp đồng",
+      "cv": "Read API documentation to estimate project costs.",
+      "expected": false
+    },
+    {
+      "id": "qa-api-validation-05",
+      "group": "api-validation",
+      "split": "holdout",
+      "criterion": "skills",
+      "jd": "Kiểm tra request và response của API có đúng hợp đồng",
+      "cv": "Thiết kế hình minh họa cho trang tài liệu API.",
+      "expected": false
+    },
+    {
+      "id": "qa-api-validation-06",
+      "group": "api-validation",
+      "split": "holdout",
+      "criterion": "skills",
+      "jd": "Kiểm tra request và response của API có đúng hợp đồng",
+      "cv": "Installed an API client without sending or validating requests.",
+      "expected": false
+    },
+    {
+      "id": "qa-data-reconciliation-01",
+      "group": "data-reconciliation",
+      "split": "development",
+      "criterion": "skills",
+      "jd": "Đối soát dữ liệu giao diện với dữ liệu trong cơ sở dữ liệu",
+      "cv": "Compared values displayed in the application with records stored in the database.",
+      "expected": true
+    },
+    {
+      "id": "qa-data-reconciliation-02",
+      "group": "data-reconciliation",
+      "split": "development",
+      "criterion": "skills",
+      "jd": "Đối soát dữ liệu giao diện với dữ liệu trong cơ sở dữ liệu",
+      "cv": "Kiểm tra giá trị trên màn hình trùng khớp bản ghi lưu trữ.",
+      "expected": true
+    },
+    {
+      "id": "qa-data-reconciliation-03",
+      "group": "data-reconciliation",
+      "split": "development",
+      "criterion": "skills",
+      "jd": "Đối soát dữ liệu giao diện với dữ liệu trong cơ sở dữ liệu",
+      "cv": "Reconciled front-end displayed information against database records.",
+      "expected": true
+    },
+    {
+      "id": "qa-data-reconciliation-04",
+      "group": "data-reconciliation",
+      "split": "development",
+      "criterion": "skills",
+      "jd": "Đối soát dữ liệu giao diện với dữ liệu trong cơ sở dữ liệu",
+      "cv": "Created database backups according to an operations schedule.",
+      "expected": false
+    },
+    {
+      "id": "qa-data-reconciliation-05",
+      "group": "data-reconciliation",
+      "split": "development",
+      "criterion": "skills",
+      "jd": "Đối soát dữ liệu giao diện với dữ liệu trong cơ sở dữ liệu",
+      "cv": "Chỉnh sửa kiểu chữ và kích thước nhãn trên màn hình.",
+      "expected": false
+    },
+    {
+      "id": "qa-data-reconciliation-06",
+      "group": "data-reconciliation",
+      "split": "development",
+      "criterion": "skills",
+      "jd": "Đối soát dữ liệu giao diện với dữ liệu trong cơ sở dữ liệu",
+      "cv": "Listed database server hostnames in an inventory.",
+      "expected": false
+    },
+    {
+      "id": "qa-ui-design-01",
+      "group": "ui-design",
+      "split": "development",
+      "criterion": "skills",
+      "jd": "Đối chiếu giao diện thực tế với bản thiết kế",
+      "cv": "Compared implemented screens against the approved design mockups.",
+      "expected": true
+    },
+    {
+      "id": "qa-ui-design-02",
+      "group": "ui-design",
+      "split": "development",
+      "criterion": "skills",
+      "jd": "Đối chiếu giao diện thực tế với bản thiết kế",
+      "cv": "Kiểm tra bố cục và màu sắc trên ứng dụng so với bản thiết kế.",
+      "expected": true
+    },
+    {
+      "id": "qa-ui-design-03",
+      "group": "ui-design",
+      "split": "development",
+      "criterion": "skills",
+      "jd": "Đối chiếu giao diện thực tế với bản thiết kế",
+      "cv": "Verified that the delivered interface matched the design specification.",
+      "expected": true
+    },
+    {
+      "id": "qa-ui-design-04",
+      "group": "ui-design",
+      "split": "development",
+      "criterion": "skills",
+      "jd": "Đối chiếu giao diện thực tế với bản thiết kế",
+      "cv": "Interviewed users to collect requests for new features.",
+      "expected": false
+    },
+    {
+      "id": "qa-ui-design-05",
+      "group": "ui-design",
+      "split": "development",
+      "criterion": "skills",
+      "jd": "Đối chiếu giao diện thực tế với bản thiết kế",
+      "cv": "Vẽ bản thiết kế cho một màn hình mới chưa triển khai.",
+      "expected": false
+    },
+    {
+      "id": "qa-ui-design-06",
+      "group": "ui-design",
+      "split": "development",
+      "criterion": "skills",
+      "jd": "Đối chiếu giao diện thực tế với bản thiết kế",
+      "cv": "Measured backend query execution times.",
+      "expected": false
+    },
+    {
+      "id": "qa-exploratory-01",
+      "group": "exploratory",
+      "split": "holdout",
+      "criterion": "skills",
+      "jd": "Khám phá phần mềm để tìm lỗi ngoài kịch bản có sẵn",
+      "cv": "Investigated application behavior through unscripted exploratory sessions.",
+      "expected": true
+    },
+    {
+      "id": "qa-exploratory-02",
+      "group": "exploratory",
+      "split": "holdout",
+      "criterion": "skills",
+      "jd": "Khám phá phần mềm để tìm lỗi ngoài kịch bản có sẵn",
+      "cv": "Chủ động thử các luồng chưa có trong test case để phát hiện lỗi.",
+      "expected": true
+    },
+    {
+      "id": "qa-exploratory-03",
+      "group": "exploratory",
+      "split": "holdout",
+      "criterion": "skills",
+      "jd": "Khám phá phần mềm để tìm lỗi ngoài kịch bản có sẵn",
+      "cv": "Explored the product beyond predefined scripts to uncover defects.",
+      "expected": true
+    },
+    {
+      "id": "qa-exploratory-04",
+      "group": "exploratory",
+      "split": "holdout",
+      "criterion": "skills",
+      "jd": "Khám phá phần mềm để tìm lỗi ngoài kịch bản có sẵn",
+      "cv": "Executed only the fixed test steps provided by the team.",
+      "expected": false
+    },
+    {
+      "id": "qa-exploratory-05",
+      "group": "exploratory",
+      "split": "holdout",
+      "criterion": "skills",
+      "jd": "Khám phá phần mềm để tìm lỗi ngoài kịch bản có sẵn",
+      "cv": "Định dạng lại tài liệu test case đã được phê duyệt.",
+      "expected": false
+    },
+    {
+      "id": "qa-exploratory-06",
+      "group": "exploratory",
+      "split": "holdout",
+      "criterion": "skills",
+      "jd": "Khám phá phần mềm để tìm lỗi ngoài kịch bản có sẵn",
+      "cv": "Assigned issue tickets to developers based on ownership.",
+      "expected": false
+    },
+    {
+      "id": "qa-uat-01",
+      "group": "uat",
+      "split": "development",
+      "criterion": "skills",
+      "jd": "Hỗ trợ người dùng nghiệp vụ kiểm thử nghiệm thu",
+      "cv": "Assisted business users during user acceptance testing sessions.",
+      "expected": true
+    },
+    {
+      "id": "qa-uat-02",
+      "group": "uat",
+      "split": "development",
+      "criterion": "skills",
+      "jd": "Hỗ trợ người dùng nghiệp vụ kiểm thử nghiệm thu",
+      "cv": "Hướng dẫn người dùng nghiệp vụ chạy test nghiệm thu sản phẩm.",
+      "expected": true
+    },
+    {
+      "id": "qa-uat-03",
+      "group": "uat",
+      "split": "development",
+      "criterion": "skills",
+      "jd": "Hỗ trợ người dùng nghiệp vụ kiểm thử nghiệm thu",
+      "cv": "Supported end users in validating the system for business acceptance.",
+      "expected": true
+    },
+    {
+      "id": "qa-uat-04",
+      "group": "uat",
+      "split": "development",
+      "criterion": "skills",
+      "jd": "Hỗ trợ người dùng nghiệp vụ kiểm thử nghiệm thu",
+      "cv": "Ran isolated unit tests before integration.",
+      "expected": false
+    },
+    {
+      "id": "qa-uat-05",
+      "group": "uat",
+      "split": "development",
+      "criterion": "skills",
+      "jd": "Hỗ trợ người dùng nghiệp vụ kiểm thử nghiệm thu",
+      "cv": "Lập danh sách tài khoản người dùng mới.",
+      "expected": false
+    },
+    {
+      "id": "qa-uat-06",
+      "group": "uat",
+      "split": "development",
+      "criterion": "skills",
+      "jd": "Hỗ trợ người dùng nghiệp vụ kiểm thử nghiệm thu",
+      "cv": "Wrote a product advertising campaign.",
+      "expected": false
+    },
+    {
+      "id": "qa-risk-01",
+      "group": "risk",
+      "split": "development",
+      "criterion": "skills",
+      "jd": "Ưu tiên kiểm thử các chức năng có rủi ro cao",
+      "cv": "Prioritized test coverage according to feature failure impact and likelihood.",
+      "expected": true
+    },
+    {
+      "id": "qa-risk-02",
+      "group": "risk",
+      "split": "development",
+      "criterion": "skills",
+      "jd": "Ưu tiên kiểm thử các chức năng có rủi ro cao",
+      "cv": "Chọn các luồng nhiều rủi ro để kiểm thử trước.",
+      "expected": true
+    },
+    {
+      "id": "qa-risk-03",
+      "group": "risk",
+      "split": "development",
+      "criterion": "skills",
+      "jd": "Ưu tiên kiểm thử các chức năng có rủi ro cao",
+      "cv": "Ordered testing work by the business risk of each feature.",
+      "expected": true
+    },
+    {
+      "id": "qa-risk-04",
+      "group": "risk",
+      "split": "development",
+      "criterion": "skills",
+      "jd": "Ưu tiên kiểm thử các chức năng có rủi ro cao",
+      "cv": "Sorted test cases alphabetically by their titles.",
+      "expected": false
+    },
+    {
+      "id": "qa-risk-05",
+      "group": "risk",
+      "split": "development",
+      "criterion": "skills",
+      "jd": "Ưu tiên kiểm thử các chức năng có rủi ro cao",
+      "cv": "Kiểm thử các màn hình theo thứ tự xuất hiện trên menu.",
+      "expected": false
+    },
+    {
+      "id": "qa-risk-06",
+      "group": "risk",
+      "split": "development",
+      "criterion": "skills",
+      "jd": "Ưu tiên kiểm thử các chức năng có rủi ro cao",
+      "cv": "Prepared a staff vacation schedule.",
+      "expected": false
+    },
+    {
+      "id": "qa-load-01",
+      "group": "load",
+      "split": "development",
+      "criterion": "skills",
+      "jd": "Đánh giá hiệu năng khi nhiều người dùng truy cập đồng thời",
+      "cv": "Measured application response and throughput under concurrent virtual users.",
+      "expected": true
+    },
+    {
+      "id": "qa-load-02",
+      "group": "load",
+      "split": "development",
+      "criterion": "skills",
+      "jd": "Đánh giá hiệu năng khi nhiều người dùng truy cập đồng thời",
+      "cv": "Mô phỏng nhiều người dùng cùng truy cập để đo thời gian phản hồi.",
+      "expected": true
+    },
+    {
+      "id": "qa-load-03",
+      "group": "load",
+      "split": "development",
+      "criterion": "skills",
+      "jd": "Đánh giá hiệu năng khi nhiều người dùng truy cập đồng thời",
+      "cv": "Evaluated system performance under simultaneous user traffic.",
+      "expected": true
+    },
+    {
+      "id": "qa-load-04",
+      "group": "load",
+      "split": "development",
+      "criterion": "skills",
+      "jd": "Đánh giá hiệu năng khi nhiều người dùng truy cập đồng thời",
+      "cv": "Measured a single request with one user only.",
+      "expected": false
+    },
+    {
+      "id": "qa-load-05",
+      "group": "load",
+      "split": "development",
+      "criterion": "skills",
+      "jd": "Đánh giá hiệu năng khi nhiều người dùng truy cập đồng thời",
+      "cv": "Kiểm tra màu sắc của màn hình đăng nhập.",
+      "expected": false
+    },
+    {
+      "id": "qa-load-06",
+      "group": "load",
+      "split": "development",
+      "criterion": "skills",
+      "jd": "Đánh giá hiệu năng khi nhiều người dùng truy cập đồng thời",
+      "cv": "Counted the total registered user accounts.",
+      "expected": false
+    },
+    {
+      "id": "qa-security-01",
+      "group": "security",
+      "split": "development",
+      "criterion": "skills",
+      "jd": "Kiểm tra quyền truy cập để ngăn người dùng xem dữ liệu trái phép",
+      "cv": "Tested authorization rules to prevent access to another user's private records.",
+      "expected": true
+    },
+    {
+      "id": "qa-security-02",
+      "group": "security",
+      "split": "development",
+      "criterion": "skills",
+      "jd": "Kiểm tra quyền truy cập để ngăn người dùng xem dữ liệu trái phép",
+      "cv": "Xác minh tài khoản không đủ quyền không đọc được dữ liệu bảo vệ.",
+      "expected": true
+    },
+    {
+      "id": "qa-security-03",
+      "group": "security",
+      "split": "development",
+      "criterion": "skills",
+      "jd": "Kiểm tra quyền truy cập để ngăn người dùng xem dữ liệu trái phép",
+      "cv": "Verified that access controls rejected unauthorized data requests.",
+      "expected": true
+    },
+    {
+      "id": "qa-security-04",
+      "group": "security",
+      "split": "development",
+      "criterion": "skills",
+      "jd": "Kiểm tra quyền truy cập để ngăn người dùng xem dữ liệu trái phép",
+      "cv": "Created a list of user roles for documentation.",
+      "expected": false
+    },
+    {
+      "id": "qa-security-05",
+      "group": "security",
+      "split": "development",
+      "criterion": "skills",
+      "jd": "Kiểm tra quyền truy cập để ngăn người dùng xem dữ liệu trái phép",
+      "cv": "Hướng dẫn người dùng đổi ảnh đại diện.",
+      "expected": false
+    },
+    {
+      "id": "qa-security-06",
+      "group": "security",
+      "split": "development",
+      "criterion": "skills",
+      "jd": "Kiểm tra quyền truy cập để ngăn người dùng xem dữ liệu trái phép",
+      "cv": "Measured the speed of successful authorized queries.",
+      "expected": false
+    },
+    {
+      "id": "qa-automation-01",
+      "group": "automation",
+      "split": "holdout",
+      "criterion": "skills",
+      "jd": "Bảo trì kịch bản kiểm thử tự động khi phần mềm thay đổi",
+      "cv": "Updated automated test scripts after application changes.",
+      "expected": true
+    },
+    {
+      "id": "qa-automation-02",
+      "group": "automation",
+      "split": "holdout",
+      "criterion": "skills",
+      "jd": "Bảo trì kịch bản kiểm thử tự động khi phần mềm thay đổi",
+      "cv": "Chỉnh sửa script automation để tiếp tục chạy đúng sau khi cập nhật ứng dụng.",
+      "expected": true
+    },
+    {
+      "id": "qa-automation-03",
+      "group": "automation",
+      "split": "holdout",
+      "criterion": "skills",
+      "jd": "Bảo trì kịch bản kiểm thử tự động khi phần mềm thay đổi",
+      "cv": "Maintained automated checks as product workflows evolved.",
+      "expected": true
+    },
+    {
+      "id": "qa-automation-04",
+      "group": "automation",
+      "split": "holdout",
+      "criterion": "skills",
+      "jd": "Bảo trì kịch bản kiểm thử tự động khi phần mềm thay đổi",
+      "cv": "Executed manual test cases after a software update.",
+      "expected": false
+    },
+    {
+      "id": "qa-automation-05",
+      "group": "automation",
+      "split": "holdout",
+      "criterion": "skills",
+      "jd": "Bảo trì kịch bản kiểm thử tự động khi phần mềm thay đổi",
+      "cv": "Cài đặt trình soạn thảo code trên máy mới.",
+      "expected": false
+    },
+    {
+      "id": "qa-automation-06",
+      "group": "automation",
+      "split": "holdout",
+      "criterion": "skills",
+      "jd": "Bảo trì kịch bản kiểm thử tự động khi phần mềm thay đổi",
+      "cv": "Purchased licenses for an automation tool.",
+      "expected": false
+    },
+    {
+      "id": "qa-test-data-01",
+      "group": "test-data",
+      "split": "development",
+      "criterion": "skills",
+      "jd": "Chuẩn bị dữ liệu kiểm thử cho trường hợp biên",
+      "cv": "Created test datasets covering boundary values and edge cases.",
+      "expected": true
+    },
+    {
+      "id": "qa-test-data-02",
+      "group": "test-data",
+      "split": "development",
+      "criterion": "skills",
+      "jd": "Chuẩn bị dữ liệu kiểm thử cho trường hợp biên",
+      "cv": "Sinh dữ liệu test gồm giá trị nhỏ nhất, lớn nhất và ngoại lệ biên.",
+      "expected": true
+    },
+    {
+      "id": "qa-test-data-03",
+      "group": "test-data",
+      "split": "development",
+      "criterion": "skills",
+      "jd": "Chuẩn bị dữ liệu kiểm thử cho trường hợp biên",
+      "cv": "Prepared input records for testing boundary conditions.",
+      "expected": true
+    },
+    {
+      "id": "qa-test-data-04",
+      "group": "test-data",
+      "split": "development",
+      "criterion": "skills",
+      "jd": "Chuẩn bị dữ liệu kiểm thử cho trường hợp biên",
+      "cv": "Copied only typical production records into a test folder.",
+      "expected": false
+    },
+    {
+      "id": "qa-test-data-05",
+      "group": "test-data",
+      "split": "development",
+      "criterion": "skills",
+      "jd": "Chuẩn bị dữ liệu kiểm thử cho trường hợp biên",
+      "cv": "Lưu báo cáo kết quả kiểm thử vào kho dữ liệu.",
+      "expected": false
+    },
+    {
+      "id": "qa-test-data-06",
+      "group": "test-data",
+      "split": "development",
+      "criterion": "skills",
+      "jd": "Chuẩn bị dữ liệu kiểm thử cho trường hợp biên",
+      "cv": "Designed a dashboard showing average sales.",
+      "expected": false
+    },
+    {
+      "id": "qa-reporting-01",
+      "group": "reporting",
+      "split": "development",
+      "criterion": "skills",
+      "jd": "Tổng hợp kết quả kiểm thử và báo cáo tình trạng chất lượng",
+      "cv": "Summarized test execution results and communicated product quality status.",
+      "expected": true
+    },
+    {
+      "id": "qa-reporting-02",
+      "group": "reporting",
+      "split": "development",
+      "criterion": "skills",
+      "jd": "Tổng hợp kết quả kiểm thử và báo cáo tình trạng chất lượng",
+      "cv": "Lập báo cáo số test đạt, lỗi tồn đọng và chất lượng bản phát hành.",
+      "expected": true
+    },
+    {
+      "id": "qa-reporting-03",
+      "group": "reporting",
+      "split": "development",
+      "criterion": "skills",
+      "jd": "Tổng hợp kết quả kiểm thử và báo cáo tình trạng chất lượng",
+      "cv": "Produced testing outcome reports describing the release quality situation.",
+      "expected": true
+    },
+    {
+      "id": "qa-reporting-04",
+      "group": "reporting",
+      "split": "development",
+      "criterion": "skills",
+      "jd": "Tổng hợp kết quả kiểm thử và báo cáo tình trạng chất lượng",
+      "cv": "Reported employee attendance and working hours.",
+      "expected": false
+    },
+    {
+      "id": "qa-reporting-05",
+      "group": "reporting",
+      "split": "development",
+      "criterion": "skills",
+      "jd": "Tổng hợp kết quả kiểm thử và báo cáo tình trạng chất lượng",
+      "cv": "Ghi nhận một lỗi riêng lẻ với các bước tái hiện.",
+      "expected": false
+    },
+    {
+      "id": "qa-reporting-06",
+      "group": "reporting",
+      "split": "development",
+      "criterion": "skills",
+      "jd": "Tổng hợp kết quả kiểm thử và báo cáo tình trạng chất lượng",
+      "cv": "Created the annual project budget estimate.",
+      "expected": false
+    },
+    {
+      "id": "qa-mobile-compatibility-01",
+      "group": "mobile-compatibility",
+      "split": "development",
+      "criterion": "skills",
+      "jd": "Kiểm tra ứng dụng trên nhiều thiết bị và phiên bản hệ điều hành di động",
+      "cv": "Verified the mobile app across different devices and operating system versions.",
+      "expected": true
+    },
+    {
+      "id": "qa-mobile-compatibility-02",
+      "group": "mobile-compatibility",
+      "split": "development",
+      "criterion": "skills",
+      "jd": "Kiểm tra ứng dụng trên nhiều thiết bị và phiên bản hệ điều hành di động",
+      "cv": "Chạy test ứng dụng trên nhiều dòng điện thoại và phiên bản hệ điều hành.",
+      "expected": true
+    },
+    {
+      "id": "qa-mobile-compatibility-03",
+      "group": "mobile-compatibility",
+      "split": "development",
+      "criterion": "skills",
+      "jd": "Kiểm tra ứng dụng trên nhiều thiết bị và phiên bản hệ điều hành di động",
+      "cv": "Checked mobile application compatibility on diverse devices and OS releases.",
+      "expected": true
+    },
+    {
+      "id": "qa-mobile-compatibility-04",
+      "group": "mobile-compatibility",
+      "split": "development",
+      "criterion": "skills",
+      "jd": "Kiểm tra ứng dụng trên nhiều thiết bị và phiên bản hệ điều hành di động",
+      "cv": "Tested the app on a single phone and one operating system version.",
+      "expected": false
+    },
+    {
+      "id": "qa-mobile-compatibility-05",
+      "group": "mobile-compatibility",
+      "split": "development",
+      "criterion": "skills",
+      "jd": "Kiểm tra ứng dụng trên nhiều thiết bị và phiên bản hệ điều hành di động",
+      "cv": "Thiết kế logo cho ứng dụng di động.",
+      "expected": false
+    },
+    {
+      "id": "qa-mobile-compatibility-06",
+      "group": "mobile-compatibility",
+      "split": "development",
+      "criterion": "skills",
+      "jd": "Kiểm tra ứng dụng trên nhiều thiết bị và phiên bản hệ điều hành di động",
+      "cv": "Maintained an inventory of office desktop computers.",
+      "expected": false
+    }
+  ]
+}

@@ -87,6 +87,39 @@ independently. JD chips use requirement IDs, with exact-label fallback only for
 older score records without IDs; unscored or ambiguous chips stay neutral.
 These display changes read saved scores without automatically rescoring applicants.
 
+Recruiter and candidate results use the same `partials/cv_jd_comparison.html`,
+`comparison.css` and `comparison.js` for CV/JD columns, tabs and evidence colors.
+Each CV category heading shows its saved criterion percentage on the right
+(falling back to legacy axis scores). Full, partial and zero scores use distinct
+text colors; groups without criteria show not applicable. Scored categories stay
+visible even when the CV has no corresponding information. These are
+rubric scores, not semantic cosine percentages; no scoring threshold is changed.
+Candidate tracking embeds `/applications/{id}/comparison` and automatically
+sizes it to its content. That document and `/applications/{id}/anonymized`
+require an unexpired token for that exact application and completed processing.
+They reuse the recruiter's JD version snapshot and anonymized-artifact path
+boundary. Candidate HTML omits contact, ranking, interview notes and technical
+JSON download controls. Results are served with `Cache-Control: no-store`.
+
+Hovering or keyboard-focusing a matched item highlights its linked CV proof and
+JD requirement together in both views. Links use saved matched requirement IDs
+and evidence paths, not text similarity or a new scoring call. A responsibility
+proof highlights that line instead of its whole work record; shared proofs may
+highlight several directly linked requirements without expanding transitively
+through other requirements. Pointer exit/blur clears the effect; Escape clears
+it immediately. Unmatched rows and ambiguous legacy records without proof
+paths do not acquire invented links. Matched role cards use their existing
+deterministic role relationship, separately from requirement scores.
+Linked items use a shared teal fill, thin border and restrained shadow instead
+of thick outer rings or underlines. Color transitions respect reduced-motion
+preferences; keyboard focus retains a separate visible outline.
+When a linked item is outside the viewport or under sticky navigation, a compact
+floating preview shows the currently linked CV/JD text. It never scrolls on hover;
+each offscreen item has an explicit Show location action. The candidate iframe
+uses the parent viewport and mounts the preview in the parent document, with
+frame offsets included for navigation. The preview remains reachable by pointer
+and keyboard, respects reduced motion, and is removed when the frame unloads.
+
 Date/time fields are entered in Vietnam local time (UTC+07:00). The creation form lets the recruiter choose `draft` or `open` directly (when normalized JD validation succeeds); jobs created in `draft` require explicit JD confirmation on the detail page before opening.
 
 The detail page provides a segmented 100% weight bar for the active scoring criteria. By default, the system divides the score equally among criteria present in the normalized JD. A recruiter may change these weights before new applications are received; submissions already linked to an earlier JD version retain their original score snapshot.

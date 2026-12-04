@@ -800,5 +800,18 @@
   "lp_footer_authors": "Authors: Le Thanh Dao (22722571), Ngo Van Ninh (22699421)",
   "lp_footer_contact_prefix": "Contact:",
   "lp_footer_copyright": "© 2026–2027 CV Anonymizer, Faculty of IT, Industrial University of Ho Chi Minh City.",
-  "lp_footer_note": "Sample profile data displayed on this page is synthetic."
+  "lp_footer_note": "Sample profile data displayed on this page is synthetic.",
+  "comparison_complete": "Fully met",
+  "comparison_partial": "Partially met",
+  "comparison_zero": "No criteria credit",
+  "comparison_no_criteria": "No scored criteria in this group",
+  "comparison_score_note": "Percentages show each group’s score under the JD criteria and weights. Green items below identify matched evidence.",
+  "comparison_axis_experience": "Experience",
+  "comparison_axis_skills": "Technical skills",
+  "comparison_axis_tools": "Tools and technologies",
+  "comparison_axis_education": "Education",
+  "comparison_axis_certifications": "Certifications",
+  "comparison_axis_languages": "Languages",
+  "comparison_no_cv_data": "No information in the CV",
+  "comparison_hover_hint": "Hover over or Tab to a matched item to highlight the linked information in both the CV and JD."
 }

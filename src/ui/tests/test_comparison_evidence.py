@@ -148,8 +148,8 @@ def test_candidate_html_colors_actual_paths_and_shows_the_fifth_proof_line(tmp_p
     assert page.status_code == 200
     assert 'data-evidence-path="certifications[0]" class="is-jd-matched"' in page.text
     assert 'data-evidence-path="work_experience[0].responsibilities[4]" class="is-jd-matched-text"' in page.text
-    assert 'class="cv-neutral"><small data-i18n="cand_field_target_role"' in page.text
-    assert 'class="is-jd-matched"><small data-i18n="cand_field_est_exp"' in page.text
+    assert 'class="cv-neutral" data-comparison-role="cv"><small data-i18n="cand_field_target_role"' in page.text
+    assert 'class="is-jd-matched" data-experience-summary data-evidence-path="candidate_profile.total_years_experience"><small data-i18n="cand_field_est_exp"' in page.text
     assert page.text.count('data-i18n="cand_jd_field_experience"') == 1
     assert 'data-req-id="experience-' in page.text
 
@@ -190,10 +190,10 @@ def test_language_partial_match_and_single_experience_block_in_real_candidate_pa
     assert 'data-req-id="english::language::communication"' in page.text
     assert 'data-req-id="english::language::reading"' in page.text
     assert 'data-not-evidenced-req-ids=\'["english::language::communication"]\'' in page.text
-    assert '<span class="is-jd-matched">Tiếng Anh · Đọc hiểu tài liệu kỹ thuật</span>' in page.text
+    assert '<span data-evidence-path="skills.languages[0]" class="is-jd-matched">Tiếng Anh · Đọc hiểu tài liệu kỹ thuật</span>' in page.text
     assert len(page.context["language_evidence"]) == 1
     assert page.text.count('data-i18n="cand_jd_field_experience"') == 1
-    assert 'class="is-jd-matched"><small data-i18n="cand_jd_field_title"' in page.text
+    assert 'class="is-jd-matched" data-comparison-role="jd"><small data-i18n="cand_jd_field_title"' in page.text
     (tmp_path / "candidate-preview.html").write_text(page.text, encoding="utf-8")
 
 
@@ -203,7 +203,7 @@ def test_jd_color_javascript_uses_ids_and_exact_legacy_values():
 const fs=require('fs'),vm=require('vm');
 const source=fs.readFileSync(process.argv[1],'utf8');
 const start=source.indexOf('function highlightMatchedJdChips()');
-const end=source.indexOf('    renderCandidateRadar();',start);
+const end=source.lastIndexOf('highlightMatchedJdChips();');
 const cases=[
  {text:'JavaScript',id:'js',matched:['Java'],unmatched:['JavaScript'],mi:[],ui:[],expected:'is-jd-unmatched'},
  {text:'Postman',id:'new-id',matched:['Postman'],unmatched:[],mi:['old-id'],ui:[],expected:null},
@@ -220,5 +220,5 @@ for(const c of cases){
  if(c.expected ? !classes.has(c.expected) : classes.size) throw Error(JSON.stringify({case:c,classes:[...classes]}));
 }
 """
-    template = Path(__file__).resolve().parents[1] / "templates/candidate.html"
+    template = Path(__file__).resolve().parents[1] / "static/comparison.js"
     subprocess.run([shutil.which("node"), "-e", script, str(template)], check=True, capture_output=True, text=True)

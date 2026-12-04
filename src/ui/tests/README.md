@@ -11,6 +11,8 @@ Thư mục này chứa regression test cho recruiter UI trong `src/ui`.
 - [test_ui.py](test_ui.py) — authentication, job creation, and upload validation tests / test đăng nhập, tạo job và kiểm tra file upload.
 - [test_jd_plain_text.py](test_jd_plain_text.py) — plain pasted JD creation, retry of stale extraction, persistence and HTML counts, using the real parser with synthetic Gemini transport responses.
 - [test_comparison_evidence.py](test_comparison_evidence.py) — evidence-path colors, late responsibility proofs, role/experience independence and actual JD-chip JavaScript (Node required for that check).
+- [test_shared_comparison.py](test_shared_comparison.py) — shared group percentages/evidence rendering, version snapshots, candidate token isolation/expiry and anonymized-artifact boundaries, using synthetic records.
+- [test_comparison_hover.py](test_comparison_hover.py) — recorded proof links, two-way hover/focus, clearing, nested proof paths and direct many-to-many links without transitive expansion; actual JavaScript runs with Node.
 
 ## 3. How do I use it? / Sử dụng như thế nào?
 
