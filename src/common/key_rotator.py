@@ -13,6 +13,8 @@ import urllib.error
 
 def _auto_load_env() -> None:
     """Tự động tìm và nạp file .env từ thư mục hiện tại lên các thư mục cha."""
+    if os.getenv("LLM_ENV_ONLY") == "1":
+        return
     try:
         from dotenv import load_dotenv
         cur = Path.cwd()

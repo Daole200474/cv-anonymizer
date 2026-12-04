@@ -21,7 +21,7 @@ dev = [
 ]
 
 [tool.setuptools]
-py-modules = ["cli", "jd", "prepare_model", "report", "rubric", "semantic"]
+py-modules = ["cli", "evaluation", "jd", "prepare_model", "report", "rubric", "semantic"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

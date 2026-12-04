@@ -15,4 +15,8 @@ Thư mục này chứa tài liệu chi tiết về thiết kế, kiến trúc v�
 
 - [Tiêu chí đánh giá khử nhận dạng CV](anonymize-evaluation.md): chia 346 CV thành development/test, bảng kiểm tra 31 cột và bốn chỉ số tổng hợp có AI local hỗ trợ.
 
+## Thực nghiệm
+
+- [Thực nghiệm so khớp CV và JD](scoring-evaluation.md): pilot QA/Tester, gán nhãn yêu cầu, Precision/Recall/F1/MAE và đối chiếu rules với hybrid.
+
 Mọi thay đổi liên quan đến API hoặc hợp đồng dữ liệu giữa các module cần tuân theo các tài liệu kiến trúc tại `../architecture/`.

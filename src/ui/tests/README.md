@@ -9,6 +9,8 @@ Thư mục này chứa regression test cho recruiter UI trong `src/ui`.
 ## 2. What does this directory contain? / Thư mục này chứa những gì?
 
 - [test_ui.py](test_ui.py) — authentication, job creation, and upload validation tests / test đăng nhập, tạo job và kiểm tra file upload.
+- [test_jd_plain_text.py](test_jd_plain_text.py) — plain pasted JD creation, retry of stale extraction, persistence and HTML counts, using the real parser with synthetic Gemini transport responses.
+- [test_comparison_evidence.py](test_comparison_evidence.py) — evidence-path colors, late responsibility proofs, role/experience independence and actual JD-chip JavaScript (Node required for that check).
 
 ## 3. How do I use it? / Sử dụng như thế nào?
 

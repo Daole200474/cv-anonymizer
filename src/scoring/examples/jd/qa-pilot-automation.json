@@ -1,0 +1,17 @@
+{
+  "jd_id": "synthetic-pilot-automation-qa",
+  "job_profile": {"title": "Automation QA", "role": "Automation Tester", "target_level": null},
+  "requirements": [
+    {"id": "automation", "criterion": "skills", "priority": "required", "name": "Test automation"},
+    {"id": "java", "criterion": "skills", "priority": "required", "name": "Java"},
+    {"id": "api", "criterion": "skills", "priority": "preferred", "name": "API testing"},
+    {"id": "selenium", "criterion": "tools", "priority": "required", "name": "Selenium"},
+    {"id": "git", "criterion": "tools", "priority": "preferred", "name": "Git"},
+    {"id": "years", "criterion": "experience", "priority": "required", "minimum_years": 2}
+  ],
+  "responsibilities": [],
+  "weights": {"experience": 0.3, "skills": 0.4, "tools": 0.3, "education": 0, "certifications": 0, "languages": 0},
+  "scoring_policy": {},
+  "uncertain_fields": [],
+  "source": {"type": "json", "parser": "manual", "confidence": 1.0}
+}

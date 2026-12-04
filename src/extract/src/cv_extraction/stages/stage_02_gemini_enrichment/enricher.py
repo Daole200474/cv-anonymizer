@@ -11,6 +11,7 @@ from typing import Any
 
 from cv_extraction.contract.schema import TOP_LEVEL, normalize_payload, preserve_placeholders, validate_payload
 from src.common.key_rotator import get_global_rotator
+from .ai_tools import recover_ai_tools
 
 
 SCHEMA_RULES = """
@@ -52,6 +53,20 @@ Extraction rules:
   Preserve an explicitly stated proficiency such as "Intermediate" or "Advanced"
   in proficiency. Set cefr only when the source explicitly gives a CEFR level; do
   not invent a CEFR conversion or a test score.
+  Also preserve explicitly stated functional abilities (communication/conversational,
+  listening, speaking, reading technical documentation, writing) in proficiency.
+  Reading-only English must not be rewritten as conversational English or vice versa.
+- Preserve explicit AI tool usage across skills, work experience, projects and training.
+  Put named products such as ChatGPT, Gemini, Claude, GitHub Copilot, Cursor,
+  Windsurf or other explicitly stated AI products in skills.tools with their actual
+  product names and source evidence, even if they occur only inside responsibilities.
+  For explicit generic AI-tool usage with no product name, retain AI Tools. For
+  explicit AI-assisted programming/code generation/debugging, also retain the
+  technical skill AI-assisted Coding and preserve the actual task in responsibilities.
+  Do not infer proficiency, model training, ML engineering or coding assistance
+  merely from theoretical AI/ML knowledge, an AI project title, VS Code, an API
+  integration or a general chatbot name. Negated use and future learning goals
+  are not demonstrated skills. Keep the original context and evidence IDs.
 - awards and publications are allowed only when explicit and non-identifying. Do not
   return summary, domain_knowledge, soft_skills, activities, contact or links.
 - Each work experience and project must preserve dates as YYYY or YYYY-MM. For
@@ -399,6 +414,7 @@ def enrich_payload(payload: dict[str, Any], source_text: str, *, deterministic_e
     merged["document_id"] = payload.get("document_id")
     merged["extracted_at"] = payload.get("extracted_at")
     normalized = normalize_payload(merged, document_id=str(payload.get("document_id")), anonymized_input=True)
+    normalized = recover_ai_tools(normalized, source_text, deterministic_evidence)
     normalized = _attach_coordinate_evidence(normalized, deterministic_evidence)
     normalized = preserve_placeholders(normalized, source_text)
     errors = validate_payload(normalized, source_text)

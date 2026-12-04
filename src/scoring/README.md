@@ -2,21 +2,105 @@
 
 This module receives validated JD JSON and extracted anonymized CV JSON files, then compares them using a deterministic rubric. JD TXT/Markdown normalization belongs to `src/extract/src/jd_extraction/`; scoring never lets an LLM decide the candidate score.
 
+Technical criteria search both CV technical-skills and tools collections, so a
+tool listed under skills remains usable evidence; JD axis weights remain separate.
+Explicitly negated evidence is removed before exact, alias, capability or semantic
+matching. A negated noun list stays negated until a contrast or explicit positive
+statement; `NoSQL`, `not only` and statements such as `no errors` are preserved.
+`SQL Querying` requires SQL/query-writing evidence: naming SQL Server or PostgreSQL
+alone satisfies database familiarity, not query-writing skill. Open capabilities
+accept supported equivalents (for example Insomnia for API Testing Tool); explicit
+closed product choices retain their original restrictions.
+
+JD extraction diagnostics never require human review before scoring. Persisted
+`source.scoring_readiness.status=review_required` flags are also non-blocking.
+Contract/schema validation still applies; hidden source text is never guessed.
+Named technical competencies from JD duties are extracted into the same six
+requirement axes and scored against CV skills, tools, work and project evidence.
+The duty strings themselves have no additional score, avoiding a second score
+for the same technology. Re-extract an old JD to populate its new duty criteria.
+
+Independent language abilities are scored as separate rows with stable child
+IDs: reading-only evidence earns the reading portion of an English
+communication-and-reading requirement. Numeric thresholds and priority still
+apply to each portion. Missing communication evidence means `not_evidenced`,
+not proof of inability. Generic software-testing experience accepts a dated
+Manual Tester role; a specific manual-testing requirement remains narrower.
+STLC and Agile/Scrum are distinct competencies, never interchangeable aliases.
+
+Project-specific education policy: when an IT-family major requirement
+explicitly permits related fields, Project Management / Quản lý dự án is an
+accepted related major. This is the configured project rule, not an assertion
+that Project Management and Information Technology are synonyms. The whitelist
+lives in `capability_groups["it-related education (project policy)"]` in the
+matching rubric. A strict IT-major requirement does not use this allowance,
+including through semantic similarity. The required degree tier still applies;
+a lower or unrecognized degree cannot borrow a higher unrelated degree.
+Evidence is marked `related_education_policy` and retains its original education
+path and major, so comparison highlighting does not relabel the CV degree.
+
+Full IELTS results with a valid positive overall band are accepted as evidence
+for unquantified English reading, writing, listening and speaking requirements
+(and communication through listening/speaking). This is an explicit scoring
+policy based on the [four assessed IELTS skills](https://ielts.org/take-a-test/your-results/ielts-scoring-in-detail),
+not a guarantee that every component attained the overall score. A value such as
+`IELTS band 6.5` in the certificate name can supply the missing numeric score
+without rewriting stored CV JSON. Explicit overall thresholds still apply.
+No CEFR conversion, component score or certificate expiry is invented.
+Life Skills, preparation/mock courses, missing/invalid bands and single-skill
+results do not establish a full four-skill result. Evidence keeps its original
+`certifications[index]` path so the certificate can be highlighted alongside
+English. A certificate blocked by extraction uncertainty remains excluded.
+
 ## Term matching (5-tier Hybrid)
 
 Requirement/candidate text is compared in five deterministic tiers:
 
-1. **Exact or canonical alias (`exact_or_alias`)**: Unicode word-boundary alias resolution from [`data/rubrics/matching-aliases.json`](../../data/rubrics/matching-aliases.json) covering English and Vietnamese IT synonyms (for example `"MSSQL"` to `"sql server"`, `"Kiểm thử hồi quy"` to `"regression testing"`, `"Cử nhân"` to `"bachelor"`).
+1. **Exact or canonical alias (`exact_or_alias`)**: Unicode word-boundary alias resolution from [`data/rubrics/matching-aliases.json`](../../data/rubrics/matching-aliases.json) covering English and Vietnamese IT synonyms (for example `"MSSQL"` to `"sql server"`, `"Kiểm thử hồi quy"` to `"regression testing"`, `"Cử nhân"` to `"bachelor"`). True synonym chains are flattened to their terminal canonical term at load time; cycles terminate deterministically and canonical phrases are protected from shorter substring aliases. NFKC normalization also supports decomposed Vietnamese diacritics. Prefer mapping each spelling directly to the canonical term when maintaining the table.
 2. **One-way capability group (`capability_group`)**: when a JD specifies a parent capability family (for example `"Relational Database"`, `"Frontend Framework"`, `"SQL"`, `"Issue Tracking / Defect Management Tool"`), concrete member technologies in the CV (`"PostgreSQL"`, `"React"`, `"Jira"`) satisfy it. Sibling products never cross-match (`"React"` does not match `"Vue"`).
 3. **Token-boundary phrase containment (`phrase_boundary`)**: candidate text contains the full requirement token sequence on word boundaries (preventing substring traps such as `"Java"` matching `"JavaScript"` or reverse containment).
 4. **Significant token-subset fallback (`token_subset`)**: a multi-word requirement matches when at least two significant tokens all appear in the candidate text without violating technology guards.
 5. **Guarded local multilingual Bi-Encoder (`semantic`)**: when `fastembed` is installed locally (`pip install -e "./src/scoring[semantic]"`), paraphrased and bilingual skill/responsibility descriptions are compared with frozen ONNX `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` embeddings. A **Hard-Entity Guard** (`distinct_entities`) and **Exclusive-Qualifier Guard** prevent specific named technologies or conflicting specialties (for example `"Manual testing"` vs `"Automated performance testing"`) from fuzzy-matching.
+
+`Kiểm thử` and digital/software quality-control labels use the broad QA
+capability. Manual testing satisfies that broad requirement; generic testing
+does not prove manual testing, and automation does not become its synonym.
+Role colors reuse this deterministic matcher before the UI role-family fallback,
+so new canonical aliases can apply to both scoring and role presentation.
+Related role families remain neutral rather than a proven exact match.
+
+The 2026-12-04 collected QA batch was imported additively: 406 aliases were
+added while all 627 pre-existing mappings were preserved. English, Vietnamese
+and unaccented variants resolve to the existing canonical names. Existing
+capability members and entity guards were retained. Conflicting taxonomy
+changes (such as separating API from REST API or load from performance testing)
+were deferred rather than silently changing existing scoring. Generic skills
+from the incoming `distinct_entities` list were not imported as hard entities.
+Product/activity phrases such as `Postman API testing` are kept as evidence of
+both terms rather than replaced with a bare product name. The batch changes
+vocabulary coverage; it does not calibrate the semantic threshold or establish
+an accuracy percentage on real CV/JD data.
+
+General `Software Quality Assessment` / `Đánh giá chất lượng phần mềm`
+requirements accept concrete testing evidence such as System Testing through
+a directional capability group. The general label alone does not establish
+System Testing specifically, even when the semantic model assigns a high
+similarity score. The same reverse-membership guard applies to other declared
+parent/member capabilities.
 
 If the optional `fastembed` package is absent (such as in minimal CI containers) or `SCORING_DISABLE_SEMANTIC=1` is set, the engine degrades cleanly to tiers 1 through 4. Benchmark evaluation across 80 synthetic bilingual and trap pairs can be reproduced offline via:
 
 ```powershell
 .\src\anonymize\.venv\Scripts\python.exe .\src\scoring\scripts\evaluate_matching.py
 ```
+
+`AI Tools` / `AI Tool Usage` accepts concrete AI assistants such as ChatGPT,
+Gemini, Claude and dedicated coding assistants. `AI Coding Tools` /
+`AI Programming Assistant` accepts dedicated coding assistants or explicit
+`AI-assisted Coding` evidence. A bare ChatGPT entry does not prove coding usage;
+ML theory or VS Code alone does not prove AI-tool usage. Specific product
+requirements remain specific: Gemini does not satisfy ChatGPT. These are
+directional capability groups, not aliases that equate every AI product.
 
 ## Semantic matching in the deployment image
 
@@ -47,6 +131,17 @@ Keep the model name aligned with the model baked into the image. Changing the
 model requires rebuilding the image; an uncached runtime override fails the
 AWS startup check. Changing embedding versions/pooling may change similarities,
 so compare versions on the same evaluation set before interpreting old scores.
+
+## Human-reviewed CV–JD evaluation
+
+See [the evaluation protocol](../../docs/modules/scoring-evaluation.md) for the
+30-pair QA/Tester pilot and manual-label table. `python -m src.scoring.evaluation`
+provides `prepare` (blank labels from a reviewed JD JSON) and `summarize`
+(Precision, Recall, F1, total/criterion MAE against confirmed labels). It consumes
+the existing `results.json` format without calling Gemini or the matching engine.
+Reference scores are independently derived from the human requirement labels
+using the same 70/30 priority rubric and active weights. Real labels and reports
+remain local under `data/private/results/evaluation/`.
 
 ## Run with canonical JD JSON
 
@@ -95,6 +190,10 @@ it does not require Rust as well.
 For numeric experience alternatives such as “2 years of Java or .NET”, each
 option is matched only against dated work records that mention that option. The
 candidate's total experience is never used as a substitute for domain evidence.
+Scoped work experience, including numeric alternatives, credits each calendar
+month once across the selected dated records. Concurrent jobs and repeated
+records cannot multiply the credited years. The existing inclusive-month date
+convention and overall-profile experience policy remain unchanged.
 
 ### Normalize JD only / Chỉ trích xuất JD sang JSON
 
@@ -116,6 +215,16 @@ The scoring criteria are `experience`, `skills`, `tools`, `education`, `certific
 Scores are derived review signals. They are not hiring decisions. Missing evidence is reported as “Không thấy trong CV”, and uncertain fields from the CV are carried into the result.
 
 For a JD language requirement expressed in CEFR, an explicit CV CEFR is used first. The named levels `Beginner`, `Elementary`, `Pre-intermediate`, `Intermediate`, `Upper intermediate`, `Advanced`, `Fluent`, and `Native` are mapped conservatively to A1, A2, A2, B1, B2, C1, C1, and C2 respectively. A language name without a stated level or score is not enough to satisfy a CEFR threshold.
+
+Without a numeric threshold, a generic language requirement checks the named
+language. Optional `language_skills` restricts it to communication, listening,
+speaking, reading or writing, using explicit CV language/proficiency evidence.
+Communication supplies listening and speaking; it does not supply reading or
+writing. Reading-only evidence cannot satisfy communication. All stated abilities
+must be evidenced for the same language. When both a numeric threshold and
+functional abilities are present, both must pass. Certificates/CEFR alone do not
+invent functional skills. Old CV JSON without stated abilities needs further
+evidence or re-extraction for skill-specific language criteria.
 
 ## Score result contract
 

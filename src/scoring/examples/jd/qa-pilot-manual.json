@@ -1,0 +1,17 @@
+{
+  "jd_id": "synthetic-pilot-manual-qa",
+  "job_profile": {"title": "Manual QA", "role": "Manual Tester", "target_level": null},
+  "requirements": [
+    {"id": "manual", "criterion": "skills", "priority": "required", "name": "Manual testing"},
+    {"id": "regression", "criterion": "skills", "priority": "required", "name": "Regression testing"},
+    {"id": "api", "criterion": "skills", "priority": "preferred", "name": "API testing"},
+    {"id": "jira", "criterion": "tools", "priority": "required", "name": "Jira"},
+    {"id": "postman", "criterion": "tools", "priority": "preferred", "name": "Postman"},
+    {"id": "years", "criterion": "experience", "priority": "required", "minimum_years": 1}
+  ],
+  "responsibilities": [],
+  "weights": {"experience": 0.3, "skills": 0.4, "tools": 0.3, "education": 0, "certifications": 0, "languages": 0},
+  "scoring_policy": {},
+  "uncertain_fields": [],
+  "source": {"type": "json", "parser": "manual", "confidence": 1.0}
+}

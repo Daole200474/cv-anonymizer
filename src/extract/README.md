@@ -108,6 +108,109 @@ contract before writing a file. Values that are inferred, ambiguous or estimated
 must be listed in `uncertain_fields`; they are never silently converted into facts.
 This makes changing `LLM_MODEL` safe without changing the downstream scoring code.
 
+### CV AI-tool evidence
+
+Stage 02 preserves named AI products from skills, work and project text in
+`skills.tools`, even when they occur only in task descriptions. A local,
+source-bounded fallback recovers common omitted names and explicit generic
+`AI Tools` usage. Explicit AI-assisted code generation/debugging also yields
+`AI-assisted Coding` in `technical_skills`. Coordinate evidence IDs are retained
+when available. Theory-only AI/ML statements, editors, negated use and future
+learning goals do not create AI-tool evidence through this fallback. No AI usage
+or proficiency is inferred when the CV supplies no supporting statement.
+
+The Gemini prompt handles open vocabulary; the fallback is not an exhaustive
+product catalog. Existing extracted CV JSON must be re-extracted to populate
+omitted tools. Scoring remains local and uses aliases and directional capability
+groups; no Gemini call is added to matching.
+
+### JD extraction quality and source verification / Chất lượng trích xuất JD
+
+JD text parsing supports `LLM_API_KEYS` through the shared key rotator. Gemini
+uses a structured response schema with a temporary `source_quote` on each
+requirement and review item. The normalizer checks these quotations against
+candidate qualification and duty sections and removes the temporary field before writing
+the canonical JD. Unverified items are excluded and recorded in `uncertain_fields`;
+passing JSON schema validation alone does not establish extraction accuracy.
+
+With recognized qualification sections, the default parser requests job metadata
+and duties once, then processes qualification units and technical duty units in
+separate batches of four. Explicitly named duty technologies, protocols,
+architectures and technical skills become scoreable requirements too. Generic
+collaboration duties do not create technical skills. The qualification and duty
+ledgers each accept at most 80 units. Each
+batch must account for every unit; an invalid schema gets one correction attempt
+before extraction fails. Transport retries may add requests (`LLM_RETRY_ATTEMPTS`,
+default four; the sample runner defaults to three). Gemini 3.x thinking is
+configurable with `LLM_JD_THINKING_LEVEL` (default `low`).
+Without recognized units, the legacy full extraction plus audit remains available.
+`LLM_JD_AUDIT=0` selects single-pass extraction. Only sanitized text is sent.
+The ledger records coverage, not correctness; `source.quality_audit` is not an
+accuracy score. Synthetic prompt examples and source-grounded rules improve
+inference; private JD files are never embedded in source or used to fine-tune weights.
+
+Open illustrative technology lists become parent capabilities; named products
+remain in `source.requirement_examples`. Explicit closed choices remain choices.
+SQL query writing is separate from database familiarity. Multi-role conditions,
+unresolved units and visibly incomplete sources are non-blocking diagnostics in
+`source.scoring_readiness.reasons`. The status stays `ready`; this does not claim
+accuracy or completeness. Scoring also accepts old persisted review flags.
+New text extraction emits an empty legacy `review_requirements` array; remaining
+non-scoreable context is retained in `source.additional_qualifications`, without
+a human-review panel or prerequisite.
+
+Markdown qualification subheadings and required/preferred sections are recognized.
+Colon-terminated requirement bullets keep their indented children in one source
+unit (for example a degree with acceptable majors or a database example list).
+They do not end the required section. Inline Markdown links retain their visible
+text before contact filtering removes destinations. Nested degree/major lists
+retain both constraints rather than allowing a major to bypass the degree level.
+Plain pasted introductions ending in a colon also preserve the current section.
+Short major/database labels can retain their parent context when copying removes
+indentation; an existing indented list keeps its original sibling boundaries.
+Named non-qualification sections and explicit Markdown headings still end the
+qualification section. Ambiguous formatting and redacted qualification content
+are recorded without blocking scoring; hidden technologies are never guessed.
+Natural-language requirements remain scoreable without numeric thresholds.
+`language_skills` preserves communication, listening, speaking, reading and writing;
+generic English has no skill restriction. A basic/fluent adjective never becomes
+an invented CEFR threshold. CV extraction preserves stated functional abilities
+in language `proficiency` so scoring can distinguish reading from communication.
+Rows for the same language, priority and numeric condition merge their functional
+abilities, preventing repeated reading/communication criteria. Different exam
+thresholds or required/preferred scopes remain separate. A bracketed `[Điểm cộng]`
+marker applies preferred priority to its qualification. An experience range with
+an eligible-Fresher alternative retains its numeric lower bound and upper-bound
+context. Fresher acceptance and its original condition are retained in source
+metadata; when no explicit target level exists, the accepted level is Fresher.
+The numeric experience score measures the stated threshold, not a hard rejection
+of applicants eligible through the Fresher alternative.
+Student status, administrative recommendation
+letters and conditional degree/certificate eligibility remain source context instead
+of becoming completed credentials. Internship availability is not past experience.
+An explicit OR can recover a missing choice count; an ambiguous group stays in
+source context. Duplicate copies of an identical choice group are collapsed. Engineering
+APIs and distributed architecture must not imply testing competencies.
+
+Simple explicit experience ranges normalize month/year units independently:
+`6 months to 2 years of experience in Backend` has a minimum of `0.5` years
+scoped to Backend. The source upper bound is retained in `source.experience_ranges`
+as context; the scoring contract applies the minimum. Reversed ranges are
+diagnostic. Named technical competencies in responsibilities also become
+requirements, with explicit qualification priorities and choices taking precedence.
+Duty-only competencies default to required unless explicitly optional/preferred.
+Deduplication avoids scoring the same named competency twice. Gemini handles open
+vocabulary; a literal fallback preserves common stack details when omitted.
+
+Evaluate source-derived semantic units, priority, numeric thresholds and choice
+constraints on a bounded development sample and a separate final sample. Keep all
+private sources, references, model responses and per-document notes local. When a
+holdout result informs another fix, reclassify it as validation and reserve new
+output-blind documents for the final measurement. Technical skills/tools are pooled
+by the current evaluator, so requirement F1 is not six-axis scoring accuracy.
+Complex illustrative lists, conditional eligibility and ambiguous source headings
+still require reviewer judgment; a model self-audit does not replace this evaluation.
+
 ### Normalize a private JD corpus / Chuẩn hóa bộ JD private
 
 The JD corpus remains local-only. The following command creates a stable
@@ -153,6 +256,45 @@ python .\src\extract\scripts\evaluate_jd_parser.py --live `
 
 The console prints only aggregate counts. Open the local JSON report to see
 which requirement class was missing, incorrectly retained, or misclassified.
+
+### Review an approved private JD sample / Đối chiếu mẫu JD private được cấp phép
+
+Select the sample and freeze a source-derived reference before inspecting model
+output. Keep development and holdout cases separate. The local manifest contains
+`documents[]` with `case_id` (`jd-NN`), `split` (`development` or `holdout`),
+`source_path` under `data/private/jd/raw/`, and the SHA-256 of UTF-8 source text
+after decoding with `utf-8-sig`. Do not commit the manifest, reference, sources,
+model responses, or individual review notes.
+
+`run_jd_sample.py` uses inherited environment variables only (`LLM_ENV_ONLY=1`),
+records the original model response separately from normalized JSON, and refuses
+to overwrite an earlier run. It calls the configured Gemini model without model
+fallback, with at most two workers. Use a fresh output directory for every run.
+
+```powershell
+python .\src\extract\scripts\run_jd_sample.py `
+  --manifest .\data\private\results\evaluation\jd-sample\sample-manifest.json `
+  --output .\data\private\jd\normalized\jd-sample\baseline-development `
+  --split development
+python .\src\extract\scripts\score_jd_sample.py `
+  --gold .\data\private\results\evaluation\jd-sample\gold-reference.json `
+  --run .\data\private\jd\normalized\jd-sample\baseline-development `
+  --output .\data\private\results\evaluation\jd-sample\baseline-metrics.json
+```
+
+The reference uses semantic units with bounded English/Vietnamese aliases,
+priority, scoreability, and exact numeric/choice-group constraints. Technical
+skills and tools are evaluated together; this does not validate cross-axis
+scoring behavior. Strict F1 uses one-to-one matching, penalizing duplicates and
+bundled output. Content coverage is reported separately. All requested cases
+remain in the end-to-end denominator, with successful extractions also reported
+separately so API failures cannot disappear from results. Manually review
+unmatched rows and conditional/multi-role requirements before calling a JD ready
+for CV scoring. API authentication failures do not measure model quality.
+
+Only tune on development cases. Run the holdout once after the final change;
+further tuning on those outputs requires a new untouched holdout. A single
+reviewer's small purposive sample is an estimate, not accuracy on the full corpus.
 
 To create and open an offline visual review for one document, where `<document-id>` matches both the anonymized PDF and extracted JSON:
 

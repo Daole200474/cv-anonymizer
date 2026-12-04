@@ -194,9 +194,9 @@
         </div>
         {% endif %}
 
-        {% if jd.validation_status == 'blocked' %}
-        <form method="post" action="/jobs/{{ job.id }}/retry-jd" style="margin-bottom:14px">
-          <button class="btn light" data-i18n="job_retry_jd">Thử chuẩn hóa lại JD</button>
+        {% if jd.source_type in ['text', 'json'] and jd.raw_text %}
+        <form id="retry-jd-form" method="post" action="/jobs/{{ job.id }}/retry-jd" style="margin-bottom:16px">
+          <button class="btn light" type="submit" data-i18n="job_retry_jd">Trích lại từ JD gốc</button>
         </form>
         {% endif %}
 

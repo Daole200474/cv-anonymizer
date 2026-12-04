@@ -22,6 +22,11 @@ FORBIDDEN_KEYS = {
     "address", "profile_url",
 }
 TOOL_ALIASES = {
+    "chat gpt": "ChatGPT", "chatgpt": "ChatGPT",
+    "githubcopilot": "GitHub Copilot", "github copilot": "GitHub Copilot",
+    "google gemini": "Gemini", "gemini": "Gemini",
+    "claude": "Claude", "claude code": "Claude Code",
+    "cursor ai": "Cursor", "cursor ide": "Cursor", "cursor": "Cursor",
     "jira software": "Jira", "jira": "Jira", "jira tool": "Jira",
     "postman api": "Postman", "postman": "Postman", "sql lite": "SQLite",
     "sqlite": "SQLite", "github": "GitHub", "gitlab": "GitLab",

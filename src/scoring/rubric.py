@@ -5,11 +5,15 @@ from __future__ import annotations
 import json
 import re
 import sys
+import unicodedata
 from datetime import date
 from pathlib import Path
 from typing import Any
 
 from .jd import validate_jd
+from .evidence_rules import positive_evidence_text, union_experience_years
+from .language_certificates import ielts_language_evidence
+from src.common.language_capabilities import language_mentions, language_skills, expanded_skills, SKILL_LABELS, expand_language_requirements
 from .semantic import (
     DEFAULT_SEMANTIC_THRESHOLD,
     NullSemanticMatcher,
@@ -50,11 +54,41 @@ _STOPWORDS = {
 _TOKEN_RE = re.compile(r"\.[a-z0-9]+|[^\W_]+(?:\.[^\W_]+)*(?:\+\+|#)?", re.UNICODE)
 
 
+def _resolve_alias_targets(aliases: dict[str, str]) -> dict[str, str]:
+    """Flatten whole-term synonym chains once, including deterministic cycles.
+
+    Capability parent/member relationships never enter this graph. Self-aliases
+    remain canonical; a cycle of declared synonyms uses its smallest term.
+    """
+    resolved: dict[str, str] = {}
+    for start in aliases:
+        if start in resolved:
+            continue
+        path: list[str] = []
+        positions: dict[str, int] = {}
+        current = start
+        while current in aliases and current not in resolved:
+            if current in positions:
+                terminal = min(path[positions[current]:])
+                break
+            positions[current] = len(path)
+            path.append(current)
+            if aliases[current] == current:
+                terminal = current
+                break
+            current = aliases[current]
+        else:
+            terminal = resolved.get(current, current)
+        for term in reversed(path):
+            resolved[term] = terminal
+    return resolved
+
+
 def _load_matching_tables() -> tuple[dict[str, str], dict[str, set[str]], set[str]]:
     """Load alias, capability-group and distinct-entity tables; degrade safely when absent."""
 
     def simple_norm(value: Any) -> str:
-        return " ".join(str(value or "").casefold().strip().split())
+        return _norm(value)
 
     try:
         data = json.loads(_MATCHING_ALIASES_PATH.read_text(encoding="utf-8"))
@@ -75,7 +109,7 @@ def _load_matching_tables() -> tuple[dict[str, str], dict[str, set[str]], set[st
         for entity in data.get("distinct_entities", [])
         if simple_norm(entity)
     }
-    return aliases, groups, distinct
+    return _resolve_alias_targets(aliases), groups, distinct
 
 
 _CEFR_RANK = {"a1": 1, "a2": 2, "b1": 3, "b2": 4, "c1": 5, "c2": 6}
@@ -121,9 +155,24 @@ _OR_SPLIT_RE = re.compile(r"\s+(?:or|hoặc)\s+", re.IGNORECASE | re.UNICODE)
 _DOMAIN_STOPWORDS = {"and", "or", "with", "using", "via", "by", "và", "hoặc"}
 # Tools and certifications are concrete named artifacts -> matched deterministically via tiers 1..4 only.
 _SEMANTIC_CRITERIA = {"skills", "education"}
-_DEGREE_LEVELS = {"associate", "bachelor", "master", "phd"}
+_DEGREE_RANK = {"associate": 1, "bachelor": 2, "master": 3, "phd": 4}
+_DEGREE_LEVELS = set(_DEGREE_RANK)
+_EDUCATION_MAJOR_EXTRACT_RE = re.compile(
+    r"(?:chuyên\s+ngành|ngành|\bin\b|\bof\b)\s+(?P<major>.+)$",
+    re.IGNORECASE | re.UNICODE,
+)
+_EDUCATION_MAJOR_SPLIT_RE = re.compile(
+    r"\s*(?:,|;|/|\bor\b|\bhoặc\b|\band\b(?=\s+(?:a\s+)?related\b))\s*",
+    re.IGNORECASE | re.UNICODE,
+)
+_EDUCATION_RELATED_BOILERPLATE_RE = re.compile(
+    r"^(?:(?:các\s+)?(?:chuyên\s+ngành|ngành|lĩnh\s+vực)\s+liên\s+quan|liên\s+quan|tương\s+đương|trở\s+lên|(?:a\s+)?related\s+(?:fields?|disciplines?|majors?)|equivalent|or\s+higher)$",
+    re.IGNORECASE | re.UNICODE,
+)
 # Disjoint compound names where the shorter token alone must not match the compound product.
 _COMPOUND_EXCLUSIONS = {
+    ("software testing life cycle", "agile"),
+    ("agile", "software testing life cycle"),
     ("react", "react native"),
     ("java", "javascript"),
     ("c", "c#"),
@@ -169,7 +218,7 @@ def _has_conflicting_qualifiers(expected_tokens: set[str], observed_tokens: set[
 
 
 def _norm(value: Any) -> str:
-    return " ".join(str(value or "").casefold().strip().split())
+    return " ".join(unicodedata.normalize("NFKC", str(value or "")).casefold().strip().split())
 
 
 def _boundary_pattern(keys: list[str]) -> re.Pattern[str] | None:
@@ -181,7 +230,7 @@ def _boundary_pattern(keys: list[str]) -> re.Pattern[str] | None:
 
 
 _ALIAS_TABLE, _CAPABILITY_GROUPS, _RAW_DISTINCT_ENTITIES = _load_matching_tables()
-_ALIAS_PATTERN = _boundary_pattern(list(_ALIAS_TABLE))
+_ALIAS_PATTERN = _boundary_pattern(list(set(_ALIAS_TABLE) | set(_ALIAS_TABLE.values())))
 
 
 def _canonical_phrase(value: Any) -> str:
@@ -189,7 +238,7 @@ def _canonical_phrase(value: Any) -> str:
     text = _norm(value)
     if not text or _ALIAS_PATTERN is None:
         return text
-    return _norm(_ALIAS_PATTERN.sub(lambda match: _ALIAS_TABLE[match.group(0)], text))
+    return _norm(_ALIAS_PATTERN.sub(lambda match: _ALIAS_TABLE.get(match.group(0), match.group(0)), text))
 
 
 _DISTINCT_ENTITIES: set[str] = {_canonical_phrase(item) for item in _RAW_DISTINCT_ENTITIES if _canonical_phrase(item)}
@@ -259,19 +308,28 @@ def _add(items: list[dict[str, Any]], value: Any, path: str, source: dict[str, A
         items.append(item)
 
 
-def _work_duration_years(job: dict[str, Any]) -> float | None:
-    """Return a dated work-record duration; never infer it from unrelated total experience."""
+def _work_month_range(job: dict[str, Any]) -> tuple[int, int] | None:
+    """Return inclusive dated month bounds, never inferred from total years."""
     start, end = _month(job.get("start_date")), _month(job.get("end_date"))
     if job.get("is_current") and start:
         end = date.today().replace(day=1)
     if not start or not end or end < start:
         return None
-    return round(((end.year - start.year) * 12 + end.month - start.month + 1) / 12, 2)
+    return start.year * 12 + start.month, end.year * 12 + end.month
+
+
+def _extract_degree_levels(value: Any) -> set[str]:
+    """Extract canonical degree tiers (associate/bachelor/master/phd) from a phrase."""
+    canon = _canonical_phrase(value)
+    if not canon:
+        return set()
+    return {token for token in _token_list(canon) if token in _DEGREE_RANK}
 
 
 def _candidate_evidence(cv: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
     """Collect field-level, non-PII evidence. Block extraction fields marked unsafe."""
-    groups = {key: [] for key in CRITERIA}
+    groups: dict[str, list[dict[str, Any]]] = {key: [] for key in CRITERIA}
+    groups["education_records"] = []
     skills = cv.get("skills") if isinstance(cv.get("skills"), dict) else {}
     for index, item in enumerate(_dicts(skills.get("technical_skills"))):
         path = f"skills.technical_skills[{index}]"
@@ -296,10 +354,11 @@ def _candidate_evidence(cv: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
             _add(groups["skills"], item.get("text"), child_path, item)
             _add(groups["tools"], item.get("text"), child_path, item)
             context.append(str(item.get("text") or ""))
-        duration = _work_duration_years(job)
-        if duration is not None:
+        bounds = _work_month_range(job)
+        if bounds is not None:
             groups["experience"].append({
-                "value": duration,
+                "value": round((bounds[1] - bounds[0] + 1) / 12, 2),
+                "start_month": bounds[0], "end_month": bounds[1],
                 "path": path,
                 "evidence_ids": list(job.get("evidence_ids") or []),
                 "context": " ".join(context),
@@ -320,19 +379,36 @@ def _candidate_evidence(cv: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
     for index, item in enumerate(_dicts(cv.get("education"))):
         path = f"education[{index}]"
         if _scoring_allowed(cv, path):
-            _add(groups["education"], item.get("degree"), f"{path}.degree", item)
-            _add(groups["education"], item.get("major"), f"{path}.major", item)
+            degree_rec = _record(item.get("degree"), f"{path}.degree", item)
+            major_rec = _record(item.get("major"), f"{path}.major", item)
+            if degree_rec:
+                groups["education"].append(degree_rec)
+            if major_rec:
+                groups["education"].append(major_rec)
+            combined_text = " ".join(part for part in (str(item.get("degree") or "").strip(), str(item.get("major") or "").strip()) if part)
+            combined_rec = _record(combined_text, path, item)
+            levels = _extract_degree_levels(item.get("degree")) | _extract_degree_levels(item.get("major"))
+            if degree_rec or major_rec:
+                groups["education_records"].append({
+                    "path": path,
+                    "degree": degree_rec,
+                    "major": major_rec,
+                    "combined": combined_rec,
+                    "levels": levels,
+                    "max_rank": max((_DEGREE_RANK[lvl] for lvl in levels), default=0),
+                })
     for index, item in enumerate(_dicts(cv.get("certifications"))):
         path = f"certifications[{index}]"
         if not _scoring_allowed(cv, path):
             continue
         _add(groups["certifications"], item.get("name"), f"{path}.name", item)
         test_name = _norm(item.get("name"))
-        if "ielts" in test_name or "toeic" in test_name:
+        ielts = ielts_language_evidence(item)
+        if ielts is not None or "toeic" in test_name:
             language = _record("english", path, item)
             if language:
-                language.update({
-                    "test_type": "ielts" if "ielts" in test_name else "toeic",
+                language.update(ielts if ielts is not None else {
+                    "test_type": "toeic",
                     "score": item.get("score"),
                     "cefr": None,
                 })
@@ -341,14 +417,32 @@ def _candidate_evidence(cv: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
         path = f"skills.languages[{index}]"
         language = _record(item.get("language"), path, item)
         if language and _scoring_allowed(cv, path):
+            mentions = language_mentions(str(item.get("language") or ""))
+            if len(mentions) == 1:
+                language["value"] = _norm(mentions[0][0])
             language.update({
                 "test_type": None,
                 "score": item.get("score"),
                 "cefr": _norm(item.get("cefr")) or None,
                 "proficiency": _norm(item.get("proficiency")) or None,
+                "language_skills": sorted(language_skills(str(item.get("language") or "") + " " + str(item.get("proficiency") or ""))),
             })
             groups["languages"].append(language)
     return groups
+
+
+def _sql_query_match(candidate: str) -> bool:
+    """Naming SQL Server is database evidence, not proof of SQL query writing."""
+    if re.search(r"\b(?:t[- ]sql|pl/sql|pl/pgsql)\b", candidate):
+        return True
+    if "sql injection" in candidate and not re.search(r"queries|querying|query writing", candidate):
+        return False
+    without_database_names = re.sub(r"\b(?:microsoft\s+)?sql\s+server\b", "", candidate)
+    if re.search(r"\bsql\b", without_database_names):
+        return True
+    query_action = re.search(r"queries|querying|query\s+writing|truy\s*vấn|câu\s*lệnh", candidate)
+    relational = re.search(r"postgresql|mysql|sql\s*server|sqlite|mariadb|oracle", candidate)
+    return bool(query_action and relational)
 
 
 def match_detail(
@@ -372,7 +466,7 @@ def match_detail(
        ``semantic_threshold``, guarded by ``distinct_entities`` so specific
        named technologies never cross-match unrelated sibling products.
     """
-    expected, observed = _norm(requirement), _norm(candidate)
+    expected, observed = _norm(requirement), _norm(positive_evidence_text(str(candidate or "")))
     if not expected or not observed:
         return False, None, None
 
@@ -386,6 +480,10 @@ def match_detail(
     if expected == observed or canonical_expected == canonical_observed:
         return True, "exact_or_alias", 1.0
 
+    if canonical_expected == "sql querying":
+        matched = _sql_query_match(observed)
+        return matched, "capability_group" if matched else None, 1.0 if matched else None
+
     # Tier 2: One-way capability group (JD parent group -> CV member)
     group_members = _CANONICAL_CAPABILITY_GROUPS.get(expected) or _CANONICAL_CAPABILITY_GROUPS.get(canonical_expected)
     if group_members:
@@ -396,6 +494,12 @@ def match_detail(
             member_tokens = _token_list(member)
             if member_tokens and _contains_token_sequence(member_tokens, obs_tokens):
                 return True, "capability_group", 1.0
+
+    # A broad capability label alone cannot prove one of its specific members,
+    # even if the semantic model assigns their related meanings a high score.
+    observed_group = _CANONICAL_CAPABILITY_GROUPS.get(canonical_observed)
+    if observed_group and canonical_expected in observed_group:
+        return False, None, None
 
     req_entities = _extract_entities(canonical_expected)
     obs_entities = _extract_entities(canonical_observed)
@@ -650,7 +754,7 @@ def _generic_result(
 def _strip_experience_boilerplate(value: str) -> str:
     cleaned = _EXP_BOILERPLATE_RE.sub(" ", _norm(value))
     cleaned = _EXP_BOILERPLATE_RE.sub(" ", _norm(cleaned))
-    return _norm(cleaned)
+    return _norm(re.sub(r"^(?:trong\s+)?(?:lĩnh\s+vực|vai\s+trò|vị\s+trí)\s+", "", cleaned))
 
 
 def _scoped_experience_matches(
@@ -764,7 +868,7 @@ def _experience_result(
     if not values:
         status, gap = "not_evidenced", f"Không thấy bằng chứng cho: {label}"
     else:
-        observed = round(sum(float(item["value"]) for item in values), 2) if scoped else max(float(item["value"]) for item in values)
+        observed = union_experience_years(values) if scoped else max(float(item["value"]) for item in values)
         status = "matched" if minimum is None or observed >= float(minimum) else "not_matched"
         gap = None if status == "matched" else f"Có {observed:g} năm bằng chứng phù hợp, thấp hơn yêu cầu {float(minimum):g} năm"
     clean_evidence = [
@@ -816,7 +920,7 @@ def _experience_choice_result(
                 if line
             ):
                 matching.append(item)
-        observed = round(sum(float(item["value"]) for item in matching), 2)
+        observed = union_experience_years(matching)
         if observed < minimum:
             continue
         matched_alternatives.append(alternative)
@@ -858,6 +962,7 @@ def _language_cefr(item: dict[str, Any]) -> str | None:
 def _language_result(requirement: dict[str, Any], items: list[dict[str, Any]]) -> dict[str, Any]:
     label = requirement.get("language") or _label(requirement)
     evidence = [item for item in items if _matches(label, item.get("value"), allow_semantic=False)]
+    language_evidence = list(evidence)
     min_score, score_type, min_cefr = requirement.get("minimum_score"), _norm(requirement.get("score_type")), _norm(requirement.get("minimum_cefr"))
     if not evidence:
         status, gap = "not_evidenced", f"Không thấy bằng chứng cho: {label}"
@@ -880,7 +985,304 @@ def _language_result(requirement: dict[str, Any], items: list[dict[str, Any]]) -
             gap = None if status == "matched" else f"CEFR thấp hơn yêu cầu {min_cefr.upper()}"
     else:
         status, gap = "matched", None
+    needed = set(requirement.get("language_skills") or [])
+    available = expanded_skills(set().union(*(set(item.get("language_skills") or []) for item in language_evidence)))
+    if status == "matched" and not needed <= available:
+        status, gap, evidence = "not_evidenced", "Chưa có bằng chứng ngoại ngữ về: " + ", ".join(
+            SKILL_LABELS[skill] for skill in sorted(needed - available)), []
+    elif status == "matched" and needed:
+        # Keep both numeric and functional evidence if they occupy different CV records.
+        paths = {item["path"] for item in evidence}
+        evidence += [item for item in language_evidence if item["path"] not in paths
+                     and needed & expanded_skills(set(item.get("language_skills") or []))]
+    if needed:
+        label = str(label) + " · " + ", ".join(SKILL_LABELS[skill] for skill in sorted(needed))
     return {"id": requirement["id"], "criterion": "languages", "priority": requirement["priority"], "requirement": label, "status": status, "evidence": evidence, "gap": gap}
+
+
+def _split_major_options(raw_text: str) -> list[str]:
+    options: list[str] = []
+    seen: set[str] = set()
+    for part in _EDUCATION_MAJOR_SPLIT_RE.split(raw_text.strip(" .;-:")):
+        cleaned = part.strip(" .;-:()")
+        if not cleaned or _EDUCATION_RELATED_BOILERPLATE_RE.fullmatch(cleaned):
+            continue
+        key = _norm(cleaned)
+        if key and key not in seen:
+            seen.add(key)
+            options.append(cleaned)
+    return options
+
+
+_IT_RELATED_EDUCATION_POLICY = "it-related education (project policy)"
+
+
+def _with_related_education_policy(options: list[str], requirement: dict[str, Any]) -> list[str]:
+    """Apply the project's allowed related majors only to an explicit open JD."""
+    text = " ".join(str(requirement.get(field) or "") for field in ("major", "name", "canonical_name"))
+    permits_related = re.search(
+        r"\b(?:or|and|hoặc|hay|và)\s+(?:(?:a|an|the|các|những)\s+)?"
+        r"(?:related(?:\s+(?:fields?|disciplines?|majors?))?|(?:chuyên\s+ngành|ngành|lĩnh\s+vực)\s+liên\s+quan)\b",
+        text, re.IGNORECASE,
+    )
+    it_fields = _CANONICAL_CAPABILITY_GROUPS.get("information technology", set())
+    if permits_related and any(_canonical_phrase(option) in it_fields for option in options):
+        return [*options, _IT_RELATED_EDUCATION_POLICY]
+    return options
+
+
+def _extract_major_options(requirement: dict[str, Any], req_levels: set[str]) -> list[str]:
+    explicit_major = str(requirement.get("major") or "").strip()
+    if explicit_major:
+        return _with_related_education_policy(_split_major_options(explicit_major), requirement)
+    for field in ("name", "canonical_name"):
+        raw = str(requirement.get(field) or "").strip()
+        if not raw:
+            continue
+        match = _EDUCATION_MAJOR_EXTRACT_RE.search(raw)
+        if match:
+            extracted = _split_major_options(match.group("major"))
+            if extracted:
+                return _with_related_education_policy(extracted, requirement)
+    if not req_levels:
+        label = _label(requirement)
+        return _with_related_education_policy(_split_major_options(label) or ([label] if label else []), requirement)
+    return []
+
+
+def _match_major_against_records(
+    major_options: list[str],
+    records: list[dict[str, Any]],
+    *,
+    semantic_matcher: SemanticMatcher | None = None,
+    semantic_threshold: float = DEFAULT_SEMANTIC_THRESHOLD,
+) -> list[tuple[dict[str, Any], dict[str, Any]]]:
+    """Return ``(education_record, matched_evidence_item)`` pairs satisfying any major option."""
+    matches: list[tuple[dict[str, Any], dict[str, Any]]] = []
+    seen_paths: set[str] = set()
+
+    # Pass 1: fast deterministic tiers 1..4
+    for rec in records:
+        candidates = [item for item in (rec.get("major"), rec.get("combined")) if item]
+        matched_ev = None
+        for option in major_options:
+            for cand in candidates:
+                ok, tier, sim = match_detail(option, cand.get("value"), allow_semantic=False)
+                if ok:
+                    matched_ev = _matched_evidence_item(cand, tier, sim)
+                    if option == _IT_RELATED_EDUCATION_POLICY:
+                        matched_ev["match_tier"] = "related_education_policy"
+                        matched_ev["policy"] = _IT_RELATED_EDUCATION_POLICY
+                    break
+            if matched_ev:
+                break
+        if matched_ev and rec["path"] not in seen_paths:
+            seen_paths.add(rec["path"])
+            matches.append((rec, matched_ev))
+
+    if matches:
+        return matches
+
+    # Pass 2: semantic tier 5 for majors only (never degree-only strings)
+    semantic_options = [opt for opt in major_options if _needs_semantic_query(opt)]
+    if not semantic_options:
+        return matches
+    for rec in records:
+        candidates = [item for item in (rec.get("major"), rec.get("combined")) if item and not str(item.get("path") or "").endswith(".degree")]
+        best: tuple[float, dict[str, Any]] | None = None
+        for option in semantic_options:
+            for cand in candidates:
+                if (_canonical_phrase(option) in _CANONICAL_CAPABILITY_GROUPS.get("information technology", set())
+                        and _canonical_phrase((rec.get("major") or {}).get("value")) in _CANONICAL_CAPABILITY_GROUPS.get(_IT_RELATED_EDUCATION_POLICY, set())):
+                    continue  # Related-field policy must not bypass a strict major via semantics.
+                ok, tier, sim = match_detail(
+                    option,
+                    cand.get("value"),
+                    allow_semantic=True,
+                    semantic_matcher=semantic_matcher,
+                    semantic_threshold=semantic_threshold,
+                )
+                if ok:
+                    score_val = float(sim or 0.0)
+                    if best is None or score_val > best[0]:
+                        best = (score_val, _matched_evidence_item(cand, tier, sim))
+        if best and rec["path"] not in seen_paths:
+            seen_paths.add(rec["path"])
+            matches.append((rec, best[1]))
+    return matches
+
+
+def _match_education_spec(
+    req_levels: set[str],
+    major_options: list[str],
+    label: str,
+    education_records: list[dict[str, Any]],
+    *,
+    semantic_matcher: SemanticMatcher | None = None,
+    semantic_threshold: float = DEFAULT_SEMANTIC_THRESHOLD,
+) -> tuple[bool, list[dict[str, Any]], str | None]:
+    """Match degree hierarchy (e.g. Đại học/Cao đẳng <= Cử nhân) and optional majors."""
+    evidence: list[dict[str, Any]] = []
+    seen_keys: set[tuple[str, str]] = set()
+
+    def push(item: dict[str, Any]) -> None:
+        key = (str(item.get("path") or ""), str(item.get("value") or ""))
+        if key not in seen_keys:
+            seen_keys.add(key)
+            evidence.append(item)
+
+    if req_levels:
+        min_req_rank = min(_DEGREE_RANK[lvl] for lvl in req_levels)
+        degree_qualifying = [rec for rec in education_records if rec["max_rank"] >= min_req_rank]
+        if not major_options:
+            for rec in degree_qualifying:
+                target = rec.get("degree") or rec.get("combined")
+                if not target:
+                    continue
+                tier = "exact_or_alias" if (rec["levels"] & req_levels) else "degree_hierarchy"
+                push(_matched_evidence_item(target, tier, 1.0))
+            if evidence:
+                return True, evidence, None
+            has_lower_degree = any(rec["max_rank"] > 0 for rec in education_records)
+            gap = (
+                f"Trình độ học vấn hiện có chưa đạt yêu cầu: {label}"
+                if has_lower_degree
+                else f"Không thấy bằng chứng cho: {label}"
+            )
+            return False, [], gap
+
+        # Both degree tier and major are required: first check single records satisfying both
+        major_hits = _match_major_against_records(
+            major_options,
+            degree_qualifying,
+            semantic_matcher=semantic_matcher,
+            semantic_threshold=semantic_threshold,
+        )
+        for rec, major_ev in major_hits:
+            deg_item = rec.get("degree")
+            if deg_item:
+                tier = "exact_or_alias" if (rec["levels"] & req_levels) else "degree_hierarchy"
+                push(_matched_evidence_item(deg_item, tier, 1.0))
+            push(major_ev)
+        if evidence:
+            return True, evidence, None
+
+        # Fallback when OCR/extraction split degree and major across two education rows
+        if degree_qualifying:
+            other_major_hits = _match_major_against_records(
+                major_options,
+                [rec for rec in education_records if rec["max_rank"] == 0 and not rec.get("degree")],
+                semantic_matcher=semantic_matcher,
+                semantic_threshold=semantic_threshold,
+            )
+            if other_major_hits:
+                deg_item = degree_qualifying[0].get("degree") or degree_qualifying[0].get("combined")
+                if deg_item:
+                    tier = "exact_or_alias" if (degree_qualifying[0]["levels"] & req_levels) else "degree_hierarchy"
+                    push(_matched_evidence_item(deg_item, tier, 1.0))
+                for _, major_ev in other_major_hits:
+                    push(major_ev)
+                return True, evidence, None
+            return False, [], f"Đạt bậc học nhưng chưa thấy chuyên ngành phù hợp cho: {label}"
+        has_lower_degree = any(rec["max_rank"] > 0 for rec in education_records)
+        gap = (
+            f"Trình độ học vấn hiện có chưa đạt yêu cầu: {label}"
+            if has_lower_degree
+            else f"Không thấy bằng chứng cho: {label}"
+        )
+        return False, [], gap
+
+    # Major-only education requirement (no degree tier stated)
+    major_hits = _match_major_against_records(
+        major_options or ([label] if label else []),
+        education_records,
+        semantic_matcher=semantic_matcher,
+        semantic_threshold=semantic_threshold,
+    )
+    for _, major_ev in major_hits:
+        push(major_ev)
+    if evidence:
+        return True, evidence, None
+    return False, [], f"Không thấy bằng chứng cho: {label}"
+
+
+def _education_result(
+    requirement: dict[str, Any],
+    items: list[dict[str, Any]],
+    education_records: list[dict[str, Any]],
+    *,
+    semantic_matcher: SemanticMatcher | None = None,
+    semantic_threshold: float = DEFAULT_SEMANTIC_THRESHOLD,
+) -> dict[str, Any]:
+    label = _label(requirement)
+    alternatives = requirement.get("alternatives") or []
+    minimum_matches = requirement.get("minimum_matches")
+    if alternatives:
+        matched_alternatives: list[str] = []
+        evidence: list[dict[str, Any]] = []
+        seen_paths: set[str] = set()
+        for alternative in alternatives:
+            alt_str = str(alternative)
+            alt_levels = _extract_degree_levels(alt_str)
+            alt_majors = _extract_major_options({"name": alt_str}, alt_levels)
+            ok, alt_evidence, _ = _match_education_spec(
+                alt_levels,
+                alt_majors,
+                alt_str,
+                education_records,
+                semantic_matcher=semantic_matcher,
+                semantic_threshold=semantic_threshold,
+            )
+            if not ok:
+                continue
+            matched_alternatives.append(alt_str)
+            for ev in alt_evidence:
+                path = str(ev.get("path") or "")
+                if path not in seen_paths:
+                    evidence.append(ev)
+                    seen_paths.add(path)
+        required = int(minimum_matches or len(alternatives))
+        status = "matched" if len(matched_alternatives) >= required else "not_matched"
+        gap = None if status == "matched" else (
+            f"Có {len(matched_alternatives)}/{required} lựa chọn phù hợp: "
+            f"{', '.join(matched_alternatives) if matched_alternatives else 'chưa có bằng chứng'}"
+        )
+        return {
+            "id": requirement["id"],
+            "criterion": "education",
+            "priority": requirement["priority"],
+            "requirement": label,
+            "status": status,
+            "evidence": evidence,
+            "gap": gap,
+            "matched_alternatives": matched_alternatives,
+            "minimum_matches": required,
+        }
+
+    degree_source = " ".join(
+        str(requirement.get(field) or "")
+        for field in ("degree", "name", "canonical_name")
+        if requirement.get(field)
+    )
+    req_levels = _extract_degree_levels(degree_source)
+    major_options = _extract_major_options(requirement, req_levels)
+    ok, evidence, gap = _match_education_spec(
+        req_levels,
+        major_options,
+        label,
+        education_records,
+        semantic_matcher=semantic_matcher,
+        semantic_threshold=semantic_threshold,
+    )
+    return {
+        "id": requirement["id"],
+        "criterion": "education",
+        "priority": requirement["priority"],
+        "requirement": label,
+        "status": "matched" if ok else "not_evidenced",
+        "evidence": evidence,
+        "gap": gap,
+    }
 
 
 def _evaluate(
@@ -900,9 +1302,18 @@ def _evaluate(
         )
     if criterion == "languages":
         return _language_result(requirement, candidates.get("languages", []))
+    if criterion == "education":
+        return _education_result(
+            requirement,
+            candidates.get("education", []),
+            candidates.get("education_records", []),
+            semantic_matcher=semantic_matcher,
+            semantic_threshold=semantic_threshold,
+        )
     return _generic_result(
         requirement,
-        candidates.get(criterion, []),
+        (candidates.get("skills", []) + candidates.get("tools", []))
+        if criterion in {"skills", "tools"} else candidates.get(criterion, []),
         semantic_matcher=semantic_matcher,
         semantic_threshold=semantic_threshold,
     )
@@ -1072,7 +1483,7 @@ def score_cv(
 
     candidates = _candidate_evidence(cv)
     valid_requirements = [
-        item for item in jd["requirements"]
+        item for item in expand_language_requirements(jd["requirements"])
         if item.get("criterion") in CRITERIA and item.get("criterion") != "projects"
     ]
 

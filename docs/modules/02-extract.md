@@ -136,13 +136,65 @@ Bảng dưới đây mô tả các field nội dung chính của contract:
   3. `tools` (Công cụ và công nghệ)
   4. `education` (Học vấn)
   5. `certifications` (Chứng chỉ)
-  6. `languages` (Ngoại ngữ — có ngưỡng CEFR hoặc chứng chỉ cụ thể)
+  6. `languages` (Ngoại ngữ — tên ngôn ngữ, kỹ năng sử dụng và ngưỡng nếu JD nêu rõ)
   Thuật toán chấm điểm chỉ đọc duy nhất mảng này.
-- **`review_requirements[]` (chỉ hiển thị tham khảo, không chấm điểm):** Chứa các yêu cầu định tính như làm việc nhóm, giao tiếp, giải quyết vấn đề, hoặc yêu cầu kinh nghiệm/ngoại ngữ không có ngưỡng định lượng (ví dụ *"có kinh nghiệm SQL"*, *"tiếng Anh tốt"*). Hệ thống tuyệt đối không tự suy diễn ra số năm hay mức điểm cho nhóm này.
-- **`responsibilities[]`:** Chứa mô tả nhiệm vụ công việc của vị trí, không phải tiêu chí đánh giá ứng viên.
+- **`review_requirements[]` (tương thích dữ liệu cũ):** Trích văn bản mới trả mảng rỗng, không có bước review chặn xử lý. Nội dung không chấm điểm được giữ trong `source.additional_qualifications`. Kỹ năng chuyên môn được nêu rõ vẫn là tiêu chí chuyên môn; yêu cầu ngoại ngữ không cần điểm số để được trích vào `languages`. Không tự suy diễn số năm, CEFR hoặc điểm chứng chỉ.
+- **Kỹ năng ngoại ngữ:** `language_skills` gồm giao tiếp, nghe, nói, đọc và viết. Đọc hiểu tiếng Anh không tự đáp ứng giao tiếp tiếng Anh; giao tiếp bao hàm nghe/nói, không tự bao hàm đọc/viết. JD chỉ nêu tiếng Anh thì kiểm tra tên ngôn ngữ; JD nêu thêm ngưỡng và kỹ năng thì phải đáp ứng cả hai.
+- **Công cụ AI trong CV:** Tên sản phẩm AI nêu rõ trong kỹ năng, công việc hoặc dự án được giữ ở `skills.tools`. Việc dùng AI để viết/debug code được giữ thêm dưới năng lực `AI-assisted Coding` khi có câu nguồn hỗ trợ. Biết lý thuyết AI/ML, dùng VS Code hoặc dự định học một công cụ không tự chứng minh đã dùng công cụ AI. Yêu cầu chung về AI tools có thể nhận các sản phẩm tương ứng qua nhóm năng lực; yêu cầu đích danh sản phẩm vẫn phải có bằng chứng đúng sản phẩm đó.
+- **`responsibilities[]`:** Giữ câu nhiệm vụ đầy đủ để hiển thị; công nghệ và năng lực kỹ thuật trong câu đồng thời được trích vào `requirements[]` để so khớp, không cộng thêm điểm cho cả câu nhiệm vụ.
 - **Nhóm lựa chọn thay thế:** Khi JD nêu rõ nhiều lựa chọn kèm số năm (ví dụ *"2 năm kinh nghiệm Java hoặc .NET"*), hệ thống giữ nguyên thành một nhóm lựa chọn; khi chấm điểm chỉ chấp nhận bằng chứng kinh nghiệm có mốc thời gian khớp đúng lựa chọn đó.
+- **Không nhân đôi tiêu chí:** Danh sách kỹ năng kiểm thử chức năng, tích hợp, hồi quy và API được tách thành từng kỹ năng; không giữ thêm tiêu chí tổng hợp trùng với các kỹ năng đó ở cùng mức ưu tiên. Nhóm lựa chọn thay thế vẫn giữ nguyên.
+- **Chuẩn hóa kỹ năng QA:** Nhận diện cả danh sách testing chỉ phân cách bằng khoảng trắng; `test planning and test case design` tách thành `Test Planning` và `Test Case Design`. Lập kế hoạch không tự suy ra thiết kế test case hoặc quản lý lỗi. Kinh nghiệm ngành tài chính/fintech không có ngưỡng số năm được giữ ở `domain_context` tham khảo, với câu và mức ưu tiên từ nguồn nếu xác định được.
+- **Năng lực kiểm thử hệ thống:** Tách dữ liệu thời gian thực, tích hợp nhiều dịch vụ, hệ thống phân tán và hệ thống có tải truy cập biến động thành các kỹ năng riêng khi được nêu rõ. Loại nhãn tổng hợp chồng lặp; không tự suy ra hệ thống phân tán từ nhiều dịch vụ, chỉ trích năng lực kỹ thuật từ nhiệm vụ và không biến lựa chọn thay thế thành các yêu cầu đồng thời.
+- **Phạm vi số năm:** Trong câu *"3–6 năm kiểm thử phần mềm, trong đó có kinh nghiệm web/mobile"*, ngưỡng tối thiểu 3 năm chỉ áp dụng cho kinh nghiệm kiểm thử phần mềm. Không tự gán 3 năm cho web/mobile. Bộ sửa tất định chỉ xử lý khi tên tiêu chí khớp trực tiếp mệnh đề nguồn; prompt cũng yêu cầu không suy diễn số năm cho mệnh đề phụ.
+- **Giữ nghĩa nguồn:** Khi chuyển ngoại ngữ định tính sang tham khảo, giữ câu nguồn và mức bắt buộc/ưu tiên; không đổi đọc hiểu tài liệu thành giao tiếp tiếng Anh. *"Jira hoặc công cụ tương đương"* giữ tên Jira để hiển thị và dùng nhãn năng lực công cụ quản lý lỗi để so khớp. Học vấn giữ cả lựa chọn lĩnh vực liên quan khi nguồn cho phép.
 
-## B.3. Đánh giá trên tập dữ liệu JD (Corpus Evaluation)
+## B.3. Kiểm chứng câu nguồn và lượt rà soát Gemini
+
+Parser dùng JSON schema cho phản hồi Gemini và yêu cầu `source_quote` tạm thời
+trên mỗi tiêu chí. Chỉ câu nguồn khớp với phần yêu cầu ứng viên mới được dùng để
+chuẩn hóa tiêu chí; phần nhiệm vụ không tự trở thành yêu cầu chấm điểm. Trường
+tạm này được loại bỏ trước khi ghi JD canonical. Tiêu chí không xác minh được
+được ghi nhận trong `uncertain_fields` thay vì âm thầm đưa vào scoring.
+
+Khi nhận diện được phần yêu cầu, parser gọi Gemini một lần cho vai trò/nhiệm vụ,
+sau đó trích từng nhóm bốn đơn vị yêu cầu, tối đa 80 đơn vị. Vượt giới hạn sẽ
+dừng trước khi gọi API. Mỗi nhóm phải khai báo đủ đơn vị; phản hồi sai schema
+được yêu cầu sửa một lần, sau đó dừng nếu vẫn sai. Khi không nhận diện được
+đơn vị yêu cầu, parser giữ luồng trích toàn văn và audit. `LLM_JD_AUDIT=0`
+chọn luồng một lượt. Retry kết nối có thể tăng số request.
+Chỉ văn bản đã lọc được gửi đi. Ví dụ tổng hợp trong prompt và quy tắc có bằng
+chứng nguồn là cải tiến inference, không huấn luyện lại trọng số mô hình.
+`source.quality_audit` và ledger không phải tỷ lệ chính xác.
+
+Danh sách công cụ mang tính ví dụ được giữ trong metadata, không biến mọi ví dụ
+thành tiêu chí bắt buộc. Khả năng viết SQL tách khỏi việc biết một RDBMS.
+`source.scoring_readiness.reasons` chỉ ghi nhận chẩn đoán khi nguồn bị cắt, còn
+đơn vị chưa giải quyết hoặc có nhánh điều kiện/nhiều vai trò không biểu diễn
+được. Không có yêu cầu review trước khi chấm; cả cờ `review_required` trong dữ
+liệu cũ cũng không chặn. Trạng thái `ready` không chứng minh độ chính xác ngữ nghĩa.
+
+Bullet yêu cầu kết thúc bằng dấu hai chấm không làm đóng phần bắt buộc. Các
+bullet con thụt vào được giữ cùng câu cha để bảo toàn ngữ cảnh bằng cấp/ngành
+học và danh sách ví dụ công nghệ. Link Markdown được bỏ URL nhưng giữ chữ hiển
+thị trước khi lọc liên hệ. Nếu yêu cầu bắt buộc chứa `[protected info]`, parser
+ghi nhận nguồn bị che trong metadata, không đoán tên công nghệ và không chặn scoring.
+
+Nhóm lựa chọn trùng nhau không được tăng trọng số nhiều lần. Điều kiện bằng cấp
+kết hợp chứng chỉ theo nhánh lựa chọn, trạng thái sinh viên và giấy giới thiệu
+được giữ trong `source.additional_qualifications` khi contract không thể biểu diễn đúng điều kiện, không yêu cầu review. Thời
+gian cam kết thực tập không được chuyển thành số năm kinh nghiệm. Quy tắc dự
+phòng về kiểm thử phải có ngữ cảnh kiểm thử, không áp cho mọi JD kỹ thuật.
+
+Kỹ năng, công nghệ, giao thức và kiến trúc nêu rõ trong phần nhiệm vụ cũng được
+trích thành tiêu chí `skills`/`tools`; câu nhiệm vụ đầy đủ vẫn được giữ để hiển thị.
+Tiêu chí trùng được gộp; mức ưu tiên và nhóm lựa chọn trong phần yêu cầu được giữ.
+Điều kiện 1–3 năm vẫn ghi nhận ngưỡng tối thiểu 1 năm và cận trên 3 năm; nếu JD
+chấp nhận Fresher, lưu điều kiện đó và hiển thị cấp bậc Fresher khi chưa có cấp
+bậc rõ ràng khác. Các chẩn đoán trích xuất, kể cả cờ review trong JD đã lưu,
+không ngăn bước scoring; kiểm tra schema hợp lệ vẫn áp dụng.
+
+## B.4. Đánh giá trên tập dữ liệu JD (Corpus Evaluation)
 
 Script `src/extract/scripts/normalize_jd_corpus.py` chia tập dữ liệu JD theo tỷ lệ cố định 75/25 (development/holdout) dựa trên mã băm [SHA-256](../architecture/04-data-dictionary.md) đã sắp xếp. Tệp thống kê và kết quả chuẩn hóa được ghi vào `data/private/jd/` và không được commit lên Git.
 
