@@ -14,7 +14,11 @@ Legacy JSON is not migrated automatically. See
 [ADR-007](../../docs/architecture/adr/ADR-007-jd-v2-source-contract.md).
 
 Explicit experience durations have a local fallback if the model omits them:
-single minimums such as “Có từ 3 năm kinh nghiệm” and month/year ranges. An
+single minimums such as “Có từ 3 năm kinh nghiệm” or “Có ít nhất 3 năm làm việc
+thực tế với Backend”, and month/year ranges. Work-duration wording retains
+the stated role, minimum and required/preferred priority even if the model
+omits experience. Commitments and waived/maximum single durations do not
+become minimum experience requirements. An
 unquantified “trong đó” subclause does not inherit the preceding total duration.
 
 ## 2. What does this directory contain? / Thư mục này chứa những gì?
