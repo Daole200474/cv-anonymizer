@@ -1,3 +1,4 @@
+{% from "macros/candidate_review.html" import review_control %}
 <!doctype html>
 <html lang="vi">
 <head>
@@ -5,8 +6,8 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title data-i18n="title_candidate_detail">Đánh giá ứng viên · CV Anonymizer</title>
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v=1">
-  <link rel="stylesheet" href="/static/styles.css?v=shared-comparison-20261205-pipeline-stepper-unified-20261126">
-  <link rel="stylesheet" href="/static/comparison.css?v=20261205-preview">
+  <link rel="stylesheet" href="/static/styles.css?v=styled-select-20261206">
+  <link rel="stylesheet" href="/static/comparison.css?v=experience-scope-20261206">
   <style>
     .candidate-page-head {
       display: grid;
@@ -108,10 +109,7 @@
       <form method="post" action="/candidates/{{ candidate.id }}/delete" id="delete-candidate-form" onsubmit="return handleCandidateDelete(event);">
         <button class="btn light" type="submit" style="color:#b91c1c" data-i18n="cand_btn_delete">Xóa dữ liệu hồ sơ</button>
       </form>
-      <form method="post" action="/candidates/{{ candidate.id }}/mark">
-        <input type="hidden" name="return_to" value="candidate">
-        <button type="submit" name="marked" value="{{ '0' if candidate.shortlisted else '1' }}" class="candidate-mark-button{% if candidate.shortlisted %} is-marked{% endif %}" aria-pressed="{{ 'true' if candidate.shortlisted else 'false' }}" data-i18n="{{ 'job_unmark_candidate' if candidate.shortlisted else 'job_mark_candidate' }}">{% if candidate.shortlisted %}Bỏ đánh dấu{% else %}Đánh dấu{% endif %}</button>
-      </form>
+      {{ review_control(candidate, 'candidate') }}
       </div>
     </div>
 
@@ -261,8 +259,8 @@
           {% endif %}
           {% set axis_labels = {
             'skills': 'Kỹ năng chuyên môn',
-            'tools': 'Công cụ và công nghệ',
-            'experience': 'Kinh nghiệm làm việc',
+            'tools': 'Công nghệ và công cụ',
+            'experience': 'Kinh nghiệm (số năm)',
             'education': 'Học vấn',
             'certifications': 'Chứng chỉ',
             'languages': 'Ngoại ngữ'
@@ -345,16 +343,6 @@
     </div>
 
     {% include "partials/cv_jd_comparison.html" %}
-      {% if score.comment and score.comment.interview_questions %}
-      <section class="interview-summary" aria-labelledby="interview-summary-title" style="margin-top:18px">
-        <h3 id="interview-summary-title" style="font-size:14px;margin-bottom:8px" data-i18n="cand_interview_questions_title">Gợi ý câu hỏi phỏng vấn bổ trợ</h3>
-        <ol style="margin:0;padding-left:20px;font-size:13px;line-height:1.6">
-          {% for question in score.comment.interview_questions %}
-          <li class="interview-question-item" data-raw-question="{{ question }}">{{ question }}</li>
-          {% endfor %}
-        </ol>
-      </section>
-      {% endif %}
 
     <!-- HÀNG 2: MỞ THÔNG TIN LIÊN HỆ SAU KHI ĐÃ ĐỐI CHIẾU CV VỚI JD -->
     <div class="review-grid split-panels-single" style="margin-bottom:24px">
@@ -427,6 +415,7 @@
     </div>
   </aside>
 
+  <script src="/static/styled-select.js?v=20261206" defer></script>
   <script src="/static/i18n.js?v=20261118-candidate-toggle"></script>
 
   <script src="/static/comparison.js?v=20261205-preview"></script>
@@ -731,8 +720,8 @@
 
       const allAxes = [
         { key: 'skills', label: getAxisLabel('skills', 'Kỹ năng chuyên môn', 'Technical Skills'), color: '#4f46e5', badgePos: 'top' },
-        { key: 'tools', label: getAxisLabel('tools', 'Công cụ và công nghệ', 'Tools & Tech'), color: '#0e7490', badgePos: 'top-right' },
-        { key: 'experience', label: getAxisLabel('experience', 'Kinh nghiệm làm việc', 'Experience'), color: '#16a34a', badgePos: 'bottom-right' },
+        { key: 'tools', label: getAxisLabel('tools', 'Công nghệ và công cụ', 'Tools & Tech'), color: '#0e7490', badgePos: 'top-right' },
+        { key: 'experience', label: getAxisLabel('experience', 'Kinh nghiệm (số năm)', 'Experience duration'), color: '#16a34a', badgePos: 'bottom-right' },
         { key: 'education', label: getAxisLabel('education', 'Học vấn', 'Education'), color: '#8b5cf6', badgePos: 'bottom' },
         { key: 'certifications', label: getAxisLabel('certifications', 'Chứng chỉ', 'Certifications'), color: '#db2777', badgePos: 'bottom-left' },
         { key: 'languages', label: getAxisLabel('languages', 'Ngoại ngữ', 'Languages'), color: '#64748b', badgePos: 'top-left' }

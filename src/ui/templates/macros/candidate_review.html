@@ -1,0 +1,11 @@
+{% from "macros/styled_select.html" import styled_select %}
+{% macro review_control(candidate, return_to='job') %}
+<form method="post" action="/candidates/{{ candidate.id }}/review-state" class="candidate-review-form" data-auto-save-review>
+  <input type="hidden" name="return_to" value="{{ return_to }}">
+  <input type="hidden" name="return_filter" value="unreviewed">
+  {{ styled_select('review-state-' ~ candidate.id, 'review_state', 'Trạng thái duyệt', 'review_state_label', [
+    ('unreviewed','Chưa duyệt','review_state_unreviewed'), ('contact','Liên hệ','review_state_contact'),
+    ('accepted','Đạt','review_state_accepted'), ('not_suitable','Chưa phù hợp','review_state_not_suitable')], candidate.review_state or 'unreviewed', review=True) }}
+  <noscript><button type="submit" class="btn light" data-i18n="review_state_save">Lưu trạng thái</button></noscript>
+</form>
+{% endmacro %}

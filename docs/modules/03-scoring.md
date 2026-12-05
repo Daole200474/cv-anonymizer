@@ -21,7 +21,7 @@
 
 ## 2. Luồng xử lý chính của thuật toán chấm điểm
 
-1. **Xác thực đầu vào:** Kiểm tra nghiêm ngặt CV JSON theo `cv.schema.json` và JD JSON theo `jd.schema.json`. Module không tự đọc văn bản JD thô và không giao quyền chấm điểm cho [LLM](../architecture/04-data-dictionary.md).
+1. **Xác thực đầu vào:** Kiểm tra nghiêm ngặt CV JSON theo `cv.schema.json` và JD JSON theo `jd.schema.json`. Module không tự đọc văn bản JD thô và không giao quyền chấm điểm cho [LLM](../architecture/04-data-dictionary.md). JD v2 chỉ chấm `requirements[]`; nhiệm vụ, môi trường và mục tham khảo không có điểm. Blocking hoặc không còn requirement chặn scoring; warning gắn item loại item đó. Xem [ADR-007](../architecture/adr/ADR-007-jd-v2-source-contract.md).
 2. **Lọc bằng chứng hợp lệ từ CV:** Trích xuất các mục từ `skills`, `work_experience`, `education`, `certifications`, `candidate_profile`. Mọi trường trong `uncertain_fields` có cờ `scoring_allowed: false` bị loại bỏ thay vì mặc nhiên coi là đạt.
 3. **Loại bỏ dữ liệu không được phép chấm:** `projects[]` trong CV chỉ hiển thị ngữ cảnh tham khảo; tên trường học, tên công ty và thông tin định danh ([PII](../architecture/04-data-dictionary.md)) không bao giờ tham gia phép tính.
 4. **So khớp từng yêu cầu trong `requirements[]`:** Đối chiếu theo đúng **6 nhóm tiêu chí** chuẩn:
@@ -46,6 +46,7 @@ Hệ thống chuẩn hóa chữ thường, tách từ Unicode theo ranh giới t
 5. **Khớp ngữ nghĩa Bi-Encoder cục bộ có kiểm soát (`semantic`):** Chỉ áp dụng cho `skills` và `education.major` (khi qua chốt chặn `distinct_entities` và không xung đột tính chất như `manual` với `automation`, `UI/Web` với `API/Mobile`). Hệ thống tách mệnh đề câu mô tả trách nhiệm và đo độ tương đồng Cosine bằng mô hình ONNX đa ngôn ngữ `paraphrase-multilingual-MiniLM-L12-v2` chạy offline cục bộ (mặc định ngưỡng $\theta = 0.50$ để test thủ công sau [pilot local](gemini-threshold-pilot.md), chưa được xác nhận là ngưỡng tối ưu trên tập kiểm thử độc lập). Các trường `tools`, `certifications` và bậc học `education.degree` chỉ đối sánh qua 4 tầng xác định đầu tiên để tránh nhận nhầm tên phần mềm hoặc bậc đào tạo (`Cao đẳng` với `Đại học`). Mọi kết quả khớp đều ghi rõ `match_tier` và `similarity` trong bằng chứng.
 
 ### 3.2. So khớp Kinh nghiệm làm việc (`experience`)
+- **Điểm theo tỷ lệ:** Mặc định dùng `min(số năm có bằng chứng phù hợp / số năm yêu cầu, 1) × 100%`. Ví dụ 7/8 năm được 87,5%; trạng thái vẫn chưa đạt ngưỡng 8 năm. Không có bằng chứng phù hợp được 0%. Cấu hình `experience_mode: binary` giữ cách chấm đạt/không đạt. Kết quả đã lưu cần chấm lại để dùng công thức mới.
 - **Phạm vi tổng thể (`experience_scope: "overall"`):** So sánh ngưỡng `minimum_years` với tổng số năm kinh nghiệm được tính từ các mốc thời gian trong `work_experience`.
 - **Phạm vi chuyên sâu (`experience_scope: "evidence_scoped"`):** Chỉ áp dụng khi JD yêu cầu rõ số năm cho một mảng chuyên biệt; hệ thống yêu cầu bằng chứng công việc có mốc thời gian khớp đúng mảng đó, không lấy tổng số năm kinh nghiệm chung để bù.
 - **Quy đổi thời gian:** `minimum_years` dùng số năm thập phân (`năm + tháng / 12`, ví dụ 2 năm 5 tháng là khoảng `2.416667` năm; `2.5` tương đương 2 năm 6 tháng).

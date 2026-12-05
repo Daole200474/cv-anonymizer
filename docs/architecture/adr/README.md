@@ -10,3 +10,4 @@ Chỉ các ADR có trạng thái `accepted` mới có hiệu lực. ADR ở tr�
 | ADR-004 | Đọc layout rồi kiểm tra deterministic. | accepted |
 | ADR-005 | Dùng semantic tag khi che thông tin. | accepted |
 | ADR-006 | Chính sách che được khai báo rõ theo workflow. | accepted |
+| [ADR-007](ADR-007-jd-v2-source-contract.md) | JD v2 chỉ chấm yêu cầu ứng viên có nguồn; giữ snapshot phiên bản cũ. | accepted |

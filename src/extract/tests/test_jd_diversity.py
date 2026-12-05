@@ -60,7 +60,7 @@ def test_qualitative_english_cannot_acquire_a_guessed_cefr_level(level):
     language = next(item for item in result["requirements"] if item["criterion"] == "languages")
     assert language["minimum_cefr"] is None
     assert language["minimum_score"] is None
-    assert not any("Basic English" in item["text"] for item in result["source"].get("additional_qualifications", []))
+    assert not any("Basic English" in item["text"] for item in result.get("review_requirements", []))
 
 
 @pytest.mark.parametrize("text,fields,expected", [
@@ -82,7 +82,7 @@ def test_additional_requirements_use_literal_quote_to_correct_priority():
         req("Automated testing", source_quote=quote, priority="preferred"),
     ])
     assert result["requirements"][0]["priority"] == "required"
-    assert "source_quote" not in result["requirements"][0]
+    assert result["requirements"][0]["source_quote"]
 
 
 def test_invented_quote_does_not_override_priority():
@@ -102,7 +102,7 @@ def test_recommendation_and_student_status_are_review_not_completed_credentials(
     ])
     assert not any(item["criterion"] in {"education", "certifications"}
                    for item in result["requirements"])
-    assert {item["text"] for item in result["source"].get("additional_qualifications", [])} == {student, letter}
+    assert {item["text"] for item in result.get("review_requirements", [])} == {student, letter}
 
 
 def test_internship_commitment_is_not_previous_work_experience():
@@ -128,16 +128,17 @@ def test_multiple_languages_on_one_line_do_not_share_each_others_levels():
     ])
     actual = {item["language"]: item["minimum_cefr"] for item in result["requirements"]
               if item["criterion"] == "languages"}
-    assert actual == {"English": "B2", "Japanese": "N3"}
+    assert next(r for r in result["requirements"] if r["language"] == "Japanese")["language_level"] == {"system":"JLPT", "value":"N3"}
+    assert actual == {"English": "B2", "Japanese": None}
 
 
-def test_quoted_technical_duty_can_enter_requirements_from_responsibilities_section():
+def test_quoted_technical_duty_stays_out_of_requirements():
     duty = "Implement the server endpoints using Rust."
     result = parse("Responsibilities\n- " + duty + "\nRequirements\n- Python.", [
         req("Rust", source_quote=duty),
     ])
-    assert any(item["name"] == "Rust" for item in result["requirements"])
-    assert not any(note.get("reason_code") == "UNSUPPORTED_REQUIREMENT_SOURCE"
+    assert not any(item["name"] == "Rust" for item in result["requirements"])
+    assert any(note.get("reason_code") == "UNSUPPORTED_REQUIREMENT_SOURCE"
                    for note in result["uncertain_fields"])
 
 
@@ -156,7 +157,7 @@ def test_group_without_a_source_count_is_preserved_for_review():
         req("Patterns", alternatives=["MVC", "MVVM"], source_quote=quote),
     ])
     assert not result["requirements"]
-    assert result["source"].get("additional_qualifications", [])[0]["text"] == quote
+    assert result.get("review_requirements", [])[0]["text"] == quote
 
 
 def test_freeform_qualification_without_headings_can_use_verified_source():
@@ -213,7 +214,7 @@ def test_conditional_degree_and_certificate_remain_one_eligibility_review_item()
         req("ISTQB", "certifications", id="cert", source_quote=quote),
     ])
     assert not result["requirements"]
-    assert [item["text"] for item in result["source"].get("additional_qualifications", [])] == [quote]
+    assert [item["text"] for item in result.get("review_requirements", [])] == [quote]
 
 
 def test_final_year_student_alternative_does_not_require_completed_degree():
@@ -222,7 +223,7 @@ def test_final_year_student_alternative_does_not_require_completed_degree():
         req("Bachelor degree", "education", degree="Bachelor", source_quote="Bachelor degree"),
     ])
     assert not result["requirements"]
-    assert "final-year students" in result["source"].get("additional_qualifications", [])[0]["text"]
+    assert "final-year students" in result.get("review_requirements", [])[0]["text"]
 
 
 def test_same_or_group_is_not_duplicated_once_per_alternative():
@@ -272,7 +273,7 @@ def test_zero_years_is_not_a_substitute_for_an_unbounded_experience_statement():
         req("Scalable systems experience", "experience", minimum_years=0, source_quote=quote),
     ])
     assert not any(item["criterion"] == "experience" for item in result["requirements"])
-    assert any("Scalable" in item["text"] for item in result["source"].get("additional_qualifications", []))
+    assert any("Scalable" in item["text"] for item in result.get("review_requirements", []))
 
 
 def test_explicit_zero_year_entry_requirement_remains_valid():

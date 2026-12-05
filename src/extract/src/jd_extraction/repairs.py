@@ -116,8 +116,10 @@ def recover_system_testing_skills(
             continue
         retained.append(item)
     for priority, name in sorted(explicit - grouped):
+        quote = next(line for p, line in requirement_lines if p == priority and any(
+            candidate == name and pattern.search(line) for pattern, candidate in _SYSTEM_PATTERNS))
         retained.append({"id": f"system-testing-{len(retained) + 1}", "criterion": "skills",
-                         "priority": priority, "name": name, "canonical_name": name})
+                         "priority": priority, "name": name, "canonical_name": name, "source_quote": quote})
     payload["requirements"] = retained
 
 
@@ -302,7 +304,7 @@ def repair_source_priorities(payload: dict[str, Any], lines: list[tuple[str, str
             if not isinstance(item, dict):
                 continue
             has_quote = "source_quote" in item
-            quote = str(item.pop("source_quote", "") or "").strip()
+            quote = str((item.get("source_quote", "") if payload.get("schema_version") == 2 else item.pop("source_quote", "")) or "").strip()
             if not has_quote:
                 continue  # Compatibility with injected/local parsers, not Gemini's schema.
             matches = [(priority, line) for priority, line in lines if quote and plain(quote) in plain(line)]

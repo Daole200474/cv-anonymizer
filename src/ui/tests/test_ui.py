@@ -1759,7 +1759,29 @@ def test_job_detail_reorders_candidate_dom_on_sort(tmp_path, monkeypatch):
     conn.close()
 
     html = client.get(f"/jobs/{jid}").text
-    assert "filtered.forEach(item => wrapper.appendChild(item));" in html
+    # Sorting must reorder rows, while unchanged polling must not detach focused controls.
+    import shutil
+    import subprocess
+    node = shutil.which("node")
+    if node:
+        function = "function renderCandidatePagination() {" + html.split("function renderCandidatePagination() {", 1)[1].split("function candidatePeriodStart", 1)[0]
+        script = """
+const a = {dataset:{status:'DONE',score:'92',reviewState:'unreviewed',createdAt:'1'},style:{display:'flex'}};
+const b = {dataset:{status:'DONE',score:'55',reviewState:'unreviewed',createdAt:'3'},style:{display:'flex'}};
+let moves=0;
+const wrapper = {children:[a,b],insertBefore(item,before){this.children.splice(this.children.indexOf(item),1);const i=this.children.indexOf(before);this.children.splice(i<0?this.children.length:i,0,item);moves++;}};
+const document={querySelectorAll(){return [...wrapper.children]},getElementById(id){return id==='candidate-list-wrapper'?wrapper:null}};
+const CANDIDATES_PER_PAGE=8, CANDIDATE_ERROR_STATES=new Set();
+let currentCandFilter='unreviewed',currentCandPeriod='newest',currentCandPage=1;
+const candidatePeriodStart=()=>null,candidateScore=r=>Number(r.dataset.score),compareCandidateRows=(x,y)=>Number(y.dataset.createdAt)-Number(x.dataset.createdAt);
+""" + function + """
+renderCandidatePagination();
+if(wrapper.children[0]!==b) throw new Error('Newest must be first');
+moves=0;renderCandidatePagination();
+if(moves!==0) throw new Error('Unchanged polling must preserve focused row');
+"""
+        result = subprocess.run([node, "-e", script], capture_output=True, text=True, check=False)
+        assert result.returncode == 0, result.stderr
     assert 'data-value="newest"' in html
     assert 'data-value="oldest"' in html
     assert 'data-value="score"' in html

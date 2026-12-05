@@ -27,6 +27,7 @@ from jd_extraction import (  # noqa: E402,F401
     normalize_jd_json,
     normalize_jd_text,
     validate_jd,
+    jd_is_publishable,
 )
 
 __all__ = [
@@ -42,4 +43,5 @@ __all__ = [
     "normalize_jd_json",
     "normalize_jd_text",
     "validate_jd",
+    "jd_is_publishable",
 ]

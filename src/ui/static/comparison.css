@@ -342,3 +342,13 @@
 .compare-col-title,.profile-content-tabs{min-width:0}
 .profile-content-tabs{flex-wrap:wrap}
 @media(max-width:480px){.compare-col{padding:12px}.compare-two-cols{gap:16px}.application-comparison-document .panel{padding:12px}.extracted-profile-grid{grid-template-columns:1fr}.compare-legend-wrap{flex-wrap:wrap}}
+
+.experience-total-note { margin: 12px 0 0; color: #475569; font-size: 12px; line-height: 1.6; }
+.experience-comparison-details { margin-top: 16px; padding-top: 16px; border-top: 1px solid #e2e8f0; }
+.experience-comparison-details h3 { margin: 0 0 12px; font-size: 13px; color: #334155; }
+.experience-comparison-row { padding: 12px 0; overflow-wrap: anywhere; }
+.experience-comparison-row + .experience-comparison-row { border-top: 1px solid #e2e8f0; }
+.experience-comparison-scope { font-size: 13px; font-weight: 650; color: #172554; }
+.experience-comparison-scope small { display: block; font-size: 11px; color: #475569; font-weight: 500; }
+.experience-comparison-row p { margin: 6px 0 0; font-size: 12px; line-height: 1.6; color: #475569; }
+.experience-source-list { margin: 8px 0 0; padding-left: 18px; font-size: 12px; line-height: 1.6; color: #334155; }

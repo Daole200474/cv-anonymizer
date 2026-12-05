@@ -117,11 +117,11 @@ Output requirements: tools SQLite; tools Cassandra. No experience-years row and 
 Input: Basic understanding of software testing, test cases and test plans.
 Output requirements: skills Software Testing; skills Test Case Design; skills Test Planning.
 Input: Strong Go programming and familiarity with JSON and web services.
-Output requirements: skills Go; skills JSON; skills Web Services. Programming languages are NOT natural-language requirements.
+Output requirements: tools Go; skills JSON; skills Web Services. Programming languages are NOT natural-language requirements.
 Input: Work with modern UI libraries: Lit, Chakra UI and Emotion.
 Output requirements: three separate tools. Do not invent alternatives or minimum_matches.
 Input: Use one of Rust or Kotlin.
-Output: one skills group, alternatives [Rust,Kotlin], minimum_matches 1.
+Output: one tools group, alternatives [Rust,Kotlin], minimum_matches 1.
 Input: At least 4 years of experience.
 Output: experience minimum_years 4, experience_scope overall, no guessed role/domain.
 Input: Write SQL queries; use an RDBMS such as SQLite or MariaDB.
@@ -199,6 +199,7 @@ Output: three separate soft-skill review rows.
     source["duty_ledger" if duties else "qualification_ledger"] = {"total": len(units), "processed": len(units),
                                       "unresolved": unresolved, "excluded": excluded,
                                       "batch_size": BATCH_SIZE}
+    source["qualification_units"] = units
     if examples:
         source["requirement_examples"] = examples
     if unresolved:

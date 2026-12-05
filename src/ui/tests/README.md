@@ -13,6 +13,9 @@ Thư mục này chứa regression test cho recruiter UI trong `src/ui`.
 - [test_comparison_evidence.py](test_comparison_evidence.py) — evidence-path colors, late responsibility proofs, role/experience independence and actual JD-chip JavaScript (Node required for that check).
 - [test_shared_comparison.py](test_shared_comparison.py) — shared group percentages/evidence rendering, version snapshots, candidate token isolation/expiry and anonymized-artifact boundaries, using synthetic records.
 - [test_comparison_hover.py](test_comparison_hover.py) — recorded proof links, two-way hover/focus, clearing, nested proof paths and direct many-to-many links without transitive expansion; actual JavaScript runs with Node.
+- [test_jd_v2_ui.py](test_jd_v2_ui.py) — source context, diagnostic severity and status banners, escaped text, legacy version labels, publish gates and immutable JD snapshots.
+- [test_review_states.py](test_review_states.py) — exclusive review groups, state transitions, owner authorization, audit, invalid states and legacy schema upgrade without altering scores/contact.
+- [test_job_rounds.py](test_job_rounds.py) — independent recruitment rounds, sequence allocation, snapshot preservation, intake/weight validation, stale forms and owner isolation.
 
 ## 3. How do I use it? / Sử dụng như thế nào?
 

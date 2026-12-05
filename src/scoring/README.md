@@ -12,13 +12,29 @@ alone satisfies database familiarity, not query-writing skill. Open capabilities
 accept supported equivalents (for example Insomnia for API Testing Tool); explicit
 closed product choices retain their original restrictions.
 
-JD extraction diagnostics never require human review before scoring. Persisted
-`source.scoring_readiness.status=review_required` flags are also non-blocking.
-Contract/schema validation still applies; hidden source text is never guessed.
-Named technical competencies from JD duties are extracted into the same six
-requirement axes and scored against CV skills, tools, work and project evidence.
-The duty strings themselves have no additional score, avoiding a second score
-for the same technology. Re-extract an old JD to populate its new duty criteria.
+JD v2 scores only source-grounded candidate qualifications in `requirements[]`.
+Responsibilities, technical environment and `review_requirements[]` supply no
+score. A warning attached to a requirement excludes that item; a blocking
+diagnostic or no scoreable requirements prevents scoring and publication.
+CV skills, tools, work and project evidence remain available for comparison.
+Legacy JD contracts remain readable with their original behavior; re-extraction
+creates a new JD version without rewriting existing submission snapshots.
+See [ADR-007](../../docs/architecture/adr/ADR-007-jd-v2-source-contract.md).
+
+Experience results include `experience_comparison`: scope, threshold, observed
+duration and source work paths. Choice requirements record durations per option,
+without adding them together. Missing scoped evidence has a null duration. This
+metadata explains the existing score and does not alter the scoring rules.
+
+Experience points use proportional duration credit by default:
+`min(observed_relevant_years / minimum_years, 1)`, or zero without usable evidence.
+For example 7/8 earns 87.5%, while its requirement status remains `not_matched`
+until 8 years are evidenced. Scoped requirements use only relevant dated work;
+their duration never defaults to the CV total. Each choice option is evaluated
+separately; the best N option credits are averaged for a minimum-N choice.
+Required/preferred aggregation remains 70/30 when both exist. An explicit
+`scoring_policy.experience_mode=binary` retains all-or-nothing points. Stored
+results are unchanged until rescored.
 
 Independent language abilities are scored as separate rows with stable child
 IDs: reading-only evidence earns the reading portion of an English

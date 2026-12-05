@@ -834,6 +834,15 @@ def _scoped_experience_matches(
     return False
 
 
+def _duration_credit(observed: float | None, minimum: float | None) -> float:
+    """Partial duration credit never substitutes total years for scoped evidence."""
+    if observed is None:
+        return 0.0
+    if minimum is None or float(minimum) <= 0:
+        return 1.0
+    return min(1.0, max(0.0, observed / float(minimum)))
+
+
 def _experience_result(
     requirement: dict[str, Any],
     items: list[dict[str, Any]],
@@ -865,6 +874,7 @@ def _experience_result(
             )
         ]
     label = _label(requirement)
+    observed = None
     if not values:
         status, gap = "not_evidenced", f"Không thấy bằng chứng cho: {label}"
     else:
@@ -885,6 +895,14 @@ def _experience_result(
         "status": status,
         "evidence": clean_evidence,
         "gap": gap,
+        "fulfillment_ratio": _duration_credit(observed, minimum),
+        "experience_comparison": {
+            "scope": "evidence_scoped" if scoped else "overall",
+            "domain": requirement.get("domain"),
+            "minimum_years": minimum,
+            "observed_years": observed,
+            "source_paths": [item["path"] for item in values if item.get("path")],
+        },
     }
 
 
@@ -902,6 +920,7 @@ def _experience_choice_result(
     matched_alternatives: list[str] = []
     evidence: list[dict[str, Any]] = []
     seen_paths: set[str] = set()
+    option_durations = []
     for alternative in alternatives:
         matching = []
         for item in items:
@@ -921,7 +940,9 @@ def _experience_choice_result(
             ):
                 matching.append(item)
         observed = union_experience_years(matching)
-        if observed < minimum:
+        option_durations.append({"domain": alternative, "observed_years": observed if matching else None,
+                                 "source_paths": [item["path"] for item in matching if item.get("path")]})
+        if not matching or observed < minimum:
             continue
         matched_alternatives.append(alternative)
         for item in matching:
@@ -948,6 +969,11 @@ def _experience_choice_result(
         "gap": gap,
         "matched_alternatives": matched_alternatives,
         "minimum_matches": required,
+        "fulfillment_ratio": min(1.0, sum(sorted(
+            (_duration_credit(option["observed_years"], minimum) for option in option_durations),
+            reverse=True)[:required]) / required),
+        "experience_comparison": {"scope": "evidence_scoped", "minimum_years": minimum,
+                                  "minimum_matches": required, "options": option_durations},
     }
 
 
@@ -974,7 +1000,22 @@ def _language_result(requirement: dict[str, Any], items: list[dict[str, Any]]) -
             evidence, observed = scored, max(float(item["score"]) for item in scored)
             status = "matched" if observed >= float(min_score) else "not_matched"
             gap = None if status == "matched" else f"{score_type.upper()} {observed:g} thấp hơn yêu cầu {float(min_score):g}"
-    elif min_cefr:
+    elif (requirement.get("language_level") or {}).get("system") in {"JLPT", "TOPIK", "HSK"}:
+        level = requirement["language_level"]
+        system = level["system"]
+        pattern = r"\bn([1-5])\b" if system == "JLPT" else rf"\b{system}\s*(?:level|cấp|cấp độ)?\s*([1-9])\b"
+        ranked = [(item, re.search(pattern, str(item.get("proficiency") or ""), re.I)) for item in evidence]
+        ranked = [(item, int(match[1])) for item, match in ranked if match]
+        if not ranked:
+            status, gap = "not_evidenced", f"Chưa có bằng chứng cùng hệ {system}"
+        else:
+            required = int(str(level["value"]).upper().lstrip("N"))
+            qualifying = [(item, number) for item, number in ranked if number <= required] if system == "JLPT" else [(item, number) for item, number in ranked if number >= required]
+            status = "matched" if qualifying else "not_matched"
+            evidence = [item for item, _ in qualifying or ranked]
+            gap = None if qualifying else f"Chưa đạt {system} {level['value']}"
+    elif min_cefr or (requirement.get("language_level") or {}).get("system") == "CEFR":
+        min_cefr = min_cefr or _norm(requirement["language_level"]["value"])
         ranked = [(item, _language_cefr(item)) for item in evidence]
         ranked = [(item, cefr) for item, cefr in ranked if cefr is not None]
         if not ranked:
@@ -1321,6 +1362,12 @@ def _evaluate(
 
 def _criteria(results: list[dict[str, Any]], policy: dict[str, Any]) -> dict[str, dict[str, Any]]:
     output = {}
+
+    def credit(item: dict[str, Any]) -> float:
+        if item["criterion"] == "experience" and policy.get("experience_mode", "proportional") == "proportional":
+            return float(item.get("fulfillment_ratio", item["status"] == "matched"))
+        return float(item["status"] == "matched")
+
     for criterion in CRITERIA:
         related = [item for item in results if item["criterion"] == criterion]
         if not related:
@@ -1335,8 +1382,8 @@ def _criteria(results: list[dict[str, Any]], policy: dict[str, Any]) -> dict[str
             continue
         required_items = [item for item in related if item["priority"] == "required"]
         preferred_items = [item for item in related if item["priority"] == "preferred"]
-        required_score = sum(item["status"] == "matched" for item in required_items) / len(required_items) if required_items else None
-        preferred_score = sum(item["status"] == "matched" for item in preferred_items) / len(preferred_items) if preferred_items else None
+        required_score = sum(credit(item) for item in required_items) / len(required_items) if required_items else None
+        preferred_score = sum(credit(item) for item in preferred_items) / len(preferred_items) if preferred_items else None
         if required_score is not None and preferred_score is not None:
             criterion_score = required_score * 70 + preferred_score * 30
         elif required_score is not None:
@@ -1481,6 +1528,8 @@ def score_cv(
         else (semantic_matcher if semantic_matcher is not None else get_default_semantic_matcher())
     )
 
+    if jd.get("schema_version") == 2 and (not jd.get("requirements") or any(item.get("severity") == "blocking" for item in jd.get("uncertain_fields", []))):
+        raise ValueError("JD_V2_BLOCKED: resolve blocking JD diagnostics before scoring")
     candidates = _candidate_evidence(cv)
     valid_requirements = [
         item for item in expand_language_requirements(jd["requirements"])

@@ -11,6 +11,7 @@ import unicodedata
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
+from copy import deepcopy
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Protocol
@@ -25,7 +26,8 @@ from .capabilities import normalize_capabilities
 from .source_rules import refine_grounded_items
 from .readiness import assess_scoring_readiness
 from .experience import repair_duration_ranges
-from .duties import merge_duty_requirements, recover_duty_technologies
+from .v2 import finalize_v2, qualification_lines as v2_qualification_lines, normalize_level, recover_named_technologies
+from .v2 import is_publishable as jd_is_publishable  # noqa: F401 - compatibility facade export
 from .languages import recover_source_languages, consolidate_languages
 from .repairs import (
     repair_nested_education,
@@ -66,7 +68,8 @@ TOP_LEVEL = {
     "jd_id", "job_profile", "requirements", "responsibilities", "weights",
     "scoring_policy", "review_requirements", "uncertain_fields", "source",
 }
-REQUIRED_TOP_LEVEL = TOP_LEVEL - {"review_requirements"}
+TOP_LEVEL.add("schema_version")
+REQUIRED_TOP_LEVEL = TOP_LEVEL - {"review_requirements", "schema_version"}
 TOOL_ALIASES = {
     "jira software": "Jira", "jira tool": "Jira", "postman api": "Postman",
     "microsoft sql server": "SQL Server", "ms sql": "SQL Server", "mssql": "SQL Server",
@@ -434,7 +437,7 @@ def _title_from_filename(path: Path) -> str | None:
     return " ".join(part.capitalize() if part.isupper() else part for part in stem.split())
 
 
-def _requirement(raw: Any, index: int) -> dict[str, Any]:
+def _requirement(raw: Any, index: int, version: int = 1) -> dict[str, Any]:
     if not isinstance(raw, dict):
         raise JDValidationError("each requirement must be an object")
     criterion, priority = _text(raw.get("criterion")), _text(raw.get("priority"))
@@ -485,7 +488,7 @@ def _requirement(raw: Any, index: int) -> dict[str, Any]:
         canonical_name = canonical_name or name
     elif minimum_matches is not None:
         raise JDValidationError(f"requirement {index} minimum_matches requires alternatives")
-    return {
+    normalized = {
         "id": _text(raw.get("id")) or f"requirement-{index}",
         "criterion": criterion, "priority": priority,
         "name": name, "canonical_name": canonical_name,
@@ -498,6 +501,32 @@ def _requirement(raw: Any, index: int) -> dict[str, Any]:
         "degree": degree, "major": major,
         "alternatives": alternatives, "minimum_matches": minimum_matches,
     }
+    if version == 2:
+        if criterion != "experience" and minimum_years is not None:
+            raise JDValidationError("JD v2 durations must use criterion experience")
+        try:
+            normalized["language_level"] = normalize_level(raw.get("language_level"))
+        except (ValueError, TypeError) as exc:
+            raise JDValidationError(str(exc)) from exc
+        level = normalized["language_level"]
+        if level and criterion != "languages":
+            raise JDValidationError("language_level is only valid for languages")
+        if level and level["system"] == "descriptive":
+            raise JDValidationError("Descriptive language levels are reference-only in JD v2")
+        if criterion == "languages" and raw.get("minimum_cefr") and not re.fullmatch(r"[ABC][12]", str(raw["minimum_cefr"]), re.I):
+            raise JDValidationError("minimum_cefr may contain only CEFR levels")
+        if level and level["system"] == "CEFR":
+            normalized["minimum_cefr"] = level["value"]
+        if level and level["system"] in {"IELTS", "TOEIC"}:
+            if minimum_score is not None and minimum_score != float(level["value"]):
+                raise JDValidationError("Conflicting language score thresholds")
+            normalized.update(score_type=level["system"], minimum_score=float(level["value"]))
+        if not raw.get("source_quote") or raw.get("source_section") not in {"required", "preferred"}:
+            raise JDValidationError("JD v2 requirements need source_quote and source_section")
+        normalized.update(source_quote=str(raw["source_quote"]), source_section=raw["source_section"],
+                          source_quotes=raw.get("source_quotes") or [{"source_quote":raw["source_quote"], "source_section":raw["source_section"]}])
+    return normalized
+
 
 
 def _review_requirement(raw: Any, index: int) -> dict[str, Any]:
@@ -553,6 +582,11 @@ def validate_jd(payload: dict[str, Any]) -> dict[str, Any]:
         raise JDValidationError("JD must be a JSON object")
     # ``review_requirements`` was added after persisted JD versions already
     # existed. It is optional on input and always present in normalized output.
+    version = payload.get("schema_version", 1)
+    if type(version) is not int or version not in {1, 2}:
+        raise JDValidationError("Unsupported JD schema_version")
+    if version == 2:
+        payload = deepcopy(payload)
     missing, extra = REQUIRED_TOP_LEVEL - set(payload), set(payload) - TOP_LEVEL
     if missing:
         raise JDValidationError(f"missing_top_level={','.join(sorted(missing))}")
@@ -567,7 +601,20 @@ def validate_jd(payload: dict[str, Any]) -> dict[str, Any]:
         item for item in payload["requirements"]
         if not (isinstance(item, dict) and item.get("criterion") == "projects")
     ]
-    requirements = [_requirement(item, index) for index, item in enumerate(raw_requirements, start=1)]
+    if version == 2:
+        excluded = set()
+        for warning in payload.get("uncertain_fields", []):
+            if warning.get("severity") not in {"warning", "blocking"}:
+                continue
+            target = warning.get("requirement_id")
+            match = re.match(r"^requirements\[(\d+)\]", str(warning.get("path") or ""))
+            if not target and match and int(match[1]) < len(raw_requirements):
+                target = raw_requirements[int(match[1])].get("id")
+                warning["requirement_id"] = target
+            if target:
+                excluded.add(target)
+        raw_requirements = [item for item in raw_requirements if item.get("id") not in excluded]
+    requirements = [_requirement(item, index, version) for index, item in enumerate(raw_requirements, start=1)]
     if len({item["id"] for item in requirements}) != len(requirements):
         raise JDValidationError("requirement ids must be unique")
     weights = payload.get("weights")
@@ -610,6 +657,14 @@ def validate_jd(payload: dict[str, Any]) -> dict[str, Any]:
         "uncertain_fields": [item for item in payload["uncertain_fields"] if isinstance(item, dict)],
         "source": payload["source"],
     }
+    if "schema_version" in payload:
+        normalized["schema_version"] = version
+    if version == 2:
+        for raw, item in zip(payload.get("review_requirements", []), review_requirements):
+            item.update({key: raw[key] for key in ("source_quote", "source_section", "source_quotes") if key in raw})
+        for warning in normalized["uncertain_fields"]:
+            if not all(field in warning for field in ("path", "reason_code", "note", "severity")) or warning["severity"] not in {"info", "warning", "blocking"}:
+                raise JDValidationError("JD v2 uncertain_fields need path, reason_code, note and severity")
     _validate_canonical_jd_schema(normalized)
     return normalized
 
@@ -623,7 +678,7 @@ class GeminiJDParser:
     audit: bool = True
 
     def parse(self, text: str) -> dict[str, Any]:
-        lines = _requirement_section_lines(text)
+        lines = v2_qualification_lines(text, _requirement_section_lines(text))
         if self.audit and len(lines) > MAX_QUALIFICATION_UNITS:
             raise JDValidationError("JD_QUALIFICATION_LIMIT: split the source into one bounded JD")
         if self.audit and lines:
@@ -638,14 +693,6 @@ class GeminiJDParser:
                 payload = extract_qualification_ledger(payload, lines, self._generate)
             else:
                 payload = self._generate(build_jd_audit_prompt(text, payload, lines))
-            duty_lines = _duty_section_lines(text)
-            if duty_lines:
-                duty_payload = extract_qualification_ledger(
-                    {"job_profile": payload.get("job_profile"), "source": {}},
-                    [("required", line) for line in duty_lines], self._generate, duties=True,
-                )
-                payload.setdefault("source", {})["duty_ledger"] = duty_payload["source"]["duty_ledger"]
-                merge_duty_requirements(payload, duty_payload["requirements"])
         source = payload.get("source")
         if isinstance(source, dict):
             source["quality_audit"] = self.audit
@@ -781,7 +828,7 @@ _LLM_PRIORITY_ALIASES = {
 
 def _normalize_llm_priority(raw_priority: Any) -> str:
     key = " ".join(str(raw_priority or "").casefold().strip().split())
-    return _LLM_PRIORITY_ALIASES.get(key, "required")
+    return _LLM_PRIORITY_ALIASES.get(key, "unknown")
 
 
 def _infer_review_category(raw_tag: str) -> str:
@@ -825,6 +872,7 @@ def _recover_llm_criteria_and_review_items(payload: dict[str, Any]) -> None:
                 "category": _infer_review_category(str(r_item.get("category") or "")),
                 "priority": _normalize_llm_priority(r_item.get("priority")),
                 "text": r_text,
+                **{key: r_item[key] for key in ("source_quote", "source_section", "source_quotes") if key in r_item},
             })
     payload["review_requirements"] = review
 
@@ -860,6 +908,7 @@ def _recover_llm_criteria_and_review_items(payload: dict[str, Any]) -> None:
                     "category": _infer_review_category(crit_key or label),
                     "priority": priority,
                     "text": label,
+                    **{key: item[key] for key in ("source_quote", "source_section", "source_quotes") if key in item},
                 })
             uncertain.append({
                 "path": f"requirements[{index - 1}].criterion",
@@ -947,6 +996,7 @@ def _move_unquantified_llm_experience_to_review(payload: dict[str, Any]) -> None
             "category": "qualitative_experience",
             "priority": _text(item.get("priority")) or "required",
             "text": label,
+            **{key: item[key] for key in ("source_quote", "source_section", "source_quotes") if key in item},
         })
     payload["requirements"] = retained
 
@@ -1144,6 +1194,7 @@ def _recover_education_details(payload: dict[str, Any], source_text: str) -> Non
                 if _EDUCATION_DETAIL_RE.search(line):
                     requirements.append({
                         "id": f"recovered-education-{len(requirements) + 1}",
+                    "source_quote": line,
                         "criterion": "education",
                         "priority": priority,
                         "name": f"{degree} chuyên ngành {major}" if degree and major else (degree or major),
@@ -1167,6 +1218,7 @@ def _recover_education_details(payload: dict[str, Any], source_text: str) -> Non
             if degree:
                 requirements.append({
                     "id": f"recovered-education-{len(requirements) + 1}",
+                    "source_quote": line,
                     "criterion": "education",
                     "priority": priority,
                     "name": degree,
@@ -1310,6 +1362,7 @@ def _recover_explicit_technical_requirements(payload: dict[str, Any], source_tex
             if pattern.search(line) and normalized_name not in known:
                 requirements.append({
                     "id": f"recovered-technical-{len(requirements) + 1}",
+                    "source_quote": line,
                     "criterion": criterion,
                     "priority": priority,
                     "name": name,
@@ -1338,6 +1391,7 @@ def _recover_equivalent_issue_tracking_tool(payload: dict[str, Any], source_text
         else:
             requirements.append({
                 "id": f"recovered-tool-{len(requirements) + 1}",
+                    "source_quote": line,
                 "criterion": "tools",
                 "priority": priority,
                 "name": "Jira hoặc công cụ tương đương" if "hoặc" in line.casefold() else "Jira or equivalent",
@@ -1537,6 +1591,7 @@ def normalize_jd_text(
     if not text.strip():
         raise JDValidationError("JD text is empty")
     sanitized_text = sanitize_jd_text_for_llm(text)
+    requirement_lines = v2_qualification_lines(sanitized_text, _requirement_section_lines(sanitized_text))
     parsed = (parser or provider_from_environment()).parse(sanitized_text)
     if not isinstance(parsed, dict):
         raise JDValidationError("JD parser must return a JSON object")
@@ -1544,6 +1599,7 @@ def normalize_jd_text(
     parsed = json.loads(json.dumps(parsed, ensure_ascii=False))
     # These are non-scoring collections; Gemini may omit them when the source
     # has no clear duties or uncertainty notes. An empty list is canonical.
+    parsed["schema_version"] = 2
     parsed.setdefault("responsibilities", [])
     parsed.setdefault("uncertain_fields", [])
     parsed["weights"] = weights or dict(DEFAULT_WEIGHTS)
@@ -1555,32 +1611,28 @@ def normalize_jd_text(
     parsed["source"].setdefault("confidence", 0.0)
     parsed["source"].setdefault("weights_source", "override" if weights else "default")
     parsed["source"]["sanitized_before_llm"] = True
-    repair_duration_ranges(parsed, _requirement_section_lines(sanitized_text))
-    refine_grounded_items(parsed, _requirement_section_lines(sanitized_text))
-    normalize_capabilities(parsed, _requirement_section_lines(sanitized_text))
-    repair_nested_education(parsed, _requirement_section_lines(sanitized_text))
-    qualification_lines = _requirement_section_lines(sanitized_text)
-    technical_sources = qualification_lines + [("required", line) for line in _duty_section_lines(sanitized_text)]
-    repair_source_priorities(parsed, technical_sources or [("required", line) for line in sanitized_text.splitlines()])
+    repair_duration_ranges(parsed, requirement_lines)
+    refine_grounded_items(parsed, requirement_lines)
+    normalize_capabilities(parsed, requirement_lines)
+    repair_nested_education(parsed, requirement_lines)
+    repair_source_priorities(parsed, requirement_lines)
     _recover_llm_criteria_and_review_items(parsed)
-    repair_inherited_experience_years(parsed, _requirement_section_lines(sanitized_text))
+    repair_inherited_experience_years(parsed, requirement_lines)
     _move_unquantified_llm_experience_to_review(parsed)
     _recover_incomplete_llm_language_requirements(parsed)
     _repair_incomplete_choice_groups(parsed)
     _recover_experience_choice_groups(parsed)
-    ground_language_requirements(parsed, _requirement_section_lines(sanitized_text) or [("required", line) for line in sanitized_text.splitlines()])
-    recover_source_languages(parsed, _requirement_section_lines(sanitized_text))
+    ground_language_requirements(parsed, requirement_lines)
+    recover_source_languages(parsed, requirement_lines)
     _recover_explicit_language_scores(parsed, sanitized_text)
     consolidate_languages(parsed)
     _recover_scoped_experience(parsed)
     _recover_education_details(parsed, sanitized_text)
     _recover_responsibilities(parsed, sanitized_text)
-    recover_duty_technologies(parsed, _duty_section_lines(sanitized_text))
     if not parsed["source"].get("qualification_ledger"):
         _recover_explicit_choice_groups(parsed, sanitized_text)
         _recover_equivalent_issue_tracking_tool(parsed, sanitized_text)
         _recover_explicit_technical_requirements(parsed, sanitized_text)
-    requirement_lines = _requirement_section_lines(sanitized_text)
     move_industry_experience_to_review(parsed, requirement_lines)
     recover_system_testing_skills(parsed, requirement_lines)
     normalize_qa_skill_lists(parsed)
@@ -1592,13 +1644,6 @@ def normalize_jd_text(
     _flag_missing_scoreable_requirements(parsed)
     _deduplicate_llm_ids(parsed)
     assess_scoring_readiness(parsed, sanitized_text, requirement_lines)
-    # Keep non-scoreable source context without a human-review step or panel.
-    # The legacy field remains in the contract for persisted JSON compatibility.
-    parsed["source"]["additional_qualifications"] = [
-        {key: value for key, value in item.items() if key != "source_quote"}
-        for item in parsed.get("review_requirements", []) if isinstance(item, dict)
-    ]
-    parsed["review_requirements"] = []
     profile = parsed.get("job_profile")
     if fallback_title and (not isinstance(profile, dict) or not _text(profile.get("title"))):
         parsed["job_profile"] = {
@@ -1615,6 +1660,8 @@ def normalize_jd_text(
             "path": "job_profile.title",
             "note": "Title derived from the source filename because the LLM response omitted it.",
         })
+    recover_named_technologies(parsed, requirement_lines)
+    finalize_v2(parsed, requirement_lines, sanitized_text, _TECHNICAL_LINE_FALLBACKS)
     try:
         return validate_jd(parsed)
     except JDValidationError as exc:

@@ -27,7 +27,7 @@ from urllib.parse import urlencode
 
 import bcrypt
 from cryptography.fernet import Fernet, InvalidToken
-from src.scoring.jd import JDParserBlocked, JDValidationError, active_criteria, equal_active_weights, normalize_jd_json, normalize_jd_text, validate_jd
+from src.scoring.jd import JDParserBlocked, JDValidationError, active_criteria, equal_active_weights, normalize_jd_json, normalize_jd_text, validate_jd, jd_is_publishable
 from src.common.language_capabilities import SKILL_LABELS, expand_language_requirements, language_mentions
 from .auth import (
     LOGIN_LOCKOUT_MINUTES,
@@ -45,7 +45,8 @@ from .auth import (
 )
 from .database import connect as connect_database
 from .file_storage import FileStorage
-from .comparison import build_comparison_summary, comparison_links, matched_evidence_paths, path_was_used
+from .job_rounds import RoundConflict, create_round
+from .comparison import build_comparison_summary, comparison_links, experience_comparisons, matched_evidence_paths, path_was_used
 from fastapi import BackgroundTasks, FastAPI, File, Form, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -252,10 +253,14 @@ def db() -> sqlite3.Connection:
         "version": "integer not null default 1", "updated_at": "text", "updated_by": "text",
         "jd_version": "integer not null default 1",
         "jd_confirmed": "integer not null default 0",
+        "recruitment_group_id": "text",
+        "round_number": "integer not null default 1",
     }
     for name, definition in migrations.items():
         if name not in columns:
             conn.execute(f"alter table jobs add column {name} {definition}")
+    conn.execute("create table if not exists recruitment_round_groups (id text primary key, recruiter_id text not null, base_title text not null, next_round integer not null default 2)")
+    conn.execute("create unique index if not exists jobs_recruitment_round on jobs(recruitment_group_id,round_number)")
     conn.execute(
         """create table if not exists submissions (
             id text primary key, job_id text not null, filename text not null,
@@ -267,6 +272,7 @@ def db() -> sqlite3.Connection:
             file_sha256 text, email_hash text,
             jd_version_id text, is_superseded integer not null default 0,
             shortlisted integer not null default 0,
+            review_state text not null default 'unreviewed',
             retry_count integer not null default 0, last_error text,
             created_at text not null default '', updated_at text not null default ''
         )"""
@@ -282,7 +288,7 @@ def db() -> sqlite3.Connection:
     for name, definition in {
         "score": "real", "extracted_json": "text", "score_json": "text",
         "contact_json": "text", "contact_consent": "integer not null default 0", "gemini_consent": "integer not null default 0", "extraction_reader": "text", "outbound_processing": "integer not null default 0", "created_at": "text not null default ''", "updated_at": "text not null default ''",
-        "file_sha256": "text", "email_hash": "text", "jd_version_id": "text", "is_superseded": "integer not null default 0", "shortlisted": "integer not null default 0", "retry_count": "integer not null default 0", "last_error": "text", "anonymized_path": "text", "extracted_path": "text",
+        "file_sha256": "text", "email_hash": "text", "jd_version_id": "text", "is_superseded": "integer not null default 0", "shortlisted": "integer not null default 0", "review_state": "text not null default 'unreviewed'", "retry_count": "integer not null default 0", "last_error": "text", "anonymized_path": "text", "extracted_path": "text",
         "contact_revealed": "integer not null default 0",
     }.items():
         if name not in submission_columns:
@@ -744,7 +750,10 @@ def jd_for_display(jd: object) -> dict[str, object]:
                 abilities = item.get("language_skills") or []
                 if abilities:
                     value = f"{value} · {', '.join(SKILL_LABELS[skill] for skill in abilities)}"
+                level_record = item.get("language_level") or {}
                 level = item.get("minimum_cefr")
+                if level_record.get("system") in {"JLPT", "TOPIK", "HSK"}:
+                    value = f"{value} · {level_record['system']} {level_record['value']}"
                 score_type = str(item.get("score_type") or "").strip()
                 minimum_score = item.get("minimum_score")
                 if level:
@@ -946,6 +955,10 @@ def close_expired_jobs(conn: sqlite3.Connection | None = None, *, job_id: str | 
 def job_is_open(job: sqlite3.Row, conn: sqlite3.Connection | None = None) -> bool:
     if job["status"] != "open":
         return False
+    if "jd_input" in job.keys():
+        source = parse_json(job["jd_input"], {})
+        if isinstance(source, dict) and not jd_is_publishable(source.get("normalized")):
+            return False
     now = datetime.now(timezone.utc)
     if job["open_at"]:
         opening = _parse_utc_datetime(job["open_at"])
@@ -995,7 +1008,8 @@ def job_context(job: sqlite3.Row, submissions: list[sqlite3.Row]) -> dict[str, o
     scored = sum(1 for row in submissions if row["status"] == "DONE" and row["score"] is not None)
     error_states = {"ANONYMIZATION_FAILED", "EXTRACT_FAILED", "SCORING_FAILED", "REVIEW_REQUIRED"}
     error_count = sum(1 for row in submissions if row["status"] in error_states)
-    marked_count = sum(1 for row in submissions if bool(row["shortlisted"]))
+    review_counts = {state: sum(row["review_state"] == state for row in submissions)
+                     for state in ("unreviewed", "contact", "accepted", "not_suitable")}
     first_version = db().execute("select created_at from jd_versions where job_id=? order by version asc limit 1", (job["id"],)).fetchone()
     job_created_at = first_version["created_at"] if first_version else None
     return {
@@ -1006,7 +1020,7 @@ def job_context(job: sqlite3.Row, submissions: list[sqlite3.Row]) -> dict[str, o
         "open_for_candidates": job_is_open(job),
         "scored_count": scored,
         "error_count": error_count,
-        "marked_count": marked_count,
+        "review_counts": review_counts,
         "job_created_at": job_created_at,
         "display_date": display_date,
         "display_datetime": display_datetime,
@@ -1735,6 +1749,76 @@ def recruiter_nav_context(conn: sqlite3.Connection, rid: str) -> dict[str, str]:
     }
 
 
+def round_form_context(request, conn, source, *, values=None, error=None):
+    jd = parse_json(source["jd_input"], {})
+    group = conn.execute("select base_title,next_round from recruitment_round_groups where id=?", (source["recruitment_group_id"],)).fetchone() if source["recruitment_group_id"] else None
+    return {"request": request, "source": source, "round_number": group["next_round"] if group else 2,
+            "base_title": group["base_title"] if group else source["title"],
+            "active": active_criteria(jd["normalized"].get("requirements")),
+            "weights": parse_json(source["scoring_weights"], {}) or jd["normalized"]["weights"],
+            "can_publish": jd.get("validation_status") == "valid" and bool(source["jd_confirmed"]) and jd_is_publishable(jd["normalized"]),
+            "values": values or {}, "error": error, "max_submissions": MAX_SUBMISSIONS_PER_JOB}
+
+
+@app.get("/jobs/{job_id}/new-round", response_class=HTMLResponse)
+def new_round_form(request: Request, job_id: str):
+    rid = recruiter_id(request)
+    if not rid:
+        return RedirectResponse("/recruiter/login", status_code=303)
+    conn = db()
+    source = conn.execute("select * from jobs where id=? and recruiter_id=?", (job_id, rid)).fetchone()
+    if source is None:
+        return HTMLResponse("Not found", status_code=404)
+    if not isinstance(parse_json(source["jd_input"], {}).get("normalized"), dict):
+        return HTMLResponse("Cần trích JD nguồn trước khi tạo đợt mới.", status_code=409)
+    return templates.TemplateResponse(request, "job_round.html", round_form_context(request, conn, source))
+
+
+@app.post("/jobs/{job_id}/new-round")
+async def new_round_create(request: Request, job_id: str):
+    rid = recruiter_id(request)
+    if not rid:
+        return RedirectResponse("/recruiter/login", status_code=303)
+    conn = db()
+    source = conn.execute("select * from jobs where id=? and recruiter_id=?", (job_id, rid)).fetchone()
+    if source is None:
+        return HTMLResponse("Not found", status_code=404)
+    jd = parse_json(source["jd_input"], {})
+    if not isinstance(jd.get("normalized"), dict):
+        return HTMLResponse("Cần trích JD nguồn trước khi tạo đợt mới.", status_code=409)
+    form = await request.form()
+    values = {key: str(value) for key, value in form.items()}
+    try:
+        if values.get("status") not in {"draft", "open"}:
+            raise ValueError("Chọn trạng thái Bản nháp hoặc Đang tuyển.")
+        status = values["status"]
+        context = round_form_context(request, conn, source)
+        if status == "open" and not context["can_publish"]:
+            raise ValueError("JD nguồn chưa được xác nhận hoặc còn lỗi chặn. Chỉ có thể tạo bản nháp.")
+        weights = parse_weight_percentages({key: values.get(f"weight_{key}", "") for key in WEIGHT_CRITERIA}, context["active"])
+        start = local_datetime_iso(values.get("open_at", ""))
+        end = local_datetime_iso(values.get("close_at", ""))
+        if end and _parse_utc_datetime(end) <= _parse_utc_datetime(start or now_iso()):
+            raise ValueError("Hạn nhận CV phải sau thời điểm bắt đầu nhận CV.")
+        limit = int(values["max_submissions"]) if values.get("max_submissions", "").strip() else None
+        if limit is not None and not 1 <= limit <= MAX_SUBMISSIONS_PER_JOB:
+            raise ValueError(f"Số CV tối đa phải từ 1 đến {MAX_SUBMISSIONS_PER_JOB}.")
+        if status == "open" and end and is_job_expired(end):
+            raise ValueError("Hạn nhận CV của đợt mới phải ở tương lai.")
+        version, expected_round = int(values.get("source_version", "0")), int(values.get("round_number", "0"))
+        new_id = create_round(conn, source, expected_version=version, expected_round=expected_round,
+                              recruiter=rid, weights=weights, status=status, open_at=start or (now_iso() if status == "open" else None),
+                              close_at=end, max_submissions=limit, timestamp=now_iso(),
+                              opened_at=opened_timestamp(start) if status == "open" else None)
+        audit_event(conn, request, "job_round_create", "job", new_id, actor=rid, result=f"source:{job_id}")
+        conn.commit()
+    except (ValueError, TypeError) as exc:
+        conn.rollback()
+        context = round_form_context(request, conn, source, values=values, error=str(exc))
+        return templates.TemplateResponse(request, "job_round.html", context, status_code=409 if isinstance(exc, RoundConflict) else 400)
+    return RedirectResponse(f"/jobs/{new_id}", status_code=303)
+
+
 @app.post("/jobs")
 async def create_job(
     request: Request,
@@ -1821,6 +1905,9 @@ async def create_job(
     except (JDParserBlocked, JDValidationError, ValueError, KeyError, OSError) as exc:
         validation_status = "blocked"
         validation_error = str(exc)
+    if normalized and not jd_is_publishable(normalized):
+        validation_status = "blocked"
+        validation_error = "JD v2 có cảnh báo chặn. Hãy sửa yêu cầu và trích lại trước khi mở job."
     if normalized:
         active = active_criteria(normalized.get("requirements"))
         try:
@@ -1836,7 +1923,7 @@ async def create_job(
         description = raw_text[:600]
     if validation_status != "valid":
         status = "draft"
-    jd_confirmed = 1 if ((confirm_jd in {"on", "1", "true"} or status == "open") and normalized) else 0
+    jd_confirmed = 1 if ((confirm_jd in {"on", "1", "true"} or status == "open") and normalized and jd_is_publishable(normalized)) else 0
     jd_input = {"source_type": source_type, "file_name": file_name, "raw_text": raw_text if input_mode == "text" else "", "fields": fields if input_mode == "structured" else {}, "normalized": normalized, "validation_status": validation_status, "validation_error": validation_error, "confirmed": bool(jd_confirmed)}
     if status == "open" and not open_at:
         open_at = now_iso()
@@ -1864,7 +1951,7 @@ def update_job_status(request: Request, job_id: str, status: str = Form(...), re
     if job is None:
         return HTMLResponse("Not found", status_code=404)
     jd = parse_json(job["jd_input"], {})
-    if status == "open" and (jd.get("validation_status") != "valid" or not job["jd_confirmed"]):
+    if status == "open" and (jd.get("validation_status") != "valid" or not job["jd_confirmed"] or not jd_is_publishable(jd.get("normalized"))):
         return HTMLResponse("JD must be reviewed and confirmed before publishing", status_code=409)
     if status == "open" and is_job_expired(job["close_at"]):
         return HTMLResponse("Hạn nộp hồ sơ đã qua. Vui lòng cập nhật hoặc xóa hạn nộp trước khi mở lại tuyển dụng.", status_code=409)
@@ -1952,7 +2039,7 @@ def confirm_jd(request: Request, job_id: str):
     if row is None:
         return HTMLResponse("Not found", status_code=404)
     jd = parse_json(row["jd_input"], {})
-    if not isinstance(jd, dict) or jd.get("validation_status") != "valid" or not jd.get("normalized"):
+    if not isinstance(jd, dict) or jd.get("validation_status") != "valid" or not jd.get("normalized") or not jd_is_publishable(jd.get("normalized")):
         return HTMLResponse("JD must be valid before confirmation", status_code=409)
     jd["confirmed"] = True
     updated = conn.execute("update jobs set jd_input=?,jd_confirmed=1,version=version+1,updated_at=?,updated_by=? where id=? and recruiter_id=? and version=?", (json.dumps(jd, ensure_ascii=False), now_iso(), rid, job_id, rid, row["version"]))
@@ -2114,6 +2201,9 @@ async def edit_job(
             jd.update(normalized=normalized, validation_status="valid", validation_error=None)
         except (JDParserBlocked, JDValidationError, ValueError, KeyError, OSError) as exc:
             jd.update(normalized=None, validation_status="blocked", validation_error=str(exc))
+    if not jd_is_publishable(jd.get("normalized")):
+        jd.update(validation_status="blocked", validation_error="JD v2 có cảnh báo chặn; cần sửa và trích lại.")
+        jd_confirmed = 0
     if confirm_jd and jd.get("validation_status") == "valid":
         jd_confirmed = 1
     if isinstance(jd.get("normalized"), dict):
@@ -2172,22 +2262,28 @@ async def retry_jd(request: Request, job_id: str):
         )
         weights = equal_active_weights(normalized.get("requirements"))
         normalized["weights"] = weights
-        jd.update(normalized=normalized, validation_status="valid", validation_error=None, confirmed=True)
-        title = existing_title if fallback_title else str(normalized["job_profile"]["title"])
-        conn.execute(
-            "update jobs set title=?,jd_input=?,scoring_weights=?,jd_confirmed=1,version=version+1,updated_at=? where id=?",
-            (title, json.dumps(jd, ensure_ascii=False), json.dumps(weights), now_iso(), job_id),
+        publishable = jd_is_publishable(normalized)
+        jd.update(normalized=normalized, validation_status="valid" if publishable else "blocked",
+                  validation_error=None if publishable else "JD v2 có cảnh báo chặn; cần sửa và trích lại.", confirmed=publishable)
+        title = existing_title if fallback_title or job["recruitment_group_id"] else str(normalized["job_profile"]["title"])
+        next_version = int(job["jd_version"] or 1) + 1
+        updated = conn.execute(
+            "update jobs set title=?,jd_input=?,scoring_weights=?,jd_confirmed=?,jd_version=?,status=?,version=version+1,updated_at=? "
+            "where id=? and recruiter_id=? and version=?",
+            (title, json.dumps(jd, ensure_ascii=False), json.dumps(weights), int(publishable), next_version,
+             job["status"] if publishable else "draft", now_iso(), job_id, rid, job["version"]),
         )
+        if updated.rowcount != 1:
+            conn.rollback()
+            return HTMLResponse("JD đã thay đổi trong khi trích xuất; hãy tải lại trang.", status_code=409)
         source_snapshot = json.dumps({"title": title, "description": job["description"], "jd_input": jd}, ensure_ascii=False)
         conn.execute(
-            "insert into jd_versions (id,job_id,version,normalized_json,source_json,created_at,created_by) values (?,?,?,?,?,?,?) "
-            "on conflict(id) do update set job_id=excluded.job_id, version=excluded.version, normalized_json=excluded.normalized_json, "
-            "source_json=excluded.source_json, created_at=excluded.created_at, created_by=excluded.created_by",
-            (f"{job_id}:v{int(job['jd_version'] or 1)}", job_id, int(job["jd_version"] or 1), json.dumps(normalized, ensure_ascii=False), source_snapshot, now_iso(), rid),
+            "insert into jd_versions (id,job_id,version,normalized_json,source_json,created_at,created_by) values (?,?,?,?,?,?,?)",
+            (f"{job_id}:v{next_version}", job_id, next_version, json.dumps(normalized, ensure_ascii=False), source_snapshot, now_iso(), rid),
         )
     except (JDParserBlocked, JDValidationError, ValueError, KeyError, OSError) as exc:
-        jd.update(validation_status="blocked", validation_error=str(exc))
-        conn.execute("update jobs set jd_input=?,version=version+1,updated_at=? where id=?", (json.dumps(jd, ensure_ascii=False), now_iso(), job_id))
+        jd.update(validation_status="blocked", validation_error=str(exc), confirmed=False)
+        conn.execute("update jobs set jd_input=?,status='draft',jd_confirmed=0,version=version+1,updated_at=? where id=? and version=?", (json.dumps(jd, ensure_ascii=False), now_iso(), job_id, job["version"]))
     conn.commit()
     return RedirectResponse(f"/jobs/{job_id}", status_code=303)
 
@@ -2545,6 +2641,7 @@ def comparison_context(conn, row):
     comparison_summary = build_comparison_summary(
         extracted_summary.get("target_role"), job_profile.get("role") or job_profile.get("title"), score,
     )
+    comparison_summary["experience_details"] = experience_comparisons(score, normalized_jd or {}, extracted_summary.get("work") or [])
     language_evidence: list[dict[str, object]] = []
     displayed_languages: set[str] = set()
     for language_item in extracted_summary.get("language_items", []):
@@ -2746,30 +2843,31 @@ def delete_candidate_data(request: Request, submission_id: str):
     return RedirectResponse(f"/jobs/{job_id}", status_code=303)
 
 
-@app.post("/candidates/{submission_id}/mark")
-def mark_candidate(request: Request, submission_id: str, marked: str = Form(...), return_to: str = Form("job")):
-    """Save or clear a recruiter's private marker for a candidate."""
+@app.post("/candidates/{submission_id}/review-state")
+def update_candidate_review_state(request: Request, submission_id: str, review_state: str = Form(...),
+                                  return_to: str = Form("job"), return_filter: str = Form("unreviewed")):
+    """Record an explicit recruiter review decision, independent of processing."""
     rid = recruiter_id(request)
     if not rid:
         return RedirectResponse("/recruiter/login", status_code=303)
-    if marked not in {"0", "1"}:
-        return HTMLResponse("Invalid marked state", status_code=400)
+    states = {"unreviewed", "contact", "accepted", "not_suitable"}
+    if review_state not in states or return_filter not in states or return_to not in {"job", "candidate"}:
+        return HTMLResponse("Invalid review state", status_code=400)
     conn = db()
     row = conn.execute(
-        "select submissions.job_id, submissions.shortlisted from submissions "
+        "select submissions.job_id, submissions.review_state from submissions "
         "join jobs on jobs.id=submissions.job_id where submissions.id=? and jobs.recruiter_id=?",
         (submission_id, rid),
     ).fetchone()
     if row is None:
         return HTMLResponse("Not found", status_code=404)
-    is_marked = marked == "1"
-    conn.execute("update submissions set shortlisted=? where id=?", (int(is_marked), submission_id))
-    if bool(row["shortlisted"]) != is_marked:
-        audit_event(conn, request, "candidate_mark", "submission", submission_id, actor=rid, result="marked" if is_marked else "unmarked")
+    if row["review_state"] != review_state:
+        conn.execute("update submissions set review_state=?,updated_at=? where id=?", (review_state, now_iso(), submission_id))
+        audit_event(conn, request, "candidate_review_state", "submission", submission_id, actor=rid, result=review_state)
     conn.commit()
     if return_to == "candidate":
         return RedirectResponse(f"/candidates/{submission_id}", status_code=303)
-    return RedirectResponse(f"/jobs/{row['job_id']}#candidate-list", status_code=303)
+    return RedirectResponse(f"/jobs/{row['job_id']}?review={return_filter}#candidate-list", status_code=303)
 
 
 @app.post("/candidates/{submission_id}/retry")
@@ -3181,7 +3279,7 @@ def api_recruiter_publish_job(request: Request, job_id: str):
     if not job:
         return JSONResponse({"error": "NOT_FOUND"}, status_code=404)
     jd = parse_json(job["jd_input"], {})
-    if jd.get("validation_status") != "valid" or not job["jd_confirmed"]:
+    if jd.get("validation_status") != "valid" or not job["jd_confirmed"] or not jd_is_publishable(jd.get("normalized")):
         return JSONResponse({"error": "JD_NOT_CONFIRMED_OR_INVALID"}, status_code=409)
     res = update_job_status(request, job_id, status="open")
     if isinstance(res, HTMLResponse) and res.status_code >= 400:
@@ -3211,7 +3309,7 @@ def api_recruiter_list_applications(request: Request, job_id: str):
     job = conn.execute("select * from jobs where id=? and recruiter_id=?", (job_id, rid)).fetchone()
     if not job:
         return JSONResponse({"error": "NOT_FOUND"}, status_code=404)
-    submissions = conn.execute("select id, status, score, jd_version_id, shortlisted from submissions where job_id=? and is_superseded=0 order by coalesce(score,-1) desc", (job_id,)).fetchall()
+    submissions = conn.execute("select id, status, score, jd_version_id, review_state from submissions where job_id=? and is_superseded=0 order by coalesce(score,-1) desc", (job_id,)).fetchall()
     return JSONResponse({
         "job_id": job_id,
         "job_status": job["status"],
@@ -3221,7 +3319,7 @@ def api_recruiter_list_applications(request: Request, job_id: str):
                 "application_id": s["id"],
                 "status": s["status"],
                 "score": s["score"],
-                "marked": bool(s["shortlisted"]),
+                "review_state": s["review_state"],
                 "rank": idx + 1 if s["score"] is not None else None,
             }
             for idx, s in enumerate(submissions)
@@ -3244,6 +3342,7 @@ def api_recruiter_application_detail(request: Request, application_id: str):
         "application_id": application_id,
         "anonymous_id": f"Ứng viên #{row['id'][:8]}",
         "status": row["status"],
+        "review_state": row["review_state"],
         "score": row["score"],
         "extracted_evidence": parse_json(row["extracted_json"], {}),
         "score_breakdown": parse_json(row["score_json"], {}),
