@@ -1,16 +1,20 @@
 """Recover simple explicit month/year ranges without inventing seniority."""
 import re
 
+_EXPERIENCE_WORDING = (
+    r"(?:(?:kinh\s+nghiệm(?:\s+làm\s+việc)?|làm\s+việc)"
+    r"(?:\s+thực\s+tế)?|experience)"
+)
 _RANGE = re.compile(
     r"(?<!\w)(?:từ\s+|from\s+)?(?P<low>\d+(?:[.,]\d+)?)\s*"
     r"(?P<low_unit>tháng|months?|năm|years?)?\s*(?:đến|to|[-–])\s*"
     r"(?P<high>\d+(?:[.,]\d+)?)\s*(?P<high_unit>tháng|months?|năm|years?)\s*"
-    r"(?:of\s+)?(?:kinh\s+nghiệm|experience)\b(?P<role>[^.;\n]*)", re.IGNORECASE,
+    rf"(?:of\s+)?{_EXPERIENCE_WORDING}\b(?P<role>[^.;\n]*)", re.IGNORECASE,
 )
 _MINIMUM = re.compile(
     r"(?<![\w.,])(?P<low>\d+(?:[.,]\d+)?)\s*\+?\s*"
     r"(?P<unit>tháng|months?|năm|years?)\s*"
-    r"(?:of\s+)?(?:kinh\s+nghiệm|experience)\b(?P<role>[^.;,\n]*)", re.IGNORECASE,
+    rf"(?:of\s+)?{_EXPERIENCE_WORDING}\b(?P<role>[^.;,\n]*)", re.IGNORECASE,
 )
 
 
@@ -33,7 +37,7 @@ def repair_duration_ranges(payload: dict, lines: list[tuple[str, str]]) -> None:
             source, re.IGNORECASE))
         match = matches[0]
         role = re.split(r"\b(?:trong đó|including|of which)\b", match["role"], maxsplit=1, flags=re.IGNORECASE)[0]
-        role = re.sub(r"^(?:in|as|trong|ở|vị trí)\s+", "", role.strip(), flags=re.IGNORECASE)
+        role = re.sub(r"^(?:in|as|trong|ở|với|vị trí)\s+", "", role.strip(), flags=re.IGNORECASE)
         if len(role.split()) > 8 or re.search(r"\b(?:or|hoặc|and|và)\b|,|\[", role, re.IGNORECASE):
             continue  # Compound alternatives or hidden domains need model/reviewer resolution.
         low = float(match["low"].replace(",", "."))

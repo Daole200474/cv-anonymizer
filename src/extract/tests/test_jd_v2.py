@@ -24,8 +24,6 @@ def test_job_board_headings_preserve_required_and_preferred_requirements(suffix,
     assert "Thành thạo Python và FastAPI." in sanitized
     assert "Thưởng theo năng suất." not in sanitized
     result = parse(source, [
-        req("Backend", "experience", id="backend-years", minimum_years=3, domain="Backend",
-            source_quote="Có ít nhất 3 năm làm việc thực tế với Backend."),
         req("Python", id="python", source_quote="Thành thạo Python và FastAPI."),
         req("FastAPI", id="fastapi", source_quote="Thành thạo Python và FastAPI."),
         req("Kubernetes", id="kubernetes", source_quote="Có kiến thức về Kubernetes."),
@@ -51,6 +49,39 @@ def test_explicit_single_duration_survives_model_omission(quote, years, scope):
     assert rows[0]["experience_scope"] == scope
     assert rows[0]["source_quote"] == quote
     assert rows[0]["domain"] != "BANK/tài chính/thanh toán"
+
+
+@pytest.mark.parametrize("heading,priority", [
+    ("Yêu cầu ứng viên#", "required"),
+    ("Ưu tiên (yêu cầu không bắt buộc):", "preferred"),
+])
+@pytest.mark.parametrize("quote,years", [
+    ("Có ít nhất 3 năm làm việc thực tế với Backend.", 3),
+    ("Có tối thiểu 18 tháng làm việc trong Backend.", 1.5),
+    ("Có ít nhất 3 năm kinh nghiệm làm việc thực tế với Backend.", 3),
+    ("Có từ 2 đến 4 năm làm việc thực tế với Backend.", 2),
+])
+def test_work_duration_survives_missing_model_experience(heading, priority, quote, years):
+    result = parse(heading + "\n" + quote)
+    rows = [row for row in result["requirements"] if row["criterion"] == "experience"]
+    assert len(rows) == 1
+    assert rows[0]["minimum_years"] == years
+    assert rows[0]["domain"] == "Backend"
+    assert rows[0]["experience_scope"] == "evidence_scoped"
+    assert rows[0]["priority"] == priority
+    assert rows[0]["source_quote"] == quote
+
+
+@pytest.mark.parametrize("quote", [
+    "Tối đa 3 năm làm việc thực tế với Backend.",
+    "Không yêu cầu 3 năm làm việc thực tế với Backend.",
+    "Cam kết 3 năm làm việc thực tế với Backend.",
+    "Có khả năng làm việc thực tế với Backend.",
+    "Có ít nhất 3 năm làm việc thực tế với Backend hoặc Frontend.",
+])
+def test_work_duration_does_not_invent_minimum_or_choose_between_domains(quote):
+    result = parse("Yêu cầu ứng viên#\n" + quote)
+    assert not any(row["criterion"] == "experience" for row in result["requirements"])
 
 
 @pytest.mark.parametrize("quote", ["Tối đa 3 năm kinh nghiệm.", "Không yêu cầu 3 năm kinh nghiệm.", "Up to 2 years of experience."])
