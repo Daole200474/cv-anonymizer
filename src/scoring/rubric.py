@@ -144,7 +144,6 @@ _PROFICIENCY_TO_CEFR = {
 }
 _LEADERSHIP = ("lead", "leader", "quản lý", "trưởng nhóm", "tech lead", "team lead", "manager", "pm", "project manager")
 _CROSS_DEPARTMENT = ("liên phòng ban", "liên bộ phận", "cross-department", "cross-functional", "đa bộ phận")
-_TESTING_TERMS = {"test", "testing", "automation", "automated", "quality", "qa", "qc", "kiểm"}
 _EXP_BOILERPLATE_RE = re.compile(
     r"^(?:(?:hands[- ]on|practical|proven|relevant|solid|working)\s+)?"
     r"(?:experience\s+(?:in|with|of|on)\s+|kinh\s+nghiệm\s+(?:thực\s+tế\s+)?(?:trong\s+(?:lĩnh\s+vực\s+)?|làm\s+việc\s+(?:với\s+|trong\s+)?|về\s+))"
@@ -153,6 +152,16 @@ _EXP_BOILERPLATE_RE = re.compile(
 )
 _OR_SPLIT_RE = re.compile(r"\s+(?:or|hoặc)\s+", re.IGNORECASE | re.UNICODE)
 _DOMAIN_STOPWORDS = {"and", "or", "with", "using", "via", "by", "và", "hoặc"}
+_EXPERIENCE_GENERIC_TOKENS = {
+    "experience", "kinh", "nghiệm", "phát", "triển", "development", "developing",
+    "developer", "làm", "việc", "coding",
+}
+_DEVELOPMENT_ACTION = (
+    r"(?:built|build(?:ing)?|develop(?:ed|ing)?|implement(?:ed|ing)?|design(?:ed|ing)?|"
+    r"maintain(?:ed|ing)?|worked?\s+on|phát\s+triển|xây\s+dựng|thiết\s+kế|triển\s+khai|bảo\s+trì)"
+    r"\s+(?:(?:the|a|an|new|các|một)\s+)?"
+    r"(?:(?:services?|systems?|applications?|dịch\s+vụ|hệ\s+thống|ứng\s+dụng)\s+)?"
+)
 # Tools and certifications are concrete named artifacts -> matched deterministically via tiers 1..4 only.
 _SEMANTIC_CRITERIA = {"skills", "education"}
 _DEGREE_RANK = {"associate": 1, "bachelor": 2, "master": 3, "phd": 4}
@@ -347,13 +356,18 @@ def _candidate_evidence(cv: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
         path = f"work_experience[{index}]"
         if not _scoring_allowed(cv, path):
             continue
-        _add(groups["experience"], job.get("role"), f"{path}.role", job)
-        context = [str(job.get("role") or "")]
+        role = str(job.get("role") or "") if _scoring_allowed(cv, f"{path}.role") else ""
+        _add(groups["experience"], role, f"{path}.role", job)
+        context = [role]
+        responsibilities = []
         for child_index, item in enumerate(_dicts(job.get("responsibilities"))):
             child_path = f"{path}.responsibilities[{child_index}]"
+            if not _scoring_allowed(cv, child_path):
+                continue
             _add(groups["skills"], item.get("text"), child_path, item)
             _add(groups["tools"], item.get("text"), child_path, item)
             context.append(str(item.get("text") or ""))
+            responsibilities.append(str(item.get("text") or ""))
         bounds = _work_month_range(job)
         if bounds is not None:
             groups["experience"].append({
@@ -362,8 +376,9 @@ def _candidate_evidence(cv: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
                 "path": path,
                 "evidence_ids": list(job.get("evidence_ids") or []),
                 "context": " ".join(context),
-                "responsibilities": [str(item.get("text") or "") for item in _dicts(job.get("responsibilities")) if item.get("text")],
+                "responsibilities": responsibilities,
                 "source": "dated_work_record",
+                "role": role,
             })
     profile = cv.get("candidate_profile") if isinstance(cv.get("candidate_profile"), dict) else {}
     years = profile.get("total_years_experience") if isinstance(profile.get("total_years_experience"), dict) else {}
@@ -757,6 +772,44 @@ def _strip_experience_boilerplate(value: str) -> str:
     return _norm(re.sub(r"^(?:trong\s+)?(?:lĩnh\s+vực|vai\s+trò|vị\s+trí)\s+", "", cleaned))
 
 
+def _experience_scope_matches(query: str, item: dict[str, Any]) -> bool:
+    """Require affirmative specialty evidence, never a shared generic word."""
+    query = _canonical_phrase(_strip_experience_boilerplate(query))
+    # A comma list with an explicit OR enumerates eligible specialties.
+    branches = [part.strip() for part in _OR_SPLIT_RE.split(query) if part.strip()]
+    if len(branches) > 1:
+        return any(_experience_scope_matches(option.strip(), item)
+                   for branch in branches for option in branch.split(",") if option.strip())
+    wanted = _significant_tokens(query).difference(_EXPERIENCE_GENERIC_TOKENS | _DOMAIN_STOPWORDS)
+    if not wanted:
+        return False
+    role = positive_evidence_text(str(item.get("role") or ""))
+    responsibilities = [positive_evidence_text(str(line)) for line in item.get("responsibilities") or []]
+    lines = [role, *responsibilities]
+    if not any(lines):
+        lines = [positive_evidence_text(str(item.get("context") or ""))]
+    # Mentioning a collaborating backend/frontend is not work in that specialty.
+    # An explicit job role or direct development action provides the evidence.
+    for side in wanted.intersection({"backend", "frontend"}):
+        side_pattern = r"back[- ]?end" if side == "backend" else r"front[- ]?end"
+        if not re.search(rf"\b{side_pattern}\b", role, re.IGNORECASE) and not any(
+            re.search(rf"{_DEVELOPMENT_ACTION}{side_pattern}\b", line, re.IGNORECASE)
+            for line in responsibilities
+        ):
+            return False
+    for line in lines:
+        if not line:
+            continue
+        canonical_line = _canonical_phrase(line)
+        found = _significant_tokens(canonical_line)
+        if _has_conflicting_qualifiers(wanted, found):
+            continue
+        entities_satisfied = _extract_entities(query).issubset(_extract_entities(canonical_line))
+        if _matches(query, line, allow_semantic=False) or (entities_satisfied and wanted.issubset(found)):
+            return True
+    return False
+
+
 def _scoped_experience_matches(
     requirement: dict[str, Any],
     item: dict[str, Any],
@@ -764,74 +817,17 @@ def _scoped_experience_matches(
     semantic_matcher: SemanticMatcher | None = None,
     semantic_threshold: float = DEFAULT_SEMANTIC_THRESHOLD,
 ) -> bool:
-    """Match a narrow experience requirement to one dated work record."""
-    raw_context = str(item.get("context") or "")
-    canon_context = _canonical_phrase(raw_context)
-    context_tokens = _tokens(canon_context)
-    if not context_tokens:
+    """Match dated work to a specialty using source-grounded rules only."""
+    specialty = str(requirement.get("canonical_name") or requirement.get("name") or "")
+    # An explicit OR names alternative scopes, even if domain contains only one.
+    if len(_OR_SPLIT_RE.split(_strip_experience_boilerplate(specialty))) > 1:
+        return _experience_scope_matches(specialty, item)
+    domain = str(requirement.get("domain") or "")
+    if domain and not _experience_scope_matches(domain, item):
         return False
-
-    specialty_raw = str(requirement.get("name") or requirement.get("canonical_name") or "")
-    canonical_specialty_raw = str(requirement.get("canonical_name") or requirement.get("name") or "")
-    lines = [raw_context, *(str(line) for line in (item.get("responsibilities") or []) if line)]
-
-    # Handle explicit disjunctive experience requirements such as
-    # 'Experience in game testing or QA/QC' where alternatives[] was left empty:
-    # satisfying ANY stated option branch in the dated work record is sufficient,
-    # even if the parser set domain to only the first branch.
-    for candidate_spec in (specialty_raw, canonical_specialty_raw):
-        stripped = _strip_experience_boilerplate(candidate_spec)
-        branches = [b.strip() for b in _OR_SPLIT_RE.split(stripped) if b.strip()]
-        if len(branches) >= 2:
-            expanded_branches: list[str] = []
-            for branch in branches:
-                if "/" in branch and _canonical_phrase(branch) != "qa":
-                    expanded_branches.extend(part.strip() for part in branch.split("/") if part.strip())
-                else:
-                    expanded_branches.append(branch)
-            for branch in expanded_branches:
-                if any(
-                    _matches(
-                        branch,
-                        line,
-                        allow_semantic=True,
-                        semantic_matcher=semantic_matcher,
-                        semantic_threshold=semantic_threshold,
-                    )
-                    for line in lines
-                ):
-                    return True
-            return False
-
-    domain_raw = str(requirement.get("domain") or "")
-    cleaned_domain = _strip_experience_boilerplate(domain_raw)
-    domain_tokens = _tokens(_canonical_phrase(cleaned_domain)).difference(_DOMAIN_STOPWORDS)
-    cleaned_specialty = _strip_experience_boilerplate(canonical_specialty_raw)
-    specialty_tokens = _tokens(_canonical_phrase(cleaned_specialty)).difference(_STOPWORDS)
-
-    if domain_tokens and not domain_tokens.intersection(context_tokens):
-        # Also check capability-group expansion on domain (e.g. domain='QA/QC' -> group 'qa')
-        canon_dom = _canonical_phrase(cleaned_domain)
-        if not (canon_dom in _CANONICAL_CAPABILITY_GROUPS and any(_matches(canon_dom, ln, allow_semantic=False) for ln in lines)):
-            return False
-    testing_specialty = specialty_tokens.intersection(_TESTING_TERMS)
-    if testing_specialty:
-        if testing_specialty.intersection(context_tokens):
-            return True
-    elif specialty_tokens and specialty_tokens.intersection(context_tokens):
-        return True
-
-    if cleaned_specialty:
-        for line in lines:
-            if _matches(
-                cleaned_specialty,
-                line,
-                allow_semantic=True,
-                semantic_matcher=semantic_matcher,
-                semantic_threshold=semantic_threshold,
-            ):
-                return True
-    return False
+    meaningful = _significant_tokens(_canonical_phrase(_strip_experience_boilerplate(specialty)))
+    meaningful.difference_update(_EXPERIENCE_GENERIC_TOKENS | _DOMAIN_STOPWORDS)
+    return _experience_scope_matches(specialty, item) if meaningful else bool(domain)
 
 
 def _duration_credit(observed: float | None, minimum: float | None) -> float:
@@ -926,18 +922,7 @@ def _experience_choice_result(
         for item in items:
             if item.get("source") != "dated_work_record":
                 continue
-            lines = [item.get("context", ""), *(item.get("responsibilities") or [])]
-            if any(
-                _matches(
-                    alternative,
-                    line,
-                    allow_semantic=True,
-                    semantic_matcher=semantic_matcher,
-                    semantic_threshold=semantic_threshold,
-                )
-                for line in lines
-                if line
-            ):
+            if _experience_scope_matches(alternative, item):
                 matching.append(item)
         observed = union_experience_years(matching)
         option_durations.append({"domain": alternative, "observed_years": observed if matching else None,

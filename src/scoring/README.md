@@ -36,6 +36,15 @@ Required/preferred aggregation remains 70/30 when both exist. An explicit
 `scoring_policy.experience_mode=binary` retains all-or-nothing points. Stored
 results are unchanged until rescored.
 
+Scoped experience requires affirmative specialty evidence in the dated job role
+or responsibilities. Shared generic words such as “phát triển” or “development”
+do not establish a specialty, and semantic similarity cannot substitute for it.
+Frontend/backend experience requires an explicit corresponding job role or a
+direct development task; consuming or integrating another team's APIs is not
+proof of developing that side. Negated and extraction-blocked evidence is excluded.
+The same checks apply to alternative experience scopes. Re-score stored results
+after updating; historical scores are not rewritten automatically.
+
 Independent language abilities are scored as separate rows with stable child
 IDs: reading-only evidence earns the reading portion of an English
 communication-and-reading requirement. Numeric thresholds and priority still
