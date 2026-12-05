@@ -836,6 +836,7 @@
   "jd_note_unsupported_language_level": "This descriptive language level has no comparison rule and is reference only.",
   "jd_note_unsupported_review_source": "A reference item was excluded because its candidate-qualification source could not be found.",
   "jd_note_no_scoreable_requirements": "There are no scoreable criteria. Add clear candidate qualifications and extract the JD again.",
+  "jd_note_incomplete_source": "The JD source is incomplete: some content is missing or truncated. Add the missing content from the full JD and extract again; identified criteria can still be processed.",
   "experience_total_scope": "The duration above is total CV work time. Relevant experience is compared separately against each JD requirement below.",
   "experience_comparison_title": "Experience used for JD comparison",
   "experience_verified_duration": "Duration supported by relevant evidence",

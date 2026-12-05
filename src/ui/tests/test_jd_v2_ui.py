@@ -91,3 +91,14 @@ def test_ready_v2_diagnostics_are_collapsed_and_source_is_escaped():
     assert 'class="jd-diagnostics-panel">' in rendered
     assert "<script>" not in rendered and "&lt;script&gt;" in rendered
     assert "<b>Note</b>" not in rendered
+
+
+def test_incomplete_source_warning_explains_missing_content_without_blocking():
+    payload = contract()
+    payload["uncertain_fields"] = [{"path": "requirements", "reason_code": "INCOMPLETE_SOURCE",
+        "note": "The source contains an unresolved extraction condition.", "severity": "warning"}]
+    rendered = ui.templates.get_template("macros/jd_display.html").module.render_jd_requirements(ui.jd_for_display(payload)["normalized"])
+    assert 'data-i18n="jd_note_incomplete_source"' in rendered
+    assert "Nguồn JD chưa đầy đủ" in rendered
+    assert "The source contains an unresolved extraction condition." not in rendered
+    assert 'class="jd-contract-status is-blocked"' not in rendered

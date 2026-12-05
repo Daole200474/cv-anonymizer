@@ -16,6 +16,8 @@ The JD v2 status banner appears only for blocking errors. Context panels are lab
 “Không tính điểm”; extraction diagnostics are expandable and blocking errors
 start expanded. Recruiters can open the source editor from a validation error.
 Technical JSON labels show the snapshot's actual schema version, including v1.
+Incomplete-source warnings explain that JD text is missing or truncated and
+request the full source; this warning alone does not block processing.
 
 The experience percentage appears beside the CV's estimated duration, rather
 than the work-history heading. The score axis is labeled “Kinh nghiệm (số năm)”.
