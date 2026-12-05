@@ -3,10 +3,38 @@ from copy import deepcopy
 
 import pytest
 
-from jd_extraction.parser import JDValidationError, jd_is_publishable, validate_jd
+from jd_extraction.parser import JDValidationError, jd_is_publishable, validate_jd, sanitize_jd_text_for_llm
 from jd_extraction.v2 import finalize_v2
 from test_jd_diversity import parse, req
 from test_jd_contract import jd
+
+
+@pytest.mark.parametrize("suffix", ["", "#", " ###"])
+@pytest.mark.parametrize("preferred_heading", ["Ưu tiên (yêu cầu không bắt buộc):", "Yêu cầu không bắt buộc:"])
+def test_job_board_headings_preserve_required_and_preferred_requirements(suffix, preferred_heading):
+    source = (
+        "Backend Developer\nGiới thiệu công ty#\nCông ty phát triển phần mềm.\n"
+        f"Yêu cầu ứng viên{suffix}\n"
+        "Có ít nhất 3 năm làm việc thực tế với Backend.\n"
+        "Thành thạo Python và FastAPI.\n"
+        f"{preferred_heading}\nCó kiến thức về Kubernetes.\n"
+        "Chính sách đãi ngộ#\nThưởng theo năng suất."
+    )
+    sanitized = sanitize_jd_text_for_llm(source)
+    assert "Thành thạo Python và FastAPI." in sanitized
+    assert "Thưởng theo năng suất." not in sanitized
+    result = parse(source, [
+        req("Backend", "experience", id="backend-years", minimum_years=3, domain="Backend",
+            source_quote="Có ít nhất 3 năm làm việc thực tế với Backend."),
+        req("Python", id="python", source_quote="Thành thạo Python và FastAPI."),
+        req("FastAPI", id="fastapi", source_quote="Thành thạo Python và FastAPI."),
+        req("Kubernetes", id="kubernetes", source_quote="Có kiến thức về Kubernetes."),
+    ])
+    named = {row["canonical_name"]: row["priority"] for row in result["requirements"] if row.get("canonical_name")}
+    assert named["Python"] == named["FastAPI"] == "required"
+    assert named["Kubernetes"] == "preferred"
+    assert any(row["criterion"] == "experience" and row["minimum_years"] == 3
+               and row["priority"] == "required" for row in result["requirements"])
 
 
 @pytest.mark.parametrize("quote,years,scope", [

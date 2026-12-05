@@ -171,6 +171,9 @@ non-scoreable context is retained in `source.additional_qualifications`, without
 a human-review panel or prerequisite.
 
 Markdown qualification subheadings and required/preferred sections are recognized.
+Job-board headings with trailing `#` markers are recognized too. Vietnamese
+`Ưu tiên (yêu cầu không bắt buộc)` and `Yêu cầu không bắt buộc` headings retain
+preferred priority; the negated mandatory phrase never makes them required.
 Colon-terminated requirement bullets keep their indented children in one source
 unit (for example a degree with acceptable majors or a database example list).
 They do not end the required section. Inline Markdown links retain their visible

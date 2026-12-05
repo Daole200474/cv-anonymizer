@@ -836,6 +836,7 @@
   "jd_note_unsupported_language_level": "Mức ngoại ngữ mô tả bằng chữ chưa có quy tắc đối chiếu; chỉ dùng tham khảo.",
   "jd_note_unsupported_review_source": "Đã loại một mục tham khảo vì không tìm thấy câu nguồn trong phần yêu cầu ứng viên.",
   "jd_note_no_scoreable_requirements": "Chưa có tiêu chí đủ rõ để chấm điểm. Hãy bổ sung phần yêu cầu ứng viên và trích lại.",
+  "jd_note_incomplete_source": "Nguồn JD chưa đầy đủ: có nội dung không hiển thị hoặc bị cắt. Hãy bổ sung từ bản JD đầy đủ rồi trích lại; hệ thống vẫn có thể xử lý các tiêu chí đã xác định.",
   "experience_total_scope": "Số năm trên là tổng thời gian làm việc trong CV. Kinh nghiệm liên quan được đối chiếu riêng theo từng yêu cầu JD bên dưới.",
   "experience_comparison_title": "Kinh nghiệm dùng để đối chiếu JD",
   "experience_verified_duration": "Thời gian có bằng chứng phù hợp",

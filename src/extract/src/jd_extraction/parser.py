@@ -222,7 +222,7 @@ _NON_MATCHING_LINE_MARKERS = _NON_MATCHING_SECTION_MARKERS + (
     "bảo hiểm", "du lịch", "teambuilding", "team building", "nghỉ phép", "thưởng",
     "email", "số điện thoại", "hotline", "website", "http://", "https://", "www.",
 )
-_HEADING_PREFIX = re.compile(r"^\s*(?:#{1,6}\s*|[0-9]+[.)]\s*|[-*•]\s*)?(?P<heading>[^:]{2,80}):?\s*$")
+_HEADING_PREFIX = re.compile(r"^\s*(?:#{1,6}\s*|[0-9]+[.)]\s*|[-*•]\s*)?(?P<heading>[^:]{2,80}?)(?:\s*#+)?\s*:?\s*$")
 _EMAIL_OR_PHONE = re.compile(r"(?:\b[\w.+-]+@[\w.-]+\.[a-z]{2,}\b)|(?:\+?\d[\d\s().-]{7,}\d)", re.IGNORECASE)
 _MATCHABLE_SECTION_HEADINGS = {
     "mô tả công việc", "yêu cầu", "yêu cầu công việc", "yêu cầu ứng viên",
@@ -320,6 +320,9 @@ def _section_priority(normalized_heading: str) -> str | None:
     """
     normalized_heading = re.sub(r"[-–—]+", " ", normalized_heading.strip("*_ :"))
     normalized_heading = " ".join(normalized_heading.split())
+    # Negated mandatory wording must not fall through to the required rule.
+    if re.fullmatch(r"(?:ưu tiên\s*\(\s*yêu cầu không bắt buộc\s*\)|yêu cầu không bắt buộc)", normalized_heading):
+        return "preferred"
     if normalized_heading in {"skills required", "required skills", "expected skills", "what we need from you", "what you bring", "who you are", "your profile", "your qualifications", "yêu cầu chung", "yêu cầu khác", "kỹ năng cần có"}:
         return "required"
     if normalized_heading in {"skills nice to have", "nice to haves", "good to have", "desired skills"}:
