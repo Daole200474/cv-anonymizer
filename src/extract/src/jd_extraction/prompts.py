@@ -21,15 +21,14 @@ def build_jd_prompt(text: str, requirement_lines: list[tuple[str, str]] | None =
         "Job Description / Responsibilities / Mô tả công việc sections as clear, complete "
         "bullet strings (never omit duties when the JD lists them; return [] only if the JD "
         "contains no duties). "
-        "ALSO extract every explicitly named technology, tool, protocol, architecture and technical "
-        "skill from those duties into requirements; responsibilities and technical criteria coexist. "
-        "Do not leave Golang, libraries, message queues or engineering methods only in duty strings. "
-        "Deduplicate against qualifications; an explicit qualification's priority/OR choice wins. "
+        "Only candidate-qualification statements create requirements. Keep technologies in duties "
+        "or Tech stack/Development environment as context, never scoreable requirements. "
+        "Technology present in both sections takes priority from the candidate qualification. "
         "If experienced candidates and eligible Freshers are both accepted, retain the explicit "
         "numeric experience threshold and preserve Fresher as an accepted target level. "
         "Each requirement has criterion (experience|skills|tools|education|"
         "certifications|languages), priority (required|preferred), name, canonical_name, "
-        "minimum_years, experience_scope, domain, language, minimum_cefr, score_type, minimum_score, degree, "
+        "minimum_years, experience_scope, domain, language, minimum_cefr, language_level, score_type, minimum_score, degree, "
         "major, alternatives and minimum_matches. CRITICAL: criterion MUST be one of the 6 exact strings: "
         "experience, skills, tools, education, certifications, languages. NEVER use domain, domain_context, "
         "projects, soft_skills, work_style, or other as a requirement criterion; put industry/domain familiarity, "
@@ -70,7 +69,7 @@ def build_jd_prompt(text: str, requirement_lines: list[tuple[str, str]] | None =
         "or non-technical qualitative experience without numeric duration. "
         "Each review_requirements item has id, category "
         "(soft_skill|qualitative_experience|work_style|domain_context), priority and text. "
-        "Do not put scoreable requirements in review_requirements. JSON only.\n\n"
+        "Do not put scoreable requirements in review_requirements. Use language_level {system,value} for CEFR, IELTS, TOEIC, JLPT, TOPIK, HSK or descriptive. Never put non-CEFR levels into minimum_cefr. Named languages, runtimes, frameworks, databases and tools belong in tools, concepts belong in skills. JSON only.\n\n"
         "experience_scope MUST be omitted or null for every non-experience requirement. "
         "For an experience requirement, use exactly overall for total years of work experience, "
         "or evidence_scoped only when the JD explicitly requires experience in a particular "
@@ -98,13 +97,13 @@ def build_jd_prompt(text: str, requirement_lines: list[tuple[str, str]] | None =
         "qualitative-experience review items. Keep soft skills and industry interests in review.\n"
         "7. Do not invent testing from a backend API or performance engineering requirement. "
         "Do not reconstruct truncated/hidden source content. Duty verbs describe responsibilities "
-        "even under a mislabeled heading; extract their named technical competencies as well.\n"
+        "even under a mislabeled heading; do not turn them into candidate criteria.\n"
         "8. Final audit: every qualification is represented once; every output is supported; "
         "threshold, domain, priority, AND/OR, student status and degree major remain faithful. "
         "For ambiguity add uncertain_fields with a reason and preserve the source meaning.\n\n"
         "For every requirement and review item include a temporary source_quote field copied "
         "VERBATIM from the qualification it represents. It is used to verify source priority and "
-        "is removed before canonical output. Prefer the qualification's section_priority unless "
+        "is preserved with source_section in JD v2 canonical output. Prefer the qualification's section_priority unless "
         "that quoted clause explicitly says preferred/plus/advantage. Additional requirements "
         "do NOT mean optional requirements.\n"
         "ATOMIC EXAMPLE (synthetic): 'C# and .NET; OOP, SOLID, collections and LINQ' emits "
@@ -134,7 +133,7 @@ def jd_response_schema() -> dict:
     for name in ("requirement", "reviewRequirement"):
         definition = schema["$defs"][name]
         definition["properties"]["source_quote"] = {
-            "type": "string", "description": "Exact verbatim qualification or technical duty from the source; never an invented quote.",
+            "type": "string", "description": "Exact verbatim candidate qualification from the source; never an invented quote.",
         }
         definition["required"].append("source_quote")
     return schema

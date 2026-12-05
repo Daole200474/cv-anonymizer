@@ -88,9 +88,10 @@ def test_text_parser_normalizes_canonical_mock_payload():
 
 def test_text_parser_defaults_omitted_non_scoring_collections_from_llm():
     payload = jd()
+    payload["requirements"] = payload["requirements"][:1]
     payload.pop("responsibilities")
     payload.pop("uncertain_fields")
-    normalized = normalize_jd_text("Need a tester", parser=MockJDParser(payload))
+    normalized = normalize_jd_text("Requirements\nAPI Testing.", parser=MockJDParser(payload))
     assert normalized["responsibilities"] == []
     assert normalized["uncertain_fields"] == []
 
@@ -99,7 +100,7 @@ def test_text_parser_marks_a_jd_without_scoreable_requirements_for_configuration
     payload = jd()
     payload["requirements"] = []
     normalized = normalize_jd_text("Responsibilities\n- Collaborate with the team.", parser=MockJDParser(payload))
-    assert normalized["uncertain_fields"][-1]["reason_code"] == "NO_SCOREABLE_REQUIREMENTS"
+    assert any(item.get("reason_code") == "NO_SCOREABLE_REQUIREMENTS" for item in normalized["uncertain_fields"])
 
 
 def test_gemini_json_decoder_accepts_wrapped_object_and_rejects_malformed_content():
@@ -118,17 +119,17 @@ def test_text_parser_omits_unquantified_llm_experience_without_blocking_jd():
         "criterion": "experience",
         "priority": "required",
         "name": "Kinh nghiệm làm việc với cơ sở dữ liệu",
-        "domain": "SQL, MySQL hoặc MongoDB",
+        "domain": "Database systems",
     })
 
     with pytest.raises(JDValidationError, match="needs minimum_years"):
         validate_jd(payload)
 
-    normalized = normalize_jd_text("Need database experience", parser=MockJDParser(payload))
+    normalized = normalize_jd_text("Requirements\n2 years of experience.\nKinh nghiệm làm việc với cơ sở dữ liệu.", parser=MockJDParser(payload))
 
     assert all(item["id"] != "database-experience" for item in normalized["requirements"])
-    assert normalized["requirements"][-1]["id"] == "experience-1"
-    assert normalized["source"].get("additional_qualifications", [])[-1] == {
+    assert any(row["id"] == "experience-1" for row in normalized["requirements"])
+    assert {k: v for k, v in normalized.get("review_requirements", [])[-1].items() if k in {"id", "category", "priority", "text"}} == {
         "id": "database-experience",
         "category": "qualitative_experience",
         "priority": "required",
@@ -152,7 +153,7 @@ def test_text_parser_moves_an_incomplete_language_item_out_of_scoring():
     )
 
     assert not any(item["id"] == "misclassified-agile" for item in normalized["requirements"])
-    assert normalized["source"].get("additional_qualifications", [])[-1]["text"] == "Agile/Scrum"
+    assert normalized.get("review_requirements", [])[-1]["text"] == "Agile/Scrum"
     assert any(note.get("reason_code") == "INCOMPLETE_LANGUAGE_REQUIREMENT"
                for note in normalized["uncertain_fields"])
 
@@ -289,7 +290,7 @@ def test_text_parser_recovers_qa_skills_and_keeps_generic_english_scoreable():
     }
     language = next(item for item in normalized["requirements"] if item["criterion"] == "languages")
     assert language["language"] == "English" and language["minimum_cefr"] is None
-    assert not any(item["text"] == "Good English skills." for item in normalized["source"].get("additional_qualifications", []))
+    assert not any(item["text"] == "Good English skills." for item in normalized.get("review_requirements", []))
 
 
 def test_text_parser_recovers_qa_criteria_from_long_qualification_headings_only():
@@ -384,7 +385,7 @@ def test_text_parser_normalizes_known_levels_and_marks_unknown_levels_for_review
     payload["job_profile"]["target_level"] = "Nhân viên"
     normalized = normalize_jd_text("Requirements\n- API testing", parser=MockJDParser(payload))
     assert normalized["job_profile"]["target_level"] is None
-    assert normalized["uncertain_fields"][-1]["reason_code"] == "UNSUPPORTED_TARGET_LEVEL"
+    assert any(item.get("reason_code") == "UNSUPPORTED_TARGET_LEVEL" for item in normalized["uncertain_fields"])
 
 
 def test_text_parser_keeps_senior_only_when_the_jd_states_it_directly():
@@ -444,7 +445,7 @@ def test_text_parser_does_not_choose_a_conflicting_title_level():
         parser=MockJDParser(payload),
     )
     assert normalized["job_profile"]["target_level"] is None
-    assert normalized["uncertain_fields"][-1]["reason_code"] == "CONFLICTING_TARGET_LEVEL"
+    assert any(item.get("reason_code") == "CONFLICTING_TARGET_LEVEL" for item in normalized["uncertain_fields"])
 
 
 def test_vietnamese_jd_choice_group_language_score_and_education_recovery():
@@ -475,7 +476,7 @@ def test_text_parser_detects_conflicting_level_embedded_in_recruitment_sentence(
         parser=MockJDParser(payload),
     )
     assert normalized["job_profile"]["target_level"] is None
-    assert normalized["uncertain_fields"][-1]["reason_code"] == "CONFLICTING_TARGET_LEVEL"
+    assert any(item.get("reason_code") == "CONFLICTING_TARGET_LEVEL" for item in normalized["uncertain_fields"])
 
 
 def test_text_parser_merges_technical_requirements_from_qualifications_and_duties():
@@ -493,17 +494,17 @@ def test_text_parser_merges_technical_requirements_from_qualifications_and_dutie
 def test_text_parser_recovers_explicit_at_least_skill_group_from_source():
     payload = jd()
     payload["requirements"].extend([
-        {"id": "typescript", "criterion": "skills", "priority": "required", "name": "TypeScript"},
-        {"id": "python", "criterion": "skills", "priority": "required", "name": "Python"},
-        {"id": "rust", "criterion": "skills", "priority": "required", "name": "Rust"},
+        {"id": "typescript", "criterion": "tools", "priority": "required", "name": "TypeScript"},
+        {"id": "python", "criterion": "tools", "priority": "required", "name": "Python"},
+        {"id": "rust", "criterion": "tools", "priority": "required", "name": "Rust"},
     ])
     normalized = normalize_jd_text(
         "Requirements\nStrong experience with\nat least 2 of the following:\nTypeScript, Python/Rust\n",
         parser=MockJDParser(payload),
     )
     groups = [item for item in normalized["requirements"] if item.get("alternatives")]
-    assert groups == [{
-        "id": "choice-group-3", "criterion": "skills", "priority": "required",
+    assert [{k: v for k, v in item.items() if k not in {"source_quote", "source_section", "source_quotes", "language_level"}} for item in groups] == [{
+        "id": "choice-group-3", "criterion": "tools", "priority": "required",
         "name": "At least 2 of: TypeScript, Python, Rust",
         "canonical_name": "At least 2 of: TypeScript, Python, Rust",
         "minimum_years": None, "experience_scope": None, "domain": None,
@@ -528,7 +529,7 @@ def test_filename_fallback_supplies_missing_llm_title(tmp_path: Path):
     assert normalized["job_profile"]["title"] == "Quality Control"
     assert normalized["source"]["title_source"] == "filename_fallback"
     assert normalized["source"]["type"] == "md"
-    assert normalized["uncertain_fields"][-1]["path"] == "job_profile.title"
+    assert any(item.get("path") == "job_profile.title" for item in normalized["uncertain_fields"])
 
 
 def test_missing_title_without_safe_fallback_stays_blocked():
@@ -552,16 +553,16 @@ def test_text_parser_recovers_invalid_llm_criteria_and_singular_aliases():
         validate_jd(payload)
 
     normalized = normalize_jd_text(
-        "C++ Platform Engineer\nMust-have:\n- C++\nNice to have:\n- Linux\n- Quantitative finance platforms",
+        "C++ Platform Engineer\nMust-have:\n- C++\n- Self-motivated and proactive\nNice to have:\n- Linux\n- Quantitative finance platforms and back-testing",
         parser=MockJDParser(payload),
     )
 
     reqs = normalized["requirements"]
     assert [(r["id"], r["criterion"], r["priority"], r["name"], r["experience_scope"]) for r in reqs] == [
-        ("dup-id", "skills", "required", "C++", None),
+        ("dup-id", "tools", "required", "C++", None),
         ("dup-id-2", "tools", "preferred", "Linux", None),
     ]
-    review_texts = {(r["category"], r["priority"], r["text"]) for r in normalized["source"].get("additional_qualifications", [])}
+    review_texts = {(r["category"], r["priority"], r["text"]) for r in normalized.get("review_requirements", [])}
     assert ("domain_context", "preferred", "Quantitative finance platforms and back-testing") in review_texts
     assert ("soft_skill", "required", "Self-motivated and proactive") in review_texts
     assert any(u.get("reason_code") == "UNSUPPORTED_REQUIREMENT_CRITERION" for u in normalized["uncertain_fields"])
@@ -584,8 +585,8 @@ def test_text_parser_recovers_vietnamese_choice_group_misrouted_to_review():
     normalized = normalize_jd_text(source, parser=MockJDParser(payload))
     choices = [r for r in normalized["requirements"] if r.get("minimum_matches") == 1]
     assert len(choices) == 1
-    assert choices[0]["alternatives"] == ["Golang", "Java", "Node.js"]
-    assert not any("Golang" in r["text"] for r in normalized["source"].get("additional_qualifications", []))
+    assert choices[0]["alternatives"] == ["Go", "Java", "Node.js"]
+    assert not any("Golang" in r["text"] for r in normalized.get("review_requirements", []))
 
 
 def test_vietnamese_jd_recovers_responsibilities_and_university_or_college_education():
@@ -646,7 +647,7 @@ def test_testing_choice_group_keeps_its_alternatives():
         "name": "Functional and API Testing", "alternatives": ["Functional Testing", "API Testing"],
         "minimum_matches": 1,
     }]
-    normalized = normalize_jd_text("QA Engineer", parser=MockJDParser(payload))
+    normalized = normalize_jd_text("Preferred\nFunctional Testing or API Testing.", parser=MockJDParser(payload))
     assert len(normalized["requirements"]) == 1
     assert normalized["requirements"][0]["minimum_matches"] == 1
 
@@ -673,7 +674,7 @@ def test_experience_subclause_does_not_inherit_parent_duration(subclause, expect
     assert experience[0]["minimum_years"] == 3
     if expected_count == 1:
         assert any(item["id"] == "web" and item["text"] == subclause
-                   for item in normalized["source"].get("additional_qualifications", []))
+                   for item in normalized.get("review_requirements", []))
     else:
         assert experience[1]["minimum_years"] == 2
 
@@ -691,7 +692,7 @@ def test_technical_english_reading_keeps_source_wording_priority_and_no_duplicat
     assert len(normalized["requirements"]) == 1
     assert normalized["requirements"][0]["language_skills"] == ["reading"]
     assert normalized["requirements"][0]["priority"] == "preferred"
-    assert normalized["source"].get("additional_qualifications", []) == []
+    assert normalized.get("review_requirements", []) == []
 
 
 @pytest.mark.parametrize("tool_name", ["Jira", "Issue Tracking / Defect Management Tool"])
@@ -744,10 +745,10 @@ def test_qa_skill_repair_preserves_atomic_skills_and_moves_domain_experience_to_
     assert len(names) == len(set(names))
     assert {"Test Planning", "Test Case Design", "Functional Testing", "Integration Testing",
             "Regression Testing", "API Testing", "Real-time Data Testing",
-            "Multi-service Integration Testing", "High-traffic System Testing"}.issubset(names)
+            "Multi-service Integration Testing", "High-traffic System Testing"}.issubset(set(names) | {option for row in normalized["requirements"] for option in row["alternatives"]})
     assert not any(name in names for _, name in labels if name.islower())
     assert "Real-time and Distributed Systems" not in names
-    domain = next(item for item in normalized["source"].get("additional_qualifications", []) if item["category"] == "domain_context")
+    domain = next(item for item in normalized.get("review_requirements", []) if item["category"] == "domain_context")
     assert domain["priority"] == "preferred"
     assert domain["text"] == "Có kinh nghiệm kiểm thử sản phẩm chứng khoán, fintech, ngân hàng số."
 
@@ -776,7 +777,7 @@ def test_skill_repairs_keep_choice_groups_extra_capabilities_and_numeric_experie
         {"id": "domain-years", "criterion": "experience", "priority": "preferred",
          "name": "Financial product testing experience", "minimum_years": 2},
     ]
-    normalized = normalize_jd_text("Preferred\n- Experience testing real-time data.", parser=MockJDParser(payload))
+    normalized = normalize_jd_text("Requirements\nFunctional and Security Testing.\nReal-time data and database testing.\nPreferred\nFunctional Testing or API Testing.\n2 years of Financial product testing experience.", parser=MockJDParser(payload))
     by_id = {item["id"]: item for item in normalized["requirements"]}
     assert by_id["choice"]["alternatives"] == ["Functional Testing", "API Testing"]
     assert by_id["choice"]["minimum_matches"] == 1
@@ -819,10 +820,10 @@ def test_industry_review_uses_matching_source_priority_and_deduplicates(name):
         parser=MockJDParser(payload),
     )
     assert normalized["requirements"] == []
-    assert len(normalized["source"].get("additional_qualifications", [])) == 1
-    assert normalized["source"].get("additional_qualifications", [])[0]["category"] == "domain_context"
-    assert normalized["source"].get("additional_qualifications", [])[0]["priority"] == "preferred"
-    assert normalized["source"].get("additional_qualifications", [])[0]["text"] == sentence
+    assert len(normalized.get("review_requirements", [])) == 1
+    assert normalized.get("review_requirements", [])[0]["category"] == "domain_context"
+    assert normalized.get("review_requirements", [])[0]["priority"] == "preferred"
+    assert normalized.get("review_requirements", [])[0]["text"] == sentence
 
 
 def test_test_planning_alone_does_not_imply_case_design_or_defect_management():

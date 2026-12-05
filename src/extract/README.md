@@ -6,6 +6,17 @@ This module reads anonymized PDFs and writes canonical structured CV JSON plus o
 
 Module này đọc PDF đã che và ghi một JSON CV canonical duy nhất, kèm artifact review offline nếu cần.
 
+New JD text extractions use schema v2: only candidate qualifications become
+scoreable requirements, with source section and quote retained. Responsibilities
+and technical environment remain context; qualitative items remain reference
+items. Diagnostics distinguish info, excluded-item warnings and blocking errors.
+Legacy JSON is not migrated automatically. See
+[ADR-007](../../docs/architecture/adr/ADR-007-jd-v2-source-contract.md).
+
+Explicit experience durations have a local fallback if the model omits them:
+single minimums such as “Có từ 3 năm kinh nghiệm” and month/year ranges. An
+unquantified “trong đó” subclause does not inherit the preceding total duration.
+
 ## 2. What does this directory contain? / Thư mục này chứa những gì?
 
 - [scripts/](scripts/) — PowerShell and Python entrypoints for extraction and review / entrypoint PowerShell và Python.

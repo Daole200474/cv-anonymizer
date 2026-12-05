@@ -14,8 +14,8 @@ def test_programming_languages_misclassified_as_natural_languages_stay_scoreable
         req("Node.js", "languages", id="runtime", source_quote=quote),
     ])
     assert {(item["name"], item["criterion"]) for item in result["requirements"]} == {
-        ("TypeScript", "skills"), ("Node.js", "tools")}
-    assert not result["source"].get("additional_qualifications", [])
+        ("TypeScript", "tools"), ("Node.js", "tools")}
+    assert not result.get("review_requirements", [])
 
 
 def test_clear_and_list_cannot_be_reduced_to_any_one_library():
@@ -47,21 +47,21 @@ def test_team_size_is_not_a_duration_or_a_preference_for_the_whole_leadership_co
                "text": quote, "source_quote": quote}]
     result = parse("Yêu cầu\n" + quote, review=review)
     assert not any(item["criterion"] == "experience" for item in result["requirements"])
-    assert result["source"].get("additional_qualifications", [])[0]["priority"] == "required"
+    assert result.get("review_requirements", [])[0]["priority"] == "required"
 
 
 def test_positive_years_without_a_source_duration_cannot_be_scored():
     quote = "Lead a team of 6 people."
     result = parse("Requirements\n" + quote, [req("Leadership", "experience", minimum_years=6, source_quote=quote)])
     assert not result["requirements"]
-    assert result["source"]["scoring_readiness"]["status"] == "ready"
+    assert result["source"]["scoring_readiness"]["status"] == "blocked"
 
 
 def test_student_status_is_not_a_completed_university_degree():
     quote = "University student in information technology."
     result = parse("Requirements\n" + quote, [req("University degree", "education", degree="Bachelor", source_quote=quote)])
     assert not any(item["criterion"] == "education" for item in result["requirements"])
-    assert any("student" in item["text"] for item in result["source"].get("additional_qualifications", []))
+    assert any("student" in item["text"] for item in result.get("review_requirements", []))
 
 
 def test_multi_position_advert_preserves_context_without_blocking_scoring():
@@ -72,8 +72,8 @@ def test_multi_position_advert_preserves_context_without_blocking_scoring():
         req("Junior QA Engineer", "experience", minimum_years=0, id="junior", source_quote="- " + second),
     ])
     assert not result["requirements"]
-    assert result["source"]["scoring_readiness"]["status"] == "ready"
-    assert len(result["source"].get("additional_qualifications", [])) == 2
+    assert result["source"]["scoring_readiness"]["status"] == "blocked"
+    assert len(result.get("review_requirements", [])) == 2
 
 
 def test_stlc_and_testing_levels_are_kept_separate_without_duplicating_stlc():
@@ -99,7 +99,7 @@ def test_explicit_web_and_mobile_platforms_are_separate_required_competencies():
     result = parse("Requirements\n" + quote, review=[{"id":"platforms", "category":"qualitative_experience",
         "priority":"required", "text":"Web Application and Mobile App Testing", "source_quote":quote}])
     assert {item["name"] for item in result["requirements"]} == {"Web Application Testing", "Mobile App Testing"}
-    assert not result["source"].get("additional_qualifications", [])
+    assert not result.get("review_requirements", [])
 
 
 def test_test_levels_alias_does_not_duplicate_source_testing_levels():
@@ -156,7 +156,7 @@ def test_explicit_month_and_year_range_is_numeric_scoped_experience(quote, years
     assert row["minimum_years"] == years
     assert row["experience_scope"] == "evidence_scoped"
     assert row["domain"] == "Backend"
-    assert not result["source"].get("additional_qualifications", [])
+    assert not result.get("review_requirements", [])
 
 
 def test_month_range_does_not_turn_internship_commitment_into_experience():
@@ -173,7 +173,7 @@ def test_month_range_corrects_model_using_upper_bound_as_the_minimum():
 
 def test_reversed_experience_range_is_diagnostic_without_blocking_scoring():
     result = parse("Requirements\nCó từ 2 năm đến 6 tháng kinh nghiệm Backend.")
-    assert result["source"]["scoring_readiness"]["status"] == "ready"
+    assert result["source"]["scoring_readiness"]["status"] == "blocked"
     assert "AMBIGUOUS_EXPERIENCE_RANGE" in result["source"]["scoring_readiness"]["reasons"]
 
 
@@ -203,5 +203,5 @@ def test_golang_preference_is_preserved_alongside_duty_technologies():
     result = parse("Responsibilities\nUse Fiber, sqlx and Kafka.\nRequirements\n" + quote,
         review=[{"id":"golang", "category":"qualitative_experience", "priority":"preferred",
                  "text":"Golang project experience", "source_quote":quote}])
-    assert any(r["canonical_name"] == "Golang" and r["priority"] == "preferred" for r in result["requirements"])
-    assert {"Fiber", "sqlx", "Kafka"} <= {r["canonical_name"] for r in result["requirements"]}
+    assert any(r["canonical_name"] == "Go" and r["priority"] == "preferred" for r in result["requirements"])
+    assert not {"Fiber", "sqlx", "Kafka"} & {r["canonical_name"] for r in result["requirements"]}

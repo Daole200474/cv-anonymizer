@@ -13,6 +13,7 @@ from .parser import (
     normalize_jd_json,
     normalize_jd_text,
     validate_jd,
+    jd_is_publishable,
 )
 
 __all__ = [
@@ -28,4 +29,5 @@ __all__ = [
     "normalize_jd_json",
     "normalize_jd_text",
     "validate_jd",
+    "jd_is_publishable",
 ]

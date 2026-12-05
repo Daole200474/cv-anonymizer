@@ -1759,3 +1759,85 @@ select option[value="archived"] { color: #6b21a8; font-weight: 600; background: 
 .application-status-page{max-width:1280px}
 .application-comparison-frame{display:block;width:100%;height:900px;border:0;background:white}
 @media(max-width:480px){.application-result{padding:10px}.application-status-card{padding:12px}.application-status-list{padding:10px}}
+
+/* JD v2: scoring boundary and extraction diagnostics. */
+.jd-contract-status { margin: 0 0 20px; padding: 16px; border: 1px solid #cbd5e1; border-left: 3px solid #047857; border-radius: 8px; background: #f8fafc; color: #334155; }
+.jd-contract-status-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; color: #065f46; font-size: 14px; }
+.jd-contract-version { padding: 2px 7px; border: 1px solid #cbd5e1; border-radius: 4px; background: #fff; color: #475569; font-size: 11px; font-weight: 600; }
+.jd-contract-status p { margin: 8px 0 0; font-size: 13px; line-height: 1.6; }
+.jd-contract-status.is-blocked { border-left-color: #b91c1c; background: #fff7f7; }
+.jd-contract-status.is-blocked .jd-contract-status-heading, .jd-contract-action { color: #991b1b; }
+.jd-context-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.jd-context-heading h3 { margin-bottom: 0; flex: 1 1 180px; }
+.jd-context-label { font-size: 11px; color: #475569; white-space: nowrap; font-weight: 500; }
+.jd-diagnostics-panel { margin-top: 16px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; color: #334155; overflow-wrap: anywhere; }
+.jd-diagnostics-panel summary { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 12px 16px; cursor: pointer; font-size: 14px; font-weight: 650; list-style: none; }
+.jd-diagnostics-panel summary::-webkit-details-marker { display: none; }
+.jd-diagnostics-panel summary:focus-visible { outline: 2px solid #4338ca; outline-offset: 3px; border-radius: 6px; }
+.jd-details-label { margin-left: auto; color: #4338ca; font-size: 12px; font-weight: 500; }
+.jd-diagnostic-count { padding: 1px 6px; border-radius: 4px; background: #f1f5f9; font-size: 12px; }
+.jd-diagnostics-content { border-top: 1px solid #e2e8f0; padding: 12px 16px 16px; }
+.jd-diagnostics-help { margin: 0 0 12px; color: #475569; font-size: 12px; line-height: 1.6; }
+.jd-diagnostic-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; }
+.jd-diagnostic-list li { padding: 12px; border-left: 3px solid #94a3b8; background: #f8fafc; border-radius: 4px; }
+.jd-diagnostic-list li[data-severity="warning"] { border-left-color: #b45309; background: #fffbeb; }
+.jd-diagnostic-list li[data-severity="blocking"] { border-left-color: #b91c1c; background: #fff1f2; }
+.jd-severity-label { font-weight: 650; font-size: 12px; color: #334155; }
+[data-severity="warning"] .jd-severity-label { color: #92400e; }
+[data-severity="blocking"] .jd-severity-label { color: #991b1b; }
+.jd-diagnostic-list p { margin: 4px 0 8px; font-size: 13px; line-height: 1.6; }
+.jd-diagnostic-list small, .jd-diagnostic-list code { display: block; font-size: 11px; color: #475569; line-height: 1.6; }
+.jd-diagnostic-list code { margin-top: 4px; white-space: normal; }
+@media (max-width: 480px) { .jd-details-label { display: none; } .jd-diagnostics-panel summary, .jd-diagnostics-content { padding: 12px; } }
+
+.experience-summary-result { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; }
+.experience-summary-result .comparison-inline-percent { font-size: 12px; white-space: nowrap; }
+
+/* Recruiter review workflow, independent of pipeline state. */
+.candidate-review-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; font-size: 12px; }
+.candidate-review-form label { color: #475569; font-weight: 600; }
+.candidate-review-form select, #candidate-processing-filter { min-height: 44px; width: auto; max-width: 100%; padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; color: #172554; font: inherit; }
+.candidate-review-form .btn { min-height: 44px; padding: 8px 12px; font-size: 12px; }
+.candidate-review-form select:focus-visible, #candidate-processing-filter:focus-visible { outline: 2px solid #4338ca; outline-offset: 2px; }
+#candidate-filter-bar .filter-btn[data-filter="contact"] { color: #075985; border-color: #7dd3fc; background: #f0f9ff; }
+#candidate-filter-bar .filter-btn[data-filter="accepted"] { color: #065f46; border-color: #6ee7b7; background: #ecfdf5; }
+#candidate-filter-bar .filter-btn[data-filter="not_suitable"] { color: #991b1b; border-color: #fca5a5; background: #fff1f2; }
+#candidate-filter-bar .filter-btn.active { outline: 2px solid #4338ca; outline-offset: 1px; }
+@media(max-width: 600px) { .candidate-review-form { flex-basis: 100%; } .candidate-review-form label { flex-basis: 100%; } .candidate-controls-row #candidate-filter-bar { flex-wrap: wrap; } }
+
+/* Shared custom selectors reuse the submission-period dropdown styles. */
+.select-dropdown [hidden] { display: none !important; }
+.select-dropdown .custom-period-trigger { min-height: 38px; height: 38px; padding: 0 12px; }
+.select-dropdown-indicator { width: 6px; height: 6px; margin-left: 4px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: translateY(-2px) rotate(45deg); transition: transform .2s ease; flex-shrink: 0; }
+.select-dropdown.is-open .select-dropdown-indicator { transform: translateY(1px) rotate(225deg); }
+.select-dropdown .custom-period-menu { min-width: max(100%, 168px); }
+.select-dropdown .custom-period-option { width: 100%; min-height: 44px; border: 0; background: transparent; text-align: left; font-family: inherit; }
+.select-dropdown .custom-period-option:hover, .select-dropdown .custom-period-option:focus-visible { background: #f1f5f9; }
+.select-dropdown .custom-period-option.is-selected { background: #e2e8f0; }
+.select-dropdown .custom-period-option:focus-visible { outline: 2px solid #4338ca; outline-offset: -2px; }
+.candidate-row:has(.select-dropdown.is-open) { position: relative; z-index: 20; }
+.candidate-review-form .select-dropdown .custom-period-menu { left: 0; right: auto; }
+
+/* The generic native-select wrapper styling must not decorate this wrapper. */
+.select-dropdown, .select-dropdown:focus-within { padding: 0 !important; border: 0 !important; background: transparent !important; background-image: none !important; box-shadow: none !important; }
+
+.round-create-page { width: min(100% - 32px, 960px); margin: 32px auto 48px; }
+.round-create-page h1 { font-size: clamp(24px, 4vw, 32px); margin: 0 0 12px; }
+.round-new-title { margin: 0 0 12px; font-size: 18px; font-weight: 650; color: #172554; overflow-wrap: anywhere; }
+.round-create-page > p { line-height: 1.6; }
+.round-create-form { display: grid; gap: 24px; margin-top: 24px; }
+.round-create-form h2 { font-size: 18px; margin: 0 0 20px; }
+.round-status-field { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
+.round-intake-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 16px 24px; }
+.round-intake-grid .field { min-width: 0; margin: 0; }
+.round-intake-grid input { width: 100%; min-width: 0; min-height: 44px; }
+.round-intake-grid small { display: block; line-height: 1.5; margin-top: 6px; }
+.round-create-form .jd-weight-editor { margin: 0; padding: 0; border: 0; background: transparent; }
+.round-create-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 12px; }
+.round-error { border-color: #fca5a5; color: #991b1b; background: #fff1f2; margin-top: 20px; }
+@media(max-width: 600px) { .round-intake-grid { grid-template-columns: 1fr; } .round-create-page { margin-top: 24px; } .round-create-actions > * { flex: 1; text-align: center; } }
+
+.round-page-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px max(16px, calc((100vw - 1120px) / 2)); background: #fff; border-bottom: 1px solid #e2e8f0; }
+.round-page-header .brand { font-size: 18px; line-height: 1.4; }
+.round-page-header .btn { flex-shrink: 0; min-height: 44px; }
+@media(max-width: 480px) { .round-page-header { padding: 12px 16px; } .round-page-header .brand { font-size: 14px; } .round-page-header .btn { font-size: 12px; padding: 8px; } }

@@ -15,6 +15,30 @@ def path_was_used(path: str, paths: set[str]) -> bool:
     return any(value == path or value.startswith(path + ".") or value.startswith(path + "[") for value in paths)
 
 
+def experience_comparisons(score: dict, jd: dict, work: list[dict]) -> list[dict]:
+    """Present recorded duration/scope; never assign total CV years to a specialty."""
+    results = {row.get("id"): row for row in score.get("requirement_results") or []
+               if isinstance(row, dict) and row.get("criterion") == "experience"}
+    records = {row.get("path"): row for row in work}
+    output = []
+    for requirement in jd.get("requirements") or []:
+        if requirement.get("criterion") != "experience":
+            continue
+        result = results.get(requirement.get("id"), {})
+        detail = result.get("experience_comparison") or {}
+        options = detail.get("options") or [{"domain": detail.get("domain") or requirement.get("domain"),
+            "observed_years": detail.get("observed_years"), "source_paths": detail.get("source_paths") or []}]
+        for option in options:
+            paths = option.get("source_paths") or []
+            output.append({"id": requirement.get("id"), "scope": detail.get("scope") or requirement.get("experience_scope") or "overall",
+                "domain": option.get("domain") or ", ".join(requirement.get("alternatives") or []),
+                "observed_years": option.get("observed_years"), "minimum_years": requirement.get("minimum_years"),
+                "priority": requirement.get("priority"), "minimum_matches": detail.get("minimum_matches"),
+                "recorded": bool(detail), "status": result.get("status"),
+                "sources": [records[path] for path in dict.fromkeys(paths) if path in records]})
+    return output
+
+
 def comparison_links(score: dict) -> list[dict]:
     """Expose only recorded matched requirement IDs and their proof paths to the UI."""
     links = []

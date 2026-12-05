@@ -75,6 +75,41 @@ def test_both_audiences_share_scores_evidence_and_jd_snapshot(comparison_client)
     assert "Synthetic Tester" in client.get("/applications/shared-view/comparison?token=own-token").text
 
 
+def test_experience_scope_shows_recorded_duration_not_total_cv_years(comparison_client):
+    client, conn, _ = comparison_client
+    row = conn.execute("select * from jd_versions limit 1").fetchone()
+    jd = json.loads(row["normalized_json"])
+    jd["requirements"].append({"id": "scoped-years", "criterion": "experience", "priority": "required",
+        "name": "API Testing Experience", "minimum_years": 6, "experience_scope": "evidence_scoped", "domain": "API, UI and Mobile"})
+    conn.execute("update jd_versions set normalized_json=? where id=?", (json.dumps(jd), row["id"]))
+    conn.execute("update submissions set jd_version_id=?", (row["id"],))
+    score = json.loads(conn.execute("select score_json from submissions where id='shared-view'").fetchone()[0])
+    score["criteria"]["experience"] = {"score": 0}
+    score["requirement_results"].append({"id": "scoped-years", "criterion": "experience", "status": "not_matched",
+        "experience_comparison": {"scope": "evidence_scoped", "domain": "API, UI and Mobile", "minimum_years": 6,
+            "observed_years": 2.5, "source_paths": ["work_experience[0]"]}})
+    conn.execute("update submissions set score_json=? where id='shared-view'", (json.dumps(score),))
+    conn.commit()
+    for url in ("/candidates/shared-view", "/applications/shared-view/comparison?token=own-token"):
+        page = client.get(url)
+        assert page.status_code == 200
+        assert "Tổng kinh nghiệm ước tính" in page.text
+        assert "API, UI and Mobile" in page.text
+        detail = page.text.split('data-experience-requirement="scoped-years"', 1)[1].split('experience-source-list', 1)[0]
+        assert "2.5" in detail and ": 6 <span" in detail
+        assert ">7 " not in detail
+        assert "Công việc làm căn cứ" in page.text
+
+
+def test_old_scoped_score_never_infers_a_duration_from_total_years():
+    from src.ui.comparison import experience_comparisons
+    rows = experience_comparisons({"requirement_results": [{"id": "scope", "criterion": "experience", "status": "matched",
+        "evidence": [{"value": 7, "path": "candidate_profile.total_years_experience"}]}]},
+        {"requirements": [{"id": "scope", "criterion": "experience", "experience_scope": "evidence_scoped", "domain": "Python", "minimum_years": 2}]}, [])
+    assert rows[0]["observed_years"] is None
+    assert rows[0]["recorded"] is False
+
+
 @pytest.mark.parametrize("token", ["", "wrong-token", "expired-token"])
 @pytest.mark.parametrize("resource", ["comparison", "anonymized"])
 def test_candidate_comparison_rejects_invalid_tokens(comparison_client, token, resource):

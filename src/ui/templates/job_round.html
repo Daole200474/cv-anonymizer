@@ -1,0 +1,46 @@
+{% from "macros/weight_editor.html" import jd_weight_editor %}
+{% from "macros/styled_select.html" import styled_select %}
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Tạo đợt tuyển dụng mới · {{ base_title }}</title>
+  <link rel="stylesheet" href="/static/styles.css?v=rounds-20261206">
+  <script src="/static/weight-editor.js?v=jd-weights-i18n-20261118" defer></script>
+  <script src="/static/styled-select.js?v=20261206" defer></script>
+</head>
+<body>
+  <header class="round-page-header"><a class="brand" href="/jobs">Recruiter Workspace</a><a class="btn light" href="/jobs/{{ source.id }}" data-i18n="round_back">Quay lại tin nguồn</a></header>
+  <main class="round-create-page">
+    <h1 data-i18n="round_title">Tạo đợt tuyển dụng mới</h1>
+    <p class="round-new-title">{{ base_title }} - <span data-i18n="round_label">Đợt</span> {{ round_number }}</p>
+    <p class="muted" data-i18n="round_description">Giữ nguyên nội dung và tiêu chí JD. Đợt mới có link nộp CV, hồ sơ và tỷ trọng riêng.</p>
+    {% if not source.recruitment_group_id %}<p class="muted"><span data-i18n="round_rename_source">Sau khi tạo thành công, tin nguồn sẽ có tên</span>: <b>{{ base_title }} - <span data-i18n="round_label">Đợt</span> 1</b>.</p>{% endif %}
+    {% if error %}<div class="notice round-error" role="alert">{{ error }}</div>{% endif %}
+    <form method="post" action="/jobs/{{ source.id }}/new-round" class="round-create-form">
+      <input type="hidden" name="source_version" value="{{ source.version }}">
+      <input type="hidden" name="round_number" value="{{ round_number }}">
+      <section class="card panel" aria-labelledby="round-intake-title">
+        <h2 id="round-intake-title" data-i18n="round_intake_title">Cài đặt nhận CV</h2>
+        <div class="round-status-field">
+          {{ styled_select('round-status', 'status', 'Trạng thái đợt mới', 'round_status',
+             [('draft','Bản nháp','job_status_draft'),('open','Đang tuyển','job_status_open_val')],
+             values.get('status', 'open' if can_publish else 'draft')) }}
+        </div>
+        {% if not can_publish %}<p class="muted" data-i18n="round_draft_only">JD nguồn chưa đủ điều kiện mở tuyển. Có thể tạo bản nháp và hoàn thiện sau.</p>{% endif %}
+        <div class="round-intake-grid">
+          <div class="field"><label for="round-open-at" data-i18n="round_start">Bắt đầu nhận CV</label><input id="round-open-at" type="datetime-local" name="open_at" value="{{ values.get('open_at', '') }}" aria-describedby="round-start-help"><small id="round-start-help" class="muted" data-i18n="round_start_help">Để trống để nhận ngay khi mở tuyển.</small></div>
+          <div class="field"><label for="round-close-at" data-i18n="round_end">Hạn nhận CV</label><input id="round-close-at" type="datetime-local" name="close_at" value="{{ values.get('close_at', '') }}" aria-describedby="round-end-help"><small id="round-end-help" class="muted" data-i18n="round_end_help">Để trống để tuyển liên tục.</small></div>
+          <div class="field"><label for="round-max-submissions" data-i18n="round_limit">Số CV tối đa</label><input id="round-max-submissions" type="number" name="max_submissions" min="1" max="{{ max_submissions }}" value="{{ values.get('max_submissions', source.max_submissions or '') }}" aria-describedby="round-limit-help"><small id="round-limit-help" class="muted" data-i18n="round_limit_help">Để trống nếu không giới hạn. Số hồ sơ của đợt mới bắt đầu từ 0.</small></div>
+        </div>
+      </section>
+      <section class="card panel" aria-label="Tỷ trọng đợt tuyển dụng mới">
+        {{ jd_weight_editor(weights, active) }}
+      </section>
+      <div class="round-create-actions"><a class="btn light" href="/jobs/{{ source.id }}" data-i18n="round_cancel">Hủy</a><button class="btn primary" type="submit" data-i18n="round_create">Tạo đợt tuyển dụng</button></div>
+    </form>
+  </main>
+  <script src="/static/i18n.js?v=20261118-candidate-toggle"></script>
+</body>
+</html>

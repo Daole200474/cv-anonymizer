@@ -7,6 +7,8 @@ from copy import deepcopy
 from datetime import UTC, datetime
 from typing import Any
 
+from src.common.competency_taxonomy import normalize_cv_competencies
+
 DATE_RE = re.compile(r"^(?:\d{4}|\d{4}-\d{2})$")
 NUMBER_RE = re.compile(r"[-+]?\d+(?:[.,]\d+)?")
 REDACTED_TAG_RE = re.compile(r"\[[A-Z0-9_+ -]+\]")
@@ -322,6 +324,7 @@ def normalize_payload(payload: dict[str, Any], *, document_id: str, anonymized_i
         if not years_ev and computed_ev:
             years_ev = computed_ev
     extracted_at = metadata.get("extracted_at") or draft.get("extracted_at") or datetime.now(UTC).isoformat().replace("+00:00", "Z")
+    technical, tools = normalize_cv_competencies({"technical_skills": _named(skills.get("technical_skills"), SKILL_ALIASES), "tools": _named(skills.get("tools", skills.get("tools_and_frameworks")), TOOL_ALIASES)})
     return {
         "document_id": document_id,
         "extraction_metadata": {"anonymized_input": bool(metadata.get("anonymized_input", anonymized_input)), "extracted_at": str(extracted_at), "reader": _text(metadata.get("reader")) or "unknown", "llm_enriched": bool(metadata.get("llm_enriched", False))},
@@ -330,7 +333,7 @@ def normalize_payload(payload: dict[str, Any], *, document_id: str, anonymized_i
             "total_years_experience": {"value": years_value, "derived": years_derived, "basis": years_basis, "evidence_ids": years_ev},
         },
         "education": education, "work_experience": work, "projects": projects,
-        "skills": {"technical_skills": _named(skills.get("technical_skills"), SKILL_ALIASES), "tools": _named(skills.get("tools", skills.get("tools_and_frameworks")), TOOL_ALIASES), "languages": languages},
+        "skills": {"technical_skills": technical, "tools": tools, "languages": languages},
         "certifications": credentials("certifications"), "awards": credentials("awards"), "publications": credentials("publications"), "evidence": _evidence(draft.get("evidence")), "uncertain_fields": _uncertain(draft.get("uncertain_fields")),
     }
 

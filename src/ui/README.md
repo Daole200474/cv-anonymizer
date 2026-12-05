@@ -6,7 +6,58 @@ This module provides the local candidate application and recruiter dashboard for
 
 Module này cung cấp giao diện candidate và dashboard recruiter local cho việc đăng tuyển và nhận CV.
 
+JD v2 displays technical environment, reference items and diagnostics separately
+from scored requirements. Blocking diagnostics prevent confirmation/publication.
+Re-extracting a JD creates a new version; existing submissions keep their JD
+snapshot and score. The shared technology heading is “Công nghệ và công cụ”.
+See [ADR-007](../../docs/architecture/adr/ADR-007-jd-v2-source-contract.md).
+
+The JD v2 status banner appears only for blocking errors. Context panels are labeled
+“Không tính điểm”; extraction diagnostics are expandable and blocking errors
+start expanded. Recruiters can open the source editor from a validation error.
+Technical JSON labels show the snapshot's actual schema version, including v1.
+
+The experience percentage appears beside the CV's estimated duration, rather
+than the work-history heading. The score axis is labeled “Kinh nghiệm (số năm)”.
+It reuses the scorer's saved result: overall duration for general requirements,
+dated relevant work for scoped requirements. Work-history descriptions remain
+evidence for skills/tools, without a separate history score.
+
+The CV duration is explicitly labeled as total work time. A separate breakdown
+names each JD experience domain, the observed duration recorded by scoring and
+the dated work entries used as evidence. No specialty duration is inferred from
+the target role or total CV years. Old results lacking this metadata request a
+rescore rather than displaying a fabricated duration; scoring rules are unchanged.
+
+Experience percentages now use the scorer's proportional duration credit by
+default (7 relevant years against 8 required years earns 87.5%). This percentage
+does not change the unmet-threshold status. Old stored percentages require a
+rescore; the UI never substitutes a raw total-years ratio for a scoped result.
+
 ## 2. What does this directory contain? / Thư mục này chứa những gì?
+
+“Đợt mới” opens a configuration page before creating another recruitment round.
+It copies the normalized JD and description without LLM calls, accepts new axis
+weights and intake dates/capacity, and creates an independent job/link plus a v1
+JD snapshot. Only a successful creation labels the source as Đợt 1. Group-level
+sequence allocation prevents reused round numbers after deletions. Source CVs,
+review states, JD snapshots, weights and scores are not copied or rewritten.
+
+Recruiter review uses one exclusive `submissions.review_state`: `unreviewed`
+(default), `contact`, `accepted`, or `not_suitable`. Four tabs replace All/Marked;
+processing-stage filters apply within the selected review tab. Recruiters save a
+state from the job list or candidate detail, with owner authorization and audit.
+This changes neither pipeline status, scoring, contact visibility nor messaging.
+Existing records receive the unreviewed default when the column is added. The
+legacy shortlisted column is retained for compatibility but no longer used by
+the product. Runtime database migration runs on the next application DB access.
+
+Processing and review selectors share the period dropdown's styles via
+`macros/styled_select.html` and `static/styled-select.js`. They retain native form
+values and a native fallback without JavaScript. Keyboard selection, Escape,
+outside-click dismissal, polling updates and locale changes are supported.
+Review changes submit immediately after a different option is selected; polling
+synchronization does not submit. The save button is only a no-JavaScript fallback.
 
 - [app.py](app.py) — FastAPI routes and local persistence / route FastAPI và lưu trữ local.
 - [comparison.py](comparison.py) — evidence-path and role/experience presentation decisions; it does not calculate candidate scores.
@@ -144,10 +195,11 @@ Tạo khóa một lần bằng lệnh: `python -c "from cryptography.fernet impo
 
 Mỗi JD dùng đúng sáu nhóm tiêu chí chấm điểm: `experience` (Kinh nghiệm), `skills` (Kỹ năng), `tools` (Công cụ), `education` (Học vấn), `certifications` (Chứng chỉ) và `languages` (Ngoại ngữ). Mặc định hệ thống chia đều tổng 100% cho các nhóm thực sự có trong JD. Khi recruiter sửa tỷ trọng JD sau khi đã có hồ sơ, hệ thống tạo `jd_version` mới. Chỉ CV nộp sau thời điểm đó nhận phiên bản mới; CV cũ giữ snapshot JD và điểm đã chấm. Trong trang ứng viên, recruiter có thể đặt tỷ trọng riêng cho duy nhất một CV, thao tác này lưu audit và có thể khôi phục về tỷ trọng của phiên bản JD đã dùng để chấm CV đó.
 
-JD không cần review để scoring: cờ `review_required` cũ không chặn thử lại bước
-chấm điểm từ CV JSON đã trích. Trích JD mới bổ sung công nghệ/kỹ năng từ nhiệm vụ
-vào tiêu chí và không tạo mục review trên giao diện. Để bổ sung tiêu chí vào JD
-cũ, dùng “Trích lại từ JD gốc”; snapshot của hồ sơ cũ vẫn được giữ nguyên.
+JD v2 chỉ chấm yêu cầu ứng viên có nguồn, không tự lấy công nghệ/kỹ năng từ nhiệm
+vụ. Các mục tham khảo và diagnostics hiển thị riêng. Blocking chặn scoring và
+publish; warning gắn requirement loại item đó. Cờ `review_required` của hợp đồng
+cũ vẫn không chặn. Dùng “Trích lại từ JD gốc” để tạo phiên bản mới; snapshot và
+điểm của hồ sơ cũ vẫn giữ nguyên.
 
 Trang so sánh đặt vị trí và kinh nghiệm thành hai cột trong khối đầu của cả
 CV và JD; màn hình nhỏ tự xếp dọc. JD chỉ hiển thị yêu cầu kinh nghiệm tại khối

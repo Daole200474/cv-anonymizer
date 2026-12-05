@@ -357,11 +357,15 @@ def test_scoped_experience_never_uses_total_years_as_proof_of_a_specialty():
 
     missing = next(item for item in score_cv(payload, scoring_jd)["requirement_results"] if item["id"] == "test-coding-years")
     assert missing["status"] == "not_evidenced"
+    assert missing["experience_comparison"]["observed_years"] is None
+    assert missing["experience_comparison"]["source_paths"] == []
 
     payload["work_experience"][0]["responsibilities"] = [{"text": "Wrote automated API tests with Python", "lang": None, "evidence_ids": []}]
     matched = next(item for item in score_cv(payload, scoring_jd)["requirement_results"] if item["id"] == "test-coding-years")
     assert matched["status"] == "matched"
     assert matched["evidence"][0]["path"] == "work_experience[0]"
+    assert matched["experience_comparison"]["observed_years"] == 5
+    assert matched["experience_comparison"]["scope"] == "evidence_scoped"
 
 
 def test_team_size_without_leadership_role_does_not_promote_level():
@@ -538,7 +542,7 @@ def test_hard_entity_guard_blocks_semantic_cross_match_on_named_technologies():
     assert tier is None
 
 
-def test_experience_scoring_remains_strictly_binary():
+def test_experience_score_is_proportional_but_threshold_status_remains_strict():
     payload = cv()
     payload["candidate_profile"]["total_years_experience"]["value"] = 1.8
     scoring_jd = jd()
@@ -548,7 +552,60 @@ def test_experience_scoring_remains_strictly_binary():
     result = score_cv(payload, scoring_jd, semantic_matcher=NullSemanticMatcher())
     req = result["requirement_results"][0]
     assert req["status"] == "not_matched"
-    assert result["axis_scores"]["experience"] == 0.0
+    assert result["axis_scores"]["experience"] == 90.0
+
+
+@pytest.mark.parametrize("years,expected", [(7, 87.5), (8, 100), (10, 100), (0, 0)])
+def test_experience_duration_ratio_is_capped_at_full_credit(years, expected):
+    payload, scoring_jd = cv(), jd()
+    payload["candidate_profile"]["total_years_experience"]["value"] = years
+    scoring_jd["requirements"] = [{"id": "exp", "criterion": "experience", "priority": "required", "minimum_years": 8}]
+    result = score_cv(payload, scoring_jd, semantic_matcher=NullSemanticMatcher())
+    assert result["axis_scores"]["experience"] == expected
+    assert result["requirement_results"][0]["status"] == ("matched" if years >= 8 else "not_matched")
+
+
+def test_explicit_binary_experience_policy_is_still_supported():
+    payload, scoring_jd = cv(), jd()
+    payload["candidate_profile"]["total_years_experience"]["value"] = 7
+    scoring_jd["requirements"] = [{"id": "exp", "criterion": "experience", "priority": "required", "minimum_years": 8}]
+    scoring_jd["scoring_policy"]["experience_mode"] = "binary"
+    assert score_cv(payload, scoring_jd, semantic_matcher=NullSemanticMatcher())["axis_scores"]["experience"] == 0
+
+
+@pytest.mark.parametrize("responsibility,expected", [("Wrote Python services", 62.5), ("Manual exploratory testing", 0)])
+def test_duration_ratio_uses_only_dated_relevant_experience(responsibility, expected):
+    payload, scoring_jd = cv(), jd()
+    payload["candidate_profile"]["total_years_experience"]["value"] = 7
+    payload["work_experience"][0].update(start_date="2020-01", end_date="2024-12")
+    payload["work_experience"][0]["responsibilities"] = [{"text": responsibility, "lang": None, "evidence_ids": []}]
+    scoring_jd["requirements"] = [{"id": "exp", "criterion": "experience", "priority": "required", "minimum_years": 8,
+                                  "name": "Python experience", "experience_scope": "evidence_scoped", "domain": "Python"}]
+    result = score_cv(payload, scoring_jd, semantic_matcher=NullSemanticMatcher())
+    assert result["axis_scores"]["experience"] == expected
+    assert result["requirement_results"][0]["status"] != "matched"
+
+
+def test_duration_ratios_preserve_required_preferred_weighting():
+    payload, scoring_jd = cv(), jd()
+    payload["candidate_profile"]["total_years_experience"]["value"] = 7
+    scoring_jd["requirements"] = [
+        {"id": "required", "criterion": "experience", "priority": "required", "minimum_years": 8},
+        {"id": "preferred", "criterion": "experience", "priority": "preferred", "minimum_years": 14}]
+    assert score_cv(payload, scoring_jd, semantic_matcher=NullSemanticMatcher())["axis_scores"]["experience"] == 76.25
+
+
+@pytest.mark.parametrize("minimum_matches,expected", [(1, 1.0), (2, 0.75)])
+def test_experience_choice_ratio_uses_best_required_options(minimum_matches, expected):
+    from src.scoring.rubric import _experience_result
+    requirement = {"id": "choice", "criterion": "experience", "priority": "required", "minimum_years": 4,
+                   "alternatives": ["Python", "SQL"], "minimum_matches": minimum_matches}
+    items = [{"source": "dated_work_record", "context": name, "path": f"work_experience[{index}]",
+              "value": years, "start_month": 24000, "end_month": 24000 + years * 12 - 1}
+             for index, (name, years) in enumerate([("Python", 2), ("SQL", 4)])]
+    result = _experience_result(requirement, items, semantic_matcher=NullSemanticMatcher())
+    assert result["fulfillment_ratio"] == expected
+    assert result["status"] == ("matched" if minimum_matches == 1 else "not_matched")
 
 
 def test_bachelor_degree_never_semantically_matches_college_or_associate_degree():

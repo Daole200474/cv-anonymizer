@@ -169,10 +169,12 @@ chứng nguồn là cải tiến inference, không huấn luyện lại trọng 
 
 Danh sách công cụ mang tính ví dụ được giữ trong metadata, không biến mọi ví dụ
 thành tiêu chí bắt buộc. Khả năng viết SQL tách khỏi việc biết một RDBMS.
-`source.scoring_readiness.reasons` chỉ ghi nhận chẩn đoán khi nguồn bị cắt, còn
-đơn vị chưa giải quyết hoặc có nhánh điều kiện/nhiều vai trò không biểu diễn
-được. Không có yêu cầu review trước khi chấm; cả cờ `review_required` trong dữ
-liệu cũ cũng không chặn. Trạng thái `ready` không chứng minh độ chính xác ngữ nghĩa.
+JD v2 lưu diagnostics với severity info/warning/blocking. Warning gắn requirement
+loại item đó; blocking hoặc không còn requirement chặn publish và scoring. Chỉ
+yêu cầu ứng viên có nguồn được chấm; nhiệm vụ và tech stack giữ làm ngữ cảnh.
+Mục tham khảo không được chấm. Hợp đồng cũ giữ hành vi tương thích, bao gồm cờ
+`review_required` không chặn. Trạng thái `ready` không chứng minh độ chính xác
+ngữ nghĩa. Xem [ADR-007](../architecture/adr/ADR-007-jd-v2-source-contract.md).
 
 Bullet yêu cầu kết thúc bằng dấu hai chấm không làm đóng phần bắt buộc. Các
 bullet con thụt vào được giữ cùng câu cha để bảo toàn ngữ cảnh bằng cấp/ngành

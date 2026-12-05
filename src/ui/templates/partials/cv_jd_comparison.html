@@ -1,5 +1,5 @@
 {% from "macros/jd_display.html" import render_jd_requirements %}
-{% from "partials/comparison_scores.html" import render_group_heading %}
+{% from "partials/comparison_scores.html" import render_group_heading, render_group_percent %}
     {% if candidate.extracted_json or score.requirement_results or candidate.anonymized_path %}
     <section class="card panel" style="margin-bottom:24px" aria-labelledby="requirement-review-title" data-comparison-links='{{ (comparison_links or [])|tojson }}'>
       <div class="panel-head">
@@ -8,7 +8,6 @@
         </div>
         <div class="compare-legend-wrap">
           <span class="legend-pill-matched" data-i18n="cand_legend_matched">Khớp tiêu chí</span>
-          <span class="legend-pill-unmatched" data-i18n="cand_legend_unmatched">Chưa đạt yêu cầu</span>
         </div>
       </div>
 
@@ -31,8 +30,30 @@
           <div class="compare-block">
             <div class="extracted-profile-grid" style="margin-bottom:0">
               <div class="{% if comparison_summary.position == 'matched' %}is-jd-matched{% else %}cv-neutral{% endif %}" data-comparison-role="cv"><small data-i18n="cand_field_target_role">Vị trí mục tiêu</small><strong>{% if extracted.target_role %}{{ extracted.target_role }}{% else %}<span data-i18n="cand_val_unspecified">Chưa xác định</span>{% endif %}</strong></div>
-              <div class="{% if comparison_summary.experience == 'matched' %}is-jd-matched{% else %}cv-neutral{% endif %}" data-experience-summary data-evidence-path="candidate_profile.total_years_experience"><small data-i18n="cand_field_est_exp">Kinh nghiệm ước tính</small><strong>{% if extracted.years %}{{ extracted.years }} <span data-i18n="cand_years_unit">năm</span>{% else %}<span data-i18n="cand_val_unspecified">Chưa xác định</span>{% endif %}</strong></div>
+              <div class="{% if comparison_summary.experience == 'matched' %}is-jd-matched{% else %}cv-neutral{% endif %}" data-experience-summary data-evidence-path="candidate_profile.total_years_experience"><small data-i18n="cand_field_est_exp">Tổng kinh nghiệm ước tính</small><div class="experience-summary-result" data-score-group="experience"><strong>{% if extracted.years is not none and extracted.years != '' %}{{ extracted.years }} <span data-i18n="cand_years_unit">năm</span>{% else %}<span data-i18n="cand_val_unspecified">Chưa xác định</span>{% endif %}</strong>{{ render_group_percent(score, 'experience') }}</div></div>
             </div>
+            <p class="experience-total-note" data-i18n="experience_total_scope">Số năm trên là tổng thời gian làm việc trong CV. Kinh nghiệm liên quan được đối chiếu riêng theo từng yêu cầu JD bên dưới.</p>
+            {% if comparison_summary.experience_details %}
+            <div class="experience-comparison-details">
+              <h3 data-i18n="experience_comparison_title">Kinh nghiệm dùng để đối chiếu JD</h3>
+              {% for item in comparison_summary.experience_details %}
+              <div class="experience-comparison-row" data-experience-requirement="{{ item.id }}">
+                <div class="experience-comparison-scope">
+                  <span>{% if item.scope == 'overall' %}<span data-i18n="apply_exp_scope_overall">Tổng kinh nghiệm</span>{% else %}<span data-i18n="apply_exp_scope_related">Kinh nghiệm liên quan</span>{% if item.domain %}: {{ item.domain }}{% endif %}{% endif %}</span>
+                  {% if item.priority == 'preferred' %}<small data-i18n="apply_nice_to_have">Tiêu chí ưu tiên</small>{% endif %}
+                </div>
+                <p><span data-i18n="experience_verified_duration">Thời gian có bằng chứng phù hợp</span>: {% if item.observed_years is number %}<b>{{ '%g'|format(item.observed_years) }} <span data-i18n="cand_years_unit">năm</span></b>{% elif item.recorded %}<span data-i18n="experience_duration_not_evidenced">Chưa xác minh được từ công việc có mốc thời gian.</span>{% else %}<span data-i18n="experience_duration_legacy">Kết quả cũ chưa lưu số năm đối chiếu; cần chấm lại để bổ sung.</span>{% endif %}</p>
+                {% if item.minimum_years is number %}<p><span data-i18n="experience_required_duration">JD yêu cầu tối thiểu</span>: {{ '%g'|format(item.minimum_years) }} <span data-i18n="cand_years_unit">năm</span></p>{% endif %}
+                {% if item.minimum_matches %}<p><span data-i18n="experience_choice_count">Số lựa chọn cần đáp ứng</span>: {{ item.minimum_matches }}</p>{% endif %}
+                {% if item.sources %}
+                <ul class="experience-source-list" aria-label="Công việc làm căn cứ">
+                  {% for source in item.sources %}<li>{{ source.title }}{% if source.subtitle %} · {{ source.subtitle }}{% endif %}</li>{% endfor %}
+                </ul>
+                {% endif %}
+              </div>
+              {% endfor %}
+            </div>
+            {% endif %}
           </div>
           {% if extracted.skills or extracted.tools or language_evidence or extracted.education or extracted.certifications or extracted.work or extracted.projects or score.criteria or score.axis_scores %}
           <div class="compare-block">
@@ -45,7 +66,7 @@
             {% endif %}
             {% if extracted.tools or 'tools' in (score.get('criteria') or {}) or 'tools' in (score.get('axis_scores') or {}) %}
             <div class="compare-category" style="margin-top:10px">
-              {{ render_group_heading(score, 'tools', 'Công cụ và công nghệ', 'cand_sec_tools') }}
+              {{ render_group_heading(score, 'tools', 'Công nghệ và công cụ', 'cand_sec_tools') }}
               {% if not extracted.tools %}<p class="comparison-empty-category" data-i18n="comparison_no_cv_data">Chưa có thông tin trong CV</p>{% endif %}
               <div class="extracted-tags">{% for item in extracted.tool_items %}<span data-evidence-path="{{ item.path }}" class="{% if item.matched %}is-jd-matched{% endif %}">{{ item.label }}</span>{% endfor %}</div>
             </div>
@@ -74,7 +95,10 @@
           {% if extracted.work or extracted.projects or 'experience' in (score.get('criteria') or {}) or 'experience' in (score.get('axis_scores') or {}) %}
             {% if extracted.work or 'experience' in (score.get('criteria') or {}) or 'experience' in (score.get('axis_scores') or {}) %}
             <div class="compare-category" style="margin-top:10px">
-              {{ render_group_heading(score, 'experience', 'Kinh nghiệm làm việc', 'cand_sec_work') }}
+              <div class="comparison-category-heading">
+                <span class="compare-category-label" data-i18n="cand_sec_work">Kinh nghiệm làm việc</span>
+                <span class="jd-context-label" data-i18n="jd_not_scored">Không tính điểm</span>
+              </div>
               {% if not extracted.work %}<p class="comparison-empty-category" data-i18n="comparison_no_cv_data">Chưa có thông tin trong CV</p>{% endif %}
               {% for item in extracted.work %}<div data-evidence-path="{{ item.path }}" class="extracted-entry {% if item.matched %}is-jd-matched{% endif %}"><b>{{ item.title }}</b>{% if item.subtitle %}<small>{{ item.subtitle }}</small>{% endif %}{% for evidence in item.evidence_items %}<p data-evidence-path="{{ evidence.path }}" class="{% if evidence.matched %}is-jd-matched-text{% endif %}">{{ evidence.label }}</p>{% endfor %}</div>{% endfor %}
             </div>
@@ -179,7 +203,7 @@
               <div class="json-viewer-card">
                 <div class="json-viewer-toolbar">
                   <div class="json-viewer-meta">
-                    <span class="json-meta-tag">JD Schema v2</span>
+                    <span class="json-meta-tag">JD Schema v{{ normalized_jd.schema_version|default(1, true) }}</span>
                     {% if jd_source and jd_source.label %}<span class="json-meta-tag">{{ jd_source.label }}</span>{% endif %}
                   </div>
                   <div class="json-viewer-actions">

@@ -9,6 +9,41 @@
   {% set responsibilities = normalized.responsibilities if normalized.responsibilities is defined and normalized.responsibilities else [] %}
   {% set summary = normalized.jd_summary if normalized.jd_summary is defined else none %}
 
+  {% if normalized.schema_version == 2 %}
+  {% set diagnostics = normalized.uncertain_fields or [] %}
+  {% set blocked = not normalized.requirements or diagnostics|selectattr('severity', 'equalto', 'blocking')|list %}
+  {% if blocked %}
+  <div class="jd-contract-status is-blocked" data-jd-schema="2" role="status">
+    <div class="jd-contract-status-heading">
+      <span class="jd-contract-version">JD v2</span>
+      <strong data-i18n="jd_status_blocked">Cần sửa dữ liệu JD</strong>
+    </div>
+    <p data-i18n="jd_scoring_scope">Chỉ tiêu chí bắt buộc và ưu tiên được tính điểm. Nhiệm vụ, môi trường công nghệ và thông tin tham khảo không tính điểm.</p>
+    {% if blocked %}<p class="jd-contract-action" data-i18n="jd_blocked_help">Cần sửa nội dung JD và trích lại trước khi mở tuyển dụng hoặc chấm điểm.</p>{% endif %}
+  </div>
+  {% endif %}
+  {% endif %}
+
+  {% if normalized.schema_version == 2 and normalized.uncertain_fields %}
+  <details class="jd-diagnostics-panel"{% if blocked %} open{% endif %}>
+    <summary><span data-i18n="jd_diagnostics_title">Lưu ý trích xuất JD</span><span class="jd-diagnostic-count">{{ normalized.uncertain_fields|length }}</span><span class="jd-details-label" data-i18n="jd_view_details">Xem chi tiết</span></summary>
+    <div class="jd-diagnostics-content">
+      <p class="jd-diagnostics-help" data-i18n="jd_diagnostics_help">Thông tin bổ sung không chặn xử lý. Mục cần làm rõ được loại khỏi điểm; lỗi chặn cần được sửa trước khi tiếp tục.</p>
+      <ul class="jd-diagnostic-list">
+      {% set diagnostic_messages = {'UNSUPPORTED_REQUIREMENT_SOURCE': 'Đã loại một tiêu chí vì không tìm thấy căn cứ trong phần yêu cầu ứng viên.', 'AMBIGUOUS_REQUIREMENT_PRIORITY': 'Chưa xác định được tiêu chí là bắt buộc hay ưu tiên. Cần làm rõ nội dung JD.', 'MIXED_CHOICE_TAXONOMY': 'Nhóm lựa chọn trộn kỹ năng và công nghệ; nhóm này chưa được tính điểm.', 'INVALID_LANGUAGE_LEVEL': 'Mức ngoại ngữ chưa hợp lệ; nội dung được giữ để tham khảo.', 'UNSUPPORTED_LANGUAGE_LEVEL': 'Mức ngoại ngữ mô tả bằng chữ chưa có quy tắc đối chiếu; chỉ dùng tham khảo.', 'UNSUPPORTED_REVIEW_SOURCE': 'Đã loại một mục tham khảo vì không tìm thấy câu nguồn trong phần yêu cầu ứng viên.', 'NO_SCOREABLE_REQUIREMENTS': 'Chưa có tiêu chí đủ rõ để chấm điểm. Hãy bổ sung phần yêu cầu ứng viên và trích lại.'} %}
+      {% for item in normalized.uncertain_fields %}
+        <li data-severity="{{ item.severity }}">
+          <span class="jd-severity-label" data-i18n="jd_severity_{{ item.severity }}">{{ {'info':'Thông tin', 'warning':'Cần làm rõ', 'blocking':'Lỗi chặn'}.get(item.severity, item.severity) }}</span>
+          <p{% if item.reason_code in diagnostic_messages %} data-i18n="jd_note_{{ item.reason_code|lower }}"{% endif %}>{{ diagnostic_messages.get(item.reason_code, item.note) }}</p>
+          {% if item.requirement_id %}<small><span data-i18n="jd_related_criterion">Tiêu chí liên quan</span>: {{ item.requirement_id }}</small>{% endif %}
+
+        </li>
+      {% endfor %}
+      </ul>
+    </div>
+  </details>
+  {% endif %}
+
   {% if show_target_level and normalized.job_profile and (normalized.job_profile.role or normalized.job_profile.target_level) %}
   <div class="jd-profile-meta">
     {% if normalized.job_profile.role %}
@@ -78,7 +113,7 @@
 
           {% if group.tools %}
           <div class="jd-requirement-category">
-            <strong data-i18n="weight_axis_tools">Công cụ và công nghệ</strong>
+            <strong data-i18n="weight_axis_tools">Công nghệ và công cụ</strong>
             <div class="jd-requirement-tags">
               {% if item_group and item_group.tools %}
                 {% for item in item_group.tools %}
@@ -156,16 +191,23 @@
 
   {% if responsibilities %}
   <section class="jd-responsibilities-panel" aria-labelledby="jd-responsibilities-title">
-    <h3 id="jd-responsibilities-title" data-i18n="jd_responsibilities_title">Mô tả công việc và trách nhiệm chính</h3>
+    <div class="jd-context-heading"><h3 id="jd-responsibilities-title" data-i18n="jd_responsibilities_title">Mô tả công việc và trách nhiệm chính</h3>{% if normalized.schema_version == 2 %}<span class="jd-context-label" data-i18n="jd_not_scored">Không tính điểm</span>{% endif %}</div>
     <ul class="jd-review-list">
       {% for duty in responsibilities %}<li>{{ duty }}</li>{% endfor %}
     </ul>
   </section>
   {% endif %}
 
+  {% if normalized.schema_version == 2 and normalized.source.environment %}
+  <section class="jd-review-panel">
+    <div class="jd-context-heading"><h3 data-i18n="jd_environment_title">Môi trường công nghệ</h3><span class="jd-context-label" data-i18n="jd_not_scored">Không tính điểm</span></div>
+    <p data-i18n="jd_environment_desc">Thông tin bối cảnh, không ảnh hưởng điểm phù hợp.</p>
+    <ul class="jd-review-list">{% for line in normalized.source.environment %}<li>{{ line }}</li>{% endfor %}</ul>
+  </section>
+  {% endif %}
   {% if show_review and normalized.review_requirements %}
   <section class="jd-review-panel" aria-labelledby="jd-review-title">
-    <h3 id="jd-review-title" data-i18n="jd_review_title">Thông tin tham khảo</h3>
+    <div class="jd-context-heading"><h3 id="jd-review-title" data-i18n="jd_review_title">Thông tin tham khảo</h3>{% if normalized.schema_version == 2 %}<span class="jd-context-label" data-i18n="jd_not_scored">Không tính điểm</span>{% endif %}</div>
     <p data-i18n="jd_review_desc">Các nội dung này dùng để trao đổi khi review hồ sơ, không ảnh hưởng điểm phù hợp.</p>
     <ul class="jd-review-list">
       {% for item in normalized.review_requirements %}
