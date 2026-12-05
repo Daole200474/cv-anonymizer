@@ -10,6 +10,88 @@ from test_scoring import cv, jd
 from src.scoring import rubric
 
 
+@pytest.mark.parametrize("domain,role,responsibility", [
+    ("phát triển backend", "Frontend Developer", "Phát triển giao diện web bằng React."),
+    ("Backend development", "Frontend Developer", "Developed frontend screens and responsive layouts."),
+    ("Backend", "Frontend Developer", "Tích hợp RESTful API với backend."),
+    ("Backend", "Frontend Developer", "Phát triển giao diện tích hợp với backend."),
+    ("Backend", "Frontend Developer", "Built frontend pages that call backend APIs."),
+    ("Backend", "Frontend Developer", "Không phát triển backend; xây dựng giao diện React."),
+    ("Frontend development", "Backend Developer", "Built backend services consumed by the frontend."),
+    ("Automation Testing", "Manual Tester", "Performed manual testing and reported defects."),
+])
+@pytest.mark.parametrize("choice", [False, True])
+def test_scoped_experience_rejects_shared_words_and_integration_mentions(domain, role, responsibility, choice):
+    candidate = cv()
+    candidate["work_experience"][0].update(role=role, start_date="2020-01", end_date="2022-12",
+        date_precision="month", responsibilities=[{"text": responsibility}])
+    requirement = {"id": "scoped", "criterion": "experience", "priority": "required",
+        "name": domain, "domain": domain, "minimum_years": 1, "experience_scope": "evidence_scoped"}
+    if choice:
+        requirement.update(alternatives=[domain], minimum_matches=1)
+    job = jd()
+    job["requirements"] = [requirement]
+    result = score_cv(candidate, job, semantic_matcher=NullSemanticMatcher())
+    row = result["requirement_results"][0]
+    assert row["status"] != "matched"
+    assert row["evidence"] == []
+    assert result["axis_scores"]["experience"] == 0
+
+
+@pytest.mark.parametrize("role,responsibility", [
+    ("Backend Developer", "Maintained production services."),
+    ("Frontend Developer", "Built backend services with Python."),
+    ("Frontend Developer", "Phát triển các dịch vụ backend bằng Python."),
+])
+def test_scoped_experience_accepts_backend_role_or_explicit_backend_work(role, responsibility):
+    candidate = cv()
+    candidate["work_experience"][0].update(role=role, start_date="2020-01", end_date="2022-12",
+        date_precision="month", responsibilities=[{"text": responsibility}])
+    job = jd()
+    job["requirements"] = [{"id": "backend", "criterion": "experience", "priority": "required",
+        "name": "Kinh nghiệm phát triển backend", "domain": "phát triển backend",
+        "minimum_years": 1, "experience_scope": "evidence_scoped"}]
+    row = score_cv(candidate, job, semantic_matcher=NullSemanticMatcher())["requirement_results"][0]
+    assert row["status"] == "matched"
+    assert row["experience_comparison"]["observed_years"] == 3
+
+
+def test_scoped_experience_counts_only_relevant_work_periods():
+    candidate = cv()
+    candidate["projects"] = []
+    candidate["work_experience"] = [
+        {"id": "front", "role": "Frontend Developer", "start_date": "2020-01", "end_date": "2022-12",
+         "responsibilities": [{"text": "Phát triển giao diện và tích hợp API với backend."}]},
+        {"id": "back", "role": "Backend Developer", "start_date": "2023-01", "end_date": "2023-06",
+         "responsibilities": [{"text": "Built backend services."}]},
+    ]
+    job = jd()
+    job["requirements"] = [{"id": "backend", "criterion": "experience", "priority": "required",
+        "name": "phát triển backend", "domain": "phát triển backend", "minimum_years": 1,
+        "experience_scope": "evidence_scoped"}]
+    result = score_cv(candidate, job, semantic_matcher=NullSemanticMatcher())
+    row = result["requirement_results"][0]
+    assert row["status"] == "not_matched"
+    assert row["experience_comparison"]["observed_years"] == 0.5
+    assert row["experience_comparison"]["source_paths"] == ["work_experience[1]"]
+    assert result["axis_scores"]["experience"] == 50
+
+
+def test_scoped_experience_excludes_blocked_backend_responsibility():
+    candidate = cv()
+    candidate["work_experience"][0].update(role="Frontend Developer", start_date="2020-01",
+        end_date="2022-12", responsibilities=[{"text": "Built backend services."}])
+    candidate["uncertain_fields"] = [{"path": "work_experience[0].responsibilities[0]", "scoring_allowed": False}]
+    job = jd()
+    job["requirements"] = [{"id": "backend", "criterion": "experience", "priority": "required",
+        "name": "Backend", "domain": "Backend", "minimum_years": 1, "experience_scope": "evidence_scoped"}]
+    row = score_cv(candidate, job, semantic_matcher=NullSemanticMatcher())["requirement_results"][0]
+    assert row["status"] == "not_evidenced"
+    assert row["evidence"] == []
+
+
+
+
 def test_alias_chain_is_flattened_before_pair_and_phrase_matching(monkeypatch):
     aliases = rubric._resolve_alias_targets({
         "manual test": "kiểm thử thủ công", "kiểm thử thủ công": "manual testing"})
