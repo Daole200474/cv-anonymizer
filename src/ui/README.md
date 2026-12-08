@@ -6,11 +6,44 @@ This module provides the local candidate application and recruiter dashboard for
 
 Module này cung cấp giao diện candidate và dashboard recruiter local cho việc đăng tuyển và nhận CV.
 
+The extracted profile shows deduplicated, de-identified safe labels for
+non-empty `awards` (“Có giải thưởng”) and `publications` (“Có công bố khoa học”,
+“Có bản thảo đang xét duyệt”, or “Có nghiên cứu khoa học”) for both recruiters
+and candidates. Original titles, authors, venues, DOIs, URLs, years, counts, and
+scores are never displayed. These sections are labeled “Không tính điểm” and do
+not change scoring or ranking. Existing submissions created before this policy
+must be re-processed starting from anonymization (`ANONYMIZING`), not merely
+re-extracted; legacy artifacts are never deleted or overwritten automatically.
+
 JD v2 displays technical environment, reference items and diagnostics separately
 from scored requirements. Blocking diagnostics prevent confirmation/publication.
 Re-extracting a JD creates a new version; existing submissions keep their JD
 snapshot and score. The shared technology heading is “Công nghệ và công cụ”.
 See [ADR-007](../../docs/architecture/adr/ADR-007-jd-v2-source-contract.md).
+
+Bộ lọc “Xử lý hồ sơ” hiển thị số lượng trong nhãn viền tròn cho từng lựa chọn
+Mọi tiến trình/Đã chấm xong/Lỗi xử lý. Số đếm theo nhóm duyệt và thời gian nộp
+đang chọn, tính trước phân trang và cập nhật cùng trạng thái hồ sơ.
+
+Thẻ tin tuyển dụng ở recruiter và danh sách ứng viên công khai dùng chung
+`extract_job_chips` để hiển thị tối đa bốn nhãn cấp bậc/năng lực/kỹ năng/công cụ
+từ JD. Thẻ công khai không hiển thị đoạn mô tả cắt ngắn; giữ hạn nộp/chỉ tiêu,
+nhãn thời gian và liên kết xem chi tiết. Từ khóa nhãn cũng tham gia tìm kiếm.
+
+Danh sách tuyển dụng công khai dùng `first_published_at` riêng cho từng đợt:
+“Mới đăng” hiển thị từ lúc công khai đến trước khi đủ 7 ngày; đóng/mở lại hoặc
+sửa tin đã công khai không đặt lại mốc này. Lịch mở trong tương lai có thể đổi
+hoặc hủy trước khi tới giờ; tạo đợt mới có mốc công khai độc lập. “Sắp hết hạn”
+chỉ hiển thị khi còn trên 0 đến 7 ngày trước `close_at`, không hiện nếu thiếu
+hoặc sai hạn. Mỗi thẻ chỉ có tối đa một nhãn: ưu tiên “Sắp hết hạn”, sau đó
+mới đến “Mới đăng”; bộ lọc và số đếm dùng cùng quy tắc. Tin hết hạn/đủ chỉ tiêu không
+nằm trong danh sách nhận CV. Ngày đăng trên thẻ công khai dùng mốc công khai
+đầu tiên; danh sách recruiter vẫn giữ thông tin lần mở gần nhất.
+
+Schema tự bổ sung `jobs.first_published_at`. Dữ liệu cũ dùng `open_at` còn lưu,
+hoặc `last_opened_at` nếu thiếu, làm mốc chuyển tiếp cho đợt đã mở; không thể
+khôi phục lịch sử công khai đầu tiên nếu các mốc cũ đã bị ghi đè. Không có mốc
+hợp lệ thì không tự gắn “Mới đăng”.
 
 The JD v2 status banner appears only for blocking errors. Context panels are labeled
 “Không tính điểm”; extraction diagnostics are expandable and blocking errors
@@ -38,7 +71,7 @@ rescore; the UI never substitutes a raw total-years ratio for a scoped result.
 
 ## 2. What does this directory contain? / Thư mục này chứa những gì?
 
-“Đợt mới” opens a configuration page before creating another recruitment round.
+“Tạo đợt mới” opens a configuration page before creating another recruitment round.
 It copies the normalized JD and description without LLM calls, accepts new axis
 weights and intake dates/capacity, and creates an independent job/link plus a v1
 JD snapshot. Only a successful creation labels the source as Đợt 1. Group-level
@@ -203,12 +236,22 @@ publish; warning gắn requirement loại item đó. Cờ `review_required` củ
 cũ vẫn không chặn. Dùng “Trích lại từ JD gốc” để tạo phiên bản mới; snapshot và
 điểm của hồ sơ cũ vẫn giữ nguyên.
 
+Giao diện ẩn thông báo `UNRESOLVED_QUALIFICATION_UNITS` vì không chỉ rõ nội dung
+JD bị thiếu. Thông báo vẫn được giữ trong dữ liệu trích xuất; bộ đếm và khung
+lưu ý chỉ hiển thị khi còn thông báo khác.
+
 Trang so sánh đặt vị trí và kinh nghiệm thành hai cột trong khối đầu của cả
 CV và JD; màn hình nhỏ tự xếp dọc. JD chỉ hiển thị yêu cầu kinh nghiệm tại khối
 đầu, giữ các tiêu chí gốc và mã bằng chứng để tô màu. Ngoại ngữ giao tiếp/đọc/nghe/nói/viết được tách theo
 kết quả scoring. Xanh biểu thị khớp tiêu chí, đỏ là bằng chứng chưa đạt.
 Tiêu chí không có thông tin đối chiếu giữ màu trung tính, không có nhãn hay tooltip bổ sung.
 Điểm đã lưu cần chấm lại để có các kết quả ngoại ngữ riêng.
+
+Tổng kinh nghiệm CV hiển thị theo năm và tháng, làm tròn đến tháng gần nhất
+(ví dụ `1.75` năm thành `1 năm 9 tháng`). Mốc bắt đầu/kết thúc của từng công việc
+vẫn hiển thị để đối chiếu; dữ liệu và phép tính chấm điểm không đổi.
+Khối đầu CV chỉ hiển thị vị trí và tổng kinh nghiệm; không hiển thị đoạn giải
+thích tổng thời gian hoặc khối “Kinh nghiệm dùng để đối chiếu JD”.
 
 Màu vị trí dùng chung alias/nhóm năng lực với scoring trước khi đối chiếu nhóm
 nghề của UI. “Kiểm soát chất lượng sản phẩm số” là nhóm kiểm thử phần mềm rộng,
@@ -218,11 +261,18 @@ Nếu cùng email nộp một CV khác cho cùng job, hồ sơ cũ được đá
 
 Khi một submission ở `EXTRACT_FAILED` hoặc `SCORING_FAILED`, recruiter có thể dùng nút “Thử lại đúng bước lỗi”. Hệ thống tăng `retry_count`, chỉ chuyển lại về đúng bước lỗi và sau ba lần chuyển sang `REVIEW_REQUIRED`; không tự biến lỗi thành điểm 0.
 
-Với một submission đã hoàn tất và có `gemini_consent`, recruiter có thể chọn “Chạy lại trích xuất và chấm điểm”. Hệ thống dùng lại CV đã khử nhận dạng, bỏ qua cache extraction cũ, gửi lại text đã khử nhận dạng cùng coordinate evidence tới Gemini, rồi thay thế extraction và score snapshot bằng kết quả theo rule hiện tại. Thao tác được audit; raw CV và contact không được gửi.
+Trên trang chi tiết ứng viên, recruiter bấm trực tiếp số 2, 3 hoặc 4 trong tiến trình để chạy lại từ bước đã chọn đến hoàn tất. Bước 2 khử nhận dạng lại từ CV gốc rồi trích xuất và chấm điểm; bước 3 dùng CV đã khử nhận dạng để trích xuất và chấm điểm; bước 4 chỉ chấm lại từ JSON đã trích xuất. Bước 2/3 bỏ qua cache cũ và cần `gemini_consent`; bước 4 không gọi Gemini. Nếu CV gốc đã hết hạn lưu thì bước 2 bị khóa; bước 3/4 vẫn dùng được khi còn dữ liệu đầu vào tương ứng. Các nút bị khóa khi đang xử lý, lý do hiển thị khi di chuột. Kết quả điểm mới thay thế điểm cũ, giữ nguyên phiên bản JD của hồ sơ và ghi audit theo bước bắt đầu. Nút chạy lại riêng ở đầu trang được bỏ; endpoint `/reprocess` không truyền `start_at` vẫn mặc định từ `EXTRACTING`.
 
-Khung trái của phần đối chiếu có hai tab: **Hồ sơ trích xuất** và **CV đã khử nhận dạng**. Recruiter đổi tab để xem lần lượt dữ liệu CV đã trích xuất hoặc PDF đã khử nhận dạng; PDF gốc và dữ liệu liên hệ không được hiển thị tại đây.
+Bấm số bước mở hộp xác nhận trước khi gửi yêu cầu. Bước 2/3 nhắc việc gọi Gemini
+và khả năng phát sinh chi phí API; bước 4 ghi rõ không gọi Gemini. Hủy hoặc Escape
+không chạy lại. Sau khi xác nhận, cả ba nút và nút xác nhận bị khóa ngay, một trang
+chỉ gửi một yêu cầu; server tiếp tục chặn yêu cầu lặp khi hồ sơ đang xử lý.
 
-Khung phải có hai tab: **Thông tin trích xuất** hiển thị các yêu cầu JD đã chuẩn hóa để chấm điểm; **JD gốc** hiển thị nguyên nội dung JD được nhập từ text/Markdown hoặc JSON. Với JD nhập từng trường, hệ thống hiển thị dữ liệu đã nhập dưới dạng JSON có định dạng. JD gốc được lưu theo từng phiên bản JD và trang ứng viên ưu tiên hiển thị đúng snapshot đã dùng để chấm hồ sơ; dữ liệu cũ chưa có snapshot được gắn nhãn bản hiện tại.
+Khung trái của phần đối chiếu mặc định có hai tab: **Hồ sơ trích xuất** và **CV đã khử nhận dạng**. Recruiter đổi tab để xem lần lượt dữ liệu CV đã trích xuất hoặc PDF đã khử nhận dạng; PDF gốc và dữ liệu liên hệ không được hiển thị tại đây.
+
+Khung phải mặc định có hai tab: **Thông tin trích xuất** hiển thị các yêu cầu JD đã chuẩn hóa để chấm điểm; **JD gốc** hiển thị nguyên nội dung JD được nhập từ text/Markdown hoặc JSON. Với JD nhập từng trường, hệ thống hiển thị dữ liệu đã nhập dưới dạng JSON có định dạng. JD gốc được lưu theo từng phiên bản JD và trang ứng viên ưu tiên hiển thị đúng snapshot đã dùng để chấm hồ sơ; dữ liệu cũ chưa có snapshot được gắn nhãn bản hiện tại.
+
+Cả bốn tab ở hai khung đối chiếu (dùng chung cho màn hình recruiter và candidate) đều có thể kéo thả sang khung còn lại, sắp xếp lại thứ tự trong cùng khung (bằng chuột hoặc `Shift + ArrowLeft/ArrowRight`), hoặc chuyển khung bằng bàn phím (`Alt + ArrowLeft/ArrowRight` khi đang focus vào tab) mà không tải lại trình xem PDF hay gọi lại xử lý phía máy chủ. Người dùng có thể kéo đường phân cách ở giữa (hoặc dùng phím mũi tên khi focus vào đường phân cách) để chỉnh độ rộng hai khung và bấm **Khôi phục bố cục mặc định** để đưa bố cục, thứ tự và tab đang mở về trạng thái ban đầu. Trên màn hình nhỏ (`<= 850px`), hai khung tự xếp dọc thay vì ép cạnh nhau. Bố cục tùy chỉnh chỉ áp dụng trong phiên xem trang hiện tại.
 
 Trang chi tiết JD và trang nộp CV hiển thị riêng tiêu chí bắt buộc/ưu tiên, bao gồm từng điều kiện kinh nghiệm, kỹ năng, công cụ, học vấn, chứng chỉ và ngoại ngữ. Ngoại ngữ có ngưỡng CEFR thì hiển thị kèm mức tối thiểu; nhiều tiêu chí kinh nghiệm không bị gộp thành một số năm.
 

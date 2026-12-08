@@ -843,14 +843,15 @@
           const cards = Array.from(doc.querySelectorAll('.job-item'));
           loadedLiveJobs = cards.map(function (card) {
             const link = card.querySelector('.job-title-link');
-            const desc = card.querySelector('.job-card-desc');
+            const chips = Array.from(card.querySelectorAll('.job-card-chips .job-chip'))
+              .map(function (el) { return el.textContent.trim(); }).filter(Boolean);
             const tags = Array.from(card.querySelectorAll('.job-card-tags .badge-tag'))
               .map(function (el) { return el.textContent.trim(); })
               .filter(Boolean);
             return {
               title: link ? link.textContent.trim() : '',
               href: (link && link.getAttribute('href')) || card.getAttribute('data-href') || '/jobs/open',
-              desc: desc ? desc.textContent.trim() : '',
+              desc: chips.join(' · '),
               tags: tags
             };
           }).filter(function (item) { return item.title; });

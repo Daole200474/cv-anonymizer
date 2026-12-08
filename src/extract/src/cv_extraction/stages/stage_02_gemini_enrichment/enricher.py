@@ -10,6 +10,10 @@ import urllib.request
 from typing import Any
 
 from cv_extraction.contract.schema import TOP_LEVEL, normalize_payload, preserve_placeholders, validate_payload
+from src.common.achievement_labels import (
+    group_for_safe_achievement_label,
+    normalize_safe_achievement_label,
+)
 from src.common.key_rotator import get_global_rotator
 from .ai_tools import recover_ai_tools
 
@@ -67,8 +71,16 @@ Extraction rules:
   merely from theoretical AI/ML knowledge, an AI project title, VS Code, an API
   integration or a general chatbot name. Negated use and future learning goals
   are not demonstrated skills. Keep the original context and evidence IDs.
-- awards and publications are allowed only when explicit and non-identifying. Do not
-  return summary, domain_knowledge, soft_skills, activities, contact or links.
+- awards and publications are already de-identified before reaching you. Extract ONLY
+  canonical safe labels explicitly present in the anonymized CV text:
+  - awards: ONLY "Có giải thưởng" (at most once; year=null, score=null).
+  - publications: ONLY from {"Có công bố khoa học", "Có bản thảo đang xét duyệt",
+    "Có nghiên cứu khoa học"} (each distinct label at most once; year=null, score=null).
+  Merge duplicates, never show counts, years, scores, titles, authors, venues, DOIs, URLs,
+  inferred research domains, or inferred award rank/tier/prestige. If a heading is empty
+  or absent, return []. Never treat software/app/website/package publishing or work duties
+  as scientific publications. Do not return summary, domain_knowledge, soft_skills,
+  activities, contact or links.
 - Each work experience and project must preserve dates as YYYY or YYYY-MM. For
   Present/current/ongoing set is_current=true and end_date=null. Never use a year as GPA.
 - Education has degree, major, start_year, end_year, GPA and evidence_ids; never
@@ -156,6 +168,9 @@ def _attach_coordinate_evidence(normalized: dict[str, Any], deterministic_eviden
         txt = str(ev.get("text") or "").strip()
         # Strip placeholders from stored evidence text to satisfy zero-placeholder contract
         txt_clean = re.sub(r"\[[A-Z0-9_+ -]+\]", "", txt).strip()
+        sec = str(ev.get("section") or "")
+        if sec in {"awards", "publications"} and normalize_safe_achievement_label(sec, txt_clean) is None:
+            continue
         if eid and txt_clean and eid not in ev_by_id:
             ev_by_id[eid] = {
                 "id": eid,
@@ -260,7 +275,18 @@ def _attach_coordinate_evidence(normalized: dict[str, Any], deterministic_eviden
     for col_key, sec_key in (("certifications", "certifications"), ("awards", "awards"), ("publications", "publications")):
         for item in normalized.get(col_key) or []:
             if not item.get("evidence_ids"):
-                m_ids = match_ids([str(item.get("name") or "")[:36]], sec_key, 2)
+                if col_key in {"awards", "publications"}:
+                    target_label = normalize_safe_achievement_label(col_key, item.get("name"))
+                    m_ids = []
+                    if target_label:
+                        for ev in ev_lines:
+                            eid = str(ev.get("id") or "")
+                            if eid in ev_by_id and normalize_safe_achievement_label(col_key, ev_by_id[eid]["text"]) == target_label:
+                                m_ids.append(eid)
+                                if len(m_ids) >= 2:
+                                    break
+                else:
+                    m_ids = match_ids([str(item.get("name") or "")[:36]], sec_key, 2)
                 if m_ids:
                     item["evidence_ids"] = m_ids
             used_ids.update(item.get("evidence_ids") or [])
@@ -285,6 +311,43 @@ def _attach_coordinate_evidence(normalized: dict[str, Any], deterministic_eviden
     if not kept_evidence:
         kept_evidence = list(ev_by_id.values())[:25]
     normalized["evidence"] = kept_evidence
+    return normalized
+
+
+def _recover_safe_achievements(
+    normalized: dict[str, Any],
+    source_text: str,
+    deterministic_evidence: dict[str, Any] | None,
+) -> dict[str, Any]:
+    """Deterministically preserve exact safe award/publication labels present in anonymized text."""
+    discovered: dict[str, list[str]] = {"awards": [], "publications": []}
+    for raw_line in (source_text or "").splitlines():
+        matched = group_for_safe_achievement_label(raw_line)
+        if matched is not None:
+            grp, lbl = matched
+            if lbl not in discovered[grp]:
+                discovered[grp].append(lbl)
+    if deterministic_evidence:
+        for ev in deterministic_evidence.get("evidence_lines") or []:
+            matched = group_for_safe_achievement_label(ev.get("text"))
+            if matched is not None:
+                grp, lbl = matched
+                if lbl not in discovered[grp]:
+                    discovered[grp].append(lbl)
+    for group in ("awards", "publications"):
+        existing = normalized.get(group) or []
+        present = {str(item.get("name") or "") for item in existing if isinstance(item, dict)}
+        for lbl in discovered[group]:
+            if lbl not in present:
+                existing.append({
+                    "id": f"{group}-{len(existing) + 1}",
+                    "name": lbl,
+                    "year": None,
+                    "score": None,
+                    "evidence_ids": [],
+                })
+                present.add(lbl)
+        normalized[group] = existing
     return normalized
 
 
@@ -415,6 +478,7 @@ def enrich_payload(payload: dict[str, Any], source_text: str, *, deterministic_e
     merged["extracted_at"] = payload.get("extracted_at")
     normalized = normalize_payload(merged, document_id=str(payload.get("document_id")), anonymized_input=True)
     normalized = recover_ai_tools(normalized, source_text, deterministic_evidence)
+    normalized = _recover_safe_achievements(normalized, source_text, deterministic_evidence)
     normalized = _attach_coordinate_evidence(normalized, deterministic_evidence)
     normalized = preserve_placeholders(normalized, source_text)
     errors = validate_payload(normalized, source_text)

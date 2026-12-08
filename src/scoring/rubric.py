@@ -839,6 +839,17 @@ def _duration_credit(observed: float | None, minimum: float | None) -> float:
     return min(1.0, max(0.0, observed / float(minimum)))
 
 
+def _format_years_months(value: float) -> str:
+    total_months = max(0, int(round(float(value) * 12)))
+    years, months = divmod(total_months, 12)
+    parts: list[str] = []
+    if years:
+        parts.append(f"{years} năm")
+    if months:
+        parts.append(f"{months} tháng")
+    return " ".join(parts) or "0 tháng"
+
+
 def _experience_result(
     requirement: dict[str, Any],
     items: list[dict[str, Any]],
@@ -876,7 +887,7 @@ def _experience_result(
     else:
         observed = union_experience_years(values) if scoped else max(float(item["value"]) for item in values)
         status = "matched" if minimum is None or observed >= float(minimum) else "not_matched"
-        gap = None if status == "matched" else f"Có {observed:g} năm bằng chứng phù hợp, thấp hơn yêu cầu {float(minimum):g} năm"
+        gap = None if status == "matched" else f"Có {_format_years_months(observed)} bằng chứng phù hợp, thấp hơn yêu cầu {_format_years_months(float(minimum))}"
     clean_evidence = [
         {"value": item["value"], "path": item["path"], "evidence_ids": list(item.get("evidence_ids") or [])}
         if "responsibilities" in item
@@ -941,7 +952,7 @@ def _experience_choice_result(
                 seen_paths.add(path)
     status = "matched" if len(matched_alternatives) >= required else "not_matched"
     gap = None if status == "matched" else (
-        f"Có {len(matched_alternatives)}/{required} lựa chọn đủ {minimum:g} năm: "
+        f"Có {len(matched_alternatives)}/{required} lựa chọn đủ {_format_years_months(minimum)}: "
         f"{', '.join(matched_alternatives) if matched_alternatives else 'chưa có bằng chứng'}"
     )
     return {

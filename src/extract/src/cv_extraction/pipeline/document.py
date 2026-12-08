@@ -24,6 +24,10 @@ from ..stages.stage_01_coordinate_extraction.ocr_fallback import (
     get_page_words,
     has_meaningful_cv_text,
 )
+from src.common.achievement_labels import (
+    group_for_safe_achievement_label,
+    normalize_safe_achievement_label,
+)
 
 SECTION_LABELS = {
     "summary": [
@@ -46,16 +50,30 @@ SECTION_LABELS = {
         "kinh nghiệm & dự án", "kinh nghiệm và dự án", "kinh nghiệm làm việc & dự án",
     ],
     "certifications": ["certifications", "certificates", "certificate", "chứng chỉ"],
-    "awards": ["awards", "honors", "honors & awards", "giải thưởng"],
+    "awards": [
+        "awards", "award", "honors", "honours", "honors & awards", "honours & awards",
+        "awards & honors", "awards and honors", "prizes", "scholarships", "academic scholarships",
+        "research achievements", "additional research achievements", "academic achievements",
+        "giải thưởng", "giải thưởng & danh hiệu", "giải thưởng & thành tích",
+        "học bổng", "danh hiệu", "khen thưởng", "thành tích",
+    ],
     "activities": ["activities", "volunteer", "extracurricular activities", "hoạt động", "hoạt động ngoại khóa"],
     "interests": [
-        "interests", "interest", "personal interests", "hobbies", "hobby",
+        "interests", "interest", "personal interests", "research interests", "hobbies", "hobby",
         "sở thích", "sở thích cá nhân",
     ],
     "languages": ["languages", "language", "foreign languages", "ngoại ngữ", "trình độ ngoại ngữ"],
     "courses": ["courses", "course", "training", "professional training", "khóa học", "đào tạo"],
     "portfolio": ["portfolio", "personal portfolio"],
-    "publications": ["publications", "publication", "research publications", "công bố", "công bố khoa học"],
+    "publications": [
+        "publications", "publication", "scientific publications", "research publications",
+        "academic publications", "selected publications", "research papers", "papers",
+        "journal articles", "conference papers", "patents", "publications & patents",
+        "publications & awards", "publications & research awards",
+        "công bố", "công bố khoa học", "bài báo khoa học", "bài báo",
+        "nghiên cứu khoa học", "công trình nghiên cứu", "công trình khoa học",
+        "ấn phẩm khoa học", "bằng sáng chế",
+    ],
     "references": ["references", "reference", "referees", "người tham chiếu"],
     "licenses": ["licenses", "license", "professional licenses", "giấy phép hành nghề"],
     "achievements": ["achievements", "achievement", "accomplishments", "thành tựu"],
@@ -657,6 +675,26 @@ def extract_document(
     if not experience_lines and not sections.get("projects") and not sections.get("experience_projects"):
         experience_lines = [line for line in lines if YEAR_RANGE.search(line) or MONTH_RANGE.search(line) or ROLE_WORDS.search(line)][:40]
     summary = _summary(sections) or _header_summary(sections.get("header", [])) or _fallback_summary(lines, classifier)
+    safe_awards: list[str] = []
+    safe_publications: list[str] = []
+    for line in [*sections.get("awards", []), *sections.get("achievements", []), *lines]:
+        canonical_award = normalize_safe_achievement_label("awards", line)
+        if canonical_award and canonical_award not in safe_awards:
+            safe_awards.append(canonical_award)
+    for line in [*sections.get("publications", []), *lines]:
+        canonical_pub = normalize_safe_achievement_label("publications", line)
+        if canonical_pub and canonical_pub not in safe_publications:
+            safe_publications.append(canonical_pub)
+    for line in lines:
+        matched = group_for_safe_achievement_label(line)
+        if matched is None:
+            continue
+        grp, lbl = matched
+        if grp == "awards" and lbl not in safe_awards:
+            safe_awards.append(lbl)
+        elif grp == "publications" and lbl not in safe_publications:
+            safe_publications.append(lbl)
+
     result = {
         "document_id": canonical_document_id,
         "extracted_at": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
@@ -670,7 +708,8 @@ def extract_document(
         ]),
         "education": _education(sections.get("education", []), lines),
         "certifications": [{"name": line, "issuer": "Not specified", "year": (YEAR_RE.findall(line) or ["Not specified"])[-1]} for line in sections.get("certifications", []) if len(line) > 3],
-        "awards": [{"title": line, "year": (YEAR_RE.findall(line) or ["Not specified"])[-1]} for line in sections.get("awards", []) if len(line) > 3],
+        "awards": [{"name": lbl, "year": None, "score": None} for lbl in safe_awards],
+        "publications": [{"name": lbl, "year": None, "score": None} for lbl in safe_publications],
         "activities": [{"organization": line, "role": "Not specified", "period": "Not specified", "description": ""} for line in sections.get("activities", []) if len(line) > 3],
     }
     return result

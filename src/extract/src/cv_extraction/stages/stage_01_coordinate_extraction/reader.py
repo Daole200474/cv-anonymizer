@@ -13,6 +13,7 @@ from uuid import uuid4
 import pymupdf
 
 from .ocr_fallback import get_page_words
+from src.common.achievement_labels import group_for_safe_achievement_label
 
 ALIASES = {
     "summary": (
@@ -54,8 +55,27 @@ ALIASES = {
     "languages": ("language", "languages", "language skills", "foreign languages", "ngoai ngu", "ngon ngu"),
     "awards": (
         "award", "awards", "achievement", "achievements", "accomplishments",
-        "honors", "honours", "honors awards", "honours awards",
-        "giai thuong", "thanh tich", "thanh tuu", "danh hieu",
+        "honors", "honours", "honors awards", "honours awards", "awards honors", "awards honours",
+        "awards achievements", "honors achievements", "prizes", "scholarships", "academic scholarships",
+        "research achievements", "additional research achievements", "academic achievements",
+        "honors scholarships", "recognition", "recognitions", "distinctions",
+        "giai thuong", "cac giai thuong", "giai thuong thanh tich", "giai thuong danh hieu",
+        "giai thuong hoc bong", "hoc bong giai thuong", "hoc bong", "khen thuong",
+        "thanh tich", "thanh tich noi bat", "thanh tuu", "thanh tuu noi bat", "danh hieu",
+    ),
+    "publications": (
+        "publication", "publications", "scientific publication", "scientific publications",
+        "research publication", "research publications", "academic publication", "academic publications",
+        "selected publication", "selected publications", "research paper", "research papers",
+        "academic papers", "published papers", "papers", "journal articles", "conference papers",
+        "patents", "publications patents", "research publications patents",
+        "publications awards", "publications research awards", "research awards",
+        "scientific research", "research output", "research outputs", "preprints", "manuscripts",
+        "cong bo", "cong bo khoa hoc", "cac cong bo khoa hoc",
+        "bai bao", "bai bao khoa hoc", "cac bai bao khoa hoc",
+        "nghien cuu khoa hoc", "hoat dong nghien cuu khoa hoc", "cong trinh nghien cuu",
+        "cong trinh khoa hoc", "cong trinh cong bo", "an pham khoa hoc", "bang sang che",
+        "cong bo bang sang che",
     ),
     "activities": (
         "activity", "activities", "extracurricular activities", "research activities",
@@ -64,7 +84,7 @@ ALIASES = {
     "other": (
         "profile", "personal details", "personal information", "contact", "contact info",
         "contact information", "lien he", "thong tin lien he", "thong tin ca nhan",
-        "interests", "hobbies", "strengths", "soft skills", "references", "reference",
+        "interests", "research interests", "hobbies", "strengths", "soft skills", "references", "reference",
         "additional information", "additonal information", "thong tin bo sung",
         "so thich", "nguoi tham chieu", "ky nang mem", "diem manh",
     ),
@@ -158,8 +178,10 @@ def miscellaneous_inline_section(text: str) -> str | None:
         return "languages"
     if candidate in ("toeic", "ielts", "certificate", "certification", "chung chi"):
         return "certifications"
-    if candidate in ("award", "awards", "honor", "honors", "honour", "honours", "giai thuong", "thanh tich"):
+    if candidate in ("award", "awards", "honor", "honors", "honour", "honours", "prize", "prizes", "scholarship", "scholarships", "giai thuong", "thanh tich", "danh hieu", "hoc bong", "khen thuong"):
         return "awards"
+    if candidate in ("publication", "publications", "paper", "papers", "research paper", "patent", "patents", "cong bo", "cong bo khoa hoc", "bai bao", "bai bao khoa hoc", "nghien cuu khoa hoc", "bang sang che"):
+        return "publications"
     return None
 
 
@@ -542,6 +564,9 @@ def extract(pdf_path: Path) -> dict:
                             target = current or column_current[1] or column_current[0]
                         if target == "other":
                             target = miscellaneous_inline_section(text) or target
+                        safe_match = group_for_safe_achievement_label(text)
+                        if safe_match is not None:
+                            target = safe_match[0]
                         if target == "education" and (mixed_current if column is None else mixed_column[column]):
                             if is_certification_entry(text):
                                 target = "certifications"

@@ -512,8 +512,8 @@ def test_text_pdf_with_publication_and_award_is_redacted(tmp_path: Path):
     output.close()
     assert "Privacy-Preserving Neural Networks" not in text
     assert "Valedictorian of Class 2023" not in text
-    assert "[PUBLICATION]" in text
-    assert "[AWARD]" in text
+    assert "Có nghiên cứu khoa học" in text
+    assert "Có giải thưởng" in text
     assert "First Author" in text
     assert "Skills: Python, PyTorch" in text
 

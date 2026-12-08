@@ -6,14 +6,14 @@
   <meta name="referrer" content="no-referrer">
   <title>Đối chiếu hồ sơ với JD</title>
   <link rel="stylesheet" href="/static/styles.css?v=jd-v2-ui-20261205">
-  <link rel="stylesheet" href="/static/comparison.css?v=experience-scope-20261206">
+  <link rel="stylesheet" href="/static/comparison.css?v=comparison-reset-guide-20261209">
 </head>
 <body class="application-comparison-document">
   <main id="application-comparison-content">
     {% include "partials/cv_jd_comparison.html" %}
   </main>
   <script src="/static/i18n.js?v=20261118-candidate-toggle"></script>
-  <script src="/static/comparison.js?v=20261205-preview"></script>
+  <script src="/static/comparison.js?v=comparison-3legend-20261209"></script>
   <script>
     const content = document.getElementById('application-comparison-content');
     const publishHeight = () => parent.postMessage({type: 'comparison-height', height: Math.ceil(content.getBoundingClientRect().height)}, location.origin);

@@ -27,7 +27,7 @@ from urllib.parse import urlencode
 
 import bcrypt
 from cryptography.fernet import Fernet, InvalidToken
-from src.scoring.jd import JDParserBlocked, JDValidationError, active_criteria, equal_active_weights, normalize_jd_json, normalize_jd_text, validate_jd, jd_is_publishable
+from src.scoring.jd import JDParserBlocked, JDValidationError, active_criteria, equal_active_weights, normalize_jd_text, jd_is_publishable
 from src.common.language_capabilities import SKILL_LABELS, expand_language_requirements, language_mentions
 from .auth import (
     LOGIN_LOCKOUT_MINUTES,
@@ -45,8 +45,11 @@ from .auth import (
 )
 from .database import connect as connect_database
 from .file_storage import FileStorage
+from .submission_restart import RESTART_STAGES, restart_options
+from .job_publication import first_publication_at, publication_badges
 from .job_rounds import RoundConflict, create_round
-from .comparison import build_comparison_summary, comparison_links, experience_comparisons, matched_evidence_paths, path_was_used
+from src.common.achievement_labels import normalize_safe_achievement_label
+from .comparison import build_comparison_summary, comparison_links, experience_comparisons, matched_evidence_paths, not_evidenced_requirement_reasons, path_was_used, unmatched_requirement_reasons
 from fastapi import BackgroundTasks, FastAPI, File, Form, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -248,6 +251,7 @@ def db() -> sqlite3.Connection:
         "open_at": "text",
         "close_at": "text",
         "last_opened_at": "text",
+        "first_published_at": "text",
         "max_submissions": "integer",
         "scoring_weights": "text not null default '{}'",
         "version": "integer not null default 1", "updated_at": "text", "updated_by": "text",
@@ -259,6 +263,9 @@ def db() -> sqlite3.Connection:
     for name, definition in migrations.items():
         if name not in columns:
             conn.execute(f"alter table jobs add column {name} {definition}")
+    if "first_published_at" not in columns:
+        # Historic first openings cannot be reconstructed after overwrites.
+        conn.execute("update jobs set first_published_at=coalesce(open_at,last_opened_at) where status in ('open','closed','archived') or last_opened_at is not null")
     conn.execute("create table if not exists recruitment_round_groups (id text primary key, recruiter_id text not null, base_title text not null, next_round integer not null default 2)")
     conn.execute("create unique index if not exists jobs_recruitment_round on jobs(recruitment_group_id,round_number)")
     conn.execute(
@@ -324,21 +331,7 @@ def db() -> sqlite3.Connection:
         )"""
     )
     conn.execute("drop table if exists field_reviews")
-    conn.execute(
-        """create table if not exists contact_reveal_audits (
-            id text primary key, submission_id text not null, recruiter_id text not null,
-            revealed_at text not null, session_id text, ip text
-        )"""
-    )
-    cra_columns = {row[1] for row in conn.execute("pragma table_info(contact_reveal_audits)").fetchall()}
-    for name in ("session_id", "ip"):
-        if name not in cra_columns:
-            conn.execute(f"alter table contact_reveal_audits add column {name} text")
-    if "reason" in cra_columns:
-        try:
-            conn.execute("alter table contact_reveal_audits drop column reason")
-        except Exception:
-            conn.rollback()
+    conn.execute("drop table if exists contact_reveal_audits")
     conn.commit()
     return conn
 
@@ -513,6 +506,51 @@ def parse_json(value: str | None, default: object) -> object:
         return default
 
 
+def _sanitize_extracted_achievements_for_output(payload: object) -> object:
+    """Return a display/download-safe copy where awards/publications only contain deduplicated safe labels."""
+    if not isinstance(payload, dict):
+        return payload
+    cleaned = dict(payload)
+    achievement_only_ev_ids: set[str] = set()
+    kept_ev_ids: set[str] = set()
+    for group in ("awards", "publications"):
+        raw_items = payload.get(group)
+        if not isinstance(raw_items, list):
+            continue
+        merged: dict[str, dict[str, object]] = {}
+        for item in raw_items:
+            if isinstance(item, dict):
+                raw_name = item.get("name") or item.get("title") or item.get("value")
+                ev_ids = [str(e).strip() for e in (item.get("evidence_ids") or []) if str(e).strip()]
+            else:
+                raw_name = item
+                ev_ids = []
+            safe_label = normalize_safe_achievement_label(group, raw_name)
+            if safe_label is None:
+                achievement_only_ev_ids.update(ev_ids)
+                continue
+            kept_ev_ids.update(ev_ids)
+            if safe_label in merged:
+                existing_ids = list(merged[safe_label]["evidence_ids"])  # type: ignore[arg-type]
+                merged[safe_label]["evidence_ids"] = list(dict.fromkeys([*existing_ids, *ev_ids]))
+            else:
+                merged[safe_label] = {
+                    "id": f"{group}-{len(merged) + 1}",
+                    "name": safe_label,
+                    "year": None,
+                    "score": None,
+                    "evidence_ids": list(dict.fromkeys(ev_ids)),
+                }
+        cleaned[group] = list(merged.values())
+    if isinstance(payload.get("evidence"), list) and (achievement_only_ev_ids - kept_ev_ids):
+        blocked_ids = achievement_only_ev_ids - kept_ev_ids
+        cleaned["evidence"] = [
+            ev for ev in payload["evidence"]
+            if not (isinstance(ev, dict) and str(ev.get("id") or "").strip() in blocked_ids)
+        ]
+    return cleaned
+
+
 def extraction_summary(payload: object, *, matched_paths: set[str] | None = None,
                        matched_values: set[str] | None = None) -> dict[str, object]:
     """Convert validated extraction JSON into a concise recruiter-facing CV profile."""
@@ -592,8 +630,30 @@ def extraction_summary(payload: object, *, matched_paths: set[str] | None = None
         certification_items.append(marked(certifications[-1], f"certifications[{index}]",
                                           (value_of(item.get("name")),) if isinstance(item, dict) else ()))
 
+    supplementary = {}
+    for group in ("awards", "publications"):
+        values = payload.get(group)
+        seen_labels: set[str] = set()
+        safe_items: list[dict[str, object]] = []
+        for index, item in enumerate(values if isinstance(values, list) else []):
+            raw_label = value_of(item)
+            safe_label = normalize_safe_achievement_label(group, raw_label)
+            if safe_label and safe_label not in seen_labels:
+                seen_labels.add(safe_label)
+                safe_items.append({"label": safe_label, "path": f"{group}[{index}]"})
+        supplementary[group] = safe_items
+
+    total_years = profile.get("total_years_experience")
+    if isinstance(total_years, dict):
+        total_years = total_years.get("value")
+    duration_label = format_experience_duration(total_years)
+    if total_years in (0, "0", "0.0"):
+        duration_label = "0 tháng"
+
     return {
-        "target_role": value_of(profile.get("target_role")), "years": value_of(profile.get("total_years_experience")),
+        **supplementary,
+        "target_role": value_of(profile.get("target_role")), "years": value_of(total_years),
+        "duration_label": duration_label,
         "skills": text_list(skills.get("technical_skills")), "tools": text_list(skills.get("tools")) + text_list(skills.get("tools_and_frameworks")),
         "skill_items": named_items(skills.get("technical_skills"), "skills.technical_skills"),
         "tool_items": named_items(skills.get("tools"), "skills.tools") + named_items(skills.get("tools_and_frameworks"), "skills.tools_and_frameworks"),
@@ -862,32 +922,6 @@ def jd_source_for_display(jd_input: object, title: str, description: str) -> dic
     }
 
 
-def normalized_jd_preview(title: str, fields: dict[str, object], raw_text: str, source_type: str, weights: dict[str, float] | None = None) -> dict[str, object]:
-    """Normalize explicitly labelled form fields without an LLM call."""
-    years = fields.get("min_years_experience")
-    try:
-        years = float(years) if years not in (None, "") else None
-    except (TypeError, ValueError):
-        years = None
-    requirements: list[dict[str, object]] = []
-    for criterion, field_name in (("skills", "skills"), ("tools", "tools"), ("certifications", "certifications")):
-        for value in fields.get(field_name, []) if isinstance(fields.get(field_name), list) else []:
-            requirements.append({"id": f"{criterion}-{len(requirements) + 1}", "criterion": criterion, "priority": "required", "name": value})
-    for value in fields.get("education", []) if isinstance(fields.get("education"), list) else []:
-        requirements.append({"id": f"education-{len(requirements) + 1}", "criterion": "education", "priority": "required", "name": value})
-    for value in fields.get("languages", []) if isinstance(fields.get("languages"), list) else []:
-        requirements.append({"id": f"language-{len(requirements) + 1}", "criterion": "languages", "priority": "required", "language": value})
-    if years is not None and years > 0:
-        requirements.append({"id": f"experience-{len(requirements) + 1}", "criterion": "experience", "priority": "required", "minimum_years": years})
-    return validate_jd({
-        "jd_id": f"ui-preview-{uuid.uuid4()}",
-        "job_profile": {"title": title.strip(), "role": fields.get("role") or None, "target_level": None},
-        "requirements": requirements, "responsibilities": [], "weights": weights or equal_active_weights(requirements),
-        "scoring_policy": {}, "uncertain_fields": [],
-        "source": {"type": source_type, "parser": "structured-form", "confidence": 1.0},
-    })
-
-
 def _parse_utc_datetime(value: str | None) -> datetime | None:
     if not value:
         return None
@@ -1012,11 +1046,16 @@ def job_context(job: sqlite3.Row, submissions: list[sqlite3.Row]) -> dict[str, o
                      for state in ("unreviewed", "contact", "accepted", "not_suitable")}
     first_version = db().execute("select created_at from jd_versions where job_id=? order by version asc limit 1", (job["id"],)).fetchone()
     job_created_at = first_version["created_at"] if first_version else None
+    restart_options_by_id = {
+        row["id"]: restart_options(row, FILE_STORAGE, parse_json(row["extracted_json"], {}))
+        for row in submissions
+    }
     return {
         "job": job,
         "job_display_description": job_description_for_display(job["description"], jd_input),
         "jd": jd if isinstance(jd, dict) else {},
         "submissions": submissions,
+        "restart_options_by_id": restart_options_by_id,
         "open_for_candidates": job_is_open(job),
         "scored_count": scored,
         "error_count": error_count,
@@ -1175,7 +1214,7 @@ def open_jobs(request: Request):
     conn = db()
     if close_expired_jobs(conn):
         conn.commit()
-    rows = conn.execute("select * from jobs where status='open' order by coalesce(last_opened_at, open_at) desc, id desc").fetchall()
+    rows = conn.execute("select * from jobs where status='open' order by first_published_at desc, id desc").fetchall()
     now = datetime.now(timezone.utc)
     jobs_list = []
     for row in rows:
@@ -1183,42 +1222,23 @@ def open_jobs(request: Request):
             continue
         jd = parse_json(row["jd_input"], {})
         fields = jd.get("fields", {}) if isinstance(jd, dict) else {}
-        role = fields.get("role") or ""
-        skills = fields.get("skills") or []
+        normalized = jd.get("normalized", {}) if isinstance(jd, dict) and isinstance(jd.get("normalized"), dict) else {}
+        profile = normalized.get("job_profile", {}) if isinstance(normalized.get("job_profile"), dict) else {}
+        reqs = normalized.get("requirements", []) if isinstance(normalized.get("requirements"), list) else []
+        role = str(profile.get("role") or fields.get("role") or "").strip()
+        norm_skills = [str(r.get("name") or "").strip() for r in reqs if isinstance(r, dict) and r.get("criterion") == "skills" and r.get("name")]
+        norm_tools = [str(r.get("name") or "").strip() for r in reqs if isinstance(r, dict) and r.get("criterion") == "tools" and r.get("name")]
+        skills = norm_skills or (fields.get("skills") or [])
         skills_str = ", ".join(str(s) for s in skills) if isinstance(skills, list) else str(skills)
-        tools = fields.get("tools") or []
+        tools = norm_tools or (fields.get("tools") or [])
         tools_str = ", ".join(str(t) for t in tools) if isinstance(tools, list) else str(tools)
-
-        is_new = False
-        open_time_str = row["last_opened_at"] or row["open_at"]
-        if open_time_str:
-            try:
-                op = datetime.fromisoformat(open_time_str)
-                if op.tzinfo is None:
-                    op = op.replace(tzinfo=timezone.utc)
-                is_new = (now - op) <= timedelta(days=7)
-            except ValueError:
-                is_new = True
-        else:
-            is_new = True
-
-        is_expiring = False
-        if row["close_at"]:
-            try:
-                cl = datetime.fromisoformat(row["close_at"])
-                if cl.tzinfo is None:
-                    cl = cl.replace(tzinfo=timezone.utc)
-                diff = cl - now
-                is_expiring = timedelta(days=0) <= diff <= timedelta(days=7)
-            except ValueError:
-                is_expiring = False
 
         item = dict(row)
         item["description"] = job_description_for_display(row["description"], jd)
         item["role"] = role
+        item["chips"] = extract_job_chips(row)
         item["skills"] = f"{skills_str} {tools_str}".strip()
-        item["is_new"] = is_new
-        item["is_expiring"] = is_expiring
+        item.update(publication_badges(row["first_published_at"], row["close_at"], now=now))
         jobs_list.append(item)
 
     return templates.TemplateResponse(request=request, name="open_jobs.html", context={"jobs": jobs_list, "display_date": display_date})
@@ -1822,30 +1842,19 @@ async def new_round_create(request: Request, job_id: str):
 @app.post("/jobs")
 async def create_job(
     request: Request,
-    title: str = Form(""), description: str = Form(""), role: str = Form(""),
-    skills: str = Form(""), tools: str = Form(""), min_years_experience: str = Form(""),
-    education: str = Form(""), certifications: str = Form(""), languages: str = Form(""),
-    input_mode: str = Form("structured"), jd_text: str = Form(""),
+    title: str = Form(""), description: str = Form(""),
+    jd_text: str = Form(""),
     status: str = Form(""), open_at: str = Form(""), close_at: str = Form(""),
     max_submissions: str = Form(""),
-    confirm_jd: str = Form(""), jd_file: UploadFile | None = File(None),
-    weight_experience: str = Form(""), weight_skills: str = Form(""),
-    weight_tools: str = Form(""), weight_education: str = Form(""),
-    weight_certifications: str = Form(""), weight_languages: str = Form(""),
+    confirm_jd: str = Form(""),
 ):
     rid = recruiter_id(request)
     if not rid:
         return RedirectResponse("/recruiter/login", status_code=303)
     if not status:
         status = "open" if confirm_jd in {"on", "1", "true"} else "draft"
-    if status not in JOB_STATUSES or input_mode not in {"structured", "text"}:
+    if status not in JOB_STATUSES:
         return HTMLResponse("Invalid job status", status_code=400)
-    weight_inputs = {
-        "experience": weight_experience, "skills": weight_skills, "tools": weight_tools,
-        "education": weight_education, "certifications": weight_certifications,
-        "languages": weight_languages,
-    }
-    has_custom_weights = any(str(value).strip() for value in weight_inputs.values())
     weights = dict(DEFAULT_WEIGHTS)
     try:
         open_at = local_datetime_iso(open_at)
@@ -1856,52 +1865,21 @@ async def create_job(
             raise ValueError("max_submissions")
     except ValueError:
         return HTMLResponse("Invalid job settings", status_code=400)
+    raw_text = jd_text.strip()
+    if not raw_text:
+        return HTMLResponse("Vui lòng dán nội dung JD.", status_code=400)
     conn = db()
     jid = str(uuid.uuid4())
-    file_name, file_text = None, ""
-    if input_mode == "text" and jd_file and jd_file.filename:
-        suffix = Path(jd_file.filename).suffix.lower()
-        if suffix not in {".txt", ".md", ".json"}:
-            return HTMLResponse("JD chỉ nhận .txt, .md hoặc .json", status_code=400)
-        raw_file = await jd_file.read(2 * 1024 * 1024 + 1)
-        try:
-            file_text = raw_file.decode("utf-8-sig")
-        except UnicodeDecodeError:
-            return HTMLResponse("JD file must be UTF-8", status_code=400)
-        if len(file_text.encode("utf-8")) > 2 * 1024 * 1024:
-            return HTMLResponse("JD vượt quá 2MB", status_code=400)
-        if suffix == ".json":
-            try:
-                json.loads(file_text)
-            except json.JSONDecodeError as exc:
-                return HTMLResponse(f"JD JSON không hợp lệ: {exc.msg}", status_code=400)
-        file_name = jd_file.filename
-    if input_mode == "text" and jd_text.strip() and file_text:
-        return HTMLResponse("Choose pasted JD or JD file, not both", status_code=400)
-    raw_text = file_text or jd_text.strip()
-    if input_mode == "structured" and not title.strip():
-        return HTMLResponse("Job title is required", status_code=400)
-    if input_mode == "text" and not raw_text:
-        return HTMLResponse("Paste a JD or select a JD file", status_code=400)
-    fields = {
-        "role": role.strip(), "skills": [x.strip() for x in skills.split(",") if x.strip()],
-        "tools": [x.strip() for x in tools.split(",") if x.strip()],
-        "min_years_experience": min_years_experience.strip() or None,
-        "education": [x.strip() for x in education.split(",") if x.strip()],
-        "certifications": [x.strip() for x in certifications.split(",") if x.strip()],
-        "languages": [x.strip() for x in languages.split(",") if x.strip()],
-    }
-    source_type = "structured" if input_mode == "structured" else ("json" if file_name and Path(file_name).suffix.lower() == ".json" else "text")
+    source_type = "text"
     normalized = None
     validation_status = "valid"
     validation_error = None
     try:
-        if input_mode == "structured":
-            normalized = normalized_jd_preview(title, fields, "", source_type)
-        elif source_type == "json":
-            normalized = normalize_jd_json(json.loads(raw_text))
-        else:
-            normalized = await asyncio.to_thread(normalize_jd_text, raw_text)
+        normalized = await asyncio.to_thread(
+            normalize_jd_text,
+            raw_text,
+            fallback_title=title.strip() or None,
+        )
     except (JDParserBlocked, JDValidationError, ValueError, KeyError, OSError) as exc:
         validation_status = "blocked"
         validation_error = str(exc)
@@ -1909,22 +1887,17 @@ async def create_job(
         validation_status = "blocked"
         validation_error = "JD v2 có cảnh báo chặn. Hãy sửa yêu cầu và trích lại trước khi mở job."
     if normalized:
-        active = active_criteria(normalized.get("requirements"))
-        try:
-            weights = parse_weight_percentages(weight_inputs, active) if has_custom_weights else equal_active_weights(normalized.get("requirements"))
-        except ValueError as exc:
-            return HTMLResponse(f"Invalid job weights: {exc}", status_code=400)
+        weights = equal_active_weights(normalized.get("requirements"))
         normalized["weights"] = weights
-    if normalized:
         title = title.strip() or str(normalized["job_profile"]["title"])
     if not title.strip():
         title = "JD đang chờ chuẩn hóa"
-    if input_mode == "text" and not description.strip():
+    if not description.strip():
         description = raw_text[:600]
     if validation_status != "valid":
         status = "draft"
     jd_confirmed = 1 if ((confirm_jd in {"on", "1", "true"} or status == "open") and normalized and jd_is_publishable(normalized)) else 0
-    jd_input = {"source_type": source_type, "file_name": file_name, "raw_text": raw_text if input_mode == "text" else "", "fields": fields if input_mode == "structured" else {}, "normalized": normalized, "validation_status": validation_status, "validation_error": validation_error, "confirmed": bool(jd_confirmed)}
+    jd_input = {"source_type": source_type, "raw_text": raw_text, "normalized": normalized, "validation_status": validation_status, "validation_error": validation_error, "confirmed": bool(jd_confirmed)}
     if status == "open" and not open_at:
         open_at = now_iso()
     if status == "open" and not jd_confirmed:
@@ -1933,6 +1906,7 @@ async def create_job(
     if status == "open" and is_job_expired(close_at):
         status = "closed"
     conn.execute("insert into jobs (id,recruiter_id,title,description,jd_input,status,open_at,close_at,last_opened_at,max_submissions,scoring_weights,jd_confirmed) values (?,?,?,?,?,?,?,?,?,?,?,?)", (jid, rid, title.strip(), description.strip(), json.dumps(jd_input, ensure_ascii=False), status, open_at, close_at, opened_timestamp(open_at) if status == "open" else None, int(max_submissions) if max_submissions else None, json.dumps(weights), jd_confirmed))
+    conn.execute("update jobs set first_published_at=? where id=?", (first_publication_at(None, open_at, status), jid))
     if normalized:
         source_snapshot = json.dumps({"title": title.strip(), "description": description.strip(), "jd_input": jd_input}, ensure_ascii=False)
         conn.execute("insert into jd_versions (id,job_id,version,normalized_json,source_json,created_at,created_by) values (?,?,?,?,?,?,?)", (f"{jid}:v1", jid, 1, json.dumps(normalized, ensure_ascii=False), source_snapshot, now_iso(), rid))
@@ -1947,7 +1921,7 @@ def update_job_status(request: Request, job_id: str, status: str = Form(...), re
     if not rid or status not in JOB_STATUSES:
         return HTMLResponse("Invalid request", status_code=400)
     conn = db()
-    job = conn.execute("select jd_input,status,open_at,close_at,jd_confirmed from jobs where id=? and recruiter_id=?", (job_id, rid)).fetchone()
+    job = conn.execute("select jd_input,status,open_at,close_at,jd_confirmed,first_published_at from jobs where id=? and recruiter_id=?", (job_id, rid)).fetchone()
     if job is None:
         return HTMLResponse("Not found", status_code=404)
     jd = parse_json(job["jd_input"], {})
@@ -1961,6 +1935,8 @@ def update_job_status(request: Request, job_id: str, status: str = Form(...), re
     else:
         conn.execute("update jobs set status=?,version=version+1,updated_at=?,updated_by=? where id=? and recruiter_id=?", (status, now_iso(), rid, job_id, rid))
     audit_event(conn, request, "job_publish" if status == "open" else f"job_{status}", "job", job_id, actor=rid)
+    publication_opening = opened if status == "open" and job["status"] != "open" else job["open_at"]
+    conn.execute("update jobs set first_published_at=? where id=?", (first_publication_at(job["first_published_at"], publication_opening, status), job_id))
     conn.commit()
     target_url = return_to if isinstance(return_to, str) else None
     if target_url and target_url.startswith("/"):
@@ -2003,10 +1979,6 @@ def delete_job(request: Request, job_id: str):
             artifacts.extend((row["path"], row["anonymized_path"], row["extracted_path"]))
         conn.execute(
             "delete from candidate_access_tokens where submission_id in (select id from submissions where job_id=?)",
-            (job_id,),
-        )
-        conn.execute(
-            "delete from contact_reveal_audits where submission_id in (select id from submissions where job_id=?)",
             (job_id,),
         )
         conn.execute("delete from submissions where job_id=?", (job_id,))
@@ -2122,9 +2094,7 @@ def edit_job_page(request: Request, job_id: str):
 @app.post("/jobs/{job_id}/edit")
 async def edit_job(
     request: Request, job_id: str, title: str = Form(...), description: str = Form(""),
-    role: str = Form(""), skills: str = Form(""), tools: str = Form(""),
-    min_years_experience: str = Form(""), education: str = Form(""),
-    certifications: str = Form(""), languages: str = Form(""), jd_text: str = Form(""),
+    jd_text: str = Form(""),
     open_at: str = Form(""), close_at: str = Form(""), max_submissions: str = Form(""),
     confirm_jd: str = Form(""),
     weight_experience: str = Form(""), weight_skills: str = Form(""),
@@ -2173,27 +2143,16 @@ async def edit_job(
             weights = equal_active_weights(current_normalized.get("requirements"))
     except ValueError as exc:
         return HTMLResponse(f"Invalid job settings: {exc}", status_code=400)
-    fields = {"role": role.strip(), "skills": [x.strip() for x in skills.split(",") if x.strip()], "tools": [x.strip() for x in tools.split(",") if x.strip()], "min_years_experience": min_years_experience or None, "education": [x.strip() for x in education.split(",") if x.strip()], "certifications": [x.strip() for x in certifications.split(",") if x.strip()], "languages": [x.strip() for x in languages.split(",") if x.strip()]}
     jd_confirmed = int(job["jd_confirmed"] or 0)
-    if jd.get("source_type") == "structured":
-        normalized = normalized_jd_preview(title, fields, "", "structured")
-        new_active = active_criteria(normalized.get("requirements"))
-        if not has_custom_weights or (new_active != current_active and provided_weight_keys != set(WEIGHT_CRITERIA)):
-            weights = equal_active_weights(normalized.get("requirements"))
-        jd.update(fields=fields, normalized=normalized, validation_status="valid", validation_error=None)
-        jd_confirmed = 1
-    elif jd_text.strip() and (jd_text.strip() != jd.get("raw_text") or jd.get("validation_status") != "valid"):
+    if jd_text.strip() and (jd_text.strip() != jd.get("raw_text") or jd.get("validation_status") != "valid"):
+        jd["source_type"] = "text"
         jd["raw_text"] = jd_text.strip()
         jd_confirmed = 0
         try:
-            normalized = (
-                normalize_jd_json(json.loads(jd_text.strip()))
-                if jd.get("source_type") == "json"
-                else await asyncio.to_thread(
-                    normalize_jd_text,
-                    jd_text.strip(),
-                    fallback_title=title.strip() or None,
-                )
+            normalized = await asyncio.to_thread(
+                normalize_jd_text,
+                jd_text.strip(),
+                fallback_title=title.strip() or None,
             )
             new_active = active_criteria(normalized.get("requirements"))
             if not has_custom_weights or (new_active != current_active and provided_weight_keys != set(WEIGHT_CRITERIA)):
@@ -2222,6 +2181,7 @@ async def edit_job(
     updated = conn.execute("update jobs set title=?,description=?,jd_input=?,status=?,open_at=?,close_at=?,last_opened_at=?,max_submissions=?,scoring_weights=?,jd_version=?,jd_confirmed=?,version=version+1,updated_at=?,updated_by=? where id=? and recruiter_id=? and version=?", (title.strip(), description.strip(), json.dumps(jd, ensure_ascii=False), status, start, end, opened, limit, json.dumps(weights), next_jd_version, jd_confirmed, now_iso(), rid, job_id, rid, version))
     if updated.rowcount != 1:
         return HTMLResponse("JD này vừa được sửa bởi người khác, hãy tải lại để xem bản mới", status_code=409)
+    conn.execute("update jobs set first_published_at=? where id=?", (first_publication_at(job["first_published_at"], start, status), job_id))
     if jd.get("normalized"):
         source_snapshot = json.dumps({"title": title.strip(), "description": description.strip(), "jd_input": jd}, ensure_ascii=False)
         conn.execute(
@@ -2245,20 +2205,16 @@ async def retry_jd(request: Request, job_id: str):
     if job is None:
         return HTMLResponse("Not found", status_code=404)
     jd = parse_json(job["jd_input"], {})
-    if jd.get("source_type") not in {"text", "json"} or not jd.get("raw_text"):
+    if not jd.get("raw_text"):
         return HTMLResponse("No JD text to retry", status_code=400)
     try:
         existing_title = str(job["title"] or "").strip()
         fallback_title = existing_title if existing_title and existing_title != "JD đang chờ chuẩn hóa" else None
-        normalized = (
-            normalize_jd_json(json.loads(jd["raw_text"]))
-            if jd["source_type"] == "json"
-            else await asyncio.to_thread(
-                normalize_jd_text,
-                jd["raw_text"],
-                weights=DEFAULT_WEIGHTS,
-                fallback_title=fallback_title,
-            )
+        normalized = await asyncio.to_thread(
+            normalize_jd_text,
+            jd["raw_text"],
+            weights=DEFAULT_WEIGHTS,
+            fallback_title=fallback_title,
         )
         weights = equal_active_weights(normalized.get("requirements"))
         normalized["weights"] = weights
@@ -2629,14 +2585,15 @@ def comparison_context(conn, row):
         if isinstance(normalized_jd, (dict, list))
         else ""
     )
+    safe_extracted = _sanitize_extracted_achievements_for_output(extracted)
     cand_dict = dict(row)
     cand_dict["filename"] = f"Ứng viên #{row['id'][:8]}"
     cand_dict["extracted_json_pretty"] = (
-        json.dumps(extracted, ensure_ascii=False, indent=2)
-        if isinstance(extracted, (dict, list))
+        json.dumps(safe_extracted, ensure_ascii=False, indent=2)
+        if isinstance(safe_extracted, (dict, list))
         else (row["extracted_json"] or "")
     )
-    extracted_summary = extraction_summary(extracted, matched_paths=matched_evidence_paths(score), matched_values=matched_cv_values)
+    extracted_summary = extraction_summary(safe_extracted, matched_paths=matched_evidence_paths(score), matched_values=matched_cv_values)
     job_profile = candidate_jd.get("job_profile", {}) if isinstance(candidate_jd, dict) else {}
     comparison_summary = build_comparison_summary(
         extracted_summary.get("target_role"), job_profile.get("role") or job_profile.get("title"), score,
@@ -2665,7 +2622,7 @@ def comparison_context(conn, row):
         ]
         language_evidence.append({"label": " · ".join([value, *details]), "path": evidence.get("path"), "matched": True})
         displayed_languages.add(language_key)
-    return {"comparison_links": comparison_links(score), "candidate": cand_dict, "score": score if isinstance(score, dict) else {}, "extracted": extracted_summary, "extracted_raw": extracted if isinstance(extracted, dict) else {}, "language_evidence": language_evidence, "comparison_summary": comparison_summary, "candidate_jd": candidate_jd, "normalized_jd": normalized_jd, "normalized_jd_pretty": normalized_jd_pretty, "matched_cv_values": matched_cv_values, "matched_jd_values": sorted(matched_jd_values), "unmatched_jd_values": sorted(unmatched_jd_values), "matched_req_ids": sorted(matched_req_ids), "unmatched_req_ids": sorted(unmatched_req_ids), "not_evidenced_req_ids": sorted(not_evidenced_req_ids), "jd_source": jd_source}
+    return {"comparison_links": comparison_links(score), "unmatched_req_reasons": unmatched_requirement_reasons(score), "not_evidenced_req_reasons": not_evidenced_requirement_reasons(score), "candidate": cand_dict, "score": score if isinstance(score, dict) else {}, "extracted": extracted_summary, "extracted_raw": extracted if isinstance(extracted, dict) else {}, "language_evidence": language_evidence, "comparison_summary": comparison_summary, "candidate_jd": candidate_jd, "normalized_jd": normalized_jd, "normalized_jd_pretty": normalized_jd_pretty, "matched_cv_values": matched_cv_values, "matched_jd_values": sorted(matched_jd_values), "unmatched_jd_values": sorted(unmatched_jd_values), "matched_req_ids": sorted(matched_req_ids), "unmatched_req_ids": sorted(unmatched_req_ids), "not_evidenced_req_ids": sorted(not_evidenced_req_ids), "jd_source": jd_source}
 
 
 @app.get("/candidates/{submission_id}", response_class=HTMLResponse)
@@ -2686,6 +2643,7 @@ def candidate_detail(request: Request, submission_id: str):
         context["candidate"]["filename"] = row["filename"]
     return templates.TemplateResponse(request=request, name="candidate.html", context={
         **context, "rank": rank, "total": total, "contact": contact, "revealed": revealed,
+        "restart_options": restart_options(row, FILE_STORAGE, parse_json(row["extracted_json"], {})),
         **recruiter_nav_context(conn, rid),
     })
 
@@ -2712,7 +2670,7 @@ def candidate_progress(request: Request, submission_id: str):
 
 
 @app.get("/candidates/{submission_id}/anonymized")
-def view_anonymized_cv(request: Request, submission_id: str):
+def view_anonymized_cv(request: Request, submission_id: str, download: bool = False):
     """Serve only the anonymized PDF after checking recruiter ownership."""
     rid = recruiter_id(request)
     if not rid:
@@ -2723,14 +2681,15 @@ def view_anonymized_cv(request: Request, submission_id: str):
         "where submissions.id=? and jobs.recruiter_id=?",
         (submission_id, rid),
     ).fetchone()
-    return anonymized_cv_response(submission_id, row["anonymized_path"] if row else None)
+    return anonymized_cv_response(submission_id, row["anonymized_path"] if row else None, download=download)
 
 
-def anonymized_cv_response(submission_id: str, anonymized_path: str | None):
+def anonymized_cv_response(submission_id: str, anonymized_path: str | None, *, download: bool = False):
     """Serve the authorized artifact, with the same path boundary for both views."""
     if not anonymized_path:
         return HTMLResponse("Anonymized CV is not available yet", status_code=404)
     safe_name = f"cv-anonymized-{submission_id[:8]}.pdf"
+    disposition = "attachment" if download else "inline"
     if anonymized_path.startswith("s3://"):
         try:
             body = FILE_STORAGE.read_bytes(anonymized_path)
@@ -2739,7 +2698,7 @@ def anonymized_cv_response(submission_id: str, anonymized_path: str | None):
         return Response(
             content=body,
             media_type="application/pdf",
-            headers={"Content-Disposition": f'inline; filename="{safe_name}"', "Cache-Control": "no-store"},
+            headers={"Content-Disposition": f'{disposition}; filename="{safe_name}"', "Cache-Control": "no-store"},
         )
     artifact = Path(anonymized_path).resolve()
     permitted_root = (RUNTIME / "cv" / "anonymized").resolve()
@@ -2752,7 +2711,7 @@ def anonymized_cv_response(submission_id: str, anonymized_path: str | None):
     return FileResponse(
         artifact,
         media_type="application/pdf",
-        headers={"Content-Disposition": f'inline; filename="{safe_name}"', "Cache-Control": "no-store"},
+        headers={"Content-Disposition": f'{disposition}; filename="{safe_name}"', "Cache-Control": "no-store"},
     )
 
 
@@ -2771,7 +2730,7 @@ def download_extracted_json(request: Request, submission_id: str):
     ).fetchone()
     if row is None or not row["extracted_json"]:
         return HTMLResponse("Not found", status_code=404)
-    extracted = parse_json(row["extracted_json"], None)
+    extracted = _sanitize_extracted_achievements_for_output(parse_json(row["extracted_json"], None))
     content = json.dumps(extracted, ensure_ascii=False, indent=2) if isinstance(extracted, (dict, list)) else str(row["extracted_json"])
     safe_name = f"candidate_{submission_id[:8]}_extracted.json"
     return Response(
@@ -2834,7 +2793,6 @@ def delete_candidate_data(request: Request, submission_id: str):
     job_id = row["job_id"]
     artifacts = (row["path"], row["anonymized_path"], row["extracted_path"])
     conn.execute("delete from candidate_access_tokens where submission_id=?", (submission_id,))
-    conn.execute("delete from contact_reveal_audits where submission_id=?", (submission_id,))
     conn.execute("delete from submissions where id=?", (submission_id,))
     # The audit event deliberately preserves only an opaque submission ID.
     audit_event(conn, request, "candidate_data_delete", "submission", submission_id, actor=rid, result="requested")
@@ -2902,8 +2860,9 @@ def retry_submission(request: Request, submission_id: str, background_tasks: Bac
 
 
 @app.post("/candidates/{submission_id}/reprocess")
-def reprocess_submission(request: Request, submission_id: str, background_tasks: BackgroundTasks):
-    """Re-extract an anonymized CV and replace a completed score with current rules."""
+def reprocess_submission(request: Request, submission_id: str, background_tasks: BackgroundTasks,
+                         start_at: str = Form("EXTRACTING"), return_to: str = Form("candidate")):
+    """Restart the selected stage and all subsequent stages using current rules."""
     rid = recruiter_id(request)
     if not rid:
         return RedirectResponse("/recruiter/login", status_code=303)
@@ -2915,17 +2874,20 @@ def reprocess_submission(request: Request, submission_id: str, background_tasks:
     ).fetchone()
     if row is None:
         return HTMLResponse("Not found", status_code=404)
-    if row["status"] in {"ANONYMIZING", "EXTRACTING", "SCORING"}:
-        return HTMLResponse("Submission is already processing", status_code=409)
-    if not bool(row["gemini_consent"]):
-        return HTMLResponse("Gemini consent is required before reprocessing this submission", status_code=409)
-    if not FILE_STORAGE.exists(row["anonymized_path"]):
-        return HTMLResponse("Anonymized CV is unavailable for reprocessing", status_code=409)
-    conn.execute(
-        "update submissions set status='EXTRACTING',score=null,score_json=null,last_error=null,updated_at=? where id=?",
-        (now_iso(), submission_id),
+    if start_at not in RESTART_STAGES:
+        return HTMLResponse("Giai đoạn chạy lại không hợp lệ.", status_code=400)
+    option = restart_options(row, FILE_STORAGE, parse_json(row["extracted_json"], {}))[start_at]
+    if not option["enabled"]:
+        return HTMLResponse(option["reason"], status_code=409)
+    updated = conn.execute(
+        "update submissions set status=?,score=null,score_json=null,last_error=null,retry_count=0,updated_at=? "
+        "where id=? and status=?",
+        (start_at, now_iso(), submission_id, row["status"]),
     )
-    audit_event(conn, request, "submission_reprocess", "submission", submission_id, actor=rid)
+    if updated.rowcount != 1:
+        conn.rollback()
+        return HTMLResponse("Trạng thái hồ sơ đã thay đổi; hãy tải lại trang.", status_code=409)
+    audit_event(conn, request, "submission_reprocess", "submission", submission_id, actor=rid, result=start_at)
     conn.commit()
     from .pipeline_worker import enqueue_submission
 
@@ -2934,9 +2896,11 @@ def reprocess_submission(request: Request, submission_id: str, background_tasks:
         submission_id,
         db_path=DATABASE_URL or DB_PATH,
         runtime=RUNTIME,
-        start_at="EXTRACTING",
-        force_extract=True,
+        start_at=start_at,
+        force_extract=start_at != "SCORING",
     )
+    if return_to == "job":
+        return RedirectResponse(f"/jobs/{row['job_id']}#candidate-list", status_code=303)
     return RedirectResponse(f"/candidates/{submission_id}", status_code=303)
 
 
@@ -3013,7 +2977,6 @@ def reveal_contact(request: Request, submission_id: str):
         return HTMLResponse("Not found", status_code=404)
     if not contact["contact_consent"]:
         return HTMLResponse("Ứng viên chưa đồng ý cho phép xem thông tin liên hệ", status_code=409)
-    conn.execute("insert into contact_reveal_audits (id,submission_id,recruiter_id,revealed_at,session_id,ip) values (?,?,?,?,?,?)", (str(uuid.uuid4()), submission_id, rid, now_iso(), request.cookies.get("session_id"), request.client.host if request.client else None))
     conn.execute("update submissions set contact_revealed=1,updated_at=? where id=?", (now_iso(), submission_id))
     audit_event(conn, request, "contact_reveal", "submission", submission_id, actor=rid)
     conn.commit()
@@ -3126,21 +3089,24 @@ def application_comparison(request: Request, application_id: str):
     # No contact, ranking, original CV, internal comments or technical downloads.
     context["candidate"] = {key: context["candidate"].get(key) for key in
                             ("id", "status", "extracted_json", "anonymized_path", "extracted_json_pretty")}
-    context.update(candidate_view=True, anonymized_url=(
-        f"/applications/{application_id}/anonymized?" + urlencode({"token": _extract_candidate_token(request)})
-    ))
+    token_val = _extract_candidate_token(request)
+    context.update(
+        candidate_view=True,
+        anonymized_url=f"/applications/{application_id}/anonymized?" + urlencode({"token": token_val}),
+        anonymized_download_url=f"/applications/{application_id}/anonymized?" + urlencode({"token": token_val, "download": "1"}),
+    )
     return templates.TemplateResponse(request=request, name="application_comparison.html", context=context, headers=headers)
 
 
 @app.get("/applications/{application_id}/anonymized")
-def application_anonymized_cv(request: Request, application_id: str):
+def application_anonymized_cv(request: Request, application_id: str, download: bool = False):
     conn = db()
     if not _verify_candidate_token(conn, request, application_id):
         return HTMLResponse("Unauthorized", status_code=401, headers={"Cache-Control": "no-store"})
     row = conn.execute("select status, anonymized_path from submissions where id=?", (application_id,)).fetchone()
     if row is None or row["status"] != "DONE":
         return HTMLResponse("Not found", status_code=404, headers={"Cache-Control": "no-store"})
-    return anonymized_cv_response(application_id, row["anonymized_path"])
+    return anonymized_cv_response(application_id, row["anonymized_path"], download=download)
 
 
 @app.get("/jobs/{job_id}/apply")
@@ -3198,28 +3164,18 @@ async def api_submit_application(
 @app.post("/recruiter/jobs")
 async def api_recruiter_create_job(
     request: Request,
-    title: str = Form(""), description: str = Form(""), role: str = Form(""),
-    skills: str = Form(""), tools: str = Form(""), min_years_experience: str = Form(""),
-    education: str = Form(""), certifications: str = Form(""), languages: str = Form(""),
-    input_mode: str = Form("structured"), jd_text: str = Form(""),
+    title: str = Form(""), description: str = Form(""),
+    jd_text: str = Form(""),
     status: str = Form(""), open_at: str = Form(""), close_at: str = Form(""),
     max_submissions: str = Form(""),
-    confirm_jd: str = Form(""), jd_file: UploadFile | None = File(None),
-    weight_experience: str = Form(""), weight_skills: str = Form(""),
-    weight_tools: str = Form(""), weight_education: str = Form(""),
-    weight_certifications: str = Form(""), weight_languages: str = Form(""),
+    confirm_jd: str = Form(""),
 ):
     rid = recruiter_id(request)
     if not rid:
         return JSONResponse({"error": "UNAUTHORIZED"}, status_code=401)
     res = await create_job(
-        request, title, description, role, skills, tools, min_years_experience,
-        education, certifications, languages, input_mode, jd_text, status, open_at,
-        close_at, max_submissions,
-        confirm_jd, jd_file,
-        weight_experience=weight_experience, weight_skills=weight_skills,
-        weight_tools=weight_tools, weight_education=weight_education,
-        weight_certifications=weight_certifications, weight_languages=weight_languages,
+        request, title, description, jd_text, status, open_at,
+        close_at, max_submissions, confirm_jd,
     )
     if isinstance(res, RedirectResponse):
         jid = res.headers["location"].rsplit("/", 1)[-1]
@@ -3235,9 +3191,7 @@ async def api_recruiter_edit_job(
     request: Request,
     job_id: str,
     title: str = Form(...), description: str = Form(""),
-    role: str = Form(""), skills: str = Form(""), tools: str = Form(""),
-    min_years_experience: str = Form(""), education: str = Form(""),
-    certifications: str = Form(""), languages: str = Form(""), jd_text: str = Form(""),
+    jd_text: str = Form(""),
     open_at: str = Form(""), close_at: str = Form(""), max_submissions: str = Form(""),
     confirm_jd: str = Form(""),
     weight_experience: str = Form(""), weight_skills: str = Form(""),
@@ -3249,9 +3203,7 @@ async def api_recruiter_edit_job(
     if not rid:
         return JSONResponse({"error": "UNAUTHORIZED"}, status_code=401)
     res = await edit_job(
-        request=request, job_id=job_id, title=title, description=description, role=role,
-        skills=skills, tools=tools, min_years_experience=min_years_experience,
-        education=education, certifications=certifications, languages=languages,
+        request=request, job_id=job_id, title=title, description=description,
         jd_text=jd_text, open_at=open_at, close_at=close_at, max_submissions=max_submissions,
         confirm_jd=confirm_jd,
         weight_experience=weight_experience, weight_skills=weight_skills,
@@ -3344,7 +3296,7 @@ def api_recruiter_application_detail(request: Request, application_id: str):
         "status": row["status"],
         "review_state": row["review_state"],
         "score": row["score"],
-        "extracted_evidence": parse_json(row["extracted_json"], {}),
+        "extracted_evidence": _sanitize_extracted_achievements_for_output(parse_json(row["extracted_json"], {})),
         "score_breakdown": parse_json(row["score_json"], {}),
         "contact": contact,
         "revealed": revealed,

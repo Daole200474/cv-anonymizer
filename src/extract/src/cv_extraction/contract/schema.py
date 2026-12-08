@@ -7,6 +7,10 @@ from copy import deepcopy
 from datetime import UTC, datetime
 from typing import Any
 
+from src.common.achievement_labels import (
+    SAFE_ACHIEVEMENT_LABELS_BY_GROUP,
+    normalize_safe_achievement_label,
+)
 from src.common.competency_taxonomy import normalize_cv_competencies
 
 DATE_RE = re.compile(r"^(?:\d{4}|\d{4}-\d{2})$")
@@ -308,6 +312,37 @@ def normalize_payload(payload: dict[str, Any], *, document_id: str, anonymized_i
                 result.append({"id": str(item.get("id") or f"{collection}-{index}"), "name": name, "year": _year(item.get("year")), "score": _number(item.get("score")), "evidence_ids": _ids(item.get("evidence_ids"))})
         return result
 
+    excluded_achievement_groups: list[str] = []
+
+    def safe_achievements(collection: str) -> list[dict[str, Any]]:
+        merged_by_label: dict[str, dict[str, Any]] = {}
+        excluded = False
+        for raw in _items(draft.get(collection)):
+            item = raw if isinstance(raw, dict) else {"name": raw}
+            raw_name = _safe_label(item.get("name") or item.get("title"))
+            if not raw_name:
+                continue
+            canonical = normalize_safe_achievement_label(collection, raw_name)
+            if canonical is None:
+                excluded = True
+                continue
+            ev_ids = _ids(item.get("evidence_ids"))
+            if canonical in merged_by_label:
+                existing = merged_by_label[canonical]
+                existing["evidence_ids"] = list(dict.fromkeys([*existing["evidence_ids"], *ev_ids]))
+            else:
+                index = len(merged_by_label) + 1
+                merged_by_label[canonical] = {
+                    "id": f"{collection}-{index}",
+                    "name": canonical,
+                    "year": None,
+                    "score": None,
+                    "evidence_ids": ev_ids,
+                }
+        if excluded:
+            excluded_achievement_groups.append(collection)
+        return list(merged_by_label.values())
+
     target_value = _text(target.get("value")) if isinstance(target, dict) else _text(target)
     if target_value and target_value.casefold() == "not specified":
         target_value = None
@@ -325,6 +360,19 @@ def normalize_payload(payload: dict[str, Any], *, document_id: str, anonymized_i
             years_ev = computed_ev
     extracted_at = metadata.get("extracted_at") or draft.get("extracted_at") or datetime.now(UTC).isoformat().replace("+00:00", "Z")
     technical, tools = normalize_cv_competencies({"technical_skills": _named(skills.get("technical_skills"), SKILL_ALIASES), "tools": _named(skills.get("tools", skills.get("tools_and_frameworks")), TOOL_ALIASES)})
+    awards_items = safe_achievements("awards")
+    publications_items = safe_achievements("publications")
+    uncertain_items = _uncertain(draft.get("uncertain_fields"))
+    for group_name in excluded_achievement_groups:
+        if not any(u.get("path") == group_name and u.get("reason_code") == "UNANONYMIZED_ACHIEVEMENT_EXCLUDED" for u in uncertain_items):
+            uncertain_items.append({
+                "path": group_name,
+                "confidence": 1.0,
+                "reason_code": "UNANONYMIZED_ACHIEVEMENT_EXCLUDED",
+                "note": "Non-safe award or publication text was excluded; only de-identified safe labels are allowed.",
+                "scoring_allowed": False,
+                "evidence_ids": [],
+            })
     return {
         "document_id": document_id,
         "extraction_metadata": {"anonymized_input": bool(metadata.get("anonymized_input", anonymized_input)), "extracted_at": str(extracted_at), "reader": _text(metadata.get("reader")) or "unknown", "llm_enriched": bool(metadata.get("llm_enriched", False))},
@@ -334,7 +382,7 @@ def normalize_payload(payload: dict[str, Any], *, document_id: str, anonymized_i
         },
         "education": education, "work_experience": work, "projects": projects,
         "skills": {"technical_skills": technical, "tools": tools, "languages": languages},
-        "certifications": credentials("certifications"), "awards": credentials("awards"), "publications": credentials("publications"), "evidence": _evidence(draft.get("evidence")), "uncertain_fields": _uncertain(draft.get("uncertain_fields")),
+        "certifications": credentials("certifications"), "awards": awards_items, "publications": publications_items, "evidence": _evidence(draft.get("evidence")), "uncertain_fields": uncertain_items,
     }
 
 
@@ -390,6 +438,22 @@ def validate_payload(payload: dict[str, Any], source_text: str = "") -> list[str
             errors.append(f"projects_{index}_personal_must_not_link_work")
         if item.get("date_precision") not in {"year", "month", "unknown"}:
             errors.append(f"projects_{index}_date_precision_invalid")
+    for group in ("awards", "publications"):
+        allowed_labels = set(SAFE_ACHIEVEMENT_LABELS_BY_GROUP[group])
+        seen_labels: set[str] = set()
+        for index, item in enumerate(payload.get(group, [])):
+            if not isinstance(item, dict):
+                errors.append(f"{group}_{index}_must_be_object")
+                continue
+            label = item.get("name")
+            if not isinstance(label, str) or label not in allowed_labels:
+                errors.append(f"{group}_{index}_must_use_safe_label")
+            elif label in seen_labels:
+                errors.append(f"{group}_{index}_duplicate_safe_label")
+            else:
+                seen_labels.add(label)
+            if item.get("year") is not None or item.get("score") is not None:
+                errors.append(f"{group}_{index}_must_not_include_year_or_score")
     for item in payload.get("uncertain_fields", []):
         if not isinstance(item, dict) or not _text(item.get("path")) or not isinstance(item.get("scoring_allowed"), bool):
             errors.append("uncertain_field_invalid")

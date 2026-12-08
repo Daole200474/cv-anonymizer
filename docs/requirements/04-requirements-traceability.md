@@ -4,7 +4,7 @@
 
 | Mã | Yêu cầu | Tài liệu thiết kế | Code triển khai | Bằng chứng test | Trạng thái |
 |---|---|---|---|---|---|
-| FR-01 | Hai cách nhập JD tạo cùng một schema chuẩn hóa | `architecture/03-data-model.md` | `src/scoring/jd.py`, `src/ui/app.py` | `src/ui/tests/test_ui.py::test_two_jd_input_modes_normalize_or_block_publish`, `src/ui/tests/test_ui.py::test_job_accepts_structured_jd_fields_and_markdown_file` | Đã xác minh |
+| FR-01 | Nhập nội dung JD văn bản và chuẩn hóa về cùng một schema thống nhất | `architecture/03-data-model.md` | `src/scoring/jd.py`, `src/ui/app.py` | `src/ui/tests/test_ui.py::test_pasted_jd_normalizes_or_blocks_publish_until_retried`, `src/ui/tests/test_ui.py::test_job_creation_requires_pasted_jd_text_and_initializes_equal_weights` | Đã xác minh |
 | FR-02 | Recruiter phải xem và xác nhận JD trước khi đăng; JD chưa xác nhận bị chặn mở | `requirements/srs.md`, `requirements/business-rules.md` | `src/ui/app.py` | `src/ui/tests/test_ui.py::test_fr02_unconfirmed_jd_cannot_be_opened_without_confirmation` | Đã xác minh |
 | FR-03 | Trạng thái Job (draft, open, closed, archived), thời gian UTC và hiển thị giờ Việt Nam | `requirements/srs.md`, `architecture/03-data-model.md` | `src/ui/app.py` | `src/ui/tests/test_ui.py::test_job_tabs_archive_and_open_metadata`, `src/ui/tests/test_ui.py::test_job_posted_time_tracks_latest_open_transition` | Đã xác minh |
 | FR-04 | Kiểm tra thời gian và quota khi nhận CV | `requirements/business-rules.md` | `src/ui/app.py` | `src/ui/tests/test_ui.py::test_job_quota_cannot_exceed_requirement_cap`, `src/ui/tests/test_ui.py::test_public_listing_hides_closed_jobs_and_closed_apply_is_rejected`, `src/ui/tests/test_ui.py::test_concurrent_submissions_strictly_respect_quota` | Đã xác minh |

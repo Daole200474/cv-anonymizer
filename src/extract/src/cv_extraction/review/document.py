@@ -29,6 +29,7 @@ SECTION_COLORS = {
     "projects": "#f59e0b",
     "certifications": "#ec4899",
     "awards": "#ef4444",
+    "publications": "#43607e",
     "activities": "#14b8a6",
 }
 
@@ -152,7 +153,7 @@ body{margin:0}.top{position:sticky;top:0;z-index:4;background:#12233f;color:#fff
 </style><body><main class="layout"><section class="panel"><div class="legend" id="legend"></div><div class="pages" id="pages"></div></section><section id="fieldPanel" class="panel field-panel"><div class="note">Bấm field để làm sáng khung nguồn bên trái. Vàng = uncertain, đỏ = thiếu/sai định dạng. Có thể sửa trực tiếp.</div><div class="fields" id="fields"></div></section></main>
 <script>
 const DATA=__DATA__;
-const colors={header:'#64748b',summary:'#8b5cf6',education:'#0ea5e9',skills:'#10b981',experience:'#f97316',projects:'#f59e0b',certifications:'#ec4899',awards:'#ef4444',activities:'#14b8a6'};
+const colors={header:'#64748b',summary:'#8b5cf6',education:'#0ea5e9',skills:'#10b981',experience:'#f97316',projects:'#f59e0b',certifications:'#ec4899',awards:'#ef4444',publications:'#43607e',activities:'#14b8a6'};
 let selected=null;
 document.getElementById('legend').innerHTML=Object.entries(colors).map(([k,v])=>`<span><i class="dot" style="background:${v}"></i>${k}</span>`).join('')+'<span><i class="dot" style="background:#166534"></i>khớp nguồn</span><span><i class="dot" style="background:#92400e"></i>uncertain</span><span><i class="dot" style="background:#991b1b"></i>sai/thiếu</span><span><i class="dot" style="background:#64748b"></i>chưa đối chiếu</span>';
 const blocksById=Object.fromEntries(DATA.blocks.map(b=>[b.id,b]));

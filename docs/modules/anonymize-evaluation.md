@@ -39,8 +39,8 @@ Mỗi CV một dòng, gồm **31 cột**: một mã CV, 27 cột số nguyên kh
 | 19  | Link hệ thống nội bộ                         | Số vị trí cần che.                                                       |
 | 20  | Tên khách hàng/đối tác cần bảo mật      | Theo policy, gồm khách hàng có NDA.                                      |
 | 21  | Tên riêng dự án/sản phẩm nội bộ          | Phần tên cần che; giữ mô tả chuyên môn.                              |
-| 22  | Giải thưởng có thể truy ngược danh tính  | Phần tên cuộc thi/tổ chức cần che theo policy.                         |
-| 23  | Bài báo/bằng sáng chế có thể truy ngược | Tiêu đề, tác giả, nơi công bố cần che theo policy.                  |
+| 22  | Giải thưởng / Danh hiệu                 | Toàn bộ tên giải, đề tài, đơn vị tổ chức, cuộc thi, năm, đợt và URL cần che, thay bằng nhãn an toàn `Có giải thưởng` (gộp trùng). |
+| 23  | Công bố khoa học / Bài báo / Bằng sáng chế | Toàn bộ tên bài, tác giả, nơi công bố, DOI, URL và sự kiện/thời gian cần che, thay bằng nhãn an toàn theo trạng thái (gộp trùng); không che nhầm thao tác publish phần mềm. |
 | 24  | Thông tin người tham chiếu                   | Tên, chức vụ, điện thoại, email của người tham chiếu.              |
 | 25  | Tổng vị trí cần che                          | Tổng các cột 2–24.                                                       |
 | 26  | Che đúng — TP                                 | Số vị trí cần che đã được che đầy đủ.                           |

@@ -1,7 +1,7 @@
-{% macro styled_select(control_id, name, label, label_key, options, selected, review=False) %}
+{% macro styled_select(control_id, name, label, label_key, options, selected, review=False, counts=None) %}
 {% set selected = selected if selected in options|map(attribute=0)|list else options[0][0] %}
 <label id="{{ control_id }}-label" for="{{ control_id }}" data-i18n="{{ label_key }}">{{ label }}</label>
-<div class="custom-period-dropdown select-dropdown" data-select-dropdown>
+<div class="custom-period-dropdown select-dropdown" data-select-dropdown{% if review %} data-review-state="{{ selected }}"{% endif %}>
   <select id="{{ control_id }}" name="{{ name }}"{% if review %} data-review-state-select{% endif %}>
     {% for value, text, key in options %}<option value="{{ value }}" data-i18n="{{ key }}"{% if value == selected %} selected{% endif %}>{{ text }}</option>{% endfor %}
   </select>
@@ -10,7 +10,7 @@
     <span class="select-dropdown-indicator" aria-hidden="true"></span>
   </button>
   <div class="custom-period-menu" id="{{ control_id }}-menu" role="listbox" aria-labelledby="{{ control_id }}-label" data-select-menu hidden>
-    {% for value, text, key in options %}<button type="button" role="option" class="custom-period-option{% if value == selected %} is-selected{% endif %}" data-select-value="{{ value }}" data-i18n="{{ key }}" aria-selected="{{ 'true' if value == selected else 'false' }}" tabindex="-1">{{ text }}</button>{% endfor %}
+    {% for value, text, key in options %}<button type="button" role="option" class="custom-period-option{% if counts is not none %} select-option-with-count{% endif %}{% if value == selected %} is-selected{% endif %}" data-select-value="{{ value }}"{% if counts is none %} data-i18n="{{ key }}"{% endif %} aria-selected="{{ 'true' if value == selected else 'false' }}" tabindex="-1">{% if counts is not none %}<span data-i18n="{{ key }}">{{ text }}</span><span class="select-option-count" data-processing-count="{{ value }}">{{ counts.get(value, 0) }}</span>{% else %}{{ text }}{% endif %}</button>{% endfor %}
   </div>
 </div>
 {% endmacro %}

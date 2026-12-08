@@ -15,11 +15,13 @@ def test_bug01_apply_phone_pattern_escapes_hyphen_for_regex_v_flag(tmp_path, mon
     monkeypatch.setattr(ui, "DATABASE_URL", "")
     monkeypatch.setattr(ui, "DB_PATH", tmp_path / "test.sqlite3")
     monkeypatch.setattr(ui, "UPLOAD_ROOT", tmp_path / "uploads")
+    from conftest import synthetic_normalize_jd_text
+    monkeypatch.setattr(ui, "normalize_jd_text", synthetic_normalize_jd_text)
     client = TestClient(ui.app)
     client.post("/login", data={"username": "demo", "password": "demo-local-only"})
     jid = client.post(
         "/jobs",
-        data={"title": "QA Phone Pattern", "status": "open", "confirm_jd": "on"},
+        data={"title": "QA Phone Pattern", "jd_text": "Title: QA Phone Pattern\nSkills: Testing", "status": "open", "confirm_jd": "on"},
         follow_redirects=False,
     ).headers["location"].rsplit("/", 1)[-1]
 

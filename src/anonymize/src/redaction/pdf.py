@@ -1,13 +1,21 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import html
 from pathlib import Path
 from typing import Any
 import tempfile
 
 from ..models import Detection, ExtractedBlock
 from ..normalize import normalize_text
-from .text import SENSITIVE, get_placeholder, resolve_spans, should_redact
+from .text import (
+    ACHIEVEMENT_ENTITY_TYPES,
+    SAFE_ACHIEVEMENT_LABELS,
+    SENSITIVE,
+    get_placeholder,
+    resolve_spans,
+    should_redact,
+)
 
 
 class PdfRedactionError(ValueError):
@@ -96,9 +104,11 @@ def _detection_regions(
         item for item in resolve_spans(detections, policy=policy)
         if item.entity_type in SENSITIVE and should_redact(item, policy)
     ]
-    regions: list[tuple[int, object, str]] = []
+    regions: list[tuple[int, object, str | None, str]] = []
     fallback_regions = 0
+    emitted_safe_labels: set[str] = set()
     for item in selected:
+        item_rects: list[tuple[int, object, str]] = []
         for block, start, end in ranges:
             if item.start >= end or item.end <= start or block.source_region is None:
                 continue
@@ -150,8 +160,34 @@ def _detection_regions(
                 # Failing to map exact words must never leave a known sensitive block readable.
                 rects = [page.rect.__class__(block.source_region)]
                 fallback_regions += 1
-            label = get_placeholder(item.entity_type, phrase)
-            regions.extend((page_index, rect, label) for rect in rects)
+            item_rects.extend((page_index, rect, phrase) for rect in rects)
+
+        if not item_rects:
+            continue
+
+        if item.entity_type in ACHIEVEMENT_ENTITY_TYPES or item.replacement is not None:
+            combined_phrase = " ".join(p for _, _, p in item_rects if p)
+            label = get_placeholder(item.entity_type, combined_phrase, item.replacement)
+            if item.entity_type in ACHIEVEMENT_ENTITY_TYPES:
+                if label in emitted_safe_labels:
+                    label = ""
+                elif label:
+                    emitted_safe_labels.add(label)
+            if label:
+                # Place the safe label once on the first adequately wide rect (or widest rect)
+                # while blank-redacting all remaining rects of this multi-line/multi-block entry.
+                label_idx = next(
+                    (idx for idx, (_, r, _) in enumerate(item_rects) if r.width >= 120.0),
+                    max(range(len(item_rects)), key=lambda idx: item_rects[idx][1].width),
+                )
+            else:
+                label_idx = -1
+            for idx, (page_index, rect, _phrase) in enumerate(item_rects):
+                regions.append((page_index, rect, label if idx == label_idx else "", item.entity_type))
+        else:
+            for page_index, rect, phrase in item_rects:
+                label = get_placeholder(item.entity_type, phrase)
+                regions.append((page_index, rect, label, item.entity_type))
     return regions, fallback_regions
 
 
@@ -490,12 +526,30 @@ def _image_regions(document) -> list[tuple[int, object, None]]:
 
 
 def _add_placeholder(page, rect, label: str) -> None:
-    """Fit one ASCII placeholder inside its original region without wrapping it."""
+    """Fit one placeholder or Unicode safe label inside its original region."""
     import pymupdf
 
+    if not label:
+        return
     padding = 0.8
     available_width = max(1.0, rect.width - 2 * padding)
     available_height = max(1.0, rect.height - 2 * padding)
+    if not label.isascii():
+        # Base-14 Helvetica corrupts Vietnamese diacritics; insert_htmlbox uses MuPDF's
+        # built-in Unicode CID fonts so diacritics stay visually clear and extractable.
+        target_y1 = min(page.rect.y1 - 0.5, max(rect.y1 - padding, rect.y0 + 11.0))
+        target_x1 = min(page.rect.x1 - 0.5, max(rect.x1 - padding, rect.x0 + 120.0))
+        target = pymupdf.Rect(rect.x0 + padding, rect.y0 + padding, target_x1, target_y1)
+        font_size = max(6.5, min(9.5, available_height * 0.78))
+        escaped = html.escape(label)
+        markup = (
+            f'<div style="font-family:sans-serif;font-size:{font_size:.1f}pt;'
+            f'line-height:1.1;margin:0;padding:0;color:#000;white-space:nowrap;">'
+            f"{escaped}</div>"
+        )
+        page.insert_htmlbox(target, markup)
+        return
+
     label_width_at_one_point = pymupdf.get_text_length(label, fontname="helv", fontsize=1)
     width_limited_size = available_width / label_width_at_one_point if label_width_at_one_point else 9.0
     height_limited_size = available_height / 1.25
@@ -552,15 +606,15 @@ def redact_pdf(
         # (e.g. text on a badge or business card) and not a primary identifier like a name.
         # Merely touching or intersecting must NEVER discard text redactions.
         regions = [
-            (page_index, rect, label)
-            for page_index, rect, label in regions
+            (page_index, rect, label, entity_type)
+            for page_index, rect, label, entity_type in regions
             if not any(
                 image_page == page_index and image_rect.contains(rect) and label != "[FULL_NAME]"
                 for image_page, image_rect, _image_label in image_regions
             )
         ]
-        regions.extend(image_regions)
-        # Redact and strip clickable PDF hyperlink annotations (e.g. GitHub/LinkedIn handles, mailto:, tel:)
+        regions.extend((page_index, rect, None, "PORTRAIT_IMAGE") for page_index, rect, _ in image_regions)
+        # Redact and strip clickable PDF hyperlink annotations (social, contact, DOI/academic, awards)
         import re
         from ..detectors.organization_guard import is_public_domain
         social_uri_re = re.compile(
@@ -574,7 +628,21 @@ def redact_pdf(
             r"university\.atlassian\.com/student/award|figma\.com/(?:file|design|proto))",
             re.IGNORECASE,
         )
+        academic_uri_re = re.compile(
+            r"(?:(?:dx\.)?doi\.org/10\.\d{4,9}/|arxiv\.org/(?:abs|pdf)/|"
+            r"ieeexplore\.ieee\.org/|dl\.acm\.org/doi/|link\.springer\.com/|"
+            r"sciencedirect\.com/science/article/|aclanthology\.org/|openreview\.net/forum|"
+            r"pubmed\.ncbi\.nlm\.nih\.gov/|researchgate\.net/publication/|"
+            r"scholar\.google\.[a-z.]+/|orcid\.org/\d{4}-\d{4}-\d{4}-[\dX]{4}|ssrn\.com/abstract)",
+            re.IGNORECASE,
+        )
         for page_index, page in enumerate(document):
+            # Remove non-redaction PDF annotations (comments, notes, popups, attachments, highlights)
+            # so original titles, authors, awards, or PII cannot survive in annotation metadata.
+            for annot in list(page.annots() or []):
+                annot_type = annot.type[1] if isinstance(annot.type, tuple) and len(annot.type) > 1 else ""
+                if annot_type != "Redact":
+                    page.delete_annot(annot)
             page_height = float(page.rect.height or 0.0)
             for link in list(page.get_links()):
                 uri = str(link.get("uri") or "").strip()
@@ -583,10 +651,16 @@ def redact_pdf(
                     continue
                 low_uri = uri.casefold()
                 link_label: str | None = None
+                link_entity = "PERSONAL_URL"
                 if low_uri.startswith("mailto:"):
                     link_label = "[EMAIL]"
+                    link_entity = "EMAIL"
                 elif low_uri.startswith("tel:"):
                     link_label = "[+84_PHONE]"
+                    link_entity = "PHONE"
+                elif academic_uri_re.search(uri):
+                    link_label = ""
+                    link_entity = "PUBLICATION"
                 elif social_uri_re.search(uri):
                     link_label = "[PROFILE_URL]"
                 elif (
@@ -601,33 +675,37 @@ def redact_pdf(
                     clip_txt = (page.get_text("text", clip=link_rect) or "").strip()
                     already_covered = any(
                         r_page == page_index and _intersects(r_rect, link_rect)
-                        for r_page, r_rect, _ in regions
+                        for r_page, r_rect, _, _ in regions
                     )
                     # Only draw visual redaction over the link box when the visible text looks like a URL,
                     # email, handle, or short contact token (not a broad project title paragraph).
-                    if not already_covered and len(clip_txt.split()) <= 4:
-                        regions.append((page_index, link_rect, link_label))
+                    if not already_covered and (link_entity == "PUBLICATION" or len(clip_txt.split()) <= 4):
+                        regions.append((page_index, link_rect, link_label, link_entity))
                     # Always strip the clickable URI annotation so no link can be clicked or hovered.
                     page.delete_link(link)
                 elif low_uri.startswith(("http://", "https://")) and not is_public_domain(uri):
                     page.delete_link(link)
                 elif any(
                     r_page == page_index and _intersects(r_rect, link_rect)
-                    for r_page, r_rect, _ in regions
+                    for r_page, r_rect, _, _ in regions
                 ):
                     page.delete_link(link)
 
-        unique: dict[tuple[int, tuple[float, float, float, float]], tuple[object, str | None]] = {}
-        for page_index, rect, label in regions:
+        unique: dict[tuple[int, tuple[float, float, float, float]], tuple[object, str | None, str]] = {}
+        for page_index, rect, label, entity_type in regions:
             key = (page_index, tuple(round(value, 2) for value in rect))
-            unique.setdefault(key, (rect, label))
+            if key not in unique:
+                unique[key] = (rect, label, entity_type)
+            elif unique[key][1] == "" and label:
+                # Preserve non-empty safe label if an earlier deduplicated span shared the exact rect.
+                unique[key] = (rect, label, entity_type)
 
-        for (page_index, _), (rect, label) in unique.items():
+        for (page_index, _), (rect, _label, _entity_type) in unique.items():
             fill = (1, 1, 1)
             document[page_index].add_redact_annot(rect, fill=fill)
         for page in document:
             page.apply_redactions(images=2)
-        for (page_index, coords), (rect, label) in unique.items():
+        for (page_index, coords), (rect, label, _entity_type) in unique.items():
             page = document[page_index]
             if label is None:
                 mask_info = image_mask_data.get((page_index, coords))
@@ -636,11 +714,11 @@ def redact_pdf(
                     page.insert_image(rect, stream=png_bytes, overlay=True)
                 else:
                     page.draw_rect(rect, color=(0.48, 0.48, 0.48), fill=(0.90, 0.90, 0.90), width=0.8, overlay=True)
-            else:
+            elif label:
                 _add_placeholder(page, rect, label)
 
         redaction_entries: list[dict[str, Any]] = []
-        for (page_index, coords), (rect, label) in unique.items():
+        for (page_index, coords), (rect, label, entity_type) in unique.items():
             if label is None:
                 mask_info = image_mask_data.get((page_index, coords))
                 shape = mask_info[0] if mask_info else "rectangle"
@@ -660,7 +738,7 @@ def redact_pdf(
             else:
                 redaction_entries.append({
                     "page": page_index + 1,
-                    "entity_type": label.strip("[]"),
+                    "entity_type": entity_type or label.strip("[]"),
                     "detector_source": "pdf_text_redactor",
                     "confidence": 0.90,
                     "redaction_geometry": {"bbox": list(coords), "shape": "rectangle"},
@@ -670,7 +748,7 @@ def redact_pdf(
                 })
 
         destination.parent.mkdir(parents=True, exist_ok=True)
-        # Sanitize metadata to prevent leaking candidate name or document author/title
+        # Sanitize both PDF Info and XMP XML metadata to prevent leaking candidate/title/award details.
         document.set_metadata({
             "author": "Anonymized",
             "title": "Anonymized CV",
@@ -679,6 +757,7 @@ def redact_pdf(
             "creator": "CV Anonymizer",
             "producer": "CV Anonymizer",
         })
+        document.del_xml_metadata()
         document.save(destination, garbage=4, deflate=True)
         return PdfRedactionResult(
             redacted_regions=len(unique),
@@ -721,15 +800,25 @@ def repair_residual_text_layer(
     document = pymupdf.open(pdf_path)
     repairs: dict[tuple[int, tuple[float, float, float, float]], tuple[object, str]] = {}
     try:
+        output_text = "\n".join(page.get_text() for page in document)
+        emitted_safe_labels = {lbl for lbl in SAFE_ACHIEVEMENT_LABELS if lbl in output_text}
         for item in selected:
             value = original_source_text[item.start:item.end].strip()
-            if not value or value.startswith("[") and value.endswith("]"):
+            if not value or (value.startswith("[") and value.endswith("]")):
                 continue
-            label = get_placeholder(item.entity_type, value)
+            label = get_placeholder(item.entity_type, value, item.replacement)
+            if item.entity_type in ACHIEVEMENT_ENTITY_TYPES:
+                if label in emitted_safe_labels:
+                    label = ""
+                elif label:
+                    emitted_safe_labels.add(label)
+            first_hit = True
             for page_index, page in enumerate(document):
                 for rect in _rectangles_for_detection(page, value, None):
                     key = (page_index, tuple(round(coordinate, 2) for coordinate in rect))
-                    repairs.setdefault(key, (rect, label))
+                    rep_for_rect = label if (first_hit or item.entity_type not in ACHIEVEMENT_ENTITY_TYPES) else ""
+                    repairs.setdefault(key, (rect, rep_for_rect))
+                    first_hit = False
 
         # Re-run the direct-format detector against the temporary output.  A
         # PDF writer can split or duplicate a URL text run during saving, so a
@@ -737,7 +826,6 @@ def repair_residual_text_layer(
         # The values stay in-memory only and are immediately removed.
         from ..detectors.regex_rules import RegexDetector
 
-        output_text = "\n".join(page.get_text() for page in document)
         for item in RegexDetector().detect(output_text):
             if item.entity_type not in {"EMAIL", "PHONE", "PERSONAL_URL", "NATIONAL_ID", "PASSPORT"}:
                 continue
@@ -758,7 +846,9 @@ def repair_residual_text_layer(
         for page in document:
             page.apply_redactions(images=2)
         for (page_index, _), (rect, label) in repairs.items():
-            _add_placeholder(document[page_index], rect, label)
+            if label:
+                _add_placeholder(document[page_index], rect, label)
+        document.del_xml_metadata()
 
         with tempfile.NamedTemporaryFile(
             dir=pdf_path.parent,
@@ -804,15 +894,22 @@ def flatten_pdf_with_safe_text_layer(pdf_path: Path, safe_text: str) -> None:
         # source handle is still open.
         source.close()
         if len(flattened):
-            # Render mode 3 keeps this safe text searchable but invisible.
-            flattened[0].insert_text(
-                (1, 1),
-                safe_text,
-                fontname="helv",
-                fontsize=1,
-                render_mode=3,
-                color=(1, 1, 1),
-            )
+            if safe_text.isascii():
+                # Render mode 3 keeps this safe text searchable but invisible.
+                flattened[0].insert_text(
+                    (1, 1),
+                    safe_text,
+                    fontname="helv",
+                    fontsize=1,
+                    render_mode=3,
+                    color=(1, 1, 1),
+                )
+            else:
+                lines_html = "<br>".join(html.escape(ln) for ln in safe_text.splitlines())
+                flattened[0].insert_htmlbox(
+                    pymupdf.Rect(1, 1, flattened[0].rect.width - 1, flattened[0].rect.height - 1),
+                    f'<div style="font-family:sans-serif;font-size:1pt;line-height:1.1;opacity:0;">{lines_html}</div>',
+                )
         flattened.set_metadata({
             "author": "Anonymized",
             "title": "Anonymized CV",
@@ -821,6 +918,7 @@ def flatten_pdf_with_safe_text_layer(pdf_path: Path, safe_text: str) -> None:
             "creator": "CV Anonymizer",
             "producer": "CV Anonymizer",
         })
+        flattened.del_xml_metadata()
         with tempfile.NamedTemporaryFile(
             dir=pdf_path.parent,
             prefix=f".{pdf_path.stem}.flattened-",

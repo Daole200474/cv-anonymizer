@@ -21,6 +21,7 @@ class Detection(BaseModel):
     entity_type: str
     confidence: float = Field(ge=0, le=1)
     source: str
+    replacement: str | None = None
 
 
 class ExtractedBlock(BaseModel):

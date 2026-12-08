@@ -62,7 +62,7 @@ def test_extract_document_matches_sample_contract(tmp_path: Path):
     result = extract_document(source, SectionClassifier(None))
     assert set(result) == {
         "document_id", "extracted_at", "candidate_profile", "skills", "work_experience",
-        "personal_projects", "education", "certifications", "awards", "activities",
+        "personal_projects", "education", "certifications", "awards", "publications", "activities",
     }
     assert result["document_id"] == source.stem
     assert result["candidate_profile"]["summary"]
@@ -908,7 +908,8 @@ def test_normalize_payload_matches_scoring_sample_shapes():
         }],
         "education": [{"institution": "[SCHOOL]"}],
         "certifications": [{"name": "ISTQB", "year": "2025"}],
-        "awards": [{"title": "Award"}],
+        "awards": [{"title": "Có giải thưởng", "year": 2024, "score": 100}],
+        "publications": [{"name": "Có công bố khoa học", "year": 2024}],
         "activities": [{"organization": "Club"}],
     }
     normalized = preserve_placeholders(
@@ -920,7 +921,11 @@ def test_normalize_payload_matches_scoring_sample_shapes():
     assert [item["canonical_name"] for item in normalized["skills"]["tools"]] == ["Jira", "Postman", "JSON"]
     assert "domain_knowledge" not in normalized["skills"]
     assert "soft_skills" not in normalized["skills"]
-    assert normalized["awards"][0]["name"] == "Award"
+    assert normalized["awards"][0]["name"] == "Có giải thưởng"
+    assert normalized["awards"][0]["year"] is None
+    assert normalized["awards"][0]["score"] is None
+    assert normalized["publications"][0]["name"] == "Có công bố khoa học"
+    assert normalized["publications"][0]["year"] is None
     assert normalized["work_experience"][0]["responsibilities"] == [{"text": "Design test cases", "lang": None, "evidence_ids": []}]
     assert normalized["work_experience"][0]["employment_type"] is None
     assert normalized["certifications"][0]["year"] == 2025
@@ -994,3 +999,112 @@ def test_date_formats_interval_merging_json_repair_and_coordinate_evidence_linki
     assert len(linked["evidence"]) >= 2
     assert "[ORGANIZATION]" not in json.dumps(linked)
     assert validate_payload(linked, "[ORGANIZATION]") == []
+
+
+def test_safe_achievement_labels_survive_placeholders_deduplicate_and_exclude_raw_names():
+    from cv_extraction.stages.stage_02_gemini_enrichment.enricher import (
+        SCHEMA_RULES,
+        _attach_coordinate_evidence,
+        _recover_safe_achievements,
+    )
+
+    assert "Có giải thưởng" in SCHEMA_RULES
+    assert "Có công bố khoa học" in SCHEMA_RULES
+    assert "Có bản thảo đang xét duyệt" in SCHEMA_RULES
+    assert "Có nghiên cứu khoa học" in SCHEMA_RULES
+
+    payload = {
+        "awards": [
+            {"name": "Có giải thưởng", "year": 2024, "score": 95, "evidence_ids": ["ev-1"]},
+            {"name": "Có giải thưởng", "year": 2023, "evidence_ids": ["ev-2"]},
+            {"name": "Secret Contest First Prize 2024", "year": 2024, "evidence_ids": ["ev-raw"]},
+        ],
+        "publications": [
+            {"name": "Có công bố khoa học", "year": 2024},
+            {"name": "Có công bố khoa học", "year": 2023},
+            {"name": "Có bản thảo đang xét duyệt", "year": 2025},
+            {"name": "Secret Paper Title IEEE 2024", "year": 2024},
+        ],
+    }
+    normalized = preserve_placeholders(
+        normalize_payload(payload, document_id="candidate-safe"),
+        "[FULL_NAME]\nCó giải thưởng\nCó công bố khoa học\nCó bản thảo đang xét duyệt",
+    )
+    assert [item["name"] for item in normalized["awards"]] == ["Có giải thưởng"]
+    assert normalized["awards"][0]["year"] is None
+    assert normalized["awards"][0]["score"] is None
+    assert [item["name"] for item in normalized["publications"]] == [
+        "Có công bố khoa học",
+        "Có bản thảo đang xét duyệt",
+    ]
+    assert all(item["year"] is None and item["score"] is None for item in normalized["publications"])
+    serialized = json.dumps(normalized, ensure_ascii=False)
+    assert "Secret Contest First Prize" not in serialized
+    assert "Secret Paper Title" not in serialized
+    assert any(u["reason_code"] == "UNANONYMIZED_ACHIEVEMENT_EXCLUDED" for u in normalized["uncertain_fields"])
+    assert validate_payload(normalized, "[FULL_NAME] Có giải thưởng") == []
+
+    # Recovery preserves safe labels omitted by Gemini and never leaks raw section lines into evidence[]
+    draft = normalize_payload({"awards": [], "publications": []}, document_id="candidate-recover")
+    det_ev = {
+        "evidence_lines": [
+            {"id": "ev-1", "section": "awards", "page": 1, "bbox": [40.0, 200.0, 200.0, 212.0], "text": "Có giải thưởng"},
+            {"id": "ev-2", "section": "awards", "page": 1, "bbox": [40.0, 215.0, 260.0, 227.0], "text": "Leaked Unredacted Award Name"},
+            {"id": "ev-3", "section": "publications", "page": 1, "bbox": [40.0, 250.0, 240.0, 262.0], "text": "Có nghiên cứu khoa học"},
+        ]
+    }
+    recovered = _recover_safe_achievements(draft, "AWARDS\nCó giải thưởng\nPUBLICATIONS\nCó nghiên cứu khoa học", det_ev)
+    linked = _attach_coordinate_evidence(recovered, det_ev)
+    assert [item["name"] for item in linked["awards"]] == ["Có giải thưởng"]
+    assert [item["name"] for item in linked["publications"]] == ["Có nghiên cứu khoa học"]
+    assert linked["awards"][0]["evidence_ids"] == ["ev-1"]
+    assert linked["publications"][0]["evidence_ids"] == ["ev-3"]
+    assert "Leaked Unredacted Award Name" not in json.dumps(linked, ensure_ascii=False)
+    assert validate_payload(linked, "Có giải thưởng") == []
+
+
+def test_end_to_end_anonymize_to_extract_preserves_safe_labels_without_leaking_titles(tmp_path: Path):
+    from cv_extraction.stages.stage_01_coordinate_extraction.reader import extract as stage01_extract
+    from cv_extraction.stages.stage_03_contract_validation.contract import validate_canonical_payload
+    from cv_privacy_processor.pipeline import create_anonymized_pdf
+    from cv_privacy_processor.policy import Policy
+
+    doc_id = "12345678-1234-4234-8234-123456789def"
+    raw_pdf = tmp_path / f"{doc_id}.pdf"
+    anon_pdf = tmp_path / "anon" / f"{doc_id}.pdf"
+    doc = pymupdf.open()
+    page = doc.new_page()
+    page.insert_htmlbox(
+        pymupdf.Rect(50, 50, 540, 400),
+        '<div style="font-family:sans-serif;font-size:10pt;line-height:1.4;">'
+        "SKILLS<br>"
+        "Python, SQL, FastAPI<br>"
+        "CÔNG BỐ KHOA HỌC<br>"
+        '- A. Synth. "Secret Conference Study". Published in IEEE Access, 2024.<br>'
+        "DOI: https://doi.org/10.1109/SYNTH.2024.7777<br>"
+        '- A. Synth. "Draft Under Peer Review". Submitted to ICML 2025 (under review).<br>'
+        "GIẢI THƯỞNG<br>"
+        "- Giải Nhất Olympic Tin học Tổng hợp 2024<br>"
+        "- Học bổng Xuất sắc Alpha 2023"
+        "</div>",
+    )
+    doc.save(raw_pdf)
+    doc.close()
+
+    create_anonymized_pdf(raw_pdf, anon_pdf, Policy(), tmp_path)
+    stage01 = stage01_extract(anon_pdf)
+    assert stage01["sections"]["publications"]["content"]
+    assert stage01["sections"]["awards"]["content"]
+
+    raw_extracted = extract_document(anon_pdf, SectionClassifier(None), document_id=doc_id)
+    source_text = "\n".join(extract_blocks(anon_pdf, reader="pymupdf"))
+    canonical = validate_canonical_payload(raw_extracted, source_text=source_text, document_id=doc_id, reader="pymupdf")
+
+    assert [item["name"] for item in canonical["awards"]] == ["Có giải thưởng"]
+    assert [item["name"] for item in canonical["publications"]] == [
+        "Có công bố khoa học",
+        "Có bản thảo đang xét duyệt",
+    ]
+    dumped = json.dumps(canonical, ensure_ascii=False)
+    for forbidden in ("Secret Conference Study", "IEEE Access", "10.1109/SYNTH.2024.7777", "Draft Under Peer Review", "ICML", "Olympic Tin học", "Alpha"):
+        assert forbidden not in dumped

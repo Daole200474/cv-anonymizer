@@ -10,7 +10,15 @@ from ..detectors.regex_rules import RegexDetector
 from ..models import Detection, ExtractedBlock, Status
 from ..normalize import normalize_text
 from ..policy import Policy
-from ..redaction import DIRECT, SENSITIVE, resolve_spans, should_redact, _is_standalone_city
+from ..redaction import (
+    ACHIEVEMENT_ENTITY_TYPES,
+    DIRECT,
+    SAFE_ACHIEVEMENT_LABELS,
+    SENSITIVE,
+    resolve_spans,
+    should_redact,
+    _is_standalone_city,
+)
 
 
 def _remove_accents(text: str) -> str:
@@ -101,19 +109,49 @@ def verify_post_redaction(
     flags: set[str] = set()
     doc = pymupdf.open(pdf_path)
     try:
-        # 1. Check Metadata
+        # 1. Check Info and XMP XML Metadata
         meta = doc.metadata or {}
-        # Ensure title / author do not leak candidate names
         sensitive_meta_keys = ("author", "title", "subject", "keywords")
+        xml_meta = (doc.get_xml_metadata() or "").strip().lower()
         for key in sensitive_meta_keys:
             val = str(meta.get(key, "")).strip().lower()
             if val and val not in {"anonymized", "anonymized cv", "cv anonymizer", ""}:
-                # Check if any original candidate name or phone is inside metadata
                 for det in detections:
-                    if det.entity_type in {"PERSON_NAME", "PHONE", "EMAIL"}:
+                    if det.entity_type in {"PERSON_NAME", "PHONE", "EMAIL", "PUBLICATION", "AWARD"}:
                         raw_pii = original_source_text[det.start:det.end].strip().lower()
                         if len(raw_pii) >= 4 and raw_pii in val:
                             flags.add("METADATA_PII_LEAKAGE")
+        if xml_meta:
+            for det in detections:
+                if det.entity_type in {"PERSON_NAME", "PHONE", "EMAIL", "PUBLICATION", "AWARD"}:
+                    for raw_line in original_source_text[det.start:det.end].splitlines():
+                        raw_pii = raw_line.strip().lower()
+                        if len(raw_pii) >= 4 and raw_pii in xml_meta:
+                            flags.add("METADATA_PII_LEAKAGE")
+
+        # 1b. Check surviving PDF annotations and clickable links for leaked PII / DOIs / titles
+        academic_or_doi_uri = re.compile(
+            r"(?:(?:dx\.)?doi\.org/10\.\d{4,9}/|arxiv\.org/|ieeexplore\.ieee\.org/|"
+            r"dl\.acm\.org/doi/|link\.springer\.com/|sciencedirect\.com/science/article/|"
+            r"aclanthology\.org/|openreview\.net/forum|pubmed\.ncbi\.nlm\.nih\.gov/|"
+            r"researchgate\.net/publication/|scholar\.google\.|orcid\.org/|ssrn\.com/abstract)",
+            re.I,
+        )
+        for page in doc:
+            for link in page.get_links():
+                uri = str(link.get("uri") or "").strip()
+                if uri and academic_or_doi_uri.search(uri):
+                    flags.add("RESIDUAL_DIRECT_PII")
+            for annot in (page.annots() or []):
+                info = annot.info or {}
+                annot_blob = " ".join(str(info.get(k) or "") for k in ("content", "title", "subject")).strip().lower()
+                if annot_blob:
+                    for det in detections:
+                        if det.entity_type in {"PERSON_NAME", "PHONE", "EMAIL", "PUBLICATION", "AWARD"}:
+                            for raw_line in original_source_text[det.start:det.end].splitlines():
+                                raw_pii = raw_line.strip().lower()
+                                if len(raw_pii) >= 4 and raw_pii in annot_blob:
+                                    flags.add("RESIDUAL_DIRECT_PII")
 
         # 2. Re-extract output text
         output_text = "\n".join(page.get_text() for page in doc)
@@ -166,16 +204,27 @@ def verify_post_redaction(
                                 flags.add("RESIDUAL_DIRECT_PII")
                                 break
 
-        # Check if original direct PII strings remain (ignore our own [PLACEHOLDER] tokens in output)
+        # Check if original direct PII or redacted publication/award lines remain
+        # (ignore our own [PLACEHOLDER] tokens and canonical safe achievement labels in output)
         placeholder_pattern = re.compile(r"^\[[a-z0-9_+]+\]$", re.I)
+        safe_labels_folded = {normalize_text(lbl).casefold() for lbl in SAFE_ACHIEVEMENT_LABELS}
         output_without_placeholders = re.sub(r"\[[a-z0-9_+]+\]", " ", normalized_output)
+        for safe_lbl in safe_labels_folded:
+            output_without_placeholders = output_without_placeholders.replace(safe_lbl, " ")
         required_direct_pii: set[str] = set()
         required_indirect_removals: Counter[str] = Counter()
 
         for item in resolve_spans(detections, policy=policy):
             if item.entity_type not in SENSITIVE or not should_redact(item, policy, original_source_text):
                 continue
-            source_value = normalize_text(original_source_text[item.start:item.end]).casefold().strip()
+            raw_slice = original_source_text[item.start:item.end]
+            if item.entity_type in ACHIEVEMENT_ENTITY_TYPES:
+                for raw_line in raw_slice.splitlines():
+                    line_val = normalize_text(raw_line).casefold().strip()
+                    if len(line_val) >= 6 and line_val not in safe_labels_folded and not placeholder_pattern.fullmatch(line_val):
+                        required_indirect_removals[line_val] += 1
+                continue
+            source_value = normalize_text(raw_slice).casefold().strip()
             if not source_value or len(source_value) < 3 or placeholder_pattern.fullmatch(source_value):
                 continue
 
