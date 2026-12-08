@@ -52,6 +52,116 @@ def comparison_links(score: dict) -> list[dict]:
     return links
 
 
+_DECIMAL_YEARS_RE = re.compile(r"(?<!\d)(\d+\.\d+)\s*năm\b")
+
+
+def _format_years_months(value: float) -> str:
+    total_months = max(0, int(round(float(value) * 12)))
+    years, months = divmod(total_months, 12)
+    parts: list[str] = []
+    if years:
+        parts.append(f"{years} năm")
+    if months:
+        parts.append(f"{months} tháng")
+    return " ".join(parts) or "0 tháng"
+
+
+def _humanize_gap_durations(message: str, row: dict | None = None) -> str:
+    """Convert raw decimal year counts (e.g. '4.33 năm') into Vietnamese years and months."""
+    if isinstance(row, dict) and row.get("criterion") == "experience":
+        detail = row.get("experience_comparison")
+        if isinstance(detail, dict) and not detail.get("options"):
+            observed = detail.get("observed_years")
+            minimum = detail.get("minimum_years")
+            if isinstance(observed, (int, float)) and isinstance(minimum, (int, float)):
+                return (
+                    f"Có {_format_years_months(observed)} bằng chứng phù hợp, "
+                    f"thấp hơn yêu cầu {_format_years_months(minimum)}"
+                )
+    return _DECIMAL_YEARS_RE.sub(lambda m: _format_years_months(float(m.group(1))), message)
+
+
+def unmatched_requirement_reasons(score: dict) -> dict[str, str]:
+    """Map unmatched requirement IDs (and legacy requirement text) to scoring gap reasons.
+
+    Returns a clean dict keyed by requirement ID (or casefolded requirement text when ID
+    is absent) containing only safe, evidence-backed gap explanations from scoring.
+    """
+    reasons: dict[str, str] = {}
+    if not isinstance(score, dict):
+        return reasons
+
+    gap_by_id: dict[str, str] = {}
+    for entry in score.get("gaps") or []:
+        if isinstance(entry, dict):
+            req_id = str(entry.get("id") or "").strip()
+            msg = str(entry.get("message") or "").strip()
+            if req_id and msg:
+                gap_by_id[req_id] = msg
+
+    for row in score.get("requirement_results") or []:
+        if not isinstance(row, dict) or row.get("status") != "not_matched":
+            continue
+        req_id = str(row.get("id") or "").strip()
+        msg = str(row.get("gap") or "").strip() or (gap_by_id.get(req_id, "") if req_id else "")
+        if msg:
+            msg = _humanize_gap_durations(msg, row)
+        else:
+            req_label = str(row.get("requirement") or "").strip()
+            msg = f"Bằng chứng trong CV chưa đạt yêu cầu: {req_label}" if req_label else "Bằng chứng trong CV chưa đạt yêu cầu của tiêu chí này."
+        if req_id:
+            reasons[req_id] = msg
+        else:
+            req_label = str(row.get("requirement") or "").strip().casefold()
+            if req_label:
+                reasons[req_label] = msg
+
+    for req_id, msg in gap_by_id.items():
+        if req_id not in reasons:
+            # Keep only gaps for requirements that were explicitly not_matched (not neutral not_evidenced).
+            matching_rows = [
+                row for row in score.get("requirement_results") or []
+                if isinstance(row, dict) and str(row.get("id") or "").strip() == req_id
+            ]
+            if matching_rows and matching_rows[0].get("status") == "not_matched":
+                reasons[req_id] = _humanize_gap_durations(msg, matching_rows[0])
+    return reasons
+
+
+def not_evidenced_requirement_reasons(score: dict) -> dict[str, str]:
+    """Map not_evidenced requirement IDs to concise explanations from scoring gaps."""
+    reasons: dict[str, str] = {}
+    if not isinstance(score, dict):
+        return reasons
+
+    gap_by_id: dict[str, str] = {}
+    for entry in score.get("gaps") or []:
+        if isinstance(entry, dict) and entry.get("status") == "not_evidenced":
+            req_id = str(entry.get("id") or "").strip()
+            msg = str(entry.get("message") or "").strip()
+            if req_id and msg:
+                gap_by_id[req_id] = msg
+
+    for row in score.get("requirement_results") or []:
+        if not isinstance(row, dict) or row.get("status") != "not_evidenced":
+            continue
+        req_id = str(row.get("id") or "").strip()
+        if not req_id:
+            continue
+        msg = str(row.get("gap") or "").strip() or gap_by_id.get(req_id, "")
+        if msg:
+            msg = _humanize_gap_durations(msg, row)
+        else:
+            req_label = str(row.get("requirement") or "").strip()
+            msg = f"Không thấy bằng chứng trong CV cho: {req_label}" if req_label else "Chưa thấy bằng chứng rõ ràng trong CV cho tiêu chí này."
+        reasons[req_id] = msg
+
+    for req_id, msg in gap_by_id.items():
+        if req_id not in reasons:
+            reasons[req_id] = _humanize_gap_durations(msg)
+    return reasons
+
+
 def build_comparison_summary(cv_role: str | None, jd_role: str | None, score: dict) -> dict:
     result = {"position":"unknown", "experience":"unknown", "experience_reason":None}
     if cv_role and jd_role:

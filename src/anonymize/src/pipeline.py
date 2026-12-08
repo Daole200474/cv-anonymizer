@@ -88,19 +88,34 @@ def _redacted_review_blocks(
         if (item.entity_type in SENSITIVE or (high_privacy and item.entity_type in INDIRECT))
         and should_redact(item, policy)
     ]
+    emitted_item_ids: set[int] = set()
+    emitted_safe_labels: set[str] = set()
     result: list[RedactedReviewBlock] = []
     for block, start, end in ranges:
-        local = [
-            Detection(
-                start=max(item.start, start) - start,
-                end=min(item.end, end) - start,
-                entity_type=item.entity_type,
-                confidence=item.confidence,
-                source=item.source,
+        local: list[Detection] = []
+        for idx_item, item in enumerate(selected):
+            if not (item.start < end and item.end > start):
+                continue
+            rep = item.replacement
+            if item.entity_type in {"PUBLICATION", "AWARD"}:
+                if idx_item in emitted_item_ids:
+                    rep = ""
+                else:
+                    emitted_item_ids.add(idx_item)
+                    if rep and rep in emitted_safe_labels:
+                        rep = ""
+                    elif rep:
+                        emitted_safe_labels.add(rep)
+            local.append(
+                Detection(
+                    start=max(item.start, start) - start,
+                    end=min(item.end, end) - start,
+                    entity_type=item.entity_type,
+                    confidence=item.confidence,
+                    source=item.source,
+                    replacement=rep,
+                )
             )
-            for item in selected
-            if item.start < end and item.end > start
-        ]
         redacted_block, _ = redact(normalize_text(block.text), local, high_privacy=high_privacy, policy=policy)
         result.append(
             RedactedReviewBlock(
@@ -144,10 +159,10 @@ def _analyze_file(path: Path, policy: Policy, allowed_root: Path | None = None, 
         EducationDetector(),
         ProjectConfidentialityDetector(),
         OrganizationDetector(),
-        PublicationDetector(),
-        AwardDetector(),
     ]
     detections = [item for detector in detectors for item in detector.detect(text, {"languages": languages})]
+    detections.extend(PublicationDetector().detect_ranges(text, text_ranges))
+    detections.extend(AwardDetector().detect_ranges(text, text_ranges))
     detections.extend(HeaderLayoutNameDetector().detect_ranges(text_ranges))
     detections.extend(HeaderLayoutContactDetector().detect_ranges(text_ranges))
     # A label itself must never be converted to [FULL_NAME].

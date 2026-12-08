@@ -170,6 +170,8 @@ def test_synthetic_pdf_submission_runs_the_complete_pipeline(tmp_path: Path, mon
         observed["deterministic_evidence"] = deterministic_evidence
         return payload
 
+    from conftest import synthetic_normalize_jd_text
+    monkeypatch.setattr(ui, "normalize_jd_text", synthetic_normalize_jd_text)
     monkeypatch.setattr(pipeline_stages, "enrich_payload", fake_enrich)
     client = TestClient(ui.app)
     client.post("/login", data={"username": "demo", "password": "demo-local-only"})
@@ -177,8 +179,7 @@ def test_synthetic_pdf_submission_runs_the_complete_pipeline(tmp_path: Path, mon
         "/jobs",
         data={
             "title": "Synthetic QA role",
-            "skills": "Python, SQL",
-            "tools": "Postman",
+            "jd_text": "Title: Synthetic QA role\nSkills: Python, SQL\nTools: Postman",
             "confirm_jd": "on",
         },
         follow_redirects=False,
@@ -218,6 +219,39 @@ def test_synthetic_pdf_submission_runs_the_complete_pipeline(tmp_path: Path, mon
         anonymized_text = "".join(page.get_text() for page in document)
     assert "Synthetic Candidate" not in anonymized_text
     assert "cv@example.test" not in anonymized_text
+
+    # A duplicate can supply both caches during normal intake. An explicit
+    # restart must recompute the requested stages instead of reusing it.
+    conn = ui.db()
+    original = conn.execute("select * from submissions where job_id=?", (job_id,)).fetchone()
+    conn.execute(
+        "insert into submissions(id,job_id,filename,path,status,file_sha256,anonymized_path,extracted_path,extraction_reader,outbound_processing) "
+        "values ('synthetic-cache',?,?,?,'DONE',?,?,?,'layout-gemini',1)",
+        (job_id, "synthetic.pdf", original["path"], original["file_sha256"], original["anonymized_path"], original["extracted_path"]),
+    )
+    conn.commit()
+    import anonymize.pipeline as anonymize_pipeline
+
+    real_anonymize = anonymize_pipeline.create_anonymized_pdf
+    calls = []
+
+    def track_anonymize(*args, **kwargs):
+        calls.append("anonymize")
+        return real_anonymize(*args, **kwargs)
+
+    def track_enrich(payload, source_text, *, deterministic_evidence):
+        calls.append("extract")
+        return payload
+
+    monkeypatch.setattr(anonymize_pipeline, "create_anonymized_pdf", track_anonymize)
+    monkeypatch.setattr(pipeline_stages, "enrich_payload", track_enrich)
+    for stage, expected in [("ANONYMIZING", ["anonymize", "extract"]), ("EXTRACTING", ["extract"]), ("SCORING", [])]:
+        calls.clear()
+        process_submission(original["id"], db_path=ui.DB_PATH, runtime=runtime, start_at=stage, force_extract=stage != "SCORING")
+        finished = conn.execute("select status,score,last_error from submissions where id=?", (original["id"],)).fetchone()
+        assert finished["status"] == "DONE", finished["last_error"]
+        assert finished["score"] is not None
+        assert calls == expected
 
 
 def test_sequential_submission_queue_processes_one_at_a_time_fifo(tmp_path: Path, monkeypatch):

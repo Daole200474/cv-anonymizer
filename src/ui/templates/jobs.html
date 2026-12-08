@@ -8,13 +8,12 @@
   <link rel="stylesheet" href="/static/styles.css?v=job-status-tab-colors-20261118">
   <link rel="stylesheet" href="/static/job-form.css?v=experience-education-align-20261118">
   <link rel="stylesheet" href="/static/open-jobs.css">
-  <script src="/static/experience-duration.js?v=years-months-20261118" defer></script>
 </head>
 <body>
   <nav class="nav">
-    <a class="brand" href="/jobs">
+    <a class="brand" href="https://cvanonymizer.daole.me/">
       <span class="mark">CV</span>
-      <span data-i18n="nav_brand_recruiter">Recruiter Workspace</span>
+      <span data-i18n="nav_brand_recruiter">CV Anonymizer</span>
     </a>
     <div class="navlinks" style="display:flex;align-items:center;gap:12px">
       <a href="/account" class="nav-user-badge" style="display:inline-flex;align-items:center;gap:8px;background:#f8fafc;border:1px solid #e2e8f0;padding:4px 12px 4px 6px;border-radius:999px;font-size:13px;text-decoration:none" title="Tài khoản và Bảo mật">
@@ -182,7 +181,6 @@
       <h2 style="font-size:26px;margin:0 0 24px" data-i18n="form_title">Tạo tin tuyển dụng mới</h2>
 
       <form method="post" action="/jobs" id="job-form">
-        <input type="hidden" name="input_mode" value="text">
         <section class="mode-panel" aria-labelledby="jd-source-heading" style="margin-bottom:0">
           <div class="field" style="margin-bottom:0">
             <label id="jd-source-heading" for="create-job-jd-text" style="font-size:18px;font-weight:700;margin-bottom:10px">Nội dung tin tuyển dụng</label>

@@ -36,9 +36,22 @@ SENSITIVE = {
     "SCHOOL",
 }
 INDIRECT = {"PROJECT", "PRECISE_DATE", "EDUCATION_PERIOD", "LOCATION"}
+SAFE_AWARD_LABEL = "Có giải thưởng"
+SAFE_PUBLICATION_PUBLISHED = "Có công bố khoa học"
+SAFE_PUBLICATION_UNDER_REVIEW = "Có bản thảo đang xét duyệt"
+SAFE_PUBLICATION_RESEARCH = "Có nghiên cứu khoa học"
+SAFE_ACHIEVEMENT_LABELS = frozenset({
+    SAFE_AWARD_LABEL,
+    SAFE_PUBLICATION_PUBLISHED,
+    SAFE_PUBLICATION_UNDER_REVIEW,
+    SAFE_PUBLICATION_RESEARCH,
+})
+ACHIEVEMENT_ENTITY_TYPES = frozenset({"PUBLICATION", "AWARD"})
+
 PRIORITY = (
-    {name: 3 for name in DIRECT}
-    | {name: 2 for name in SENSITIVE if name not in DIRECT}
+    {name: 4 for name in ACHIEVEMENT_ENTITY_TYPES}
+    | {name: 3 for name in DIRECT}
+    | {name: 2 for name in SENSITIVE if name not in DIRECT and name not in ACHIEVEMENT_ENTITY_TYPES}
     | {name: 1 for name in INDIRECT}
 )
 PLACEHOLDERS = {
@@ -59,8 +72,8 @@ PLACEHOLDERS = {
     "PROJECT_CODENAME": "[CODENAME]",
     "PROJECT": "[PROJECT]",
     "ORGANIZATION": "[ORGANIZATION]",
-    "PUBLICATION": "[PUBLICATION]",
-    "AWARD": "[AWARD]",
+    "PUBLICATION": SAFE_PUBLICATION_RESEARCH,
+    "AWARD": SAFE_AWARD_LABEL,
     "LOCATION": "[ADDRESS]",
 }
 
@@ -79,8 +92,10 @@ def is_vietnam_phone(value: str) -> bool:
     return False
 
 
-def get_placeholder(entity_type: str, raw_value: str = "") -> str:
-    """Return formatted placeholder; phone numbers distinguish Vietnamese [+84_PHONE] from international [PHONE]."""
+def get_placeholder(entity_type: str, raw_value: str = "", replacement: str | None = None) -> str:
+    """Return formatted placeholder or safe replacement label."""
+    if replacement is not None:
+        return replacement
     if entity_type == "PHONE":
         if raw_value and not is_vietnam_phone(raw_value):
             return "[PHONE]"
@@ -176,8 +191,34 @@ def redact(
         and should_redact(item, policy, text)
     ]
     counts = Counter(item.entity_type for item in selected)
+    # Compute deduplicated replacements in forward reading order so repeated
+    # publication/award labels never leak achievement counts.
+    emitted_safe_labels: set[str] = set()
+    resolved_replacements: list[tuple[Detection, str]] = []
+    for item in selected:
+        placeholder = get_placeholder(item.entity_type, text[item.start:item.end], item.replacement)
+        if item.entity_type in ACHIEVEMENT_ENTITY_TYPES:
+            if placeholder in emitted_safe_labels:
+                placeholder = ""
+            elif placeholder:
+                emitted_safe_labels.add(placeholder)
+        resolved_replacements.append((item, placeholder))
+
     redacted = text
-    for item in reversed(selected):
-        placeholder = get_placeholder(item.entity_type, text[item.start:item.end])
-        redacted = redacted[:item.start] + placeholder + redacted[item.end:]
+    for item, placeholder in reversed(resolved_replacements):
+        start, end = item.start, item.end
+        if placeholder == "" and item.entity_type in ACHIEVEMENT_ENTITY_TYPES:
+            # Remove the whole empty line when a deduplicated achievement item occupies it.
+            line_start = redacted.rfind("\n", 0, start) + 1
+            line_end = redacted.find("\n", end)
+            prefix_blank = not redacted[line_start:start].strip()
+            suffix_blank = not (redacted[end:] if line_end == -1 else redacted[end:line_end]).strip()
+            if prefix_blank and suffix_blank:
+                if line_end != -1:
+                    start, end = line_start, line_end + 1
+                elif line_start > 0:
+                    start, end = line_start - 1, len(redacted)
+                else:
+                    start, end = 0, len(redacted)
+        redacted = redacted[:start] + placeholder + redacted[end:]
     return redacted, dict(counts)

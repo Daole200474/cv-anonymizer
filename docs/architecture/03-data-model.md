@@ -13,8 +13,7 @@ Mô hình dữ liệu dưới đây phản ánh các bảng đang được giao 
 | `jobs` | `id`, `recruiter_id`, `jd_input`, `status`, `open_at`, `close_at`, `max_submissions`, `version`, `jd_version`, `jd_confirmed` | Tin tuyển dụng; sở hữu các phiên bản JD và hồ sơ ứng viên. |
 | `jd_versions` | `id`, `job_id`, `version`, `normalized_json`, `source_json`, `created_at`, `created_by` | [Bản chụp (Snapshot)](./04-data-dictionary.md) JD dùng để tái hiện điểm số tại thời điểm ứng viên nộp hồ sơ. |
 | `submissions` | `id`, `job_id`, `jd_version_id`, `path`, `anonymized_path`, `extracted_path`, `extracted_json`, `score_json`, `status` | Một hồ sơ CV nộp cho một tin tuyển dụng; giữ đường dẫn tệp trung gian và kết quả xử lý. |
-| `contact_reveal_audits` | `id`, `submission_id`, `recruiter_id`, `revealed_at`, `session_id`, `ip` | [Nhật ký kiểm toán (Audit Log)](./04-data-dictionary.md) riêng cho thao tác mở thông tin liên hệ. |
-| `audit_events` | `id`, `actor`, `session_id`, `ip`, `action`, `object_type`, `object_id`, `result`, `created_at` | [Nhật ký kiểm toán (Audit Log)](./04-data-dictionary.md) cho toàn bộ các thao tác nghiệp vụ và bảo mật. |
+| `audit_events` | `id`, `actor`, `session_id`, `ip`, `action`, `object_type`, `object_id`, `result`, `created_at` | [Nhật ký kiểm toán (Audit Log)](./04-data-dictionary.md) cho toàn bộ các thao tác nghiệp vụ và bảo mật (bao gồm mở/ẩn thông tin liên hệ). |
 
 ## Chủ sở hữu trạng thái
 

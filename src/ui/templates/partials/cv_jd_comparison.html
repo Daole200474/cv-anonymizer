@@ -1,61 +1,78 @@
 {% from "macros/jd_display.html" import render_jd_requirements %}
 {% from "partials/comparison_scores.html" import render_group_heading, render_group_percent %}
     {% if candidate.extracted_json or score.requirement_results or candidate.anonymized_path %}
-    <section class="card panel" style="margin-bottom:24px" aria-labelledby="requirement-review-title" data-comparison-links='{{ (comparison_links or [])|tojson }}'>
-      <div class="panel-head">
-        <div>
+    <section class="card panel" style="margin-bottom:24px" aria-labelledby="requirement-review-title" data-comparison-links='{{ (comparison_links or [])|tojson }}' data-comparison-workspace>
+      <div class="panel-head compare-panel-head">
+        <div class="compare-heading-with-legend">
           <h2 id="requirement-review-title" data-i18n="cand_req_review_title">Đối chiếu yêu cầu JD</h2>
-        </div>
-        <div class="compare-legend-wrap">
           <span class="legend-pill-matched" data-i18n="cand_legend_matched">Khớp tiêu chí</span>
+          <span class="legend-pill-unmatched" data-i18n="cand_legend_unmatched">Chưa đạt ngưỡng</span>
+          <span class="legend-pill-neutral" data-i18n="cand_legend_neutral">Chưa có bằng chứng</span>
+        </div>
+        <div class="compare-reset-wrap">
+          <button type="button" class="btn light compare-reset-btn" id="compare-reset-layout-btn" data-compare-reset-layout aria-describedby="compare-reset-guide" disabled data-i18n="compare_reset_layout">Khôi phục bố cục mặc định</button>
+          <div class="compare-reset-popover" id="compare-reset-guide" role="tooltip">
+            <strong class="compare-reset-popover-title" data-i18n="compare_reset_guide_title">Cách chỉnh bố cục hai khung</strong>
+            <ul class="compare-reset-popover-list">
+              <li data-i18n="compare_reset_guide_drag">Kéo thả tên tab sang khung trái hoặc phải để xem cạnh nhau.</li>
+              <li data-i18n="compare_reset_guide_resize">Kéo thanh dọc ở giữa để chỉnh độ rộng; bấm nút này để về mặc định.</li>
+            </ul>
+          </div>
         </div>
       </div>
 
-      <p class="comparison-hover-hint" data-i18n="comparison_hover_hint">Di chuột hoặc dùng phím Tab vào mục đã khớp để làm nổi bật thông tin tương ứng ở cả CV và JD.</p>
-      <div class="compare-two-cols">
-        <!-- PHẦN BÊN TRÁI: THÔNG TIN CV ĐƯỢC TRÍCH RA -->
-        <div class="compare-col" id="ho-so-trich-xuat">
-          <div class="compare-col-header">
-            <span class="compare-col-title" data-i18n="cand_col_cv_info">Thông tin CV</span>
-            <div class="profile-content-tabs" role="tablist" aria-label="Nội dung hồ sơ ứng viên">
-              <button class="profile-content-tab is-active" id="extracted-profile-tab" type="button" role="tab" aria-selected="true" aria-controls="extracted-profile-panel" data-tab-group="candidate-profile" data-tab-target="extracted-profile-panel" data-i18n="cand_tab_extracted_profile">Hồ sơ trích xuất</button>
-              {% if candidate.anonymized_path %}
-              <button class="profile-content-tab" id="anonymized-cv-tab" type="button" role="tab" aria-selected="false" aria-controls="anonymized-cv-panel" data-tab-group="candidate-profile" data-tab-target="anonymized-cv-panel" data-i18n="cand_tab_anonymized_cv">CV đã khử nhận dạng</button>
-              {% endif %}
-            </div>
-          </div>
+      <div class="compare-sr-only" role="status" aria-live="polite" data-compare-live-region></div>
 
-          <div id="extracted-profile-panel" role="tabpanel" aria-labelledby="extracted-profile-tab" data-profile-panel tabindex="-1">
+      <div class="compare-two-cols compare-workspace-grid" data-compare-grid>
+        <!-- NỀN HAI KHUNG: CỐ ĐỊNH DOM CHO CÁC TABPANEL ĐỂ KHÔNG TẢI LẠI PDF KHI CHUYỂN TAB -->
+        <div class="compare-pane-backdrop" id="ho-so-trich-xuat" data-pane-backdrop="left" data-drop-pane="left"></div>
+        <div class="compare-pane-backdrop" data-pane-backdrop="right" data-drop-pane="right"></div>
+
+        <!-- HEADER KHUNG TRÁI -->
+        <div class="compare-col-header compare-pane-header" data-pane-header="left" data-drop-pane="left">
+          <span class="compare-col-title" data-pane-title="left" data-i18n="cand_col_cv_info">Thông tin CV</span>
+          <div class="profile-content-tabs" role="tablist" aria-label="Các tab trong khung bên trái" data-pane-tablist="left" data-drop-pane="left">
+            <button class="profile-content-tab is-active" id="extracted-profile-tab" type="button" role="tab" aria-selected="true" aria-controls="extracted-profile-panel" tabindex="0" draggable="true" data-tab-group="compare-pane-left" data-tab-target="extracted-profile-panel" data-default-pane="left" data-default-order="0" data-content-kind="cv" data-i18n="cand_tab_extracted_profile">Hồ sơ trích xuất</button>
+            {% if candidate.anonymized_path %}
+            <button class="profile-content-tab" id="anonymized-cv-tab" type="button" role="tab" aria-selected="false" aria-controls="anonymized-cv-panel" tabindex="-1" draggable="true" data-tab-group="compare-pane-left" data-tab-target="anonymized-cv-panel" data-default-pane="left" data-default-order="1" data-content-kind="cv" data-i18n="cand_tab_anonymized_cv">CV đã khử nhận dạng</button>
+            {% endif %}
+          </div>
+        </div>
+
+        <!-- ĐƯỜNG PHÂN CÁCH CHỈNH ĐỘ RỘNG HAI KHUNG -->
+        <div class="compare-splitter" role="separator" aria-orientation="vertical" aria-label="Điều chỉnh độ rộng hai khung đối chiếu" aria-valuemin="25" aria-valuemax="75" aria-valuenow="50" tabindex="0" data-compare-splitter>
+          <span class="compare-splitter-bar" aria-hidden="true"></span>
+        </div>
+
+        <!-- HEADER KHUNG PHẢI -->
+        <div class="compare-col-header compare-pane-header" data-pane-header="right" data-drop-pane="right">
+          <span class="compare-col-title" data-pane-title="right" data-i18n="cand_col_jd_info">Thông tin JD</span>
+          <div class="profile-content-tabs" role="tablist" aria-label="Các tab trong khung bên phải" data-pane-tablist="right" data-drop-pane="right">
+            <button class="profile-content-tab is-active" id="jd-extracted-tab" type="button" role="tab" aria-selected="true" aria-controls="jd-extracted-panel" tabindex="0" draggable="true" data-tab-group="compare-pane-right" data-tab-target="jd-extracted-panel" data-default-pane="right" data-default-order="0" data-content-kind="jd" data-i18n="cand_tab_jd_extracted">Thông tin trích xuất</button>
+            <button class="profile-content-tab" id="jd-original-tab" type="button" role="tab" aria-selected="false" aria-controls="jd-original-panel" tabindex="-1" draggable="true" data-tab-group="compare-pane-right" data-tab-target="jd-original-panel" data-default-pane="right" data-default-order="1" data-content-kind="jd" data-i18n="cand_tab_jd_original">JD gốc</button>
+          </div>
+        </div>
+
+        <!-- VÙNG TRỐNG KHI MỘT KHUNG KHÔNG CÒN TAB -->
+        <div class="compare-pane-empty" data-pane-empty="left" data-drop-pane="left" hidden>
+          <p class="compare-pane-empty-title" data-i18n="compare_empty_pane_heading">Chưa có tab nào ở khung này</p>
+          <p class="compare-pane-empty-desc" data-i18n="compare_empty_pane_desc">Kéo và thả một tab vào khung này để mở nội dung tại đây.</p>
+        </div>
+        <div class="compare-pane-empty" data-pane-empty="right" data-drop-pane="right" hidden>
+          <p class="compare-pane-empty-title" data-i18n="compare_empty_pane_heading">Chưa có tab nào ở khung này</p>
+          <p class="compare-pane-empty-desc" data-i18n="compare_empty_pane_desc">Kéo và thả một tab vào khung này để mở nội dung tại đây.</p>
+        </div>
+
+        <!-- NỘI DUNG TAB: HỒ SƠ TRÍCH XUẤT -->
+        <div class="compare-pane-panel" id="extracted-profile-panel" role="tabpanel" aria-labelledby="extracted-profile-tab" data-profile-panel data-pane="left" data-drop-pane="left" tabindex="-1">
           {% if candidate.extracted_json and extracted %}
           <div class="compare-block">
             <div class="extracted-profile-grid" style="margin-bottom:0">
               <div class="{% if comparison_summary.position == 'matched' %}is-jd-matched{% else %}cv-neutral{% endif %}" data-comparison-role="cv"><small data-i18n="cand_field_target_role">Vị trí mục tiêu</small><strong>{% if extracted.target_role %}{{ extracted.target_role }}{% else %}<span data-i18n="cand_val_unspecified">Chưa xác định</span>{% endif %}</strong></div>
-              <div class="{% if comparison_summary.experience == 'matched' %}is-jd-matched{% else %}cv-neutral{% endif %}" data-experience-summary data-evidence-path="candidate_profile.total_years_experience"><small data-i18n="cand_field_est_exp">Tổng kinh nghiệm ước tính</small><div class="experience-summary-result" data-score-group="experience"><strong>{% if extracted.years is not none and extracted.years != '' %}{{ extracted.years }} <span data-i18n="cand_years_unit">năm</span>{% else %}<span data-i18n="cand_val_unspecified">Chưa xác định</span>{% endif %}</strong>{{ render_group_percent(score, 'experience') }}</div></div>
+              <div class="{% if comparison_summary.experience == 'matched' %}is-jd-matched{% else %}cv-neutral{% endif %}" data-experience-summary data-evidence-path="candidate_profile.total_years_experience"><small data-i18n="cand_field_est_exp">Tổng kinh nghiệm ước tính</small><div class="experience-summary-result" data-score-group="experience"><strong>{% if extracted.duration_label %}{{ extracted.duration_label }}{% else %}<span data-i18n="cand_val_unspecified">Chưa xác định</span>{% endif %}</strong>{{ render_group_percent(score, 'experience') }}</div></div>
             </div>
-            <p class="experience-total-note" data-i18n="experience_total_scope">Số năm trên là tổng thời gian làm việc trong CV. Kinh nghiệm liên quan được đối chiếu riêng theo từng yêu cầu JD bên dưới.</p>
-            {% if comparison_summary.experience_details %}
-            <div class="experience-comparison-details">
-              <h3 data-i18n="experience_comparison_title">Kinh nghiệm dùng để đối chiếu JD</h3>
-              {% for item in comparison_summary.experience_details %}
-              <div class="experience-comparison-row" data-experience-requirement="{{ item.id }}">
-                <div class="experience-comparison-scope">
-                  <span>{% if item.scope == 'overall' %}<span data-i18n="apply_exp_scope_overall">Tổng kinh nghiệm</span>{% else %}<span data-i18n="apply_exp_scope_related">Kinh nghiệm liên quan</span>{% if item.domain %}: {{ item.domain }}{% endif %}{% endif %}</span>
-                  {% if item.priority == 'preferred' %}<small data-i18n="apply_nice_to_have">Tiêu chí ưu tiên</small>{% endif %}
-                </div>
-                <p><span data-i18n="experience_verified_duration">Thời gian có bằng chứng phù hợp</span>: {% if item.observed_years is number %}<b>{{ '%g'|format(item.observed_years) }} <span data-i18n="cand_years_unit">năm</span></b>{% elif item.recorded %}<span data-i18n="experience_duration_not_evidenced">Chưa xác minh được từ công việc có mốc thời gian.</span>{% else %}<span data-i18n="experience_duration_legacy">Kết quả cũ chưa lưu số năm đối chiếu; cần chấm lại để bổ sung.</span>{% endif %}</p>
-                {% if item.minimum_years is number %}<p><span data-i18n="experience_required_duration">JD yêu cầu tối thiểu</span>: {{ '%g'|format(item.minimum_years) }} <span data-i18n="cand_years_unit">năm</span></p>{% endif %}
-                {% if item.minimum_matches %}<p><span data-i18n="experience_choice_count">Số lựa chọn cần đáp ứng</span>: {{ item.minimum_matches }}</p>{% endif %}
-                {% if item.sources %}
-                <ul class="experience-source-list" aria-label="Công việc làm căn cứ">
-                  {% for source in item.sources %}<li>{{ source.title }}{% if source.subtitle %} · {{ source.subtitle }}{% endif %}</li>{% endfor %}
-                </ul>
-                {% endif %}
-              </div>
-              {% endfor %}
-            </div>
-            {% endif %}
           </div>
-          {% if extracted.skills or extracted.tools or language_evidence or extracted.education or extracted.certifications or extracted.work or extracted.projects or score.criteria or score.axis_scores %}
+          {% if extracted.skills or extracted.tools or language_evidence or extracted.education or extracted.certifications or extracted.work or extracted.projects or extracted.awards or extracted.publications or score.criteria or score.axis_scores %}
           <div class="compare-block">
             {% if extracted.skills or 'skills' in (score.get('criteria') or {}) or 'skills' in (score.get('axis_scores') or {}) %}
             <div class="compare-category">
@@ -110,6 +127,21 @@
             </div>
             {% endif %}
           {% endif %}
+            {% for group, title, translation in [('awards', 'Giải thưởng', 'cand_sec_awards'), ('publications', 'Công bố khoa học', 'cand_sec_publications')] %}
+            {% if extracted[group] %}
+            <div class="compare-category" style="margin-top:12px" data-cv-section="{{ group }}">
+              <div class="comparison-category-heading">
+                <span class="compare-category-label" data-i18n="{{ translation }}">{{ title }}</span>
+                <span class="jd-context-label" data-i18n="jd_not_scored">Không tính điểm</span>
+              </div>
+              {% for item in extracted[group] %}
+              <div class="extracted-entry" data-evidence-path="{{ item.path }}">
+                <b>{{ item.label }}</b>
+              </div>
+              {% endfor %}
+            </div>
+            {% endif %}
+            {% endfor %}
           </div>
           {% endif %}
           {% if not candidate_view %}<details class="extracted-json-details" id="extracted-json-details">
@@ -146,27 +178,26 @@
           {% endif %}
           </div>
           {% if candidate.anonymized_path %}
-          <section class="embedded-anonymized-cv" id="anonymized-cv-panel" role="tabpanel" aria-labelledby="anonymized-cv-tab" data-profile-panel tabindex="-1" hidden>
-            <iframe src="{{ anonymized_url or ("/candidates/" ~ candidate.id ~ "/anonymized") }}#view=FitH" title="Bản CV đã khử nhận dạng"></iframe>
+          {% set anon_open_href = anonymized_url or ("/candidates/" ~ candidate.id ~ "/anonymized") %}
+          {% set anon_dl_href = anonymized_download_url or ("/candidates/" ~ candidate.id ~ "/anonymized?download=1") %}
+          <section class="compare-pane-panel embedded-anonymized-cv" id="anonymized-cv-panel" role="tabpanel" aria-labelledby="anonymized-cv-tab" data-profile-panel data-pane="left" data-drop-pane="left" tabindex="-1" hidden>
+            <div class="anonymized-cv-toolbar">
+              <span class="anonymized-cv-toolbar-label" data-i18n="cand_anon_pdf_toolbar_label">Tệp PDF CV đã khử nhận dạng</span>
+              <div class="anonymized-cv-toolbar-actions">
+                <a class="btn light json-action-btn" href="{{ anon_open_href }}" target="_blank" rel="noopener noreferrer" data-i18n="cand_btn_open_anon_pdf">Mở tab mới</a>
+                <a class="btn light json-action-btn" href="{{ anon_dl_href }}" download="cv-anonymized-{{ candidate.id[:8] }}.pdf" data-i18n="cand_btn_download_anon_pdf">Tải xuống PDF</a>
+              </div>
+            </div>
+            <iframe src="{{ anon_open_href }}#view=FitH" title="Bản CV đã khử nhận dạng"></iframe>
           </section>
           {% endif %}
-        </div>
 
-        <!-- PHẦN BÊN PHẢI: THÔNG TIN JD ĐƯỢC TRÍCH RA -->
-        <div class="compare-col">
-          <div class="compare-col-header">
-            <span class="compare-col-title" data-i18n="cand_col_jd_info">Thông tin JD</span>
-            <div class="profile-content-tabs" role="tablist" aria-label="Nội dung JD">
-              <button class="profile-content-tab is-active" id="jd-extracted-tab" type="button" role="tab" aria-selected="true" aria-controls="jd-extracted-panel" data-tab-group="jd-content" data-tab-target="jd-extracted-panel" data-i18n="cand_tab_jd_extracted">Thông tin trích xuất</button>
-              <button class="profile-content-tab" id="jd-original-tab" type="button" role="tab" aria-selected="false" aria-controls="jd-original-panel" data-tab-group="jd-content" data-tab-target="jd-original-panel" data-i18n="cand_tab_jd_original">JD gốc</button>
-            </div>
-          </div>
-
-          <div class="compare-col-list" id="jd-extracted-panel" role="tabpanel" aria-labelledby="jd-extracted-tab" tabindex="-1" data-matched-jd-values='{{ matched_jd_values|tojson }}' data-unmatched-jd-values='{{ unmatched_jd_values|tojson }}' data-matched-req-ids='{{ (matched_req_ids or [])|tojson }}' data-unmatched-req-ids='{{ (unmatched_req_ids or [])|tojson }}' data-not-evidenced-req-ids='{{ (not_evidenced_req_ids or [])|tojson }}'>
+          <!-- NỘI DUNG TAB: THÔNG TIN JD ĐƯỢC TRÍCH XUẤT -->
+          <div class="compare-pane-panel compare-col-list" id="jd-extracted-panel" role="tabpanel" aria-labelledby="jd-extracted-tab" data-pane="right" data-drop-pane="right" tabindex="-1" data-matched-jd-values='{{ matched_jd_values|tojson }}' data-unmatched-jd-values='{{ unmatched_jd_values|tojson }}' data-matched-req-ids='{{ (matched_req_ids or [])|tojson }}' data-unmatched-req-ids='{{ (unmatched_req_ids or [])|tojson }}' data-not-evidenced-req-ids='{{ (not_evidenced_req_ids or [])|tojson }}' data-unmatched-req-reasons='{{ (unmatched_req_reasons or {})|tojson }}' data-not-evidenced-req-reasons='{{ (not_evidenced_req_reasons or {})|tojson }}'>
             {% if candidate_jd and (candidate_jd.must_have or candidate_jd.nice_to_have) %}
               <div class="compare-block">
                 <div class="extracted-profile-grid" style="margin-bottom:0">
-                  <div class="{% if comparison_summary.position == 'matched' %}is-jd-matched{% elif comparison_summary.position == 'unmatched' %}is-jd-unmatched{% endif %}" data-comparison-role="jd"><small data-i18n="cand_jd_field_title">Vị trí ứng tuyển</small><strong>{% if candidate_jd.job_profile and candidate_jd.job_profile.title %}{{ candidate_jd.job_profile.title }}{% else %}<span data-i18n="cand_val_unspecified">Chưa xác định</span>{% endif %}</strong></div>
+                  <div class="{% if comparison_summary.position == 'matched' %}is-jd-matched{% elif comparison_summary.position == 'unmatched' %}is-jd-unmatched{% else %}cv-neutral{% endif %}" data-comparison-role="jd"><small data-i18n="cand_jd_field_title">Vị trí ứng tuyển</small><strong>{% if candidate_jd.job_profile and candidate_jd.job_profile.title %}{{ candidate_jd.job_profile.title }}{% else %}<span data-i18n="cand_val_unspecified">Chưa xác định</span>{% endif %}</strong></div>
                   <div class="{% if comparison_summary.experience == 'matched' %}is-jd-matched{% else %}cv-neutral{% endif %}">
                     <small data-i18n="cand_jd_field_experience">Yêu cầu kinh nghiệm</small>
                     {% set required_experience = candidate_jd.must_have.experience_requirements or [] %}
@@ -187,7 +218,7 @@
                   </div>
                 </div>
               </div>
-              {{ render_jd_requirements(candidate_jd, show_target_level=false, show_review=true, show_experience=false) }}
+              {{ render_jd_requirements(candidate_jd, show_target_level=false, show_review=true, show_experience=false, show_summary=false) }}
             {% else %}
               <div class="empty-state" style="text-align:center;padding:36px 20px">
                 <h3 data-i18n="cand_jd_empty_title">Chưa có yêu cầu JD để đối chiếu</h3>
@@ -221,7 +252,7 @@
             </details>{% endif %}
             {% endif %}
           </div>
-          <section class="jd-source-panel" id="jd-original-panel" role="tabpanel" aria-labelledby="jd-original-tab" tabindex="-1" hidden>
+          <section class="compare-pane-panel jd-source-panel" id="jd-original-panel" role="tabpanel" aria-labelledby="jd-original-tab" data-pane="right" data-drop-pane="right" tabindex="-1" hidden>
             <p class="jd-source-meta"><span data-i18n="cand_jd_source_meta_prefix">Nguồn:</span> {{ jd_source.label }}{% if jd_source.file_name %} · {{ jd_source.file_name }}{% endif %} · {% if jd_source.is_version_snapshot %}<span data-i18n="cand_jd_source_snapshot">Bản dùng để chấm hồ sơ</span>{% else %}<span data-i18n="cand_jd_source_current">Bản hiện tại do chưa có snapshot JD nguồn</span>{% endif %}</p>
             {% if jd_source.content %}
             <pre class="jd-source-content">{{ jd_source.content }}</pre>
@@ -232,7 +263,6 @@
             </div>
             {% endif %}
           </section>
-        </div>
       </div>
 
 

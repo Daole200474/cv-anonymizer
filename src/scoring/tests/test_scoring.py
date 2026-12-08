@@ -737,3 +737,28 @@ def test_education_disjunctive_university_or_college_matches_bachelor_and_hierar
     res5b = score_cv(payload_college, scoring_jd, semantic_matcher=NullSemanticMatcher())
     assert res5b["requirement_results"][0]["status"] == "not_evidenced"
     assert res5b["axis_scores"]["education"] == 0.0
+
+
+def test_awards_and_publications_never_change_criteria_weights_scores_or_ranking():
+    scoring_jd = jd()
+    base_cv = cv()
+    enriched_cv = cv()
+    enriched_cv["awards"] = [{"id": "awards-1", "name": "Có giải thưởng", "year": None, "score": None, "evidence_ids": []}]
+    enriched_cv["publications"] = [
+        {"id": "publications-1", "name": "Có công bố khoa học", "year": None, "score": None, "evidence_ids": []},
+        {"id": "publications-2", "name": "Có bản thảo đang xét duyệt", "year": None, "score": None, "evidence_ids": []},
+        {"id": "publications-3", "name": "Có nghiên cứu khoa học", "year": None, "score": None, "evidence_ids": []},
+    ]
+
+    base_res = score_cv(base_cv, scoring_jd, semantic_matcher=NullSemanticMatcher())
+    enriched_res = score_cv(enriched_cv, scoring_jd, semantic_matcher=NullSemanticMatcher())
+
+    assert enriched_res["overall_fit_percent"] == base_res["overall_fit_percent"]
+    assert enriched_res["score"] == base_res["score"]
+    assert enriched_res["axis_scores"] == base_res["axis_scores"]
+    assert enriched_res["active_criteria"] == base_res["active_criteria"]
+    assert enriched_res["effective_weights"] == base_res["effective_weights"]
+    assert "awards" not in enriched_res["active_criteria"]
+    assert "publications" not in enriched_res["active_criteria"]
+    assert "awards" not in enriched_res["axis_scores"]
+    assert "publications" not in enriched_res["axis_scores"]

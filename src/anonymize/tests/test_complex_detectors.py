@@ -585,12 +585,15 @@ def test_scientific_publications_patents_and_dois_are_redacted():
     assert "Empirical Study on Privacy-Preserving Recruitment" not in redacted
     assert "US-2024-9988" not in redacted
     assert "10.1109/ACCESS.2024.1234567" not in redacted
-    assert "First Author" in redacted
+    assert "IEEE Access" not in redacted
+    assert "2024" not in redacted
+    assert "First Author" not in redacted
     assert "Skills: Python, Machine Learning" in redacted
-    assert "[PUBLICATION]" in redacted
+    assert redacted.count("Có công bố khoa học") == 1
+    assert redacted.count("Có nghiên cứu khoa học") == 1
 
 
-def test_unique_awards_and_competition_names_are_redacted_while_prizes_are_retained():
+def test_awards_section_and_unique_honors_are_replaced_with_single_safe_label():
     text = (
         "Honors & Awards\n"
         "- Giải Nhất - Olympic Tin học Sinh viên Trường Đại học Bách Khoa\n"
@@ -601,13 +604,21 @@ def test_unique_awards_and_competition_names_are_redacted_while_prizes_are_retai
         "Skills: Python, PyTorch"
     )
     redacted = _redact(text)
-    assert "Thủ khoa Đại học Bách Khoa năm 2023" not in redacted
-    assert "[AWARD]" in redacted
-    assert "Giải Nhất - Olympic Tin học Sinh viên" in redacted
-    assert "[SCHOOL]" in redacted
-    assert "First Prize in National AI Hackathon 2023" in redacted
-    assert "Top 3 Tech Challenge 2022" in redacted
-    assert "Học bổng tài năng Vingroup 2022" in redacted
+    for forbidden in (
+        "Giải Nhất",
+        "Olympic Tin học",
+        "Đại học Bách Khoa",
+        "First Prize",
+        "National AI Hackathon",
+        "Top 3 Tech Challenge",
+        "Học bổng tài năng",
+        "Vingroup",
+        "Thủ khoa",
+        "2023",
+        "2022",
+    ):
+        assert forbidden not in redacted
+    assert redacted.count("Có giải thưởng") == 1
     assert "Skills: Python, PyTorch" in redacted
 
 
@@ -945,7 +956,8 @@ def test_awards_section_does_not_leak_into_work_experience_bullets():
         "• Create, update, review, and execute test cases to ensure product quality.\n"
     )
     redacted = _redact(text)
-    assert "[AWARD]" not in redacted
+    assert "Best performance QC" not in redacted
+    assert redacted.count("Có giải thưởng") == 1
     assert "[ORGANIZATION]" in redacted
     assert "Highland Internal Barista" in redacted
     assert "Main responsibilities:" in redacted

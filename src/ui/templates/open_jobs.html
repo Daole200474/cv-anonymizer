@@ -6,7 +6,7 @@
   <title data-i18n="title_open_jobs">Cổng Ứng viên · Cơ hội việc làm ẩn danh</title>
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v=1">
   <link rel="stylesheet" href="/static/styles.css?v=buttons-indigo-20261118">
-  <link rel="stylesheet" href="/static/open-jobs.css">
+  <link rel="stylesheet" href="/static/open-jobs.css?v=toolbar-tint-20261209">
   <style>
     #jobs-container {
       display: grid;
@@ -38,7 +38,7 @@
       font-weight: 700;
       margin: 12px 0 8px;
       line-height: 1.35;
-      height: 2.7em;
+      height: auto;
       overflow: hidden;
       display: -webkit-box;
       -webkit-line-clamp: 2;
@@ -53,19 +53,6 @@
     }
     .job-card:hover .job-title-link {
       color: #4f46e5;
-    }
-    .job-card-desc {
-      color: var(--muted);
-      font-size: 14px;
-      line-height: 1.5;
-      margin: 0 0 16px;
-      height: 4.5em;
-      overflow: hidden;
-      display: -webkit-box;
-      -webkit-line-clamp: 3;
-      line-clamp: 3;
-      -webkit-box-orient: vertical;
-      text-overflow: ellipsis;
     }
     .job-card-tags {
       display: flex;
@@ -109,7 +96,7 @@
     </div>
 
     <!-- BỘ LỌC NHÓM & THANH TÌM KIẾM THEO TÊN, ROLE, KỸ NĂNG -->
-    <div class="toolbar-row" style="margin-bottom:28px">
+    <div class="toolbar-row open-jobs-toolbar" style="margin-bottom:28px">
       <div class="tab-group" role="tablist" id="job-filter-tabs" aria-label="Lọc nhóm tin tuyển dụng">
         <button type="button" class="tab-btn active" data-filter="all" role="tab" aria-selected="true">
           <span data-i18n="filter_all">Tất cả</span> <span class="tab-badge" id="count-all">0</span>
@@ -135,39 +122,40 @@
            data-desc="{{ job.description|lower }}"
            data-role="{{ (job.role or '')|lower }}"
            data-skills="{{ (job.skills or '')|lower }}"
+           data-chips="{{ (job.chips|join(' '))|lower }}"
            data-new="{{ 'true' if job.is_new else 'false' }}"
            data-expiring="{{ 'true' if job.is_expiring else 'false' }}"
            data-href="/apply/{{ job.id }}"
            title="Bấm thẻ để xem chi tiết JD">
         <div class="job-card-top">
           <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
-            <span class="status" data-i18n="job_status_open">Đang nhận CV</span>
-            {% if job.is_new %}
-            <span class="badge-tag badge-emerald" data-i18n="badge_new">Mới đăng</span>
-            {% endif %}
             {% if job.is_expiring %}
             <span class="badge-tag badge-amber" data-i18n="badge_expiring">Sắp hết hạn</span>
+            {% elif job.is_new %}
+            <span class="badge-tag badge-emerald" data-i18n="badge_new">Mới đăng</span>
             {% endif %}
           </div>
-          <time class="posted-date" title="Ngày đăng tuyển">{{ display_date(job.last_opened_at or job.open_at) }}</time>
+          <time class="posted-date" title="Ngày công khai đợt tuyển dụng">{{ display_date(job.first_published_at) }}</time>
         </div>
 
         <div class="job-card-body">
           <h3 class="job-card-title">
             <a href="/apply/{{ job.id }}" class="job-title-link">{{ job.title }}</a>
           </h3>
-          <p class="job-card-desc">
-            {{ job.description[:140] }}{% if job.description|length > 140 %}…{% endif %}
-          </p>
+          <div class="job-card-chips">
+            {% for chip in job.chips %}
+            <span class="job-chip">{{ chip }}</span>
+            {% endfor %}
+          </div>
 
           <div class="job-card-tags">
             {% if job.close_at %}
-            <span class="badge-tag"><span data-i18n="job_tag_deadline">Hạn nộp:</span> {{ display_date(job.close_at) }}</span>
+            <span class="badge-tag"><span data-i18n="job_tag_deadline">Hạn nộp:</span> <span>{{ display_date(job.close_at) }}</span></span>
             {% else %}
             <span class="badge-tag" data-i18n="job_tag_continuous">Tuyển liên tục</span>
             {% endif %}
             {% if job.max_submissions %}
-            <span class="badge-tag"><span data-i18n="job_tag_quota">Chỉ tiêu:</span> {{ job.max_submissions }} CV</span>
+            <span class="badge-tag"><span data-i18n="job_tag_quota">Chỉ tiêu:</span> <span>{{ job.max_submissions }} CV</span></span>
             {% endif %}
           </div>
         </div>
@@ -253,7 +241,8 @@
           const desc = item.getAttribute('data-desc') || '';
           const role = item.getAttribute('data-role') || '';
           const skills = item.getAttribute('data-skills') || '';
-          if (!title.includes(searchQuery) && !desc.includes(searchQuery) && !role.includes(searchQuery) && !skills.includes(searchQuery)) {
+          const chips = item.getAttribute('data-chips') || '';
+          if (!title.includes(searchQuery) && !desc.includes(searchQuery) && !role.includes(searchQuery) && !skills.includes(searchQuery) && !chips.includes(searchQuery)) {
             return false;
           }
         }

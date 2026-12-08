@@ -152,7 +152,7 @@ def process_submission(
                 from policy import load_policy
 
             anonymized.parent.mkdir(parents=True, exist_ok=True)
-            cached = conn.execute(
+            cached = None if force_extract else conn.execute(
                 "select anonymized_path,extracted_path from submissions where file_sha256=? "
                 "and id<>? and extracted_path is not null and extraction_reader=? "
                 "and outbound_processing=1 order by updated_at desc limit 1",

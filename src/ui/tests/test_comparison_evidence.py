@@ -8,7 +8,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from src.ui import app as ui
-from src.ui.comparison import build_comparison_summary, matched_evidence_paths
+from src.ui.comparison import build_comparison_summary, matched_evidence_paths, not_evidenced_requirement_reasons, unmatched_requirement_reasons
+from conftest import synthetic_normalize_jd_text
 
 
 def profile():
@@ -125,10 +126,13 @@ def test_candidate_html_colors_actual_paths_and_shows_the_fifth_proof_line(tmp_p
     monkeypatch.setattr(ui, "RUNTIME", tmp_path)
     monkeypatch.setattr(ui, "DATABASE_URL", "")
     monkeypatch.delenv("PGHOST", raising=False)
+    monkeypatch.setattr(ui, "normalize_jd_text", synthetic_normalize_jd_text)
     client = TestClient(ui.app)
     client.post("/login", data={"username":"demo", "password":"demo-local-only"})
-    response = client.post("/jobs", data={"title":"Kiểm thử tích hợp hệ thống", "role":"Kiểm thử tích hợp hệ thống",
-        "skills":"SQL Querying", "certifications":"ISTQB Foundation", "min_years_experience":"3"}, follow_redirects=False)
+    response = client.post("/jobs", data={
+        "title": "Kiểm thử tích hợp hệ thống",
+        "jd_text": "Title: Kiểm thử tích hợp hệ thống\nRole: Kiểm thử tích hợp hệ thống\nSkills: SQL Querying\nCertifications: ISTQB Foundation\nExperience: 3",
+    }, follow_redirects=False)
     job_id = response.headers["location"].rsplit("/", 1)[-1]
     conn = ui.db()
     jd = json.loads(conn.execute("select jd_input from jobs where id=?", (job_id,)).fetchone()[0])["normalized"]
@@ -149,6 +153,7 @@ def test_candidate_html_colors_actual_paths_and_shows_the_fifth_proof_line(tmp_p
     assert 'data-evidence-path="certifications[0]" class="is-jd-matched"' in page.text
     assert 'data-evidence-path="work_experience[0].responsibilities[4]" class="is-jd-matched-text"' in page.text
     assert 'class="cv-neutral" data-comparison-role="cv"><small data-i18n="cand_field_target_role"' in page.text
+    assert 'class="cv-neutral" data-comparison-role="jd"><small data-i18n="cand_jd_field_title"' in page.text
     assert 'class="is-jd-matched" data-experience-summary data-evidence-path="candidate_profile.total_years_experience"><small data-i18n="cand_field_est_exp"' in page.text
     assert page.text.count('data-i18n="cand_jd_field_experience"') == 1
     assert 'data-req-id="experience-' in page.text
@@ -163,10 +168,13 @@ def test_language_partial_match_and_single_experience_block_in_real_candidate_pa
     monkeypatch.setattr(ui, "RUNTIME", tmp_path)
     monkeypatch.setattr(ui, "DATABASE_URL", "")
     monkeypatch.delenv("PGHOST", raising=False)
+    monkeypatch.setattr(ui, "normalize_jd_text", synthetic_normalize_jd_text)
     client = TestClient(ui.app)
     client.post("/login", data={"username": "demo", "password": "demo-local-only"})
-    created = client.post("/jobs", data={"title": "Kiểm thử phần mềm", "role": "Kiểm thử phần mềm",
-        "min_years_experience": "1"}, follow_redirects=False)
+    created = client.post("/jobs", data={
+        "title": "Kiểm thử phần mềm",
+        "jd_text": "Title: Kiểm thử phần mềm\nRole: Kiểm thử phần mềm\nExperience: 1",
+    }, follow_redirects=False)
     job_id = created.headers["location"].rsplit("/", 1)[-1]
     conn = ui.db()
     source = json.loads(conn.execute("select jd_input from jobs where id=?", (job_id,)).fetchone()[0])
@@ -219,6 +227,160 @@ for(const c of cases){
  vm.runInNewContext(source.slice(start,end)+';highlightMatchedJdChips();',{document:{getElementById:()=>panel}});
  if(c.expected ? !classes.has(c.expected) : classes.size) throw Error(JSON.stringify({case:c,classes:[...classes]}));
 }
+"""
+    template = Path(__file__).resolve().parents[1] / "static/comparison.js"
+    subprocess.run([shutil.which("node"), "-e", script, str(template)], check=True, capture_output=True, text=True)
+
+
+def test_unmatched_requirement_reasons_maps_not_matched_gaps_only():
+    reasons = unmatched_requirement_reasons({
+        "requirement_results": [
+            {"id": "exp-1", "criterion": "experience", "status": "not_matched", "requirement": "5 years",
+             "gap": "Có 4.33 năm bằng chứng phù hợp, thấp hơn yêu cầu 5 năm",
+             "experience_comparison": {"scope": "evidence_scoped", "observed_years": 4.333333, "minimum_years": 5.0}},
+            {"id": "exp-2", "criterion": "experience", "status": "not_matched", "requirement": "2.5 years",
+             "gap": "Có 0.5 năm bằng chứng phù hợp, thấp hơn yêu cầu 2.5 năm"},
+            {"id": "lang-1", "status": "not_matched", "requirement": "IELTS 6.5", "gap": ""},
+            {"id": "missing-1", "status": "not_evidenced", "requirement": "Docker", "gap": "Không thấy bằng chứng cho: Docker"},
+            {"id": "ok-1", "status": "matched", "requirement": "Python", "gap": None},
+        ],
+        "gaps": [
+            {"id": "lang-1", "status": "not_matched", "message": "IELTS 5.5 thấp hơn yêu cầu 6.5"},
+            {"id": "missing-1", "status": "not_evidenced", "message": "Không thấy bằng chứng cho: Docker"},
+        ],
+    })
+    assert reasons == {
+        "exp-1": "Có 4 năm 4 tháng bằng chứng phù hợp, thấp hơn yêu cầu 5 năm",
+        "exp-2": "Có 6 tháng bằng chứng phù hợp, thấp hơn yêu cầu 2 năm 6 tháng",
+        "lang-1": "IELTS 5.5 thấp hơn yêu cầu 6.5",
+    }
+    not_evidenced = not_evidenced_requirement_reasons({
+        "requirement_results": [
+            {"id": "exp-1", "criterion": "experience", "status": "not_matched", "gap": "Có 1 năm bằng chứng phù hợp, thấp hơn yêu cầu 3 năm"},
+            {"id": "missing-1", "criterion": "skills", "status": "not_evidenced", "requirement": "QA Processes", "gap": "Không thấy bằng chứng cho: QA Processes"},
+        ],
+    })
+    assert not_evidenced == {"missing-1": "Không thấy bằng chứng cho: QA Processes"}
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="Node is needed to execute tooltip JavaScript")
+def test_unmatched_jd_chip_hover_and_focus_shows_gap_reason_tooltip():
+    script = r"""
+const fs = require('fs'), vm = require('vm');
+const source = fs.readFileSync(process.argv[1], 'utf8');
+const hlStart = source.indexOf('function highlightMatchedJdChips()');
+const hlEnd = source.lastIndexOf('highlightMatchedJdChips();');
+const tipStart = source.indexOf('function initializeUnmatchedReasonTooltip(root)');
+const tipEnd = source.indexOf("document.querySelectorAll('[data-comparison-workspace]').forEach(initializeUnmatchedReasonTooltip)", tipStart);
+const helpersEnd = source.indexOf('function initializeComparisonWorkspace(root)');
+
+function makeEl(tag) {
+  const classes = new Set();
+  const attrs = {};
+  const listeners = {};
+  const el = {
+    tagName: tag.toUpperCase(),
+    className: '',
+    textContent: '',
+    hidden: false,
+    style: {},
+    dataset: {},
+    children: [],
+    parentElement: null,
+    classList: {
+      add: (...xs) => xs.forEach(x => classes.add(x)),
+      remove: (...xs) => xs.forEach(x => classes.delete(x)),
+      toggle: (x, force) => (force === undefined ? (classes.has(x) ? classes.delete(x) : classes.add(x)) : (force ? classes.add(x) : classes.delete(x))),
+      contains: x => classes.has(x),
+    },
+    setAttribute: (k, v) => { attrs[k] = String(v); },
+    getAttribute: k => attrs[k],
+    removeAttribute: k => { delete attrs[k]; },
+    append: (...nodes) => { nodes.forEach(n => { n.parentElement = el; el.children.push(n); }); },
+    appendChild: n => { n.parentElement = el; el.children.push(n); return n; },
+    remove: () => {},
+    addEventListener: (name, fn) => { listeners[name] = fn; },
+    removeEventListener: () => {},
+    getBoundingClientRect: () => ({ top: 100, bottom: 124, left: 200, right: 320, width: 120, height: 24 }),
+    _listeners: listeners,
+  };
+  return el;
+}
+
+const body = makeEl('body');
+const win = {
+  innerWidth: 1024,
+  innerHeight: 768,
+  localStorage: { getItem: () => 'vi' },
+  addEventListener: () => {},
+  removeEventListener: () => {},
+};
+const doc = {
+  body,
+  defaultView: win,
+  documentElement: { lang: 'vi' },
+  createElement: makeEl,
+  getElementById: id => (id === 'jd-extracted-panel' ? jdPanel : null),
+};
+const chip = makeEl('span');
+chip.textContent = 'IELTS 6.5';
+chip.dataset.reqId = 'lang-1';
+const missingChip = makeEl('span');
+missingChip.textContent = 'QA Processes';
+missingChip.dataset.reqId = 'qa-proc';
+
+const jdPanel = makeEl('div');
+jdPanel.dataset = {
+  matchedJdValues: '[]',
+  unmatchedJdValues: '[]',
+  matchedReqIds: '[]',
+  unmatchedReqIds: '["lang-1", "qa-proc"]',
+  notEvidencedReqIds: '["qa-proc"]',
+  unmatchedReqReasons: JSON.stringify({ 'lang-1': 'IELTS 5.5 thấp hơn yêu cầu 6.5' }),
+  notEvidencedReqReasons: JSON.stringify({ 'qa-proc': 'Không thấy bằng chứng cho: QA Processes' }),
+};
+jdPanel.querySelectorAll = () => [chip, missingChip];
+jdPanel.querySelector = () => null;
+chip.parentElement = jdPanel;
+missingChip.parentElement = jdPanel;
+
+const root = {
+  ownerDocument: doc,
+  querySelector: sel => (sel === '#jd-extracted-panel' ? jdPanel : null),
+};
+
+const code = source.slice(0, helpersEnd)
+  + '\n' + source.slice(hlStart, hlEnd)
+  + '\n' + source.slice(tipStart, tipEnd)
+  + '\nhighlightMatchedJdChips(); initializeUnmatchedReasonTooltip(root);';
+
+vm.runInNewContext(code, { root, document: doc, window: win });
+
+if (!chip.classList.contains('is-jd-unmatched')) throw Error('Chip was not marked unmatched');
+if (chip.dataset.unmatchedReason !== 'IELTS 5.5 thấp hơn yêu cầu 6.5') throw Error('Gap reason not attached');
+
+const tooltip = body.children[0];
+if (!tooltip || tooltip.getAttribute('role') !== 'tooltip' || !tooltip.hidden) throw Error('Tooltip not initialized hidden');
+
+jdPanel._listeners.pointerover({ target: chip });
+if (tooltip.hidden) throw Error('Tooltip did not show on hover');
+if (tooltip.classList.contains('is-neutral')) throw Error('Red unmatched chip should not have neutral tooltip');
+if (tooltip.children[1].textContent !== 'IELTS 5.5 thấp hơn yêu cầu 6.5') throw Error('Wrong tooltip body: ' + tooltip.children[1].textContent);
+
+jdPanel._listeners.pointerover({ target: missingChip });
+if (tooltip.hidden) throw Error('Neutral tooltip did not show for not_evidenced chip');
+if (!tooltip.classList.contains('is-neutral')) throw Error('not_evidenced chip must use neutral tooltip style');
+if (tooltip.children[1].textContent !== 'Không thấy bằng chứng cho: QA Processes') throw Error('Wrong neutral tooltip body: ' + tooltip.children[1].textContent);
+if (missingChip.classList.contains('is-jd-unmatched')) throw Error('not_evidenced chip must stay neutral, not red');
+
+jdPanel._listeners.pointerout({ relatedTarget: null });
+if (!tooltip.hidden) throw Error('Tooltip did not hide on pointerout');
+
+jdPanel._listeners.focusin({ target: chip });
+if (tooltip.hidden) throw Error('Tooltip did not show on keyboard focus');
+
+jdPanel._listeners.keydown({ key: 'Escape' });
+if (!tooltip.hidden) throw Error('Tooltip did not hide on Escape');
 """
     template = Path(__file__).resolve().parents[1] / "static/comparison.js"
     subprocess.run([shutil.which("node"), "-e", script, str(template)], check=True, capture_output=True, text=True)

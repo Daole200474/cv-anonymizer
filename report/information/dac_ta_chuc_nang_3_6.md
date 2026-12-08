@@ -125,7 +125,7 @@ Danh mục gồm 12 chức năng của Ứng viên và Nhà tuyển dụng, trì
 | | 4. Hệ thống đăng ký tác vụ nền từ bước lỗi và hiển thị tiến trình xử lý. |
 | **Luồng sự kiện phụ (Alternative Flows):** | |
 | 1.1. Nhà tuyển dụng chọn chạy lại trích xuất cho hồ sơ. | |
-| | 1.1.1. Hệ thống kiểm tra quyền đồng ý xử lý, PDF đã che còn tồn tại và hồ sơ không đang chạy; xóa điểm cũ, đặt `EXTRACTING`, ghi nhật ký rồi chạy lại bỏ qua cache. |
+| | 1.1.1. Hệ thống kiểm tra quyền đồng ý xử lý, PDF đã che còn tồn tại và hồ sơ không đang chạy; xóa điểm cũ, đặt `EXTRACTING`, ghi nhật ký rồi chạy lại bỏ qua cache. *(Lưu ý: với hồ sơ cũ đã xử lý trước khi cập nhật chính sách khử nhận dạng `Awards`/`Publications`, cần xử lý lại từ bước khử nhận dạng thay vì chỉ trích xuất lại).* |
 | | 2.1. Đã hết 3 lượt thử lại cộng dồn: hệ thống chuyển hồ sơ sang `REVIEW_REQUIRED`, không khởi chạy lại và kết thúc. |
 | | 2.2. Không thuộc quyền sở hữu (trả `404`) hoặc trạng thái không hợp lệ để thử lại (trả `409`): hệ thống báo lỗi và kết thúc. |
 
@@ -153,7 +153,7 @@ Danh mục gồm 12 chức năng của Ứng viên và Nhà tuyển dụng, trì
 | :--- | :--- |
 | 1. Nhà tuyển dụng chọn một hồ sơ theo mã ẩn danh từ danh sách ứng viên. | |
 | | 2. Hệ thống kiểm tra quyền sở hữu và đọc dữ liệu hồ sơ, phiên bản JD gắn kèm cùng đánh giá đã lưu. |
-| | 3. Hệ thống hiển thị PDF đã che, bảng điểm theo tiêu chí, bằng chứng khớp và tiêu chí còn thiếu. |
+| | 3. Hệ thống hiển thị PDF đã che, bảng điểm theo tiêu chí, bằng chứng khớp, tiêu chí còn thiếu và (nếu có) nhãn an toàn đã gộp trùng của Giải thưởng/Công bố khoa học ở chế độ “Không tính điểm” (không kèm tên gốc, năm hay số lượng). |
 | 4. Nhà tuyển dụng đối chiếu dữ liệu để đánh giá năng lực ứng viên. | |
 | **Luồng sự kiện phụ (Alternative Flows):** | |
 | | 2.1. Hồ sơ không tồn tại hoặc không thuộc quyền sở hữu: hệ thống trả lỗi `404` và kết thúc. |

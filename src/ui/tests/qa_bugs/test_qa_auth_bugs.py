@@ -14,11 +14,13 @@ def test_auth01_candidate_ranking_updates_after_custom_weight_override(tmp_path,
     monkeypatch.setattr(ui, "DATABASE_URL", "")
     monkeypatch.setattr(ui, "DB_PATH", tmp_path / "test.sqlite3")
     monkeypatch.setattr(ui, "UPLOAD_ROOT", tmp_path / "uploads")
+    from conftest import synthetic_normalize_jd_text
+    monkeypatch.setattr(ui, "normalize_jd_text", synthetic_normalize_jd_text)
     client = TestClient(ui.app)
     client.post("/login", data={"username": "demo", "password": "demo-local-only"})
     jid = client.post(
         "/jobs",
-        data={"title": "Ranking QA", "status": "open", "confirm_jd": "on"},
+        data={"title": "Ranking QA", "jd_text": "Title: Ranking QA\nSkills: Python\nTools: Postman", "status": "open", "confirm_jd": "on"},
         follow_redirects=False,
     ).headers["location"].rsplit("/", 1)[-1]
 

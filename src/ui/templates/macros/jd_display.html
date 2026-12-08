@@ -1,4 +1,4 @@
-{% macro render_jd_requirements(normalized, show_target_level=False, show_review=True, show_experience=True) %}
+{% macro render_jd_requirements(normalized, show_target_level=False, show_review=True, show_experience=True, show_summary=True) %}
 {% if normalized and normalized.must_have is defined and normalized.nice_to_have is defined %}
   {% set must_have = normalized.must_have %}
   {% set nice_to_have = normalized.nice_to_have %}
@@ -11,6 +11,7 @@
 
   {% if normalized.schema_version == 2 %}
   {% set diagnostics = normalized.uncertain_fields or [] %}
+  {% set visible_diagnostics = diagnostics|rejectattr('reason_code', 'equalto', 'UNRESOLVED_QUALIFICATION_UNITS')|list %}
   {% set blocked = not normalized.requirements or diagnostics|selectattr('severity', 'equalto', 'blocking')|list %}
   {% if blocked %}
   <div class="jd-contract-status is-blocked" data-jd-schema="2" role="status">
@@ -24,14 +25,14 @@
   {% endif %}
   {% endif %}
 
-  {% if normalized.schema_version == 2 and normalized.uncertain_fields %}
+  {% if normalized.schema_version == 2 and visible_diagnostics %}
   <details class="jd-diagnostics-panel"{% if blocked %} open{% endif %}>
-    <summary><span data-i18n="jd_diagnostics_title">Lưu ý trích xuất JD</span><span class="jd-diagnostic-count">{{ normalized.uncertain_fields|length }}</span><span class="jd-details-label" data-i18n="jd_view_details">Xem chi tiết</span></summary>
+    <summary><span data-i18n="jd_diagnostics_title">Lưu ý trích xuất JD</span><span class="jd-diagnostic-count">{{ visible_diagnostics|length }}</span><span class="jd-details-label" data-i18n="jd_view_details">Xem chi tiết</span></summary>
     <div class="jd-diagnostics-content">
       <p class="jd-diagnostics-help" data-i18n="jd_diagnostics_help">Thông tin bổ sung không chặn xử lý. Mục cần làm rõ được loại khỏi điểm; lỗi chặn cần được sửa trước khi tiếp tục.</p>
       <ul class="jd-diagnostic-list">
       {% set diagnostic_messages = {'INCOMPLETE_SOURCE': 'Nguồn JD chưa đầy đủ: có nội dung không hiển thị hoặc bị cắt. Hãy bổ sung từ bản JD đầy đủ rồi trích lại; hệ thống vẫn có thể xử lý các tiêu chí đã xác định.', 'UNSUPPORTED_REQUIREMENT_SOURCE': 'Đã loại một tiêu chí vì không tìm thấy căn cứ trong phần yêu cầu ứng viên.', 'AMBIGUOUS_REQUIREMENT_PRIORITY': 'Chưa xác định được tiêu chí là bắt buộc hay ưu tiên. Cần làm rõ nội dung JD.', 'MIXED_CHOICE_TAXONOMY': 'Nhóm lựa chọn trộn kỹ năng và công nghệ; nhóm này chưa được tính điểm.', 'INVALID_LANGUAGE_LEVEL': 'Mức ngoại ngữ chưa hợp lệ; nội dung được giữ để tham khảo.', 'UNSUPPORTED_LANGUAGE_LEVEL': 'Mức ngoại ngữ mô tả bằng chữ chưa có quy tắc đối chiếu; chỉ dùng tham khảo.', 'UNSUPPORTED_REVIEW_SOURCE': 'Đã loại một mục tham khảo vì không tìm thấy câu nguồn trong phần yêu cầu ứng viên.', 'NO_SCOREABLE_REQUIREMENTS': 'Chưa có tiêu chí đủ rõ để chấm điểm. Hãy bổ sung phần yêu cầu ứng viên và trích lại.'} %}
-      {% for item in normalized.uncertain_fields %}
+      {% for item in visible_diagnostics %}
         <li data-severity="{{ item.severity }}">
           <span class="jd-severity-label" data-i18n="jd_severity_{{ item.severity }}">{{ {'info':'Thông tin', 'warning':'Cần làm rõ', 'blocking':'Lỗi chặn'}.get(item.severity, item.severity) }}</span>
           <p{% if item.reason_code in diagnostic_messages %} data-i18n="jd_note_{{ item.reason_code|lower }}"{% endif %}>{{ diagnostic_messages.get(item.reason_code, item.note) }}</p>
@@ -60,7 +61,7 @@
   <p class="jd-confirmation-note" data-i18n="jd_target_level_conflict">JD có nhiều cấp bậc mâu thuẫn; hãy xác nhận cấp bậc trước khi mở tin tuyển dụng.</p>
   {% endif %}
 
-  {% if summary and (summary.required_count or summary.preferred_count or summary.responsibilities_count or summary.review_count) %}
+  {% if show_summary and summary and (summary.required_count or summary.preferred_count or summary.responsibilities_count or summary.review_count) %}
   <div class="jd-summary-strip" aria-label="Tóm tắt yêu cầu JD">
     <span class="jd-summary-item"><strong class="jd-summary-count">{{ summary.required_count }}</strong> <span data-i18n="jd_summary_required">tiêu chí bắt buộc</span></span>
     {% if summary.preferred_count %}

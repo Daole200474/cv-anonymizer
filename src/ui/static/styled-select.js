@@ -21,6 +21,7 @@
         if (!selected) return;
         current.textContent = selected.textContent;
         if (selected.dataset.i18n) current.dataset.i18n = selected.dataset.i18n;
+        if (select.matches('[data-review-state-select]')) root.dataset.reviewState = select.value;
         options.forEach(option => {
           const active = option.dataset.selectValue === select.value;
           option.classList.toggle('is-selected', active);

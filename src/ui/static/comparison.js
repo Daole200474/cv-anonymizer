@@ -1,32 +1,636 @@
 "use strict";
-    document.querySelectorAll('[data-tab-target]').forEach((tab) => {
-      tab.addEventListener('click', () => {
-        const group = tab.dataset.tabGroup;
-        document.querySelectorAll(`[data-tab-group="${group}"]`).forEach((item) => {
-          const selected = item === tab;
-          item.classList.toggle('is-active', selected);
-          item.setAttribute('aria-selected', String(selected));
-          const panel = document.getElementById(item.dataset.tabTarget);
-          if (panel) {
-            panel.hidden = !selected;
-            if (!selected) {
-              panel.style.display = 'none';
-            } else {
-              panel.style.removeProperty('display');
-            }
-          }
-        });
+
+function getComparisonLocaleText(key, isEn) {
+  const dict = typeof I18N_CACHE !== 'undefined' && I18N_CACHE[isEn ? 'en' : 'vi'];
+  if (dict && dict[key]) return dict[key];
+  const fallback = isEn ? {
+    cand_col_cv_info: 'CV Information',
+    cand_col_jd_info: 'JD Information',
+    compare_pane_empty_title: 'Empty pane',
+    compare_splitter_label: 'Resize comparison panes',
+    compare_tablist_left: 'Tabs in left pane',
+    compare_tablist_right: 'Tabs in right pane',
+  } : {
+    cand_col_cv_info: 'Thông tin CV',
+    cand_col_jd_info: 'Thông tin JD',
+    compare_pane_empty_title: 'Khung trống',
+    compare_splitter_label: 'Điều chỉnh độ rộng hai khung đối chiếu',
+    compare_tablist_left: 'Các tab trong khung bên trái',
+    compare_tablist_right: 'Các tab trong khung bên phải',
+  };
+  return fallback[key] || '';
+}
+
+function getComparisonLang(doc) {
+  try {
+    const win = doc && doc.defaultView ? doc.defaultView : window;
+    if (win.localStorage) return win.localStorage.getItem('cv_anonymizer_lang') || 'vi';
+  } catch (_) { /* Fallback to document language */ }
+  return (doc && doc.documentElement && doc.documentElement.lang) || 'vi';
+}
+
+function initializeComparisonWorkspace(root) {
+  const grid = root.querySelector('[data-compare-grid]');
+  const tablists = {
+    left: root.querySelector('[data-pane-tablist="left"]'),
+    right: root.querySelector('[data-pane-tablist="right"]'),
+  };
+  if (!grid || !tablists.left || !tablists.right) return null;
+
+  const PANES = ['left', 'right'];
+  const SPLITTER_PX = 16;
+  const MIN_PANE_PX = 300;
+  const MIN_RATIO_FLOOR = 0.25;
+  const SCROLL_SELECTOR = '.jd-source-content, .json-box, [data-preserve-scroll]';
+
+  const backdrops = {
+    left: root.querySelector('[data-pane-backdrop="left"]'),
+    right: root.querySelector('[data-pane-backdrop="right"]'),
+  };
+  const titles = {
+    left: root.querySelector('[data-pane-title="left"]'),
+    right: root.querySelector('[data-pane-title="right"]'),
+  };
+  const emptyZones = {
+    left: root.querySelector('[data-pane-empty="left"]'),
+    right: root.querySelector('[data-pane-empty="right"]'),
+  };
+  const splitter = root.querySelector('[data-compare-splitter]');
+  const resetBtn = root.querySelector('[data-compare-reset-layout]');
+  const liveRegion = root.querySelector('[data-compare-live-region]');
+
+  const tabMap = new Map();
+  const scrollPositions = new WeakMap();
+  const defaultPanes = { left: [], right: [] };
+  const defaultActive = { left: null, right: null };
+
+  PANES.forEach((paneId) => {
+    const tabs = [...tablists[paneId].querySelectorAll('[data-tab-target]')];
+    tabs.forEach((tab) => {
+      const panelId = tab.dataset.tabTarget;
+      const panel = root.querySelector(`#${panelId}`) || (root.ownerDocument && root.ownerDocument.getElementById(panelId));
+      if (!panel) return;
+      tabMap.set(tab.id, {
+        tab,
+        panel,
+        contentKind: tab.dataset.contentKind || (paneId === 'left' ? 'cv' : 'jd'),
       });
-      tab.addEventListener('keydown', (event) => {
-        if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
-        event.preventDefault();
-        const tabs = [...document.querySelectorAll(`[data-tab-group="${tab.dataset.tabGroup}"]`)];
-        const currentIndex = tabs.indexOf(tab);
-        const nextIndex = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : (currentIndex + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
-        tabs[nextIndex].focus();
-        tabs[nextIndex].click();
-      });
+      defaultPanes[paneId].push(tab.id);
+      if (tab.classList.contains('is-active') || tab.getAttribute('aria-selected') === 'true') {
+        defaultActive[paneId] = tab.id;
+      }
     });
+    if (!defaultActive[paneId] && defaultPanes[paneId].length) {
+      defaultActive[paneId] = defaultPanes[paneId][0];
+    }
+  });
+
+  const state = {
+    panes: {
+      left: [...defaultPanes.left],
+      right: [...defaultPanes.right],
+    },
+    active: {
+      left: defaultActive.left,
+      right: defaultActive.right,
+    },
+    splitRatio: null,
+  };
+
+  let draggedTabId = null;
+  let currentDrop = null;
+  let activePointerId = null;
+
+  const isEn = () => getComparisonLang(root.ownerDocument) === 'en';
+
+  function announce(message) {
+    if (!liveRegion || !message) return;
+    liveRegion.textContent = '';
+    liveRegion.textContent = message;
+  }
+
+  function savePanelScroll(panel) {
+    if (!panel) return;
+    const saved = [];
+    if (panel.scrollTop || panel.scrollLeft) {
+      saved.push({ el: panel, top: panel.scrollTop, left: panel.scrollLeft });
+    }
+    if (typeof panel.querySelectorAll === 'function') {
+      panel.querySelectorAll(SCROLL_SELECTOR).forEach((child) => {
+        if (child.scrollTop || child.scrollLeft) {
+          saved.push({ el: child, top: child.scrollTop, left: child.scrollLeft });
+        }
+      });
+    }
+    scrollPositions.set(panel, saved);
+  }
+
+  function restorePanelScroll(panel) {
+    if (!panel) return;
+    const saved = scrollPositions.get(panel);
+    if (!saved || !saved.length) return;
+    saved.forEach(({ el, top, left }) => {
+      el.scrollTop = top;
+      el.scrollLeft = left;
+    });
+  }
+
+  function findTabPane(tabId) {
+    for (const paneId of PANES) {
+      if (state.panes[paneId].includes(tabId)) return paneId;
+    }
+    return null;
+  }
+
+  function isDefaultLayout() {
+    if (state.splitRatio !== null) return false;
+    return PANES.every((paneId) => {
+      const current = state.panes[paneId];
+      const expected = defaultPanes[paneId];
+      if (current.length !== expected.length) return false;
+      if (state.active[paneId] !== defaultActive[paneId]) return false;
+      return current.every((id, index) => id === expected[index]);
+    });
+  }
+
+  function updatePaneTexts() {
+    const english = isEn();
+    tablists.left.setAttribute('aria-label', getComparisonLocaleText('compare_tablist_left', english));
+    tablists.right.setAttribute('aria-label', getComparisonLocaleText('compare_tablist_right', english));
+    if (splitter) {
+      splitter.setAttribute('aria-label', getComparisonLocaleText('compare_splitter_label', english));
+    }
+
+    PANES.forEach((paneId) => {
+      const activeId = state.active[paneId];
+      const entry = activeId ? tabMap.get(activeId) : null;
+      const titleEl = titles[paneId];
+      if (titleEl) {
+        const key = !entry
+          ? 'compare_pane_empty_title'
+          : (entry.contentKind === 'cv' ? 'cand_col_cv_info' : 'cand_col_jd_info');
+        titleEl.setAttribute('data-i18n', key);
+        titleEl.textContent = getComparisonLocaleText(key, english);
+      }
+    });
+  }
+
+  function sync() {
+    PANES.forEach((paneId) => {
+      const tabIds = state.panes[paneId];
+      if (tabIds.length === 0) {
+        state.active[paneId] = null;
+      } else if (!tabIds.includes(state.active[paneId])) {
+        state.active[paneId] = tabIds[0];
+      }
+
+      const tablist = tablists[paneId];
+      tabIds.forEach((tabId, index) => {
+        const entry = tabMap.get(tabId);
+        if (!entry) return;
+        const { tab, panel } = entry;
+        const currentAtIndex = tablist.children ? tablist.children[index] : null;
+        if (currentAtIndex !== tab) {
+          tablist.insertBefore(tab, currentAtIndex || null);
+        }
+        const selected = state.active[paneId] === tabId;
+        tab.classList.toggle('is-active', selected);
+        tab.setAttribute('aria-selected', String(selected));
+        tab.tabIndex = selected ? 0 : -1;
+        tab.dataset.tabGroup = paneId === 'left' ? 'compare-pane-left' : 'compare-pane-right';
+
+        // Update CSS grid placement on the panel without ever detaching/moving the DOM node.
+        panel.dataset.pane = paneId;
+        panel.dataset.dropPane = paneId;
+        const wasHidden = Boolean(panel.hidden);
+        if (selected && wasHidden) {
+          panel.hidden = false;
+          if (panel.style && typeof panel.style.removeProperty === 'function') {
+            panel.style.removeProperty('display');
+          }
+          restorePanelScroll(panel);
+        } else if (!selected && !wasHidden) {
+          savePanelScroll(panel);
+          panel.hidden = true;
+          if (panel.style) panel.style.display = 'none';
+        }
+      });
+
+      if (emptyZones[paneId]) {
+        emptyZones[paneId].hidden = tabIds.length > 0;
+      }
+    });
+
+    updatePaneTexts();
+    if (resetBtn) {
+      resetBtn.disabled = isDefaultLayout();
+    }
+    if (typeof root.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+      root.dispatchEvent(new CustomEvent('comparisonlayoutchange'));
+    }
+  }
+
+  function activateTab(tabId, options) {
+    const opts = options || {};
+    const paneId = findTabPane(tabId);
+    if (!paneId) return false;
+    state.active[paneId] = tabId;
+    sync();
+    if (opts.focusTab) {
+      const entry = tabMap.get(tabId);
+      if (entry && entry.tab && typeof entry.tab.focus === 'function') {
+        entry.tab.focus();
+      }
+    }
+    return true;
+  }
+
+  function moveTab(tabId, targetPane, targetIndex, options) {
+    const opts = options || {};
+    if (!tabMap.has(tabId) || !PANES.includes(targetPane)) return false;
+    const sourcePane = findTabPane(tabId);
+    if (!sourcePane) return false;
+
+    const sourceList = state.panes[sourcePane];
+    const sourceIndex = sourceList.indexOf(tabId);
+    const wasActiveInSource = state.active[sourcePane] === tabId;
+
+    const targetList = state.panes[targetPane];
+    let insertIndex = typeof targetIndex === 'number' && Number.isFinite(targetIndex)
+      ? Math.max(0, Math.min(targetIndex, targetList.length))
+      : targetList.length;
+
+    if (sourcePane === targetPane) {
+      if (sourceIndex < insertIndex) insertIndex -= 1;
+      sourceList.splice(sourceIndex, 1);
+      sourceList.splice(Math.max(0, Math.min(insertIndex, sourceList.length)), 0, tabId);
+      state.active[targetPane] = tabId;
+    } else {
+      sourceList.splice(sourceIndex, 1);
+      targetList.splice(insertIndex, 0, tabId);
+      state.active[targetPane] = tabId;
+      if (wasActiveInSource) {
+        if (sourceList.length > 0) {
+          state.active[sourcePane] = sourceList[Math.min(sourceIndex, sourceList.length - 1)];
+        } else {
+          state.active[sourcePane] = null;
+        }
+      }
+    }
+
+    sync();
+
+    const entry = tabMap.get(tabId);
+    if (opts.focusTab && entry && entry.tab && typeof entry.tab.focus === 'function') {
+      entry.tab.focus();
+    }
+    if (entry && !opts.silent) {
+      const label = (entry.tab.textContent || '').replace(/\s+/g, ' ').trim();
+      const english = isEn();
+      if (sourcePane !== targetPane) {
+        announce(english
+          ? `Moved "${label}" to the ${targetPane} pane.`
+          : `Đã chuyển "${label}" sang khung bên ${targetPane === 'left' ? 'trái' : 'phải'}.`);
+      } else {
+        announce(english
+          ? `Reordered "${label}".`
+          : `Đã cập nhật thứ tự tab "${label}".`);
+      }
+    }
+    return true;
+  }
+
+  function getSplitBounds() {
+    const width = typeof grid.getBoundingClientRect === 'function' ? grid.getBoundingClientRect().width : 0;
+    if (!width || width <= SPLITTER_PX) {
+      return { min: MIN_RATIO_FLOOR, max: 1 - MIN_RATIO_FLOOR };
+    }
+    const available = width - SPLITTER_PX;
+    const minPx = Math.min(MIN_PANE_PX, available * 0.35);
+    const min = Math.max(MIN_RATIO_FLOOR, Math.min(0.45, minPx / available));
+    return { min, max: 1 - min };
+  }
+
+  function applySplitRatio(ratio) {
+    if (ratio === null || ratio === undefined || !Number.isFinite(ratio)) {
+      state.splitRatio = null;
+      if (grid.style && typeof grid.style.removeProperty === 'function') {
+        grid.style.removeProperty('--compare-left-fr');
+        grid.style.removeProperty('--compare-right-fr');
+      }
+      if (splitter) {
+        splitter.setAttribute('aria-valuenow', '50');
+      }
+    } else {
+      const bounds = getSplitBounds();
+      const clamped = Math.max(bounds.min, Math.min(bounds.max, ratio));
+      state.splitRatio = clamped;
+      const leftPct = Math.round(clamped * 1000) / 10;
+      const rightPct = Math.round((100 - leftPct) * 10) / 10;
+      if (grid.style && typeof grid.style.setProperty === 'function') {
+        grid.style.setProperty('--compare-left-fr', `${leftPct}fr`);
+        grid.style.setProperty('--compare-right-fr', `${rightPct}fr`);
+      }
+      if (splitter) {
+        splitter.setAttribute('aria-valuenow', String(Math.round(leftPct)));
+        splitter.setAttribute('aria-valuemin', String(Math.round(bounds.min * 100)));
+        splitter.setAttribute('aria-valuemax', String(Math.round(bounds.max * 100)));
+      }
+    }
+    if (resetBtn) {
+      resetBtn.disabled = isDefaultLayout();
+    }
+  }
+
+  function resetLayout(options) {
+    const opts = options || {};
+    state.panes.left = [...defaultPanes.left];
+    state.panes.right = [...defaultPanes.right];
+    state.active.left = defaultActive.left;
+    state.active.right = defaultActive.right;
+    applySplitRatio(null);
+    sync();
+    if (!opts.silent) {
+      announce(isEn() ? 'Default layout restored.' : 'Đã khôi phục bố cục mặc định.');
+    }
+    return true;
+  }
+
+  function clearDropIndicators() {
+    currentDrop = null;
+    PANES.forEach((paneId) => {
+      if (backdrops[paneId]) backdrops[paneId].classList.remove('is-drop-target');
+      if (tablists[paneId]) tablists[paneId].classList.remove('is-drop-target');
+      if (emptyZones[paneId]) emptyZones[paneId].classList.remove('is-drop-target');
+    });
+    tabMap.forEach(({ tab }) => {
+      tab.classList.remove('is-drop-before', 'is-drop-after');
+    });
+  }
+
+  function clearDragState() {
+    if (draggedTabId && tabMap.has(draggedTabId)) {
+      tabMap.get(draggedTabId).tab.classList.remove('is-dragging');
+    }
+    draggedTabId = null;
+    grid.classList.remove('is-tab-dragging');
+    clearDropIndicators();
+  }
+
+  function resolveDropPosition(event, dropZone) {
+    const targetPane = dropZone.dataset.dropPane;
+    if (!PANES.includes(targetPane)) return null;
+
+    const targetTab = event.target && typeof event.target.closest === 'function'
+      ? event.target.closest('[data-tab-target]')
+      : null;
+    const paneTabIds = state.panes[targetPane];
+
+    if (targetTab && paneTabIds.includes(targetTab.id)) {
+      const rect = typeof targetTab.getBoundingClientRect === 'function' ? targetTab.getBoundingClientRect() : { left: 0, width: 0 };
+      const after = typeof event.clientX === 'number' && event.clientX > rect.left + rect.width / 2;
+      const baseIndex = paneTabIds.indexOf(targetTab.id);
+      return {
+        pane: targetPane,
+        index: after ? baseIndex + 1 : baseIndex,
+        refTabId: targetTab.id,
+        position: after ? 'after' : 'before',
+      };
+    }
+
+    const inTablist = event.target && typeof event.target.closest === 'function'
+      ? event.target.closest('[data-pane-tablist]')
+      : null;
+    if (inTablist && inTablist === tablists[targetPane] && paneTabIds.length > 0 && typeof event.clientX === 'number') {
+      for (let i = 0; i < paneTabIds.length; i += 1) {
+        const candidate = tabMap.get(paneTabIds[i]).tab;
+        const rect = typeof candidate.getBoundingClientRect === 'function' ? candidate.getBoundingClientRect() : null;
+        if (rect && event.clientX < rect.left + rect.width / 2) {
+          return { pane: targetPane, index: i, refTabId: paneTabIds[i], position: 'before' };
+        }
+      }
+      const lastId = paneTabIds[paneTabIds.length - 1];
+      return { pane: targetPane, index: paneTabIds.length, refTabId: lastId, position: 'after' };
+    }
+
+    return {
+      pane: targetPane,
+      index: paneTabIds.length,
+      refTabId: null,
+      position: null,
+    };
+  }
+
+  tabMap.forEach(({ tab }, tabId) => {
+    tab.addEventListener('click', () => {
+      activateTab(tabId);
+    });
+
+    tab.addEventListener('keydown', (event) => {
+      const paneId = findTabPane(tabId);
+      if (!paneId) return;
+      const paneTabs = state.panes[paneId];
+      const currentIndex = paneTabs.indexOf(tabId);
+      if (currentIndex < 0) return;
+
+      if (event.altKey && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+        const targetPane = event.key === 'ArrowRight' ? 'right' : 'left';
+        if (targetPane !== paneId) {
+          event.preventDefault();
+          moveTab(tabId, targetPane, state.panes[targetPane].length, { focusTab: true });
+        }
+        return;
+      }
+
+      if (event.shiftKey && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+        event.preventDefault();
+        const delta = event.key === 'ArrowRight' ? 1 : -1;
+        const targetIndex = currentIndex + delta;
+        if (targetIndex >= 0 && targetIndex < paneTabs.length) {
+          const insertAt = delta > 0 ? currentIndex + 2 : currentIndex - 1;
+          moveTab(tabId, paneId, insertAt, { focusTab: true });
+        }
+        return;
+      }
+
+      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+      event.preventDefault();
+      if (paneTabs.length <= 1) return;
+      const nextIndex = event.key === 'Home'
+        ? 0
+        : event.key === 'End'
+          ? paneTabs.length - 1
+          : (currentIndex + (event.key === 'ArrowRight' ? 1 : -1) + paneTabs.length) % paneTabs.length;
+      activateTab(paneTabs[nextIndex], { focusTab: true });
+    });
+
+    tab.addEventListener('dragstart', (event) => {
+      draggedTabId = tabId;
+      tab.classList.add('is-dragging');
+      grid.classList.add('is-tab-dragging');
+      if (event.dataTransfer) {
+        event.dataTransfer.effectAllowed = 'move';
+        event.dataTransfer.setData('text/plain', tabId);
+      }
+    });
+
+    tab.addEventListener('dragend', () => {
+      clearDragState();
+    });
+  });
+
+  grid.addEventListener('dragover', (event) => {
+    if (!draggedTabId || !tabMap.has(draggedTabId)) return;
+    const dropZone = event.target && typeof event.target.closest === 'function'
+      ? event.target.closest('[data-drop-pane]')
+      : null;
+    if (!dropZone) {
+      clearDropIndicators();
+      return;
+    }
+    event.preventDefault();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+    const nextDrop = resolveDropPosition(event, dropZone);
+    clearDropIndicators();
+    if (!nextDrop) return;
+    currentDrop = nextDrop;
+    if (backdrops[nextDrop.pane]) backdrops[nextDrop.pane].classList.add('is-drop-target');
+    if (tablists[nextDrop.pane]) tablists[nextDrop.pane].classList.add('is-drop-target');
+    if (emptyZones[nextDrop.pane] && !emptyZones[nextDrop.pane].hidden) {
+      emptyZones[nextDrop.pane].classList.add('is-drop-target');
+    }
+    if (nextDrop.refTabId && nextDrop.refTabId !== draggedTabId && tabMap.has(nextDrop.refTabId)) {
+      const refTab = tabMap.get(nextDrop.refTabId).tab;
+      refTab.classList.add(nextDrop.position === 'after' ? 'is-drop-after' : 'is-drop-before');
+    }
+  });
+
+  grid.addEventListener('dragleave', (event) => {
+    if (!draggedTabId) return;
+    if (!event.relatedTarget || (typeof grid.contains === 'function' && !grid.contains(event.relatedTarget))) {
+      clearDropIndicators();
+    }
+  });
+
+  grid.addEventListener('drop', (event) => {
+    if (!draggedTabId || !tabMap.has(draggedTabId)) return;
+    const dropZone = event.target && typeof event.target.closest === 'function'
+      ? event.target.closest('[data-drop-pane]')
+      : null;
+    if (!dropZone) {
+      clearDragState();
+      return;
+    }
+    event.preventDefault();
+    const resolved = resolveDropPosition(event, dropZone) || currentDrop;
+    const movingId = draggedTabId;
+    clearDragState();
+    if (resolved) {
+      moveTab(movingId, resolved.pane, resolved.index, { focusTab: true });
+    }
+  });
+
+  if (resetBtn) {
+    resetBtn.addEventListener('click', () => {
+      resetLayout();
+    });
+  }
+
+  if (splitter) {
+    const stopResize = (event) => {
+      if (activePointerId === null) return;
+      if (event && event.pointerId !== undefined && event.pointerId !== activePointerId) return;
+      if (typeof splitter.releasePointerCapture === 'function' && activePointerId !== null) {
+        try { splitter.releasePointerCapture(activePointerId); } catch (_) { /* ignore */ }
+      }
+      activePointerId = null;
+      grid.classList.remove('is-resizing');
+    };
+
+    splitter.addEventListener('pointerdown', (event) => {
+      if (event.button !== undefined && event.button !== 0) return;
+      event.preventDefault();
+      activePointerId = event.pointerId !== undefined ? event.pointerId : 1;
+      if (typeof splitter.setPointerCapture === 'function' && event.pointerId !== undefined) {
+        try { splitter.setPointerCapture(event.pointerId); } catch (_) { /* ignore */ }
+      }
+      grid.classList.add('is-resizing');
+    });
+
+    splitter.addEventListener('pointermove', (event) => {
+      if (activePointerId === null) return;
+      const rect = typeof grid.getBoundingClientRect === 'function' ? grid.getBoundingClientRect() : null;
+      if (!rect || rect.width <= SPLITTER_PX) return;
+      const ratio = (event.clientX - rect.left - SPLITTER_PX / 2) / (rect.width - SPLITTER_PX);
+      applySplitRatio(ratio);
+    });
+
+    splitter.addEventListener('pointerup', stopResize);
+    splitter.addEventListener('pointercancel', stopResize);
+
+    splitter.addEventListener('dblclick', () => {
+      applySplitRatio(null);
+    });
+
+    splitter.addEventListener('keydown', (event) => {
+      const bounds = getSplitBounds();
+      const current = state.splitRatio === null ? 0.5 : state.splitRatio;
+      if (event.key === 'ArrowLeft') {
+        event.preventDefault();
+        applySplitRatio(current - 0.05);
+      } else if (event.key === 'ArrowRight') {
+        event.preventDefault();
+        applySplitRatio(current + 0.05);
+      } else if (event.key === 'Home') {
+        event.preventDefault();
+        applySplitRatio(bounds.min);
+      } else if (event.key === 'End') {
+        event.preventDefault();
+        applySplitRatio(bounds.max);
+      } else if (event.key === 'Enter') {
+        event.preventDefault();
+        applySplitRatio(null);
+      }
+    });
+  }
+
+  const win = root.ownerDocument && root.ownerDocument.defaultView;
+  if (win && typeof win.addEventListener === 'function') {
+    win.addEventListener('resize', () => {
+      if (state.splitRatio !== null) applySplitRatio(state.splitRatio);
+    });
+    win.addEventListener('languagechange', updatePaneTexts);
+  }
+
+  sync();
+
+  const api = {
+    state,
+    activateTab,
+    moveTab,
+    resetLayout,
+    applySplitRatio,
+    isDefaultLayout,
+    revealPanelForNode(node) {
+      if (!node || typeof node.closest !== 'function') return false;
+      const panel = node.closest('[role="tabpanel"]');
+      if (!panel || !panel.hidden) return false;
+      const tabId = panel.getAttribute('aria-labelledby');
+      return tabId ? activateTab(tabId) : false;
+    },
+  };
+  root._comparisonWorkspace = api;
+  return api;
+}
+
+function revealComparisonPanelForNode(root, node) {
+  if (root && root._comparisonWorkspace) {
+    return root._comparisonWorkspace.revealPanelForNode(node);
+  }
+  return false;
+}
+
+document.querySelectorAll('[data-comparison-workspace]').forEach(initializeComparisonWorkspace);
 
     function highlightMatchedJdChips() {
       const panel = document.getElementById('jd-extracted-panel');
@@ -37,12 +641,22 @@
       let matchedReqIds = new Set();
       let unmatchedReqIds = new Set();
       let notEvidencedReqIds = new Set();
+      let unmatchedReqReasons = {};
+      let notEvidencedReqReasons = {};
       try {
         matchedValues = JSON.parse(panel.dataset.matchedJdValues);
         unmatchedValues = JSON.parse(panel.dataset.unmatchedJdValues || '[]');
         matchedReqIds = new Set(JSON.parse(panel.dataset.matchedReqIds || '[]'));
         unmatchedReqIds = new Set(JSON.parse(panel.dataset.unmatchedReqIds || '[]'));
         notEvidencedReqIds = new Set(JSON.parse(panel.dataset.notEvidencedReqIds || '[]'));
+        const parsedReasons = JSON.parse(panel.dataset.unmatchedReqReasons || '{}');
+        if (parsedReasons && typeof parsedReasons === 'object' && !Array.isArray(parsedReasons)) {
+          unmatchedReqReasons = parsedReasons;
+        }
+        const parsedNotEvidenced = JSON.parse(panel.dataset.notEvidencedReqReasons || '{}');
+        if (parsedNotEvidenced && typeof parsedNotEvidenced === 'object' && !Array.isArray(parsedNotEvidenced)) {
+          notEvidencedReqReasons = parsedNotEvidenced;
+        }
       } catch (_) {
         return;
       }
@@ -51,37 +665,77 @@
       const matched = matchedValues.map(normalize).filter(Boolean);
       const unmatched = unmatchedValues.map(normalize).filter(Boolean);
       const hasScoredRequirements = matched.length > 0 || unmatched.length > 0 || matchedReqIds.size > 0 || unmatchedReqIds.size > 0;
-      if (!hasScoredRequirements) return;
+      const defaultUnmatchedReason = 'Bằng chứng trong CV chưa đạt ngưỡng yêu cầu của tiêu chí này.';
 
-      panel.querySelectorAll('.jd-requirement-tags > span, .experience-summary-values > [data-req-id]').forEach((chip) => {
-        chip.classList.remove('is-jd-matched', 'is-jd-unmatched', 'is-jd-not-evidenced');
-        const reqId = chip.dataset.reqId || '';
-        if (reqId && matchedReqIds.has(reqId)) {
-          chip.classList.add('is-jd-matched');
-          chip.title = 'Có bằng chứng phù hợp trong CV';
-          return;
+      const setUnmatchedReason = (node, reason) => {
+        const text = String(reason || '').trim() || defaultUnmatchedReason;
+        node.title = text;
+        if (node.dataset) node.dataset.unmatchedReason = text;
+        if (typeof node.setAttribute === 'function') {
+          node.setAttribute('aria-description', text);
         }
-        if (reqId && notEvidencedReqIds.has(reqId)) {
-          chip.title = '';
-          return;
+        node.tabIndex = 0;
+      };
+      const setNotEvidencedReason = (node, reason, label) => {
+        const cleanLabel = String(label || '').trim();
+        const text = String(reason || '').trim()
+          || (cleanLabel ? `Không thấy bằng chứng trong CV cho: ${cleanLabel}` : 'Chưa thấy bằng chứng rõ ràng trong CV cho tiêu chí này.');
+        node.title = text;
+        if (node.dataset) node.dataset.notEvidencedReason = text;
+        if (typeof node.setAttribute === 'function') {
+          node.setAttribute('aria-description', text);
         }
-        if (reqId && unmatchedReqIds.has(reqId)) {
-          chip.classList.add('is-jd-unmatched');
-          chip.title = 'Bằng chứng chưa đạt yêu cầu';
-          return;
+        node.tabIndex = 0;
+      };
+      const clearReason = (node) => {
+        if (node.dataset) {
+          delete node.dataset.unmatchedReason;
+          delete node.dataset.notEvidencedReason;
         }
-        // Known score IDs must never be substituted with a label from another requirement.
-        if (reqId && (matchedReqIds.size > 0 || unmatchedReqIds.size > 0)) return;
-        const chipValue = normalize(chip.textContent);
-        const isMatched = matched.includes(chipValue);
-        const isUnmatched = unmatched.includes(chipValue);
-        if (isMatched && !isUnmatched) {
-          chip.classList.add('is-jd-matched');
-        } else if (isUnmatched && !isMatched) {
-          chip.classList.add('is-jd-unmatched');
+        if (typeof node.removeAttribute === 'function') {
+          node.removeAttribute('aria-description');
         }
+      };
 
-      });
+      if (hasScoredRequirements) {
+        panel.querySelectorAll('.jd-requirement-tags > span, .experience-summary-values > [data-req-id]').forEach((chip) => {
+          chip.classList.remove('is-jd-matched', 'is-jd-unmatched', 'is-jd-not-evidenced');
+          clearReason(chip);
+          const reqId = chip.dataset.reqId || '';
+          const chipValue = normalize(chip.textContent);
+          if (reqId && matchedReqIds.has(reqId)) {
+            chip.classList.add('is-jd-matched');
+            chip.title = 'Có bằng chứng phù hợp trong CV';
+            return;
+          }
+          if (reqId && notEvidencedReqIds.has(reqId)) {
+            setNotEvidencedReason(chip, notEvidencedReqReasons[reqId], chip.textContent);
+            return;
+          }
+          if (reqId && unmatchedReqIds.has(reqId)) {
+            chip.classList.add('is-jd-unmatched');
+            setUnmatchedReason(chip, unmatchedReqReasons[reqId] || unmatchedReqReasons[chipValue]);
+            return;
+          }
+          // Known score IDs must never be substituted with a label from another requirement.
+          if (reqId && (matchedReqIds.size > 0 || unmatchedReqIds.size > 0)) return;
+          const isMatched = matched.includes(chipValue);
+          const isUnmatched = unmatched.includes(chipValue);
+          if (isMatched && !isUnmatched) {
+            chip.classList.add('is-jd-matched');
+          } else if (isUnmatched && !isMatched) {
+            chip.classList.add('is-jd-unmatched');
+            setUnmatchedReason(chip, unmatchedReqReasons[chipValue]);
+          }
+        });
+      }
+
+      if (typeof panel.querySelector === 'function') {
+        const unmatchedRole = panel.querySelector('[data-comparison-role="jd"].is-jd-unmatched');
+        if (unmatchedRole) {
+          setUnmatchedReason(unmatchedRole, 'Vị trí mục tiêu trên CV chưa khớp trực tiếp với vị trí tuyển dụng của JD.');
+        }
+      }
     }
 
 highlightMatchedJdChips();
@@ -134,6 +788,7 @@ function initializeComparisonHover(root) {
   const preview = root.ownerDocument ? createComparisonPreview(root, node => {
     hovered = null;
     focused = node;
+    if (typeof revealComparisonPanelForNode === 'function') revealComparisonPanelForNode(root, node);
     node.focus({preventScroll:true});
     scrollComparisonTarget(node, preview.host);
     render();
@@ -187,6 +842,7 @@ function initializeComparisonHover(root) {
     preview.element.addEventListener('keydown', event => {
       if (event.key === 'Escape') { hovered = null; focused = null; render(); }
     });
+    root.addEventListener('comparisonlayoutchange', render);
     // The candidate comparison is a tall same-origin iframe: the parent viewport
     // and sticky navigation determine what the user can actually see.
     preview.host.addEventListener('scroll', render, {passive:true, capture:true});
@@ -196,6 +852,7 @@ function initializeComparisonHover(root) {
     root.ownerDocument.defaultView.addEventListener('pagehide', () => {
       clearTimeout(closeTimer);
       preview.element.remove();
+      root.removeEventListener('comparisonlayoutchange', render);
       preview.host.removeEventListener('scroll', render, true);
       preview.host.removeEventListener('resize', render);
       preview.host.removeEventListener('languagechange', render);
@@ -296,3 +953,121 @@ function createComparisonPreview(root, navigate, close) {
 }
 
 document.querySelectorAll('[data-comparison-links]').forEach(initializeComparisonHover);
+
+function initializeUnmatchedReasonTooltip(root) {
+  const jdPanel = root.querySelector('#jd-extracted-panel');
+  const doc = root.ownerDocument;
+  if (!jdPanel || !doc || !doc.body) return;
+
+  const tooltip = doc.createElement('div');
+  tooltip.className = 'jd-unmatched-tooltip';
+  tooltip.setAttribute('role', 'tooltip');
+  tooltip.hidden = true;
+  const heading = doc.createElement('strong');
+  heading.className = 'jd-unmatched-tooltip-title';
+  const body = doc.createElement('p');
+  body.className = 'jd-unmatched-tooltip-body';
+  tooltip.append(heading, body);
+  doc.body.appendChild(tooltip);
+
+  let activeTarget = null;
+
+  const findReasonTarget = (target) => {
+    for (let node = target; node && node !== jdPanel; node = node.parentElement) {
+      if (node.classList && node.classList.contains('is-jd-unmatched') && node.dataset && node.dataset.unmatchedReason) {
+        return { node, kind: 'unmatched', reason: node.dataset.unmatchedReason };
+      }
+      if (node.dataset && node.dataset.notEvidencedReason) {
+        return { node, kind: 'not_evidenced', reason: node.dataset.notEvidencedReason };
+      }
+    }
+    return null;
+  };
+
+  const hide = () => {
+    activeTarget = null;
+    tooltip.hidden = true;
+  };
+
+  const positionAndShow = (hit) => {
+    if (!hit || !hit.node || !hit.reason) {
+      hide();
+      return;
+    }
+    const { node: target, kind } = hit;
+    activeTarget = target;
+    const isEn = getComparisonLang(doc) === 'en';
+    const isNeutral = kind === 'not_evidenced';
+    tooltip.classList.toggle('is-neutral', isNeutral);
+    heading.textContent = isNeutral
+      ? (getComparisonLocaleText('cand_not_evidenced_reason_heading', isEn) || (isEn ? 'Not evidenced' : 'Chưa có bằng chứng'))
+      : (getComparisonLocaleText('cand_unmatched_reason_heading', isEn) || (isEn ? 'Reason below threshold' : 'Lý do chưa đạt ngưỡng'));
+    let reasonText = hit.reason;
+    if (!isNeutral && isEn && target.dataset.comparisonRole === 'jd') {
+      reasonText = getComparisonLocaleText('cand_unmatched_role_reason', true)
+        || 'Target role in the CV does not directly match the JD role.';
+    }
+    body.textContent = reasonText;
+
+    tooltip.hidden = false;
+    tooltip.style.visibility = 'hidden';
+    tooltip.style.top = '0px';
+    tooltip.style.left = '0px';
+
+    const rect = target.getBoundingClientRect();
+    const tipRect = tooltip.getBoundingClientRect();
+    const win = doc.defaultView || window;
+    const vw = win.innerWidth || 1024;
+    const vh = win.innerHeight || 768;
+    const margin = 10;
+
+    let left = rect.left;
+    if (left + tipRect.width > vw - margin) {
+      left = Math.max(margin, vw - tipRect.width - margin);
+    }
+    left = Math.max(margin, left);
+
+    let top = rect.bottom + 8;
+    if (top + tipRect.height > vh - margin && rect.top - tipRect.height - 8 >= margin) {
+      top = rect.top - tipRect.height - 8;
+    }
+
+    tooltip.style.left = `${Math.round(left)}px`;
+    tooltip.style.top = `${Math.round(top)}px`;
+    tooltip.style.visibility = 'visible';
+  };
+
+  jdPanel.addEventListener('pointerover', (event) => {
+    const hit = findReasonTarget(event.target);
+    if (hit) positionAndShow(hit);
+  });
+  jdPanel.addEventListener('pointerout', (event) => {
+    if (!activeTarget) return;
+    const next = findReasonTarget(event.relatedTarget);
+    if (!next) hide();
+    else if (next.node !== activeTarget) positionAndShow(next);
+  });
+  jdPanel.addEventListener('focusin', (event) => {
+    const hit = findReasonTarget(event.target);
+    if (hit) positionAndShow(hit);
+  });
+  jdPanel.addEventListener('focusout', (event) => {
+    if (!activeTarget) return;
+    const next = findReasonTarget(event.relatedTarget);
+    if (!next) hide();
+  });
+  jdPanel.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') hide();
+  });
+
+  const win = doc.defaultView || window;
+  win.addEventListener('scroll', hide, { passive: true, capture: true });
+  win.addEventListener('resize', hide);
+  win.addEventListener('pagehide', () => {
+    tooltip.remove();
+    win.removeEventListener('scroll', hide, true);
+    win.removeEventListener('resize', hide);
+  }, { once: true });
+}
+
+document.querySelectorAll('[data-comparison-workspace]').forEach(initializeUnmatchedReasonTooltip);

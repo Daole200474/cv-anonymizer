@@ -6,39 +6,17 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title data-i18n="title_candidate_detail">Đánh giá ứng viên · CV Anonymizer</title>
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v=1">
-  <link rel="stylesheet" href="/static/styles.css?v=styled-select-20261206">
-  <link rel="stylesheet" href="/static/comparison.css?v=experience-scope-20261206">
+  <link rel="stylesheet" href="/static/styles.css?v=danger-btn-20261209">
+  <link rel="stylesheet" href="/static/comparison.css?v=comparison-reset-guide-20261209">
   <style>
     .candidate-page-head {
       display: grid;
       grid-template-columns: minmax(0, 1fr) auto;
       align-items: center;
-      gap: 24px;
+      gap: 12px 24px;
     }
     .candidate-heading { min-width: 0; }
-    .candidate-heading h1 { margin: 0 0 12px; }
-    .candidate-meta {
-      display: flex;
-      align-items: center;
-      gap: 8px 12px;
-      flex-wrap: wrap;
-      color: var(--muted);
-      font-size: 13px;
-    }
-    .candidate-record-id { display: inline-flex; align-items: baseline; gap: 6px; min-width: 0; }
-    .candidate-record-id code { color: #52627d; font-size: 12px; overflow-wrap: anywhere; }
-    .candidate-state {
-      display: inline-flex;
-      align-items: center;
-      gap: 7px;
-      padding: 5px 10px;
-      border: 1px solid #cfeedd;
-      border-radius: 999px;
-      background: #f0fbf5;
-      color: #08784e;
-      white-space: nowrap;
-    }
-    .candidate-state strong { font-size: 11px; letter-spacing: .03em; }
+    .candidate-heading h1 { margin: 0; }
     .candidate-page-actions {
       display: flex;
       align-items: center;
@@ -47,6 +25,17 @@
       flex-wrap: wrap;
     }
     .candidate-page-actions form { margin: 0 !important; }
+    .candidate-page-actions .candidate-review-form > label {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+      border: 0;
+    }
     .candidate-rank { gap: 8px; white-space: nowrap; padding: 10px 14px !important; }
     .candidate-rank strong { font-size: 15px; }
     .candidate-page-actions .btn { min-height: 44px; }
@@ -64,9 +53,9 @@
 </head>
 <body data-submission-id="{{ candidate.id }}" data-pipeline-status="{{ candidate.status }}">
   <nav class="nav">
-    <a class="brand" href="/jobs">
+    <a class="brand" href="https://cvanonymizer.daole.me/">
       <span class="mark">CV</span>
-      <span data-i18n="nav_brand_recruiter">Recruiter Workspace</span>
+      <span data-i18n="nav_brand_recruiter">CV Anonymizer</span>
     </a>
     <div class="navlinks" style="display:flex;align-items:center;gap:12px">
       <a class="btn light" href="/jobs/{{ candidate.job_id }}" style="padding:8px 14px;font-size:13px" data-i18n="nav_back_to_job">Quay lại trang JD</a>
@@ -81,15 +70,12 @@
     <!-- PAGE HEAD -->
     <div class="page-head candidate-page-head">
       <div class="candidate-heading">
-        <h1 style="font-size:36px;margin:8px 0 6px">
+        <h1 style="font-size:36px">
           <span class="candidate-header-title" data-i18n-candidate-id="{{ candidate.id[:8] }}" title="{{ candidate.id }}">Ứng viên #{{ candidate.id[:8] }}</span>
           {% if revealed and contact %}
             <span class="tag" style="background:#dbeafe;color:#1e40af;font-size:12px;vertical-align:middle" data-i18n="cand_revealed_badge">ĐÃ MỞ LIÊN HỆ</span>
           {% endif %}
         </h1>
-        <div class="candidate-meta">
-          <span class="candidate-state"><span data-i18n="cand_meta_status">Trạng thái</span><strong id="candidate-status-inline" data-i18n="cand_status_{{ candidate.status }}">{{ {'RECEIVED':'Đã tiếp nhận','ANONYMIZING':'Đang khử nhận dạng','ANONYMIZED':'Đã khử nhận dạng','EXTRACTING':'Đang trích xuất','EXTRACTED':'Đã trích xuất','SCORING':'Đang chấm điểm','DONE':'Đã hoàn tất','ANONYMIZATION_FAILED':'Lỗi khử nhận dạng','EXTRACT_FAILED':'Lỗi trích xuất','SCORING_FAILED':'Lỗi chấm điểm','REVIEW_REQUIRED':'Cần kiểm tra'}.get(candidate.status, candidate.status) }}</strong></span>
-        </div>
       </div>
 
       <div class="candidate-page-actions">
@@ -101,14 +87,6 @@
       {% else %}
         <span class="tag candidate-rank" data-i18n="cand_waiting_badge">CHỜ XỬ LÝ</span>
       {% endif %}
-      {% if candidate.status == 'DONE' %}
-      <form method="post" action="/candidates/{{ candidate.id }}/reprocess">
-        <button class="btn light" type="submit" data-i18n="cand_btn_reprocess">Chạy lại trích xuất và chấm điểm</button>
-      </form>
-      {% endif %}
-      <form method="post" action="/candidates/{{ candidate.id }}/delete" id="delete-candidate-form" onsubmit="return handleCandidateDelete(event);">
-        <button class="btn light" type="submit" style="color:#b91c1c" data-i18n="cand_btn_delete">Xóa dữ liệu hồ sơ</button>
-      </form>
       {{ review_control(candidate, 'candidate') }}
       </div>
     </div>
@@ -140,21 +118,30 @@
 
           <!-- Bước 2 -->
           <div class="pipeline-step-node {% if candidate.status == 'ANONYMIZING' %}is-active{% elif candidate.status == 'ANONYMIZATION_FAILED' %}is-failed{% elif candidate.status in ['ANONYMIZED','EXTRACTING','EXTRACTED','SCORING','DONE','EXTRACT_FAILED','SCORING_FAILED','REVIEW_REQUIRED'] %}is-done{% endif %}" data-step="2">
-            <span class="pipeline-step-badge">2</span>
+            <form class="pipeline-step-restart" method="post" action="/candidates/{{ candidate.id }}/reprocess">
+              <input type="hidden" name="start_at" value="ANONYMIZING">
+              <button type="submit" class="pipeline-step-badge" aria-label="Chạy lại từ khử nhận dạng đến hoàn tất" title="{{ restart_options.ANONYMIZING.reason or 'Chạy lại từ khử nhận dạng đến hoàn tất' }}"{% if not restart_options.ANONYMIZING.enabled %} disabled{% endif %}>2</button>
+            </form>
             <span class="pipeline-step-title" data-i18n="cand_step2_title">Khử nhận dạng</span>
             <span class="pipeline-step-sub" data-i18n="cand_step2_sub">Bước 2</span>
           </div>
 
           <!-- Bước 3 -->
           <div class="pipeline-step-node {% if candidate.status in ['ANONYMIZED','EXTRACTING'] %}is-active{% elif candidate.status in ['EXTRACTED','SCORING','DONE','SCORING_FAILED','REVIEW_REQUIRED'] %}is-done{% elif candidate.status == 'EXTRACT_FAILED' %}is-failed{% endif %}" data-step="3">
-            <span class="pipeline-step-badge">3</span>
+            <form class="pipeline-step-restart" method="post" action="/candidates/{{ candidate.id }}/reprocess">
+              <input type="hidden" name="start_at" value="EXTRACTING">
+              <button type="submit" class="pipeline-step-badge" aria-label="Chạy lại từ trích xuất đến hoàn tất" title="{{ restart_options.EXTRACTING.reason or 'Chạy lại từ trích xuất đến hoàn tất' }}"{% if not restart_options.EXTRACTING.enabled %} disabled{% endif %}>3</button>
+            </form>
             <span class="pipeline-step-title" data-i18n="cand_step3_title">Trích xuất</span>
             <span class="pipeline-step-sub" data-i18n="cand_step3_sub">Bước 3</span>
           </div>
 
           <!-- Bước 4 -->
           <div class="pipeline-step-node {% if candidate.status in ['EXTRACTED','SCORING'] %}is-active{% elif candidate.status == 'DONE' %}is-done{% elif candidate.status in ['SCORING_FAILED','REVIEW_REQUIRED'] %}is-failed{% endif %}" data-step="4">
-            <span class="pipeline-step-badge">4</span>
+            <form class="pipeline-step-restart" method="post" action="/candidates/{{ candidate.id }}/reprocess">
+              <input type="hidden" name="start_at" value="SCORING">
+              <button type="submit" class="pipeline-step-badge" aria-label="Chạy lại so khớp đến hoàn tất" title="{{ restart_options.SCORING.reason or 'Chạy lại so khớp đến hoàn tất' }}"{% if not restart_options.SCORING.enabled %} disabled{% endif %}>4</button>
+            </form>
             <span class="pipeline-step-title" data-i18n="cand_step4_title">So khớp</span>
             <span class="pipeline-step-sub" data-i18n="cand_step4_sub">Bước 4</span>
           </div>
@@ -168,18 +155,19 @@
         </div>
       </div>
 
-      <!-- HỘP TÓM TẮT TRẠNG THÁI HIỆN TẠI VÀ HÀNH ĐỘNG -->
-      {% if candidate.status in ['ANONYMIZATION_FAILED','EXTRACT_FAILED','SCORING_FAILED'] or (not candidate.anonymized_path and candidate.status in ['RECEIVED','ANONYMIZING']) %}
-        <div style="display:flex;justify-content:flex-end;align-items:center;gap:10px;flex-wrap:wrap;margin-top:14px">
-          {% if candidate.status in ['ANONYMIZATION_FAILED','EXTRACT_FAILED','SCORING_FAILED'] %}
-          <form method="post" action="/candidates/{{ candidate.id }}/retry">
-            <button class="btn light" type="submit" style="font-size:12px;padding:7px 14px" data-i18n="cand_btn_retry_step">Thử lại đúng bước lỗi</button>
-          </form>
-          {% endif %}
+      <p data-restart-status role="status" aria-live="polite" hidden></p>
+      <dialog id="submission-restart-dialog" class="restart-confirm-dialog" aria-labelledby="restart-confirm-title" aria-describedby="restart-confirm-message">
+        <h3 id="restart-confirm-title" data-restart-title>Xác nhận chạy lại</h3>
+        <p id="restart-confirm-message" data-restart-message></p>
+        <div class="restart-confirm-actions">
+          <button type="button" class="btn light" data-restart-cancel autofocus>Hủy</button>
+          <button type="button" class="btn primary" data-restart-confirm>Xác nhận chạy lại</button>
+        </div>
+      </dialog>
 
-          {% if not candidate.anonymized_path and candidate.status in ['RECEIVED','ANONYMIZING'] %}
+      {% if not candidate.anonymized_path and candidate.status in ['RECEIVED','ANONYMIZING'] %}
+        <div style="display:flex;justify-content:flex-end;align-items:center;gap:10px;flex-wrap:wrap;margin-top:14px">
           <p class="muted" style="margin:0;font-size:13px" data-i18n="cand_anon_pending_hint">CV đã khử nhận dạng sẽ xuất hiện tại đây sau khi hoàn tất bước Khử nhận dạng.</p>
-          {% endif %}
         </div>
       {% endif %}
     </section>
@@ -191,7 +179,6 @@
         <div class="panel-head">
           <div>
             <h2 id="candidate-radar-title" data-i18n="cand_radar_title">Biểu đồ năng lực đối chiếu</h2>
-            <p class="muted" data-i18n="cand_radar_desc">Tương quan điểm đánh giá ứng viên theo các nhóm tiêu chí áp dụng của JD.</p>
           </div>
         </div>
 
@@ -240,7 +227,6 @@
         <div class="panel-head">
           <div>
             <h2 data-i18n="cand_score_title">Điểm so khớp năng lực</h2>
-            <p class="muted" data-i18n="cand_score_desc">Điểm đối chiếu với tiêu chí JD, không phải năng lực tuyệt đối.</p>
           </div>
           {% if score.overall_fit_percent is defined and score.overall_fit_percent is not none %}
             <span class="score-pill" style="font-size:18px">{{ score.overall_fit_percent }}%</span>
@@ -391,6 +377,9 @@
           </form>
           {% endif %}
         {% endif %}
+        <form method="post" action="/candidates/{{ candidate.id }}/delete" id="delete-candidate-form" style="margin-top:12px" onsubmit="return handleCandidateDelete(event);">
+          <button class="btn danger full" type="submit" style="padding:12px" data-i18n="cand_btn_delete">Xóa dữ liệu hồ sơ</button>
+        </form>
       </section>
     </div>
 
@@ -415,10 +404,10 @@
     </div>
   </aside>
 
-  <script src="/static/styled-select.js?v=20261206" defer></script>
+  <script src="/static/styled-select.js?v=review-colors-20261208" defer></script>
   <script src="/static/i18n.js?v=20261118-candidate-toggle"></script>
 
-  <script src="/static/comparison.js?v=20261205-preview"></script>
+  <script src="/static/comparison.js?v=comparison-3legend-20261209"></script>
   <script>
     function copyExtractedJson() {
       const pre = document.getElementById('extracted-json-pre');
@@ -965,7 +954,6 @@
       const page = document.body;
       const submissionId = page.dataset.submissionId;
       const statusBadge = document.getElementById('pipeline-status');
-      const inlineStatus = document.getElementById('candidate-status-inline');
       const nodes = [...document.querySelectorAll('.pipeline-step-node[data-step]')];
       const connectors = [...document.querySelectorAll('.pipeline-step-connector[data-after-step]')];
       const terminalStatuses = new Set(['DONE', 'ANONYMIZATION_FAILED', 'EXTRACT_FAILED', 'SCORING_FAILED', 'REVIEW_REQUIRED']);
@@ -1004,7 +992,6 @@
         page.dataset.pipelineStatus = status;
         const labelKey = `cand_status_${status}`;
         if (statusBadge) { statusBadge.textContent = localizedStatus(status); statusBadge.setAttribute('data-i18n', labelKey); }
-        if (inlineStatus) { inlineStatus.textContent = localizedStatus(status); inlineStatus.setAttribute('data-i18n', labelKey); }
         nodes.forEach((node) => {
           const step = Number(node.dataset.step);
           node.classList.remove('is-done', 'is-active', 'is-failed');
@@ -1161,5 +1148,6 @@
     });
     updateCandidateHeaderTitle();
   </script>
+  <script src="/static/submission_restart.js?v=spin-20261209" defer></script>
 </body>
 </html>

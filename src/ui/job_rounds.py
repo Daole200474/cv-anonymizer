@@ -3,6 +3,8 @@ from copy import deepcopy
 import json
 import uuid
 
+from .job_publication import first_publication_at
+
 
 class RoundConflict(ValueError):
     pass
@@ -47,6 +49,7 @@ def create_round(conn, source, *, expected_version, expected_round, recruiter, w
          open_at, close_at, opened_at if status == "open" else None, max_submissions,
          json.dumps(weights), source["jd_confirmed"], group_id, number, timestamp, recruiter),
     )
+    conn.execute("update jobs set first_published_at=? where id=?", (first_publication_at(None, open_at, status), new_id))
     snapshot = json.dumps({"title": new_title, "description": source["description"], "jd_input": jd_input,
                            "source_job_id": source["id"], "round_number": number}, ensure_ascii=False)
     conn.execute("insert into jd_versions (id,job_id,version,normalized_json,source_json,created_at,created_by) values (?,?,1,?,?,?,?)",
