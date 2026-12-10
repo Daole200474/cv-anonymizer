@@ -67,7 +67,7 @@ report/*
 !report/README.md
 !report/.gitkeep
 !report/*.md
-!report/Bao_Cao_Khoa_Luan_LTD_NVN_v1.docx
+!report/Bao_Cao_Khoa_Luan_LTD_NVN_v1_cap_nhat_danh_gia_trich_xuat_cv_jd_bo_sung_ket_luan.docx
 !report/diagrams/
 !report/diagrams/*.drawio
 !report/slides/
