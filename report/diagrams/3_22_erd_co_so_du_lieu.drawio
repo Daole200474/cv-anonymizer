@@ -1,18 +1,15 @@
-<mxfile host="Electron" modified="2026-11-27T16:14:00.000Z" agent="Antigravity" version="24.0.0" type="device">
+<mxfile host="Electron" modified="2026-12-09T01:45:00.000Z" agent="Antigravity" version="24.0.0" type="device">
   <diagram id="hinh-3-7-1" name="Hinh 3.7.1 - ERD 9 bang">
-    <mxGraphModel dx="1520" dy="920" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1380" pageHeight="860" math="0" shadow="0">
+    <mxGraphModel dx="1520" dy="920" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1380" pageHeight="890" math="0" shadow="0">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
-<mxCell id="legend" value="PK: khóa chính. REF: tham chiếu logic do ứng dụng quản lý; code chưa khai báo ràng buộc FOREIGN KEY. Các khối chỉ trình bày trường chính; chi tiết đầy đủ ở mục 3.8." style="text;html=0;whiteSpace=wrap;align=center;fontFamily=Arial;fontSize=11;strokeColor=#CBD5E1;fillColor=#F8FAFC;strokeWidth=1.2;rounded=1;fontColor=#334155;fontStyle=2;verticalAlign=middle;" vertex="1" parent="1"><mxGeometry x="40" y="815" width="1290" height="40" as="geometry" /></mxCell>
+        <mxCell id="legend" value="PK: khóa chính. REF: tham chiếu logic do ứng dụng quản lý; code chưa khai báo ràng buộc FOREIGN KEY. Các khối chỉ trình bày trường chính; chi tiết đầy đủ ở mục 3.8." style="text;html=0;whiteSpace=wrap;align=center;fontFamily=Arial;fontSize=11;strokeColor=#CBD5E1;fillColor=#F8FAFC;strokeWidth=1.2;rounded=1;fontColor=#334155;fontStyle=2;verticalAlign=middle;" vertex="1" parent="1"><mxGeometry x="40" y="835" width="1295" height="40" as="geometry" /></mxCell>
 
-        
         <mxCell id="title" value="MÔ HÌNH 9 BẢNG VÀ QUAN HỆ THAM CHIẾU LOGIC" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=15;fontStyle=1;fontColor=#0F172A;" vertex="1" parent="1">
           <mxGeometry x="240" y="14" width="900" height="32" as="geometry" />
         </mxCell>
 
-        
-        
         <mxCell id="t_prt" value="password_reset_tokens" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=28;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;whiteSpace=wrap;html=1;fillColor=#EFF6FF;strokeColor=#2563EB;strokeWidth=1.5;fontFamily=Arial;fontSize=11;fontColor=#1E3A8A;" vertex="1" parent="1">
           <mxGeometry x="40" y="70" width="230" height="142" as="geometry" />
         </mxCell>
@@ -20,7 +17,6 @@
           <mxGeometry y="28" width="230" height="114" as="geometry" />
         </mxCell>
 
-        
         <mxCell id="t_rec" value="recruiters" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=28;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;whiteSpace=wrap;html=1;fillColor=#EFF6FF;strokeColor=#2563EB;strokeWidth=1.8;fontFamily=Arial;fontSize=11;fontColor=#1E3A8A;" vertex="1" parent="1">
           <mxGeometry x="345" y="64" width="250" height="196" as="geometry" />
         </mxCell>
@@ -28,7 +24,6 @@
           <mxGeometry y="28" width="250" height="168" as="geometry" />
         </mxCell>
 
-        
         <mxCell id="t_ses" value="sessions" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=28;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;whiteSpace=wrap;html=1;fillColor=#EFF6FF;strokeColor=#2563EB;strokeWidth=1.5;fontFamily=Arial;fontSize=11;fontColor=#1E3A8A;" vertex="1" parent="1">
           <mxGeometry x="680" y="70" width="235" height="154" as="geometry" />
         </mxCell>
@@ -36,127 +31,89 @@
           <mxGeometry y="28" width="235" height="126" as="geometry" />
         </mxCell>
 
-        
-        <mxCell id="t_aud" value="audit_events" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=28;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;whiteSpace=wrap;html=1;fillColor=#FEF2F2;strokeColor=#DC2626;strokeWidth=1.5;fontFamily=Arial;fontSize=11;fontColor=#991B1B;" vertex="1" parent="1">
-          <mxGeometry x="1020" y="64" width="315" height="196" as="geometry" />
+        <mxCell id="t_aud" value="audit_events" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=28;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;whiteSpace=wrap;html=1;fillColor=#FEF2F2;strokeColor=#DC2626;strokeWidth=1.6;fontFamily=Arial;fontSize=11;fontColor=#991B1B;" vertex="1" parent="1">
+          <mxGeometry x="1015" y="64" width="320" height="196" as="geometry" />
         </mxCell>
-        <mxCell id="t_aud_c" value="PK  id : TEXT&#10;     actor : TEXT&#10;REF session_id : TEXT (nullable)&#10;     ip : TEXT&#10;     action : TEXT&#10;     object_type : TEXT&#10;     object_id : TEXT&#10;     result : TEXT&#10;     created_at : TEXT" style="text;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=8;spacingTop=6;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;fontFamily=Arial;fontSize=10.5;fontColor=#0F172A;" vertex="1" parent="t_aud">
-          <mxGeometry y="28" width="315" height="168" as="geometry" />
+        <mxCell id="t_aud_c" value="PK  id : TEXT&#10;     actor : TEXT&#10;REF session_id : TEXT (nullable)&#10;     ip : TEXT&#10;     action : TEXT (login, contact_reveal/hide...)&#10;     object_type : TEXT&#10;     object_id : TEXT&#10;     result : TEXT&#10;     created_at : TEXT" style="text;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=8;spacingTop=6;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;fontFamily=Arial;fontSize=10.5;fontColor=#0F172A;" vertex="1" parent="t_aud">
+          <mxGeometry y="28" width="320" height="168" as="geometry" />
         </mxCell>
 
-        
-        
         <mxCell id="t_job" value="jobs" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=28;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;whiteSpace=wrap;html=1;fillColor=#ECFDF5;strokeColor=#059669;strokeWidth=1.8;fontFamily=Arial;fontSize=11;fontColor=#065F46;" vertex="1" parent="1">
-          <mxGeometry x="40" y="320" width="270" height="226" as="geometry" />
+          <mxGeometry x="40" y="310" width="295" height="258" as="geometry" />
         </mxCell>
-        <mxCell id="t_job_c" value="PK  id : TEXT&#10;REF recruiter_id : TEXT&#10;     title, description : TEXT&#10;     jd_input : TEXT (JSON)&#10;     status : TEXT (draft/open/closed/archived)&#10;     open_at, close_at : TEXT (UTC)&#10;     max_submissions : INTEGER&#10;     scoring_weights : TEXT (JSON)&#10;     version : INT (Optimistic Lock)&#10;     jd_version : INTEGER&#10;     jd_confirmed : INTEGER (0/1)" style="text;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=8;spacingTop=6;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;fontFamily=Arial;fontSize=10.5;fontColor=#0F172A;" vertex="1" parent="t_job">
-          <mxGeometry y="28" width="270" height="198" as="geometry" />
+        <mxCell id="t_job_c" value="PK  id : TEXT&#10;REF recruiter_id : TEXT&#10;REF recruitment_group_id : TEXT (nullable)&#10;     round_number : INTEGER&#10;     title, description : TEXT&#10;     jd_input : TEXT (JSON)&#10;     status : TEXT (draft/open/closed/archived)&#10;     open_at, close_at, first_published_at : TEXT&#10;     max_submissions : INTEGER&#10;     scoring_weights : TEXT (JSON)&#10;     version : INT (Optimistic Lock)&#10;     jd_version : INTEGER&#10;     jd_confirmed : INTEGER (0/1)" style="text;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=8;spacingTop=6;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;fontFamily=Arial;fontSize=10.5;fontColor=#0F172A;" vertex="1" parent="t_job">
+          <mxGeometry y="28" width="295" height="230" as="geometry" />
         </mxCell>
 
-        
         <mxCell id="t_jdv" value="jd_versions" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=28;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;whiteSpace=wrap;html=1;fillColor=#ECFDF5;strokeColor=#059669;strokeWidth=1.6;fontFamily=Arial;fontSize=11;fontColor=#065F46;" vertex="1" parent="1">
-          <mxGeometry x="390" y="340" width="250" height="176" as="geometry" />
+          <mxGeometry x="415" y="340" width="250" height="176" as="geometry" />
         </mxCell>
         <mxCell id="t_jdv_c" value="PK  id : TEXT&#10;REF job_id : TEXT&#10;     version : INTEGER&#10;     normalized_json : TEXT (JSON)&#10;     source_json : TEXT (JSON)&#10;     created_at : TEXT&#10;     created_by : TEXT" style="text;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=8;spacingTop=6;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;fontFamily=Arial;fontSize=10.5;fontColor=#0F172A;" vertex="1" parent="t_jdv">
           <mxGeometry y="28" width="250" height="148" as="geometry" />
         </mxCell>
 
-        
         <mxCell id="t_sub" value="submissions" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=28;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;whiteSpace=wrap;html=1;fillColor=#FFFBEB;strokeColor=#D97706;strokeWidth=1.8;fontFamily=Arial;fontSize=11;fontColor=#92400E;" vertex="1" parent="1">
-          <mxGeometry x="730" y="308" width="300" height="248" as="geometry" />
+          <mxGeometry x="755" y="302" width="320" height="270" as="geometry" />
         </mxCell>
-        <mxCell id="t_sub_c" value="PK  id : TEXT&#10;REF job_id : TEXT&#10;REF jd_version_id : TEXT&#10;     path : TEXT (Private Raw CV)&#10;     anonymized_path : TEXT&#10;     extracted_path : TEXT&#10;     extracted_json : TEXT (JSON)&#10;     score_json : TEXT (JSON)&#10;     contact_json : TEXT (Fernet Encrypted)&#10;     gemini_consent : INTEGER (0/1)&#10;     status : TEXT (xem sơ đồ trạng thái)" style="text;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=8;spacingTop=6;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;fontFamily=Arial;fontSize=10.5;fontColor=#0F172A;" vertex="1" parent="t_sub">
-          <mxGeometry y="28" width="300" height="220" as="geometry" />
+        <mxCell id="t_sub_c" value="PK  id : TEXT&#10;REF job_id : TEXT&#10;REF jd_version_id : TEXT&#10;     path : TEXT (Private Raw CV)&#10;     anonymized_path : TEXT&#10;     extracted_path : TEXT&#10;     extracted_json : TEXT (JSON)&#10;     score_json : TEXT (JSON)&#10;     contact_json : TEXT (Fernet Encrypted)&#10;     contact_consent, gemini_consent : INT&#10;     contact_revealed : INTEGER (0/1)&#10;     review_state : TEXT (4 trạng thái duyệt)&#10;     status : TEXT (xem sơ đồ trạng thái)" style="text;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=8;spacingTop=6;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;fontFamily=Arial;fontSize=10.5;fontColor=#0F172A;" vertex="1" parent="t_sub">
+          <mxGeometry y="28" width="320" height="242" as="geometry" />
         </mxCell>
 
-        
-        
+        <mxCell id="t_rrg" value="recruitment_round_groups" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=28;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;whiteSpace=wrap;html=1;fillColor=#ECFDF5;strokeColor=#059669;strokeWidth=1.6;fontFamily=Arial;fontSize=11;fontColor=#065F46;" vertex="1" parent="1">
+          <mxGeometry x="40" y="655" width="295" height="132" as="geometry" />
+        </mxCell>
+        <mxCell id="t_rrg_c" value="PK  id : TEXT&#10;REF recruiter_id : TEXT&#10;     base_title : TEXT&#10;     next_round : INTEGER (D=2)" style="text;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=8;spacingTop=6;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;fontFamily=Arial;fontSize=10.5;fontColor=#0F172A;" vertex="1" parent="t_rrg">
+          <mxGeometry y="28" width="295" height="104" as="geometry" />
+        </mxCell>
+
         <mxCell id="t_cat" value="candidate_access_tokens" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=28;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;whiteSpace=wrap;html=1;fillColor=#FFFBEB;strokeColor=#D97706;strokeWidth=1.5;fontFamily=Arial;fontSize=11;fontColor=#92400E;" vertex="1" parent="1">
-          <mxGeometry x="345" y="650" width="245" height="130" as="geometry" />
+          <mxGeometry x="755" y="655" width="320" height="132" as="geometry" />
         </mxCell>
-        <mxCell id="t_cat_c" value="PK  token_hash : TEXT&#10;REF submission_id : TEXT&#10;     expires_at : TEXT&#10;     created_at : TEXT" style="text;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=8;spacingTop=6;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;fontFamily=Arial;fontSize=10.5;fontColor=#0F172A;" vertex="1" parent="t_cat">
-          <mxGeometry y="28" width="245" height="102" as="geometry" />
-        </mxCell>
-
-        
-        <mxCell id="t_cra" value="contact_reveal_audits" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=28;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;whiteSpace=wrap;html=1;fillColor=#FEF2F2;strokeColor=#DC2626;strokeWidth=1.6;fontFamily=Arial;fontSize=11;fontColor=#991B1B;" vertex="1" parent="1">
-          <mxGeometry x="1030" y="630" width="305" height="178" as="geometry" />
-        </mxCell>
-        <mxCell id="t_cra_c" value="PK  id : TEXT&#10;REF submission_id : TEXT&#10;REF recruiter_id : TEXT&#10;REF session_id : TEXT&#10;     revealed_at : TEXT&#10;     ip : TEXT" style="text;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=8;spacingTop=6;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;fontFamily=Arial;fontSize=10.5;fontColor=#0F172A;" vertex="1" parent="t_cra">
-          <mxGeometry y="28" width="305" height="150" as="geometry" />
+        <mxCell id="t_cat_c" value="PK  token_hash : TEXT&#10;REF submission_id : TEXT&#10;     expires_at : TEXT (30 ngày)&#10;     created_at : TEXT" style="text;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=8;spacingTop=6;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;fontFamily=Arial;fontSize=10.5;fontColor=#0F172A;" vertex="1" parent="t_cat">
+          <mxGeometry y="28" width="320" height="104" as="geometry" />
         </mxCell>
 
-        
-        
         <mxCell id="r1" value="1 : 0..N" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;startArrow=ERone;endArrow=ERzeroToMany;strokeColor=#2563EB;strokeWidth=1.4;fontFamily=Arial;fontSize=10;fontColor=#1E40AF;" edge="1" parent="1" source="t_rec" target="t_prt"><mxGeometry relative="1" as="geometry" /></mxCell>
-
-        
         <mxCell id="r2" value="1 : 0..N" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;startArrow=ERone;endArrow=ERzeroToMany;strokeColor=#2563EB;strokeWidth=1.4;fontFamily=Arial;fontSize=10;fontColor=#1E40AF;" edge="1" parent="1" source="t_rec" target="t_ses"><mxGeometry relative="1" as="geometry" /></mxCell>
-
-        
         <mxCell id="r3" value="0..1 : 0..N" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;startArrow=ERzeroToOne;endArrow=ERzeroToMany;strokeColor=#DC2626;strokeWidth=1.3;dashed=1;fontFamily=Arial;fontSize=10;fontColor=#991B1B;" edge="1" parent="1" source="t_ses" target="t_aud"><mxGeometry relative="1" as="geometry" /></mxCell>
 
-        
         <mxCell id="r4" value="1 : 0..N" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;startArrow=ERone;endArrow=ERzeroToMany;strokeColor=#059669;strokeWidth=1.5;fontFamily=Arial;fontSize=10;fontColor=#065F46;" edge="1" parent="1" source="t_rec" target="t_job">
           <mxGeometry relative="1" as="geometry">
             <Array as="points">
-              <mxPoint x="370" y="286" />
-              <mxPoint x="175" y="286" />
+              <mxPoint x="430" y="282" />
+              <mxPoint x="187" y="282" />
             </Array>
           </mxGeometry>
         </mxCell>
 
-        
         <mxCell id="r5" value="1 : 0..N" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;startArrow=ERone;endArrow=ERzeroToMany;strokeColor=#059669;strokeWidth=1.5;fontFamily=Arial;fontSize=10;fontColor=#065F46;" edge="1" parent="1" source="t_job" target="t_jdv"><mxGeometry relative="1" as="geometry" /></mxCell>
-
-        
         <mxCell id="r6" value="1 : 0..N" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;startArrow=ERone;endArrow=ERzeroToMany;strokeColor=#D97706;strokeWidth=1.5;fontFamily=Arial;fontSize=10;fontColor=#92400E;" edge="1" parent="1" source="t_jdv" target="t_sub"><mxGeometry relative="1" as="geometry" /></mxCell>
 
-        
         <mxCell id="r7" value="1 : 0..N (job_id)" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;startArrow=ERone;endArrow=ERzeroToMany;strokeColor=#059669;strokeWidth=1.3;dashed=1;fontFamily=Arial;fontSize=10;fontColor=#065F46;" edge="1" parent="1" source="t_job" target="t_sub">
           <mxGeometry relative="1" as="geometry">
             <Array as="points">
-              <mxPoint x="175" y="588" />
-              <mxPoint x="765" y="588" />
+              <mxPoint x="260" y="608" />
+              <mxPoint x="830" y="608" />
             </Array>
           </mxGeometry>
         </mxCell>
 
-        
-        <mxCell id="r8" value="1 : 0..N" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;startArrow=ERone;endArrow=ERzeroToMany;strokeColor=#D97706;strokeWidth=1.4;fontFamily=Arial;fontSize=10;fontColor=#92400E;" edge="1" parent="1" source="t_sub" target="t_cat">
+        <mxCell id="r8" value="1 : 0..N" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;startArrow=ERone;endArrow=ERzeroToMany;strokeColor=#D97706;strokeWidth=1.5;fontFamily=Arial;fontSize=10;fontColor=#92400E;" edge="1" parent="1" source="t_sub" target="t_cat"><mxGeometry relative="1" as="geometry" /></mxCell>
+
+        <mxCell id="r9" value="0..1 : 0..N (recruitment_group_id)" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;startArrow=ERzeroToOne;endArrow=ERzeroToMany;strokeColor=#059669;strokeWidth=1.5;fontFamily=Arial;fontSize=10;fontColor=#065F46;" edge="1" parent="1" source="t_rrg" target="t_job">
           <mxGeometry relative="1" as="geometry">
             <Array as="points">
-              <mxPoint x="805" y="608" />
-              <mxPoint x="467" y="608" />
+              <mxPoint x="145" y="612" />
+              <mxPoint x="145" y="612" />
             </Array>
           </mxGeometry>
         </mxCell>
 
-        
-        <mxCell id="r10" value="1 : 0..N" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;startArrow=ERone;endArrow=ERzeroToMany;strokeColor=#DC2626;strokeWidth=1.5;fontFamily=Arial;fontSize=10;fontColor=#991B1B;" edge="1" parent="1" source="t_sub" target="t_cra">
+        <mxCell id="r10" value="1 : 0..N (recruiter_id)" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;startArrow=ERone;endArrow=ERzeroToMany;strokeColor=#2563EB;strokeWidth=1.2;dashed=1;fontFamily=Arial;fontSize=9.5;fontColor=#1E40AF;" edge="1" parent="1" source="t_rec" target="t_rrg">
           <mxGeometry relative="1" as="geometry">
             <Array as="points">
-              <mxPoint x="980" y="588" />
-              <mxPoint x="1140" y="588" />
-            </Array>
-          </mxGeometry>
-        </mxCell>
-
-        
-        <mxCell id="r11" value="1 : 0..N (recruiter_id)" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;startArrow=ERone;endArrow=ERzeroToMany;strokeColor=#DC2626;strokeWidth=1.2;dashed=1;fontFamily=Arial;fontSize=9.5;fontColor=#991B1B;" edge="1" parent="1" source="t_rec" target="t_cra">
-          <mxGeometry relative="1" as="geometry">
-            <Array as="points">
-              <mxPoint x="595" y="286" />
-              <mxPoint x="1225" y="286" />
-            </Array>
-          </mxGeometry>
-        </mxCell>
-        <mxCell id="r12" value="1 : 0..N (session_id)" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;startArrow=ERone;endArrow=ERzeroToMany;strokeColor=#DC2626;strokeWidth=1.2;dashed=1;fontFamily=Arial;fontSize=9.5;fontColor=#991B1B;" edge="1" parent="1" source="t_ses" target="t_cra">
-          <mxGeometry relative="1" as="geometry">
-            <Array as="points">
-              <mxPoint x="955" y="147" />
-              <mxPoint x="955" y="268" />
-              <mxPoint x="1285" y="268" />
+              <mxPoint x="372" y="282" />
+              <mxPoint x="372" y="721" />
             </Array>
           </mxGeometry>
         </mxCell>

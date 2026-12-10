@@ -10,9 +10,10 @@ Mô hình dữ liệu dưới đây phản ánh các bảng đang được giao 
 | `password_reset_tokens` | `token_hash`, `recruiter_id`, `expires_at`, `used_at`, `created_at` | [Token](./04-data-dictionary.md) đặt lại mật khẩu dùng 1 lần (băm [SHA-256](./04-data-dictionary.md), hiệu lực 15 phút). |
 | `sessions` | `id`, `recruiter_id`, `created_at`, `last_seen_at`, `expires_at`, `ip` | Cookie `session_id` trỏ đến [phiên đăng nhập (Session)](./04-data-dictionary.md). |
 | `candidate_access_tokens` | `token_hash`, `submission_id`, `expires_at`, `created_at` | [Token](./04-data-dictionary.md) tra cứu trạng thái và kết quả riêng tư của ứng viên. |
-| `jobs` | `id`, `recruiter_id`, `jd_input`, `status`, `open_at`, `close_at`, `max_submissions`, `version`, `jd_version`, `jd_confirmed` | Tin tuyển dụng; sở hữu các phiên bản JD và hồ sơ ứng viên. |
+| `recruitment_round_groups` | `id`, `recruiter_id`, `base_title`, `next_round` | Nhóm các đợt tuyển dụng dùng chung tiêu đề gốc, cấp số đợt tăng dần (`Đợt 2`, `Đợt 3`...) khi tạo đợt mới. |
+| `jobs` | `id`, `recruiter_id`, `jd_input`, `status`, `open_at`, `close_at`, `last_opened_at`, `first_published_at`, `max_submissions`, `version`, `jd_version`, `jd_confirmed`, `recruitment_group_id`, `round_number` | Tin tuyển dụng; sở hữu các phiên bản JD và hồ sơ ứng viên; liên kết nhóm đợt tuyển dụng khi nhân bản đợt mới. |
 | `jd_versions` | `id`, `job_id`, `version`, `normalized_json`, `source_json`, `created_at`, `created_by` | [Bản chụp (Snapshot)](./04-data-dictionary.md) JD dùng để tái hiện điểm số tại thời điểm ứng viên nộp hồ sơ. |
-| `submissions` | `id`, `job_id`, `jd_version_id`, `path`, `anonymized_path`, `extracted_path`, `extracted_json`, `score_json`, `status` | Một hồ sơ CV nộp cho một tin tuyển dụng; giữ đường dẫn tệp trung gian và kết quả xử lý. |
+| `submissions` | `id`, `job_id`, `jd_version_id`, `path`, `anonymized_path`, `extracted_path`, `extracted_json`, `score_json`, `status`, `review_state`, `contact_revealed` | Một hồ sơ CV nộp cho một tin tuyển dụng; giữ đường dẫn tệp trung gian, kết quả xử lý và trạng thái duyệt 4 mức (`unreviewed`, `contact`, `accepted`, `not_suitable`). |
 | `audit_events` | `id`, `actor`, `session_id`, `ip`, `action`, `object_type`, `object_id`, `result`, `created_at` | [Nhật ký kiểm toán (Audit Log)](./04-data-dictionary.md) cho toàn bộ các thao tác nghiệp vụ và bảo mật (bao gồm mở/ẩn thông tin liên hệ). |
 
 ## Chủ sở hữu trạng thái
