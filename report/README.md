@@ -4,7 +4,7 @@ Thư mục này quản lý toàn bộ báo cáo nghiên cứu, slide thuyết tr
 
 ## Cấu trúc thư mục
 
-- [`Bao_Cao_Khoa_Luan_LTD_NVN_v1_cap_nhat_danh_gia_trich_xuat_cv_jd_bo_sung_ket_luan.docx`](Bao_Cao_Khoa_Luan_LTD_NVN_v1_cap_nhat_danh_gia_trich_xuat_cv_jd_bo_sung_ket_luan.docx): Bản báo cáo Word nguồn mới nhất đang sử dụng (bổ sung đánh giá trích xuất CV/JD tại mục 4.5–4.6, cập nhật Chương 5 và đồng bộ chính sách khử nhận dạng `Awards` và `Publications` bằng nhãn an toàn gộp trùng).
+- [`Bao_Cao_Khoa_Luan_LTD_NVN_v1_cap_nhat_danh_gia_trich_xuat_cv_jd_bo_sung_ket_luan.docx`](Bao_Cao_Khoa_Luan_LTD_NVN_v1_cap_nhat_danh_gia_trich_xuat_cv_jd_bo_sung_ket_luan.docx): Bản báo cáo Word nguồn mới nhất đang sử dụng (đã đồng bộ 14 use case, 9 bảng dữ liệu thực tế gồm `recruitment_round_groups`, bỏ `field_reviews`/`contact_reveal_audits`, cập nhật đầy đủ sơ đồ tuần tự BCE, ERD, vòng đời hồ sơ, luồng màn hình, mục 4.2, 4.5–4.6 và Chương 5).
 - [`Bao_Cao_Khoa_Luan_LTD_NVN_v1.docx`](Bao_Cao_Khoa_Luan_LTD_NVN_v1.docx): Bản lịch sử nền v1 (trước khi bổ sung mục 4.5–4.6 đánh giá trích xuất CV/JD); giữ nguyên để đối chiếu, không sửa chồng trực tiếp.
 - [`bao_cao_khoa_luan_v5.docx`](bao_cao_khoa_luan_v5.docx): Viết lại Chương 2 theo tám nhóm cơ sở lý thuyết, kiểm chứng và đồng bộ tài liệu tham khảo; giữ nguyên v4 để đối chiếu.
 - [`bao_cao_khoa_luan_v4.docx`](bao_cao_khoa_luan_v4.docx): Bản cập nhật từ v3, chuyển chỉ số đánh giá từ Chương 2 sang mục 4.3 và trình bày mục 5.2–5.3 bằng đoạn văn; giữ nguyên v3 để đối chiếu.

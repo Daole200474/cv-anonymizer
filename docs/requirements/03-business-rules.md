@@ -2,7 +2,7 @@
 
 ## Job và JD
 
-- Job có trạng thái `DRAFT`, `OPEN` hoặc `CLOSED`. Vòng đời này tách khỏi trạng thái xử lý CV.
+- Job có trạng thái `DRAFT`, `OPEN`, `CLOSED` hoặc `ARCHIVED`. Vòng đời này tách khỏi trạng thái xử lý CV. Khi cần tuyển đợt tiếp theo, nhà tuyển dụng có thể tạo đợt tuyển mới (`new-round`) sao chép JD đã chuẩn hóa từ tin nguồn trong cùng nhóm `recruitment_round_groups`.
 - Job chỉ nhận CV khi đang mở, thỏa `open_at <= now < close_at`, được hiển thị công khai và chưa vượt quota.
 - Nhà tuyển dụng có thể đặt `max_submissions`.
 - Nếu không nhập thời điểm mở, thời điểm publish sẽ trở thành `open_at`. Thời gian lưu trong UTC; giao diện dùng `Asia/Ho_Chi_Minh`.
@@ -25,7 +25,7 @@ Mỗi application chạy qua một pipeline extraction duy nhất, bên trong c�
 RECEIVED → ANONYMIZING → ANONYMIZED → EXTRACTING → EXTRACTED → SCORING → DONE
 ```
 
-Trạng thái lỗi là `EXTRACT_FAILED`, `SCORING_FAILED`, sau đó là `REVIEW_REQUIRED` nếu đã thử lại ba lần. Module lỗi được thử lại tại chính bước đó, không chạy lại các bước đã thành công.
+Trạng thái lỗi là `ANONYMIZATION_FAILED`, `EXTRACT_FAILED`, `SCORING_FAILED`, và `REVIEW_REQUIRED` (nếu gọi API `/retry` vượt quá 3 lượt cộng dồn). Trên giao diện vận hành, nhà tuyển dụng bấm trực tiếp vào bước `Khử nhận dạng`, `Trích xuất` hoặc `So khớp` (kèm hộp thoại xác nhận) để khởi chạy lại từ bước đã chọn đến hoàn tất (`POST /candidates/{id}/reprocess`), xóa điểm cũ và bỏ qua cache trích xuất khi chạy từ `ANONYMIZING` hoặc `EXTRACTING`.
 
 ## Chấm điểm và bằng chứng
 
@@ -35,7 +35,8 @@ Trạng thái lỗi là `EXTRACT_FAILED`, `SCORING_FAILED`, sau đó là `REVIEW
 - So khớp không phân biệt hoa thường và dùng alias đã cấu hình. Bằng chứng có thể lấy từ skills và responsibilities.
 - `missing_evidence`, `redacted`, `uncertain` và `not_required_by_jd` là bốn trạng thái khác nhau.
 - Contact, tuổi, giới tính, ảnh và địa điểm không bao giờ ảnh hưởng điểm.
-- Recruiter có thể ghi đè confidence của model, nhưng evidence gốc và giá trị model vẫn được giữ lại.
+- Nhà tuyển dụng có thể tùy chỉnh tỷ trọng các nhóm tiêu chí đang áp dụng cho từng hồ sơ (tổng 100%) hoặc khôi phục tỷ trọng mặc định của JD để tính lại điểm tổng hợp từ điểm thành phần đã lưu, không làm thay đổi dữ liệu trích xuất gốc.
+- Thông tin liên hệ chỉ được giải mã và hiển thị khi ứng viên đã đồng ý (`contact_consent`) và có thao tác xác nhận rõ ràng của nhà tuyển dụng; hỗ trợ ẩn lại liên hệ; mọi thao tác mở/ẩn ghi nhận vào `audit_events`.
 
 ## Đo lường
 

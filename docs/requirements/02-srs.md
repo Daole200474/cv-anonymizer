@@ -8,20 +8,20 @@
 |---|---|---|
 | FR-01 | Nhà tuyển dụng nhập trực tiếp nội dung JD dạng văn bản tự do; hệ thống tự động chuẩn hóa về schema JD chuẩn gồm 6 tiêu chí chấm điểm (`experience`, `skills`, `tools`, `education`, `certifications`, `languages`). | Bắt buộc |
 | FR-02 | JD lỗi chuẩn hóa không được mở tuyển. Job tạo ở `DRAFT` phải được nhà tuyển dụng xem và xác nhận JD chuẩn hóa trước khi chuyển sang `OPEN`; khi tạo mới với JD hợp lệ, nhà tuyển dụng có thể chọn mở ngay `OPEN` hoặc lưu `DRAFT`. | Bắt buộc |
-| FR-03 | Job có trạng thái riêng `DRAFT`, `OPEN`, `CLOSED`, `ARCHIVED`, lưu thời gian UTC và hiển thị chi tiết ngày giờ theo giờ Việt Nam (UTC+07:00). | Bắt buộc |
+| FR-03 | Job có trạng thái riêng `DRAFT`, `OPEN`, `CLOSED`, `ARCHIVED`, hỗ trợ tạo đợt tuyển dụng mới từ JD đã chuẩn hóa, lưu thời gian UTC và hiển thị chi tiết ngày giờ theo giờ Việt Nam (UTC+07:00). | Bắt buộc |
 | FR-04 | Ứng viên chỉ nộp khi job đang mở, còn trong thời gian nhận CV và chưa vượt quota. | Bắt buộc |
 | FR-05 | Chỉ nhận file PDF/DOCX thật, tối đa 10 MB; phải kiểm tra nội dung file chứ không chỉ kiểm tra phần mở rộng. | Bắt buộc |
 | FR-06 | Mỗi phiên bản CV chỉ được che và trích xuất một lần. JSON đã trích được dùng lại cho nhiều lần chấm với các JD khác nhau. | Bắt buộc |
 | FR-07 | Mỗi cặp CV và phiên bản JD tạo một kết quả chấm độc lập. | Bắt buộc |
-| FR-08 | Nhà tuyển dụng xem được CV đã che, bằng chứng trích xuất, điểm chi tiết, thông tin thiếu và xếp hạng trong cùng phiên bản JD. | Bắt buộc |
-| FR-09 | Ứng viên chỉ xem kết quả của mình, không xem xếp hạng, dữ liệu nhà tuyển dụng hoặc CV của ứng viên khác. | Bắt buộc |
-| FR-10 | Thông tin liên hệ chỉ hiện sau thao tác rõ ràng của nhà tuyển dụng sau khi shortlist; thao tác này tạo audit record. | Bắt buộc |
-| FR-11 | Confidence do recruiter chỉnh được lưu riêng với confidence của model và chỉ ảnh hưởng điểm qua `effective_confidence`. | Bắt buộc |
+| FR-08 | Nhà tuyển dụng xem được CV đã che (kèm mở/tải PDF), bằng chứng trích xuất, điểm chi tiết, thông tin thiếu, xếp hạng trong cùng phiên bản JD, cập nhật trạng thái duyệt 4 mức (`unreviewed`, `contact`, `accepted`, `not_suitable`) và xóa dữ liệu hồ sơ khi cần. | Bắt buộc |
+| FR-09 | Ứng viên chỉ xem kết quả, giao diện đối chiếu chi tiết CV–JD và PDF đã ẩn danh của riêng mình qua token truy cập; không xem xếp hạng, dữ liệu nhà tuyển dụng hoặc CV của ứng viên khác. | Bắt buộc |
+| FR-10 | Thông tin liên hệ chỉ hiển thị khi ứng viên đã đồng ý (`contact_consent`) và có thao tác xác nhận rõ ràng của nhà tuyển dụng; hỗ trợ ẩn lại liên hệ; mọi thao tác mở/ẩn đều ghi nhận vào `audit_events`. | Bắt buộc |
+| FR-11 | Nhà tuyển dụng có thể điều chỉnh tỷ trọng các nhóm tiêu chí áp dụng cho từng hồ sơ (tổng 100%) hoặc khôi phục tỷ trọng mặc định của JD để tính lại điểm tổng hợp từ điểm thành phần đã lưu mà không làm thay đổi dữ liệu trích xuất gốc. | Bắt buộc |
 | FR-12 | Quy tắc nộp lại dùng SHA-256, email hash và định danh JD; bản cũ vẫn được lưu để audit nhưng bị loại khỏi xếp hạng hiện tại. | Bắt buộc |
 | FR-13 | Sửa JD đồng thời dùng optimistic locking và trả `409 Conflict` nếu version đã cũ. | Bắt buộc |
 | FR-14 | JD đã có application khi sửa phải tạo version mới, không ghi đè version cũ. | Bắt buộc |
-| FR-15 | Lỗi xử lý dừng tại module bị lỗi và cho phép thử lại tối đa ba lần tại đúng bước đó. | Bắt buộc |
-| FR-16 | Nhà tuyển dụng có thể đăng ký tài khoản (hỗ trợ mã mời tùy chọn), đăng nhập bằng tên đăng nhập hoặc email, đổi mật khẩu (thu hồi phiên thiết bị khác), đặt lại mật khẩu qua email SMTP (token dùng 1 lần, hiệu lực 15 phút) và xem nhật ký hoạt động bảo mật. | Bắt buộc |
+| FR-15 | Lỗi xử lý dừng tại bước bị lỗi (`ANONYMIZATION_FAILED`, `EXTRACT_FAILED`, `SCORING_FAILED`). Trên giao diện, nhà tuyển dụng có thể bấm trực tiếp từng bước (`Khử nhận dạng`, `Trích xuất`, `So khớp`) kèm xác nhận để khởi chạy lại từ bước được chọn đến hết quy trình (`POST /candidates/{id}/reprocess`); API thử lại theo lỗi (`/retry`) vẫn hỗ trợ giới hạn tối đa 3 lượt cộng dồn trước khi chuyển `REVIEW_REQUIRED`. | Bắt buộc |
+| FR-16 | Nhà tuyển dụng có thể đăng ký tài khoản (hỗ trợ mã mời tùy chọn), đăng nhập bằng tên đăng nhập hoặc email, cập nhật hồ sơ cá nhân, đăng xuất, đổi mật khẩu (thu hồi phiên thiết bị khác), đặt lại mật khẩu qua email SMTP (token dùng 1 lần, hiệu lực 15 phút) và xem nhật ký hoạt động bảo mật. | Bắt buộc |
 
 ## Yêu cầu phi chức năng
 

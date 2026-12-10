@@ -1,0 +1,60 @@
+<?xml version='1.0' encoding='utf-8'?>
+<mxfile host="app.diagrams.net" type="device">
+  <diagram id="Hình 3.5.1 — Các use case" name="Hình 3.5.1 — Các use case">
+    <mxGraphModel page="1" pageWidth="1080" pageHeight="1320" grid="1" gridSize="10" background="#FFFFFF">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" value="CÁC CHỨC NĂNG CỦA HỆ THỐNG (14 USE CASE)" style="rounded=1;arcSize=10;whiteSpace=wrap;html=0;align=center;verticalAlign=middle;spacing=2;fontFamily=Arial;fontSize=22;fontColor=#0F172A;fillColor=none;strokeColor=none;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="25" y="15" width="1030" height="40" as="geometry" /></mxCell>
+        <mxCell id="boundary" value="Hệ thống hỗ trợ tuyển dụng công bằng" style="rounded=0;arcSize=10;whiteSpace=wrap;html=0;align=center;verticalAlign=top;spacing=6;fontFamily=Arial;fontSize=20;fontColor=#0F172A;fillColor=#F8FAFC;strokeColor=#64748B;strokeWidth=1.6;spacingTop=12;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="215" y="75" width="650" height="1205" as="geometry" /></mxCell>
+
+        <mxCell id="candidate" value="Ứng&#10;viên" style="whiteSpace=wrap;html=0;align=center;verticalAlign=top;spacing=6;fontFamily=Arial;fontSize=20;fontColor=#0F172A;fillColor=#EFF6FF;strokeColor=#2563EB;strokeWidth=1.6;shape=umlActor;verticalLabelPosition=bottom;" vertex="1" parent="1"><mxGeometry x="65" y="295" width="55" height="95" as="geometry" /></mxCell>
+        <mxCell id="recruiter" value="Nhà&#10;tuyển&#10;dụng" style="whiteSpace=wrap;html=0;align=center;verticalAlign=top;spacing=6;fontFamily=Arial;fontSize=20;fontColor=#0F172A;fillColor=#ECFDF5;strokeColor=#059669;strokeWidth=1.6;shape=umlActor;verticalLabelPosition=bottom;" vertex="1" parent="1"><mxGeometry x="955" y="640" width="55" height="95" as="geometry" /></mxCell>
+
+        <!-- Candidate Use Cases (3) -->
+        <mxCell id="UC-07" value="UC-07: Xem tin tuyển dụng" style="whiteSpace=wrap;html=0;align=center;verticalAlign=middle;spacing=6;fontFamily=Arial;fontSize=16;fontColor=#0F172A;fillColor=#EFF6FF;strokeColor=#2563EB;strokeWidth=1.6;shape=ellipse;" vertex="1" parent="1"><mxGeometry x="245" y="185" width="265" height="74" as="geometry" /></mxCell>
+        <mxCell id="cand0" value="" style="exitX=1;exitY=0.5;entryX=0;entryY=0.5;html=0;rounded=0;endArrow=none;strokeColor=#2563EB;strokeWidth=1.5;" edge="1" parent="1" source="candidate" target="UC-07"><mxGeometry relative="1" as="geometry" /></mxCell>
+
+        <mxCell id="UC-03" value="UC-03: Nộp CV" style="whiteSpace=wrap;html=0;align=center;verticalAlign=middle;spacing=6;fontFamily=Arial;fontSize=16;fontColor=#0F172A;fillColor=#EFF6FF;strokeColor=#2563EB;strokeWidth=1.6;shape=ellipse;" vertex="1" parent="1"><mxGeometry x="245" y="305" width="265" height="74" as="geometry" /></mxCell>
+        <mxCell id="cand1" value="" style="exitX=1;exitY=0.5;entryX=0;entryY=0.5;html=0;rounded=0;endArrow=none;strokeColor=#2563EB;strokeWidth=1.5;" edge="1" parent="1" source="candidate" target="UC-03"><mxGeometry relative="1" as="geometry" /></mxCell>
+
+        <mxCell id="UC-08" value="UC-08: Theo dõi tiến trình&#10;và xem kết quả cá nhân" style="whiteSpace=wrap;html=0;align=center;verticalAlign=middle;spacing=6;fontFamily=Arial;fontSize=15.5;fontColor=#0F172A;fillColor=#EFF6FF;strokeColor=#2563EB;strokeWidth=1.6;shape=ellipse;" vertex="1" parent="1"><mxGeometry x="245" y="425" width="265" height="78" as="geometry" /></mxCell>
+        <mxCell id="cand2" value="" style="exitX=1;exitY=0.5;entryX=0;entryY=0.5;html=0;rounded=0;endArrow=none;strokeColor=#2563EB;strokeWidth=1.5;" edge="1" parent="1" source="candidate" target="UC-08"><mxGeometry relative="1" as="geometry" /></mxCell>
+
+        <!-- Recruiter Use Cases (11, grouped cleanly: Auth/Account -> Jobs/Rounds -> Evaluation/Contact) -->
+        <mxCell id="UC-09" value="UC-09: Đăng ký tài khoản" style="whiteSpace=wrap;html=0;align=center;verticalAlign=middle;spacing=6;fontFamily=Arial;fontSize=15.5;fontColor=#0F172A;fillColor=#ECFDF5;strokeColor=#059669;strokeWidth=1.6;shape=ellipse;" vertex="1" parent="1"><mxGeometry x="555" y="135" width="280" height="72" as="geometry" /></mxCell>
+        <mxCell id="rec0" value="" style="exitX=0;exitY=0.5;entryX=1;entryY=0.5;html=0;rounded=0;endArrow=none;strokeColor=#059669;strokeWidth=1.5;" edge="1" parent="1" source="recruiter" target="UC-09"><mxGeometry relative="1" as="geometry" /></mxCell>
+
+        <mxCell id="UC-01" value="UC-01: Đăng nhập" style="whiteSpace=wrap;html=0;align=center;verticalAlign=middle;spacing=6;fontFamily=Arial;fontSize=15.5;fontColor=#0F172A;fillColor=#ECFDF5;strokeColor=#059669;strokeWidth=1.6;shape=ellipse;" vertex="1" parent="1"><mxGeometry x="555" y="232" width="280" height="72" as="geometry" /></mxCell>
+        <mxCell id="rec1" value="" style="exitX=0;exitY=0.5;entryX=1;entryY=0.5;html=0;rounded=0;endArrow=none;strokeColor=#059669;strokeWidth=1.5;" edge="1" parent="1" source="recruiter" target="UC-01"><mxGeometry relative="1" as="geometry" /></mxCell>
+
+        <mxCell id="UC-10" value="UC-10: Đổi mật khẩu" style="whiteSpace=wrap;html=0;align=center;verticalAlign=middle;spacing=6;fontFamily=Arial;fontSize=15.5;fontColor=#0F172A;fillColor=#ECFDF5;strokeColor=#059669;strokeWidth=1.6;shape=ellipse;" vertex="1" parent="1"><mxGeometry x="555" y="329" width="280" height="72" as="geometry" /></mxCell>
+        <mxCell id="rec2" value="" style="exitX=0;exitY=0.5;entryX=1;entryY=0.5;html=0;rounded=0;endArrow=none;strokeColor=#059669;strokeWidth=1.5;" edge="1" parent="1" source="recruiter" target="UC-10"><mxGeometry relative="1" as="geometry" /></mxCell>
+
+        <mxCell id="UC-11" value="UC-11: Đặt lại mật khẩu" style="whiteSpace=wrap;html=0;align=center;verticalAlign=middle;spacing=6;fontFamily=Arial;fontSize=15.5;fontColor=#0F172A;fillColor=#ECFDF5;strokeColor=#059669;strokeWidth=1.6;shape=ellipse;" vertex="1" parent="1"><mxGeometry x="555" y="426" width="280" height="72" as="geometry" /></mxCell>
+        <mxCell id="rec3" value="" style="exitX=0;exitY=0.5;entryX=1;entryY=0.5;html=0;rounded=0;endArrow=none;strokeColor=#059669;strokeWidth=1.5;" edge="1" parent="1" source="recruiter" target="UC-11"><mxGeometry relative="1" as="geometry" /></mxCell>
+
+        <mxCell id="UC-14" value="UC-14: Quản lý tài khoản&#10;và nhật ký bảo mật" style="whiteSpace=wrap;html=0;align=center;verticalAlign=middle;spacing=6;fontFamily=Arial;fontSize=15;fontColor=#0F172A;fillColor=#ECFDF5;strokeColor=#059669;strokeWidth=1.6;shape=ellipse;" vertex="1" parent="1"><mxGeometry x="555" y="523" width="280" height="74" as="geometry" /></mxCell>
+        <mxCell id="rec4" value="" style="exitX=0;exitY=0.5;entryX=1;entryY=0.5;html=0;rounded=0;endArrow=none;strokeColor=#059669;strokeWidth=1.5;" edge="1" parent="1" source="recruiter" target="UC-14"><mxGeometry relative="1" as="geometry" /></mxCell>
+
+        <mxCell id="UC-02" value="UC-02: Quản lý tin tuyển dụng" style="whiteSpace=wrap;html=0;align=center;verticalAlign=middle;spacing=6;fontFamily=Arial;fontSize=15.5;fontColor=#0F172A;fillColor=#ECFDF5;strokeColor=#059669;strokeWidth=1.6;shape=ellipse;" vertex="1" parent="1"><mxGeometry x="555" y="622" width="280" height="72" as="geometry" /></mxCell>
+        <mxCell id="rec5" value="" style="exitX=0;exitY=0.5;entryX=1;entryY=0.5;html=0;rounded=0;endArrow=none;strokeColor=#059669;strokeWidth=1.5;" edge="1" parent="1" source="recruiter" target="UC-02"><mxGeometry relative="1" as="geometry" /></mxCell>
+
+        <mxCell id="UC-13" value="UC-13: Tạo đợt tuyển dụng mới" style="whiteSpace=wrap;html=0;align=center;verticalAlign=middle;spacing=6;fontFamily=Arial;fontSize=15.5;fontColor=#0F172A;fillColor=#ECFDF5;strokeColor=#059669;strokeWidth=1.6;shape=ellipse;" vertex="1" parent="1"><mxGeometry x="555" y="719" width="280" height="72" as="geometry" /></mxCell>
+        <mxCell id="rec6" value="" style="exitX=0;exitY=0.5;entryX=1;entryY=0.5;html=0;rounded=0;endArrow=none;strokeColor=#059669;strokeWidth=1.5;" edge="1" parent="1" source="recruiter" target="UC-13"><mxGeometry relative="1" as="geometry" /></mxCell>
+
+        <mxCell id="UC-04" value="UC-04: Yêu cầu xử lý lại hồ sơ" style="whiteSpace=wrap;html=0;align=center;verticalAlign=middle;spacing=6;fontFamily=Arial;fontSize=15.5;fontColor=#0F172A;fillColor=#ECFDF5;strokeColor=#059669;strokeWidth=1.6;shape=ellipse;" vertex="1" parent="1"><mxGeometry x="555" y="816" width="280" height="72" as="geometry" /></mxCell>
+        <mxCell id="rec7" value="" style="exitX=0;exitY=0.5;entryX=1;entryY=0.5;html=0;rounded=0;endArrow=none;strokeColor=#059669;strokeWidth=1.5;" edge="1" parent="1" source="recruiter" target="UC-04"><mxGeometry relative="1" as="geometry" /></mxCell>
+
+        <mxCell id="UC-05" value="UC-05: Đánh giá hồ sơ ẩn danh" style="whiteSpace=wrap;html=0;align=center;verticalAlign=middle;spacing=6;fontFamily=Arial;fontSize=15.5;fontColor=#0F172A;fillColor=#ECFDF5;strokeColor=#059669;strokeWidth=1.6;shape=ellipse;" vertex="1" parent="1"><mxGeometry x="555" y="913" width="280" height="72" as="geometry" /></mxCell>
+        <mxCell id="rec8" value="" style="exitX=0;exitY=0.5;entryX=1;entryY=0.5;html=0;rounded=0;endArrow=none;strokeColor=#059669;strokeWidth=1.5;" edge="1" parent="1" source="recruiter" target="UC-05"><mxGeometry relative="1" as="geometry" /></mxCell>
+
+        <mxCell id="UC-06" value="UC-06: Mở và ẩn thông tin liên hệ" style="whiteSpace=wrap;html=0;align=center;verticalAlign=middle;spacing=6;fontFamily=Arial;fontSize=15;fontColor=#0F172A;fillColor=#ECFDF5;strokeColor=#059669;strokeWidth=1.6;shape=ellipse;" vertex="1" parent="1"><mxGeometry x="555" y="1010" width="280" height="72" as="geometry" /></mxCell>
+        <mxCell id="rec9" value="" style="exitX=0;exitY=0.5;entryX=1;entryY=0.5;html=0;rounded=0;endArrow=none;strokeColor=#059669;strokeWidth=1.5;" edge="1" parent="1" source="recruiter" target="UC-06"><mxGeometry relative="1" as="geometry" /></mxCell>
+
+        <mxCell id="UC-12" value="UC-12: Điều chỉnh kết quả đánh giá" style="whiteSpace=wrap;html=0;align=center;verticalAlign=middle;spacing=6;fontFamily=Arial;fontSize=15;fontColor=#0F172A;fillColor=#ECFDF5;strokeColor=#059669;strokeWidth=1.6;shape=ellipse;" vertex="1" parent="1"><mxGeometry x="555" y="1107" width="280" height="72" as="geometry" /></mxCell>
+        <mxCell id="rec10" value="" style="exitX=0;exitY=0.5;entryX=1;entryY=0.5;html=0;rounded=0;endArrow=none;strokeColor=#059669;strokeWidth=1.5;" edge="1" parent="1" source="recruiter" target="UC-12"><mxGeometry relative="1" as="geometry" /></mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
