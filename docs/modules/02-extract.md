@@ -38,8 +38,8 @@ Trong thực tế, một bản CV có thể được ứng viên trình bày v�
 | 9 | **Kỹ năng mềm** *(Soft Skills)* | Khả năng giao tiếp, làm việc nhóm, quản lý thời gian, giải quyết vấn đề, quy trình Agile/Scrum. | Danh sách từ khóa / Mô tả | Thường có |
 | 10 | **Ngoại ngữ** *(Languages)* | Khả năng sử dụng các ngôn ngữ, mức độ thành thạo hoặc điểm số chứng chỉ (IELTS, TOEIC, JLPT...). | Danh sách kèm thang đo | Thường có |
 | 11 | **Chứng chỉ chuyên môn** *(Certifications & Licenses)* | Chứng chỉ quốc tế, giấy phép nghề nghiệp, chứng nhận khóa đào tạo do tổ chức uy tín cấp. | Danh sách kèm đơn vị cấp | Thường có |
-| 12 | **Giải thưởng & Thành tựu** *(Awards & Honors)* | Giải thưởng học thuật, thành tích thi đấu chuyên môn, học bổng, danh hiệu. *(Đã được khử nhận dạng ở bước Anonymize thành nhãn an toàn gộp trùng `Có giải thưởng`, không kèm tên giải/hạng/năm).* | Nhãn an toàn không tính điểm | Thường có |
-| 13 | **Nghiên cứu khoa học & Công bố** *(Publications & Patents)* | Bài báo hội nghị/tạp chí khoa học, bản thảo xét duyệt, nghiên cứu hoặc bằng sáng chế. *(Đã được khử nhận dạng ở bước Anonymize thành nhãn an toàn theo trạng thái, gộp trùng, không kèm tên bài/DOI/URL/năm).* | Nhãn an toàn không tính điểm | Tùy chọn |
+| 12 | **Giải thưởng & Thành tựu** *(Awards & Honors)* | Giải thưởng học thuật, thành tích thi đấu chuyên môn, học bổng, danh hiệu. *(Khử nhận dạng thành nhãn loại giải rộng; không kèm tên giải/hạng/năm).* | Nhãn an toàn không tính điểm | Thường có |
+| 13 | **Nghiên cứu khoa học & Công bố** *(Publications & Patents)* | Bài báo hội nghị/tạp chí khoa học, bản thảo xét duyệt, nghiên cứu hoặc bằng sáng chế. *(Khử nhận dạng thành nhãn trạng thái và có thể kèm chủ đề rộng; không kèm tên bài/DOI/URL/năm).* | Nhãn an toàn không tính điểm | Tùy chọn |
 | 14 | **Hoạt động ngoại khóa & Tình nguyện** *(Activities & Volunteering)* | Tham gia câu lạc bộ, công tác tình nguyện xã hội, ban cán sự, tổ chức sự kiện cộng đồng. | Danh sách kèm vai trò | Tùy chọn |
 | 15 | **Sở thích cá nhân** *(Interests & Hobbies)* | Thể thao, âm nhạc, nghệ thuật, đọc sách, nghiên cứu công nghệ trong thời gian rảnh rỗi. | Danh sách từ khóa | Tùy chọn |
 | 16 | **Người tham chiếu** *(References)* | Thông tin người xác thực năng lực (họ tên, chức vụ, công ty, email, số điện thoại của quản lý/giảng viên). | Dữ liệu cá nhân bên thứ ba | Tùy chọn |
@@ -100,11 +100,11 @@ Bảng dưới đây mô tả các field nội dung chính của contract:
 
 ### `awards` và `publications`
 
-- Việc khử nhận dạng tên bài báo, tác giả, nơi công bố, DOI, URL, tên giải thưởng, đơn vị tổ chức, cuộc thi, hạng và năm được thực hiện **trước** tại module `anonymize`, không gửi tên nguyên văn sang Gemini.
+- Việc khử nhận dạng tên bài báo, tác giả, nơi công bố, DOI, URL, tên giải thưởng, đơn vị tổ chức, cuộc thi, hạng và năm được thực hiện **trước** tại module `anonymize`, không gửi tên nguyên văn sang Gemini. Loại giải thưởng hoặc chủ đề nghiên cứu rộng được giữ dưới dạng nhãn cố định.
 - Bước 1 (`stage_01_coordinate_extraction`) nhận diện tiêu đề mục tiếng Việt/Anh cho cả `awards` và `publications` cũng như các dòng nhãn an toàn đứng riêng.
 - Bước 2 (`stage_02_gemini_enrichment`) chỉ trích xuất đúng tập nhãn an toàn đã xuất hiện trong văn bản sau ẩn danh:
-  - `awards`: chỉ `Có giải thưởng` (tối đa 1 mục).
-  - `publications`: chỉ trong tập `{Có công bố khoa học, Có bản thảo đang xét duyệt, Có nghiên cứu khoa học}` (mỗi nhãn phân biệt tối đa 1 mục).
+  - `awards`: `Có giải thưởng`, `Có giải thưởng học thuật`, `Có giải thưởng chuyên môn`, `Có học bổng` (mỗi nhãn phân biệt tối đa 1 mục).
+  - `publications`: một trong ba trạng thái `Có công bố khoa học`, `Có bản thảo đang xét duyệt`, `Có nghiên cứu khoa học`, có thể kèm `về AI và dữ liệu`, `về kỹ thuật phần mềm` hoặc `về an toàn thông tin` (mỗi nhãn phân biệt tối đa 1 mục).
 - Bước 3 (`stage_03_contract_validation`) gộp các nhãn trùng, đặt `year: null` và `score: null`, bảo toàn nhãn an toàn (không loại nhầm như thẻ `[PLACEHOLDER]`), và loại bỏ mọi chuỗi tên gốc chưa khử nhận dạng khỏi JSON chuẩn cũng như `evidence[]` (chỉ ghi nhận cờ loại trừ trong `uncertain_fields` mà không chép lại tên gốc).
 - Tiêu đề mục trống không tạo mục thành tích; không nhầm công bố khoa học với thao tác publish phần mềm, triển khai website hay mô tả công việc. Hai nhóm này không bao giờ tham gia tiêu chí, trọng số, điểm hay xếp hạng.
 

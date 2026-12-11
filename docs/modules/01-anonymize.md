@@ -49,8 +49,8 @@ Tài liệu quy định các trường thông tin cần che (ẩn danh) và các
 | Link hệ thống nội bộ | `[ORGANIZATION]` | `work_experience` | [Organization rules](../../src/anonymize/src/detectors/organization_rules.py) |
 | Tên đối tác hoặc khách hàng có NDA | `[CLIENT]` | `work_experience` | [Project and client rules](../../src/anonymize/src/detectors/project_rules.py) |
 | Codename dự án nội bộ hoặc sản phẩm độc quyền | `[CODENAME]` | `work_experience` | [Project codename rules](../../src/anonymize/src/detectors/project_rules.py) |
-| Danh hiệu, giải thưởng, học bổng, khen thưởng (toàn bộ mục Awards / Honors / Scholarships và danh hiệu nổi bật) | `Có giải thưởng` *(gộp trùng, không kèm tên giải/tổ chức/hạng/năm/số lượng)* | `awards` | [Award rules](../../src/anonymize/src/detectors/award_rules.py) |
-| Công bố khoa học, bài báo, bản thảo, bằng sáng chế, DOI và liên kết học thuật | `Có công bố khoa học` / `Có bản thảo đang xét duyệt` / `Có nghiên cứu khoa học` *(tùy trạng thái rõ ràng; gộp trùng, không suy luận lĩnh vực, không kèm tiêu đề/tác giả/nơi công bố/DOI/URL/năm)* | `publications` | [Publication rules](../../src/anonymize/src/detectors/publication_rules.py) |
+| Danh hiệu, giải thưởng, học bổng, khen thưởng | Nhãn loại thành tích rộng: `Có giải thưởng`, `Có giải thưởng học thuật`, `Có giải thưởng chuyên môn`, `Có học bổng`; không kèm tên riêng/tổ chức/hạng/năm/URL | `awards` | [Award rules](../../src/anonymize/src/detectors/award_rules.py) |
+| Công bố khoa học, bài báo, bản thảo, bằng sáng chế, DOI và liên kết học thuật | Nhãn trạng thái công bố; nếu có từ khóa rõ thì thêm chủ đề rộng `AI và dữ liệu`, `kỹ thuật phần mềm` hoặc `an toàn thông tin`. Không kèm tên bài/tác giả/nơi công bố/DOI/URL/năm | `publications` | [Publication rules](../../src/anonymize/src/detectors/publication_rules.py) |
 | Tên, chức vụ, số điện thoại hoặc email của người tham chiếu | `[REFERENCE]` | `other` | [Reference rules](../../src/anonymize/src/detectors/reference_rules.py) |
 
 ---
@@ -68,7 +68,7 @@ Tài liệu quy định các trường thông tin cần che (ẩn danh) và các
 | **Thể loại dự án chung** | `Hệ thống Thương mại điện tử`, `Ứng dụng đặt xe`... | Đánh giá mức độ hiểu biết ngành (Domain knowledge) |
 | **Bậc học & Chuyên ngành** | `Cử nhân`, `Kỹ sư`, `Khoa học máy tính`, `Công nghệ thông tin` | Đánh giá nền tảng đào tạo chuyên môn |
 | **Kết quả học tập** | `GPA: 3.5/4.0`, Xếp loại: `Giỏi` | Đánh giá sự nỗ lực và năng lực học thuật |
-| **Nhãn thành tích đã khử nhận dạng** | `Có giải thưởng`, `Có công bố khoa học`, `Có bản thảo đang xét duyệt`, `Có nghiên cứu khoa học` | Ghi nhận sự hiện diện ở mức tổng quát, gộp trùng và không dùng để tính điểm hay xếp hạng |
+| **Nhãn thành tích đã khử nhận dạng** | Loại giải thưởng hoặc trạng thái công bố; có thể kèm một chủ đề nghiên cứu rộng đã xác định bằng quy tắc | Giữ ngữ cảnh chuyên môn không thể tìm ngược theo tiêu đề; gộp trùng và không dùng để tính điểm hay xếp hạng |
 | **Chứng chỉ quốc tế chuẩn hóa** | `ISTQB Foundation`, `AWS Certified SAA`, `IELTS 7.0` | Bằng chứng năng lực độc lập và uy tín |
 
 ---
@@ -93,8 +93,8 @@ thể dẫn tới ứng viên, nhưng giữ lại bằng chứng chuyên môn d�
 | Học vấn | Giữ degree, major, GPA, năm học; che trường | Ghi degree level, degree, major, GPA, năm học | Không thay năm học bằng tuổi hoặc ngày sinh. |
 | Ngoại ngữ | Giữ | Ghi language, proficiency, chứng chỉ/điểm nếu có | Cần để so với yêu cầu CEFR, IELTS hoặc TOEIC sau này. |
 | Chứng chỉ chuẩn hóa | Giữ | Ghi name, issuer, score, score scale, năm cấp/hết hạn nếu có | Không ghi credential ID/serial number. |
-| Giải thưởng | Che toàn bộ tên giải, đề tài, đơn vị tổ chức, cuộc thi, hạng, năm, đợt và URL; thay bằng nhãn an toàn `Có giải thưởng` (gộp trùng, tiêu đề trống không tạo nhãn) | Chỉ lưu nhãn an toàn `Có giải thưởng` (gộp trùng, `year: null`, `score: null`) | Xử lý tại bước anonymize trước khi gửi Gemini; chỉ hiển thị tham khảo “Không tính điểm”, không suy luận thứ hạng/uy tín và không đưa vào `certifications` hay scoring. |
-| Công bố khoa học, bài báo, bằng sáng chế | Che toàn bộ tên bài, tác giả, nơi công bố, DOI, URL và sự kiện/thời gian; thay bằng `Có công bố khoa học` (đã công bố rõ), `Có bản thảo đang xét duyệt` (đang gửi xét duyệt), hoặc `Có nghiên cứu khoa học` (không rõ trạng thái); gộp trùng | Chỉ lưu các nhãn an toàn tương ứng (gộp trùng, `year: null`, `score: null`) | Xử lý tại bước anonymize trước khi gửi Gemini; không suy luận lĩnh vực từ tên bài, không nhầm với thao tác publish phần mềm/website/mô tả công việc, không dùng để chấm điểm. |
+| Giải thưởng | Che tên giải, đề tài, tổ chức, cuộc thi, hạng, năm và URL; giữ loại rộng khi có dấu hiệu rõ (`học thuật`, `chuyên môn`, `học bổng`), còn lại dùng `Có giải thưởng` | Chỉ lưu nhãn rộng đã kiểm soát (gộp trùng, `year: null`, `score: null`) | Xử lý trước Gemini; hiển thị tham khảo “Không tính điểm”, không suy luận thứ hạng/uy tín và không đưa vào scoring. |
+| Công bố khoa học, bài báo, bằng sáng chế | Che tên bài, tác giả, nơi công bố, DOI, URL và năm; giữ trạng thái và một chủ đề rộng khi từ khóa đủ rõ | Chỉ lưu nhãn rộng đã kiểm soát (gộp trùng, `year: null`, `score: null`) | Không đưa tiêu đề có thể tìm ngược vào PDF/JSON; không nhầm với publish phần mềm/website, không dùng để chấm điểm. |
 | URL profile cá nhân, GitHub cá nhân, portfolio cá nhân | Che URL | Không ghi URL | Chỉ giữ skill/project evidence đã được trích xuất độc lập từ CV. |
 | Link tài liệu công khai không gắn danh tính | Giữ | Không dùng làm evidence mặc định | Ví dụ documentation của framework; không phải profile ứng viên. |
 | Người tham chiếu | Che hoàn toàn | Không ghi | Bảo vệ PII của người thứ ba. |
@@ -112,7 +112,7 @@ thể dẫn tới ứng viên, nhưng giữ lại bằng chứng chuyên môn d�
 
 ## 3. Nguyên tắc thay thế (Replacement Principle)
 
-1. **Bảo toàn ngữ cảnh (Context Preservation):** Dùng nhãn thay thế dạng `[LABEL]` cho thông tin định danh trực tiếp/gián tiếp (các thẻ `[LABEL]` này bị loại khi tạo CV JSON chuẩn). Riêng hai mục `Awards` và `Publications` dùng bốn nhãn an toàn tiếng Việt chuẩn hóa (`Có giải thưởng`, `Có công bố khoa học`, `Có bản thảo đang xét duyệt`, `Có nghiên cứu khoa học`) đã gộp trùng, không kèm số lượng hay chuỗi năm; các nhãn an toàn này được kết xuất bằng phông Unicode trong PDF và được bảo toàn qua bước trích xuất để hiển thị tham khảo không tính điểm.
+1. **Bảo toàn ngữ cảnh (Context Preservation):** Dùng nhãn thay thế dạng `[LABEL]` cho thông tin định danh trực tiếp/gián tiếp (các thẻ `[LABEL]` này bị loại khi tạo CV JSON chuẩn). Riêng `Awards` và `Publications` dùng tập nhãn an toàn tiếng Việt: loại giải thưởng, trạng thái công bố và tối đa một chủ đề nghiên cứu rộng từ danh sách cố định. Nhãn được gộp trùng, không kèm tiêu đề, tên riêng, số lượng hay năm; được bảo toàn qua PDF và trích xuất để hiển thị tham khảo không tính điểm.
 2. **Không để rò rỉ vết định danh:** Chuỗi có thể tìm kiếm ngược để liên kết trực tiếp với ứng viên phải được che thực chất khỏi lớp văn bản PDF (không chỉ phủ hình), đồng thời gỡ bỏ liên kết bấm được (bao gồm DOI và liên kết học thuật/giải thưởng), chú thích PDF (`annots`) và siêu dữ liệu Info + XMP XML (`del_xml_metadata`). Với dữ liệu cũ đã xử lý trước chính sách này, cần chạy lại từ bước khử nhận dạng; không tự xóa hoặc ghi đè dữ liệu riêng tư cũ.
 3. **Chế độ Tuyển dụng Ẩn danh Nghiêm ngặt (Strict Blind Hiring Defaults):** Mặc định toàn bộ các trường định danh gián tiếp và nhân khẩu học đều được kích hoạt che (`redact_school: true`, `redact_company: true`, `redact_city: true`, `redact_dob: true`, `redact_gender: true`). Không duy trì chế độ mặc định làm lộ địa bàn, trường học, công ty cũ, khách hàng hoặc mã dự án.
 

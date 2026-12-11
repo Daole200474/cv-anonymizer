@@ -72,12 +72,14 @@ Extraction rules:
   integration or a general chatbot name. Negated use and future learning goals
   are not demonstrated skills. Keep the original context and evidence IDs.
 - awards and publications are already de-identified before reaching you. Extract ONLY
-  canonical safe labels explicitly present in the anonymized CV text:
-  - awards: ONLY "Có giải thưởng" (at most once; year=null, score=null).
-  - publications: ONLY from {"Có công bố khoa học", "Có bản thảo đang xét duyệt",
-    "Có nghiên cứu khoa học"} (each distinct label at most once; year=null, score=null).
-  Merge duplicates, never show counts, years, scores, titles, authors, venues, DOIs, URLs,
-  inferred research domains, or inferred award rank/tier/prestige. If a heading is empty
+  exact safe labels explicitly present in the anonymized CV text. Awards may say
+  "Có giải thưởng", "Có giải thưởng học thuật", "Có giải thưởng chuyên môn", or
+  "Có học bổng". Publications may say "Có công bố khoa học", "Có bản thảo đang xét duyệt",
+  or "Có nghiên cứu khoa học", optionally followed by one of the fixed broad topics
+  "về AI và dữ liệu", "về kỹ thuật phần mềm", "về an toàn thông tin".
+  Keep each distinct label at most once; set year=null and score=null. Never copy counts,
+  years, scores, exact titles, authors, venues, DOIs, URLs, or infer a narrower topic.
+  If a heading is empty
   or absent, return []. Never treat software/app/website/package publishing or work duties
   as scientific publications. Do not return summary, domain_knowledge, soft_skills,
   activities, contact or links.

@@ -589,11 +589,12 @@ def test_scientific_publications_patents_and_dois_are_redacted():
     assert "2024" not in redacted
     assert "First Author" not in redacted
     assert "Skills: Python, Machine Learning" in redacted
-    assert redacted.count("Có công bố khoa học") == 1
+    assert "Có công bố khoa học về AI và dữ liệu" in redacted
+    assert redacted.count("Có công bố khoa học") == 2
     assert redacted.count("Có nghiên cứu khoa học") == 1
 
 
-def test_awards_section_and_unique_honors_are_replaced_with_single_safe_label():
+def test_awards_section_and_unique_honors_keep_only_broad_award_types():
     text = (
         "Honors & Awards\n"
         "- Giải Nhất - Olympic Tin học Sinh viên Trường Đại học Bách Khoa\n"
@@ -618,7 +619,9 @@ def test_awards_section_and_unique_honors_are_replaced_with_single_safe_label():
         "2022",
     ):
         assert forbidden not in redacted
-    assert redacted.count("Có giải thưởng") == 1
+    assert "Có giải thưởng chuyên môn" in redacted
+    assert "Có học bổng" in redacted
+    assert redacted.count("Có giải thưởng") == 2
     assert "Skills: Python, PyTorch" in redacted
 
 

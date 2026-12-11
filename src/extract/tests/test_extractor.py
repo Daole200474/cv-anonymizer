@@ -1100,7 +1100,9 @@ def test_end_to_end_anonymize_to_extract_preserves_safe_labels_without_leaking_t
     source_text = "\n".join(extract_blocks(anon_pdf, reader="pymupdf"))
     canonical = validate_canonical_payload(raw_extracted, source_text=source_text, document_id=doc_id, reader="pymupdf")
 
-    assert [item["name"] for item in canonical["awards"]] == ["Có giải thưởng"]
+    assert [item["name"] for item in canonical["awards"]] == [
+        "Có giải thưởng chuyên môn", "Có học bổng",
+    ]
     assert [item["name"] for item in canonical["publications"]] == [
         "Có công bố khoa học",
         "Có bản thảo đang xét duyệt",

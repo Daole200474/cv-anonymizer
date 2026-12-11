@@ -6,15 +6,26 @@ import unicodedata
 from typing import Any
 
 SAFE_AWARD_LABEL = "Có giải thưởng"
+SAFE_AWARD_ACADEMIC = "Có giải thưởng học thuật"
+SAFE_AWARD_PROFESSIONAL = "Có giải thưởng chuyên môn"
+SAFE_AWARD_SCHOLARSHIP = "Có học bổng"
 SAFE_PUBLICATION_PUBLISHED = "Có công bố khoa học"
 SAFE_PUBLICATION_UNDER_REVIEW = "Có bản thảo đang xét duyệt"
 SAFE_PUBLICATION_RESEARCH = "Có nghiên cứu khoa học"
 
-SAFE_AWARD_LABELS: tuple[str, ...] = (SAFE_AWARD_LABEL,)
-SAFE_PUBLICATION_LABELS: tuple[str, ...] = (
+# Broad, fixed categories retain useful context without carrying a searchable title.
+SAFE_RESEARCH_TOPICS = ("AI và dữ liệu", "kỹ thuật phần mềm", "an toàn thông tin")
+
+SAFE_AWARD_LABELS: tuple[str, ...] = (
+    SAFE_AWARD_LABEL, SAFE_AWARD_ACADEMIC, SAFE_AWARD_PROFESSIONAL, SAFE_AWARD_SCHOLARSHIP,
+)
+_PUBLICATION_BASE_LABELS = (
     SAFE_PUBLICATION_PUBLISHED,
     SAFE_PUBLICATION_UNDER_REVIEW,
     SAFE_PUBLICATION_RESEARCH,
+)
+SAFE_PUBLICATION_LABELS: tuple[str, ...] = _PUBLICATION_BASE_LABELS + tuple(
+    f"{label} về {topic}" for label in _PUBLICATION_BASE_LABELS for topic in SAFE_RESEARCH_TOPICS
 )
 SAFE_ACHIEVEMENT_LABELS_BY_GROUP: dict[str, tuple[str, ...]] = {
     "awards": SAFE_AWARD_LABELS,

@@ -58,7 +58,8 @@ def test_publication_three_status_labels_and_deduplication():
         assert secret not in redacted
     assert redacted.count(SAFE_PUBLICATION_PUBLISHED) == 1
     assert redacted.count(SAFE_PUBLICATION_UNDER_REVIEW) == 1
-    assert redacted.count(SAFE_PUBLICATION_RESEARCH) == 1
+    assert "Có nghiên cứu khoa học về AI và dữ liệu" in redacted
+    assert redacted.count(SAFE_PUBLICATION_RESEARCH) == 2
     assert "Python, SQL, PyTorch" in redacted
 
 
@@ -103,7 +104,8 @@ def test_repeated_sections_merge_duplicate_labels():
         "- Đã công bố trên Tạp chí Khoa học Công nghệ, tập 5, số 2, 2024\n"
     )
     redacted = _redact_all(text)
-    assert redacted.count(SAFE_AWARD_LABEL) == 1
+    assert redacted.count(SAFE_AWARD_LABEL) == 2
+    assert "Có giải thưởng chuyên môn" in redacted
     assert redacted.count(SAFE_PUBLICATION_PUBLISHED) == 1
     assert "Best Student Award" not in redacted
     assert "Giải Nhì" not in redacted

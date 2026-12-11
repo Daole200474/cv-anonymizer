@@ -374,6 +374,18 @@ class PublicationDetector(EntityDetector):
         return SAFE_PUBLICATION_RESEARCH
 
     @staticmethod
+    def classify_topic(text: str) -> str | None:
+        """Keep only broad, predefined professional context, never a searchable title."""
+        folded = _fold_text(text)
+        if re.search(r"\b(?:cybersecurity|cyber security|information security|an toan thong tin|bao mat|cryptography)\b", folded):
+            return "an toàn thông tin"
+        if re.search(r"\b(?:software engineering|software testing|kiem thu phan mem|ky thuat phan mem|software architecture)\b", folded):
+            return "kỹ thuật phần mềm"
+        if re.search(r"\b(?:artificial intelligence|machine learning|deep learning|data science|tri tue nhan tao|khoa hoc du lieu|synthetic data)\b", folded):
+            return "AI và dữ liệu"
+        return None
+
+    @staticmethod
     def _lines(text: str) -> list[tuple[int, int, str]]:
         offset = 0
         result: list[tuple[int, int, str]] = []
@@ -506,6 +518,9 @@ class PublicationDetector(EntityDetector):
             if _is_empty_or_none_content(raw_content):
                 return
             label = self.classify_status_label(raw_content)
+            topic = self.classify_topic(raw_content)
+            if topic:
+                label = f"{label} về {topic}"
             replacement = "" if label in emitted_labels else label
             emitted_labels.add(label)
             covered_spans.append((start, end))
