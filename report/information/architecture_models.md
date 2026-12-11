@@ -14,41 +14,42 @@ Khử nhận dạng chạy cục bộ. Trích xuất đọc PDF đã che, tạo 
 | ----- | -------------------------------------------------------------- |
 | 3.1 | Kiến trúc tổng thể |
 | 3.2 | Quy trình khử nhận dạng CV |
-| 3.3 | Trích xuất CV và chuẩn hóa JD |
-| 3.4 | So khớp CV–JD và tổng hợp điểm |
-| 3.5 | Sơ đồ use case tổng quát (14 use case của hai vai trò) |
-| 3.6, 3.14, 3.15, 3.16 | Các trang UC-01, UC-09, UC-10 và UC-11 về xác thực |
-| 3.7 | UC-02 quản lý tin tuyển dụng |
-| 3.8, 3.13 | Các trang UC-03 nộp CV và UC-08 tra cứu kết quả cá nhân |
-| 3.9, 3.18 | UC-04 xử lý lại theo bước và INT-01 thuộc UC-03 về xử lý nền |
-| 3.10, 3.17 | Các trang UC-05 đánh giá hồ sơ ẩn danh và UC-12 điều chỉnh tỷ trọng |
-| 3.11 | UC-06 mở và ẩn thông tin liên hệ |
-| 3.12 | UC-07 xem tin tuyển dụng |
-| 3.19 | Vòng đời trạng thái hồ sơ |
-| 3.20 | Mô hình 9 bảng dữ liệu và quan hệ tham chiếu logic |
-| 3.21, 3.22 | Các trang UC-13 tạo đợt tuyển dụng mới và UC-14 quản lý tài khoản & nhật ký bảo mật |
+| 3.3 | Quy trình trích xuất và chuẩn hóa CV |
+| 3.4 | Quy trình trích xuất và chuẩn hóa JD |
+| 3.5 | So khớp CV–JD và tổng hợp điểm |
+| 3.6 | Sơ đồ use case tổng quát (14 use case của hai vai trò) |
+| 3.7 | UC-01 xem tin tuyển dụng |
+| 3.8, 3.9 | Các trang UC-02 nộp CV và UC-03 theo dõi tiến trình & xem kết quả cá nhân |
+| 3.10, 3.11, 3.12, 3.14 | Các trang UC-04 đăng ký, UC-05 đăng nhập, UC-06 đặt lại mật khẩu và UC-08 đổi mật khẩu |
+| 3.13, 3.16 | Các trang UC-07 quản lý tài khoản & nhật ký bảo mật và UC-10 tạo đợt tuyển dụng mới |
+| 3.15 | UC-09 quản lý tin tuyển dụng |
+| 3.17 | UC-11 xử lý lại theo bước và trang INT-01 thuộc UC-02 về xử lý nền |
+| 3.18, 3.20 | Các trang UC-12 đánh giá hồ sơ ẩn danh và UC-14 điều chỉnh kết quả đánh giá |
+| 3.19 | UC-13 mở và ẩn thông tin liên hệ |
+| 3.21 | Vòng đời xử lý hồ sơ |
+| 3.22 | Mô hình 9 bảng dữ liệu và quan hệ tham chiếu logic |
 | 4.2 | Sơ đồ luồng màn hình tổng quan của hệ thống |
 
 ## 3 Danh mục use case
 
 | Mã | Tên use case | Vai trò |
 | ----- | ----------------------------------- | ----------------- |
-| UC-01 | Đăng nhập | Nhà tuyển dụng |
-| UC-02 | Quản lý tin tuyển dụng | Nhà tuyển dụng |
-| UC-03 | Nộp CV | Ứng viên |
-| UC-04 | Yêu cầu xử lý lại hồ sơ | Nhà tuyển dụng |
-| UC-05 | Đánh giá hồ sơ ẩn danh | Nhà tuyển dụng |
-| UC-06 | Mở và ẩn thông tin liên hệ | Nhà tuyển dụng |
-| UC-07 | Xem tin tuyển dụng | Ứng viên |
-| UC-08 | Theo dõi tiến trình và xem kết quả cá nhân | Ứng viên |
-| UC-09 | Đăng ký tài khoản | Nhà tuyển dụng |
-| UC-10 | Đổi mật khẩu | Nhà tuyển dụng |
-| UC-11 | Đặt lại mật khẩu | Nhà tuyển dụng |
-| UC-12 | Điều chỉnh kết quả đánh giá | Nhà tuyển dụng |
-| UC-13 | Tạo đợt tuyển dụng mới | Nhà tuyển dụng |
-| UC-14 | Quản lý tài khoản và nhật ký bảo mật | Nhà tuyển dụng |
+| UC-01 | Xem tin tuyển dụng | Ứng viên |
+| UC-02 | Nộp CV | Ứng viên |
+| UC-03 | Theo dõi tiến trình và xem kết quả cá nhân | Ứng viên |
+| UC-04 | Đăng ký tài khoản | Nhà tuyển dụng |
+| UC-05 | Đăng nhập | Nhà tuyển dụng |
+| UC-06 | Đặt lại mật khẩu | Nhà tuyển dụng |
+| UC-07 | Quản lý tài khoản và nhật ký bảo mật | Nhà tuyển dụng |
+| UC-08 | Đổi mật khẩu | Nhà tuyển dụng |
+| UC-09 | Quản lý tin tuyển dụng | Nhà tuyển dụng |
+| UC-10 | Tạo đợt tuyển dụng mới | Nhà tuyển dụng |
+| UC-11 | Yêu cầu xử lý lại hồ sơ | Nhà tuyển dụng |
+| UC-12 | Đánh giá hồ sơ ẩn danh | Nhà tuyển dụng |
+| UC-13 | Mở và ẩn thông tin liên hệ | Nhà tuyển dụng |
+| UC-14 | Điều chỉnh kết quả đánh giá | Nhà tuyển dụng |
 
-Mỗi mã UC có một bảng trong mục 3.6 và một sơ đồ tuần tự tương ứng. Lưu database, ghi nhật ký và thực hiện thuật toán là bước nội bộ; không phải tác nhân ngoài hệ thống. `INT-01` mô tả xử lý nền sau khi `UC-03` tiếp nhận hồ sơ.
+Mỗi mã UC có một bảng trong mục 3.6 và một sơ đồ tuần tự tương ứng. Lưu database, ghi nhật ký và thực hiện thuật toán là bước nội bộ; không phải tác nhân ngoài hệ thống. `INT-01` mô tả xử lý nền sau khi `UC-02` tiếp nhận hồ sơ.
 
 ## 4 Các quy tắc đọc mô hình
 
