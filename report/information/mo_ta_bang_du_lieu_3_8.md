@@ -126,7 +126,7 @@ Lưu hồ sơ ứng tuyển, đường dẫn phân vùng tệp, trạng thái pi
 | `extracted_path` | `TEXT` | Tham chiếu artifact JSON trong lưu trữ local hoặc S3 theo cấu hình. |
 | `status` | `TEXT, NN` | Trạng thái pipeline: `RECEIVED`, `ANONYMIZING`, `ANONYMIZED`, `EXTRACTING`, `EXTRACTED`, `SCORING`, `DONE` hoặc `ANONYMIZATION_FAILED`, `EXTRACT_FAILED`, `SCORING_FAILED`, `REVIEW_REQUIRED`. |
 | `score` | `REAL` | Điểm phù hợp tổng thể trên thang 0 đến 100. |
-| `extracted_json` | `TEXT (JSON)` | Hồ sơ năng lực JSON đã khử định danh (không chứa PII, tên trường, tên công ty; Giải thưởng/Công bố chỉ lưu nhãn an toàn gộp trùng). |
+| `extracted_json` | `TEXT (JSON)` | Hồ sơ năng lực JSON đã khử định danh (không chứa PII, tên trường, tên công ty; Giải thưởng và Công bố khoa học lưu dạng thông tin tham khảo không tính điểm). |
 | `score_json` | `TEXT (JSON)` | Báo cáo chấm điểm chi tiết 6 tiêu chí, bằng chứng khớp, tiêu chí thiếu, tỷ trọng áp dụng riêng (nếu điều chỉnh) và tầng đối sánh. |
 | `contact_json` | `TEXT` | Thông tin liên hệ mã hóa Fernet gồm họ tên, email và điện thoại; chỉ giải mã hiển thị khi `contact_revealed = 1`. |
 | `contact_consent` | `INTEGER, NN, D=0` | Cờ đồng ý cho phép liên hệ về vị trí ứng tuyển (0: không, 1: đồng ý). |

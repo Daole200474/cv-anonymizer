@@ -31,4 +31,4 @@
 - **Deterministic:** module chấm không giao việc quyết định điểm hoặc xếp hạng cuối cho LLM.
 - **Audit:** hành động ghi actor, session, IP, thời gian, đối tượng và kết quả.
 - **Khả năng phục hồi:** lỗi phải tạo trạng thái có thể xử lý lại; lỗi trích xuất không được âm thầm biến thành điểm 0.
-- **Tối thiểu hóa dữ liệu:** contact, giới tính, tuổi, ảnh và địa điểm không tham gia chấm điểm; các mục `awards` và `publications` được khử nhận dạng thành nhãn an toàn gộp trùng trước khi gửi Gemini, chỉ hiển thị tham khảo (“Không tính điểm”) và không tham gia tính điểm hay xếp hạng.
+- **Tối thiểu hóa dữ liệu:** contact, giới tính, tuổi, ảnh và địa điểm không tham gia chấm điểm; các mục `awards` và `publications` giữ nguyên nội dung thành tích và năm ở chế độ hiển thị tham khảo (“Không tính điểm”, không tham gia tính điểm hay xếp hạng), trong khi mọi PII trực tiếp và liên kết hồ sơ cá nhân đi kèm vẫn được che ở bước khử nhận dạng.

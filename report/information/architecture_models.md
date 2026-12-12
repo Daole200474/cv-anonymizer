@@ -6,7 +6,7 @@ Tài liệu giải thích các mô hình dùng trong báo cáo. Hình chỉnh s�
 
 Ứng viên xem vị trí tuyển dụng, nộp CV, theo dõi tiến trình và xem kết quả đối chiếu cùng PDF đã khử nhận dạng của cá nhân. Nhà tuyển dụng quản lý tin và các đợt tuyển dụng, khởi chạy lại tiến trình theo từng bước, đánh giá hồ sơ ẩn danh, cập nhật trạng thái duyệt 4 mức, mở/ẩn liên hệ có kiểm toán và quản lý tài khoản. Ứng dụng quản lý phiên, quyền sở hữu, trạng thái và lưu trữ. Worker xử lý tác vụ nền trong ứng dụng; không có hàng đợi chuyên dụng được mô tả như thành phần đã triển khai.
 
-Khử nhận dạng chạy cục bộ. Trích xuất đọc PDF đã che, tạo bằng chứng tọa độ và gửi nội dung được phép đến Gemini khi có đồng ý xử lý (các mục Giải thưởng/Công bố chỉ giữ nhãn an toàn gộp trùng). JSON hợp lệ được so với JD theo phiên bản. Chấm điểm kết hợp quy tắc và mô hình ngữ nghĩa cục bộ tùy chọn; không giao quyết định điểm cho dịch vụ LLM.
+Khử nhận dạng chạy cục bộ. Trích xuất đọc PDF đã che, tạo bằng chứng tọa độ và gửi nội dung được phép đến Gemini khi có đồng ý xử lý (các mục Giải thưởng/Công bố giữ nguyên tên và năm ở chế độ tham khảo không tính điểm, trong khi PII trực tiếp đi kèm vẫn bị che). JSON hợp lệ được so với JD theo phiên bản. Chấm điểm kết hợp quy tắc và mô hình ngữ nghĩa cục bộ; không giao quyết định điểm cho dịch vụ LLM.
 
 ## 2 Danh mục hình
 

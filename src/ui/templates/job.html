@@ -11,7 +11,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>{{ job.title }} · CV Anonymizer</title>
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v=1">
-  <link rel="stylesheet" href="/static/styles.css?v=review-col-align-20261209">
+  <link rel="stylesheet" href="/static/styles.css?v=pipeline-guide-20261211">
   <link rel="stylesheet" href="/static/job-form.css?v=no-borders-20261118-2">
   <script src="/static/weight-editor.js?v=jd-weights-i18n-20261118" defer></script>
   <style>
@@ -46,6 +46,10 @@
     .candidate-name-link { font-size: 16px; font-weight: 700; color: #1e293b; text-decoration: none; }
     .candidate-row:hover .candidate-name-link, .candidate-name-link:focus-visible { color: #3730a3; text-decoration: underline; text-underline-offset: 3px; }
     .candidate-name-link:focus-visible { outline: 2px solid #1d4ed8; outline-offset: 3px; border-radius: 4px; }
+    .candidate-open-hint { display: inline-flex; align-items: center; padding: 4px 12px; border: 1px solid #4338ca; border-radius: 999px; background: linear-gradient(135deg, #4f46e5, #2563eb); color: #ffffff; font-size: 12.5px; font-weight: 700; letter-spacing: .01em; line-height: 1.4; box-shadow: 0 4px 12px rgba(79, 70, 229, .28); opacity: 0; transform: translateX(-4px); transition: opacity .15s ease, transform .15s ease; pointer-events: none; user-select: none; }
+    .candidate-list .candidate-row[data-href]:hover:not(:has(.candidate-stage-pill:hover, .candidate-review-form:hover, .styled-select-wrap:hover, .duplicate-indicator:hover)) .candidate-open-hint,
+    .candidate-list .candidate-row[data-href]:has(.candidate-name-link:focus-visible) .candidate-open-hint { opacity: 1; transform: translateX(0); }
+    @media (hover: none) { .candidate-open-hint { display: none; } }
     .duplicate-indicator { position: relative; cursor: help; outline: none; }
     .duplicate-indicator:focus-visible { box-shadow: 0 0 0 3px rgba(180,83,9,.24); }
     .duplicate-indicator::after { content: attr(data-tooltip); position: absolute; z-index: 20; left: 0; top: calc(100% + 8px); width: max-content; max-width: min(320px, calc(100vw - 48px)); padding: 8px 10px; border: 1px solid #fed7aa; border-radius: 8px; background: #fff7ed; color: #7c2d12; font-size: 12px; font-weight: 650; letter-spacing: 0; line-height: 1.45; box-shadow: 0 8px 20px rgba(124,45,18,.14); opacity: 0; pointer-events: none; transform: translateY(-3px); transition: opacity .15s ease, transform .15s ease; visibility: hidden; white-space: normal; }
@@ -352,6 +356,7 @@
           <div>
             <div class="candidate-name-row">
               <a class="candidate-name-link" href="/candidates/{{ candidate.id }}" data-i18n-candidate-id="{{ candidate.id[:8] }}">Ứng viên #{{ candidate.id[:8] }}</a>
+              <span class="candidate-open-hint" data-i18n="job_candidate_card_hover_hint" aria-hidden="true">Bấm vào đây để xem chi tiết ứng viên</span>
             </div>
             <div class="muted" style="margin-top:4px;font-size:13px">
               <span class="tag candidate-status-tag" style="padding:3px 8px;font-size:11px" data-i18n="cand_status_{{ candidate.status }}">{{ {'RECEIVED':'Đã tiếp nhận','ANONYMIZING':'Đang khử nhận dạng','ANONYMIZED':'Đã khử nhận dạng','EXTRACTING':'Đang trích xuất','EXTRACTED':'Đã trích xuất','SCORING':'Đang chấm điểm','DONE':'Đã hoàn tất','ANONYMIZATION_FAILED':'Lỗi khử nhận dạng','EXTRACT_FAILED':'Lỗi trích xuất','SCORING_FAILED':'Lỗi chấm điểm','REVIEW_REQUIRED':'Cần kiểm tra'}.get(candidate.status, candidate.status|upper) }}</span>
@@ -374,17 +379,17 @@
                 <form class="pipeline-step-restart candidate-stage-form" method="post" action="/candidates/{{ candidate.id }}/reprocess">
                   <input type="hidden" name="start_at" value="ANONYMIZING">
                   <input type="hidden" name="return_to" value="job">
-                  <button type="submit" class="candidate-stage-pill" data-stage="2" data-i18n="cand_step2_title" aria-label="Chạy lại từ khử nhận dạng đến hoàn tất" title="{{ opt_anon.reason or 'Chạy lại từ khử nhận dạng đến hoàn tất' }}"{% if not opt_anon.enabled %} disabled{% endif %}>Khử nhận dạng</button>
+                  <button type="submit" class="candidate-stage-pill" data-stage="2" data-i18n="cand_step2_title" aria-label="Chạy lại từ khử nhận dạng đến hoàn tất" title="{{ opt_anon.reason or 'Chạy lại từ khử nhận dạng đến hoàn tất' }}" data-tooltip="{{ ('Tạm khóa: ' ~ opt_anon.reason) if opt_anon.reason else 'Bấm để chạy lại từ Khử nhận dạng: che lại PII trên CV gốc rồi trích xuất và so khớp lại.' }}"{% if not opt_anon.enabled %} disabled{% endif %}>Khử nhận dạng</button>
                 </form>
                 <form class="pipeline-step-restart candidate-stage-form" method="post" action="/candidates/{{ candidate.id }}/reprocess">
                   <input type="hidden" name="start_at" value="EXTRACTING">
                   <input type="hidden" name="return_to" value="job">
-                  <button type="submit" class="candidate-stage-pill" data-stage="3" data-i18n="cand_step3_title" aria-label="Chạy lại từ trích xuất đến hoàn tất" title="{{ opt_ext.reason or 'Chạy lại từ trích xuất đến hoàn tất' }}"{% if not opt_ext.enabled %} disabled{% endif %}>Trích xuất</button>
+                  <button type="submit" class="candidate-stage-pill" data-stage="3" data-i18n="cand_step3_title" aria-label="Chạy lại từ trích xuất đến hoàn tất" title="{{ opt_ext.reason or 'Chạy lại từ trích xuất đến hoàn tất' }}" data-tooltip="{{ ('Tạm khóa: ' ~ opt_ext.reason) if opt_ext.reason else 'Bấm để chạy lại từ Trích xuất: bóc tách lại CV đã che PII (gọi Gemini) và so khớp lại.' }}"{% if not opt_ext.enabled %} disabled{% endif %}>Trích xuất</button>
                 </form>
                 <form class="pipeline-step-restart candidate-stage-form" method="post" action="/candidates/{{ candidate.id }}/reprocess">
                   <input type="hidden" name="start_at" value="SCORING">
                   <input type="hidden" name="return_to" value="job">
-                  <button type="submit" class="candidate-stage-pill" data-stage="4" data-i18n="cand_step4_title" aria-label="Chạy lại so khớp đến hoàn tất" title="{{ opt_score.reason or 'Chạy lại so khớp đến hoàn tất' }}"{% if not opt_score.enabled %} disabled{% endif %}>So khớp</button>
+                  <button type="submit" class="candidate-stage-pill" data-stage="4" data-i18n="cand_step4_title" aria-label="Chạy lại so khớp đến hoàn tất" title="{{ opt_score.reason or 'Chạy lại so khớp đến hoàn tất' }}" data-tooltip="{{ ('Tạm khóa: ' ~ opt_score.reason) if opt_score.reason else 'Bấm để chạy lại So khớp: tính lại điểm cục bộ theo JD hiện tại (không gọi lại Gemini).' }}"{% if not opt_score.enabled %} disabled{% endif %}>So khớp</button>
                 </form>
                 <span data-stage="5" data-i18n="cand_step5_title">Hoàn tất</span>
               </div>

@@ -12,7 +12,7 @@ from typing import Any
 
 from .jd import validate_jd
 from .evidence_rules import positive_evidence_text, union_experience_years
-from .language_certificates import ielts_language_evidence
+from .language_certificates import language_certificate_evidence
 from src.common.language_capabilities import language_mentions, language_skills, expanded_skills, SKILL_LABELS, expand_language_requirements
 from .semantic import (
     DEFAULT_SEMANTIC_THRESHOLD,
@@ -142,6 +142,17 @@ _PROFICIENCY_TO_CEFR = {
     "bilingual": "c2",
     "bản ngữ": "c2",
 }
+_FLUENT_PROFICIENCY_LEVELS = {
+    "advanced",
+    "fluent",
+    "full professional",
+    "thành thạo",
+    "lưu loát",
+    "native",
+    "bilingual",
+    "bản ngữ",
+}
+_FLUENT_PROFICIENCY_SKILLS = ("communication", "listening", "reading", "speaking", "writing")
 _LEADERSHIP = ("lead", "leader", "quản lý", "trưởng nhóm", "tech lead", "team lead", "manager", "pm", "project manager")
 _CROSS_DEPARTMENT = ("liên phòng ban", "liên bộ phận", "cross-department", "cross-functional", "đa bộ phận")
 _EXP_BOILERPLATE_RE = re.compile(
@@ -417,30 +428,45 @@ def _candidate_evidence(cv: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
         if not _scoring_allowed(cv, path):
             continue
         _add(groups["certifications"], item.get("name"), f"{path}.name", item)
-        test_name = _norm(item.get("name"))
-        ielts = ielts_language_evidence(item)
-        if ielts is not None or "toeic" in test_name:
-            language = _record("english", path, item)
+        cert_ev = language_certificate_evidence(item)
+        if cert_ev is not None:
+            language = _record(cert_ev["language"], path, item)
             if language:
-                language.update(ielts if ielts is not None else {
-                    "test_type": "toeic",
-                    "score": item.get("score"),
-                    "cefr": None,
+                language.update({
+                    "test_type": cert_ev["test_type"],
+                    "score": cert_ev["score"],
+                    "cefr": cert_ev["cefr"],
+                    "proficiency": cert_ev.get("proficiency"),
+                    "language_skills": list(cert_ev.get("language_skills") or []),
                 })
                 groups["languages"].append(language)
     for index, item in enumerate(_dicts(skills.get("languages"))):
         path = f"skills.languages[{index}]"
         language = _record(item.get("language"), path, item)
         if language and _scoring_allowed(cv, path):
-            mentions = language_mentions(str(item.get("language") or ""))
+            raw_lang = str(item.get("language") or "")
+            raw_prof = str(item.get("proficiency") or "")
+            mentions = language_mentions(raw_lang)
             if len(mentions) == 1:
                 language["value"] = _norm(mentions[0][0])
+            cert_ev = language_certificate_evidence({"name": f"{raw_lang} {raw_prof}".strip(), "score": item.get("score")})
+            inferred_skills = set(language_skills(f"{raw_lang} {raw_prof}"))
+            if cert_ev is not None:
+                inferred_skills.update(cert_ev.get("language_skills") or [])
+            norm_prof = _norm(raw_prof)
+            if norm_prof in _FLUENT_PROFICIENCY_LEVELS:
+                inferred_skills.update(_FLUENT_PROFICIENCY_SKILLS)
+            score = item.get("score")
+            if score is None and cert_ev is not None:
+                score = cert_ev.get("score")
+            cefr = _norm(item.get("cefr")) or (cert_ev.get("cefr") if cert_ev is not None else None)
+            proficiency = norm_prof or (cert_ev.get("proficiency") if cert_ev is not None else None)
             language.update({
-                "test_type": None,
-                "score": item.get("score"),
-                "cefr": _norm(item.get("cefr")) or None,
-                "proficiency": _norm(item.get("proficiency")) or None,
-                "language_skills": sorted(language_skills(str(item.get("language") or "") + " " + str(item.get("proficiency") or ""))),
+                "test_type": cert_ev.get("test_type") if cert_ev is not None else None,
+                "score": score,
+                "cefr": cefr or None,
+                "proficiency": proficiency or None,
+                "language_skills": sorted(inferred_skills),
             })
             groups["languages"].append(language)
     return groups
@@ -989,7 +1015,14 @@ def _language_result(requirement: dict[str, Any], items: list[dict[str, Any]]) -
     if not evidence:
         status, gap = "not_evidenced", f"Không thấy bằng chứng cho: {label}"
     elif min_score is not None:
-        scored = [item for item in evidence if _norm(item.get("test_type")) == score_type and isinstance(item.get("score"), (int, float))]
+        scored = [
+            item for item in evidence
+            if (
+                _norm(item.get("test_type")) == score_type
+                or (score_type == "toefl" and _norm(item.get("test_type")) in {"toefl", "toefl ibt", "toefl itp", "toefl pbt"})
+            )
+            and isinstance(item.get("score"), (int, float))
+        ]
         if not scored:
             status, gap = "not_evidenced", f"Chưa có {score_type.upper()} với điểm số rõ ràng"
         else:

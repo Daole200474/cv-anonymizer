@@ -49,8 +49,7 @@ Tài liệu quy định các trường thông tin cần che (ẩn danh) và các
 | Link hệ thống nội bộ | `[ORGANIZATION]` | `work_experience` | [Organization rules](../../src/anonymize/src/detectors/organization_rules.py) |
 | Tên đối tác hoặc khách hàng có NDA | `[CLIENT]` | `work_experience` | [Project and client rules](../../src/anonymize/src/detectors/project_rules.py) |
 | Codename dự án nội bộ hoặc sản phẩm độc quyền | `[CODENAME]` | `work_experience` | [Project codename rules](../../src/anonymize/src/detectors/project_rules.py) |
-| Danh hiệu, giải thưởng, học bổng, khen thưởng | Nhãn loại thành tích từ tập cố định; có thể phân biệt cuộc thi lập trình, giải nghiên cứu khoa học và học bổng. Không kèm tên riêng/tổ chức/hạng/năm/URL | `awards` | [Award rules](../../src/anonymize/src/detectors/award_rules.py) |
-| Công bố khoa học, bài báo, bản thảo, bằng sáng chế, DOI và liên kết học thuật | Nhãn trạng thái công bố kèm một mô tả chuyên môn cố định khi có từ khóa rõ, ví dụ `xử lý CV và tuyển dụng`, `xử lý tài liệu và OCR`, `mô hình học máy`. Không kèm tên bài/tác giả/nơi công bố/DOI/URL/năm | `publications` | [Publication rules](../../src/anonymize/src/detectors/publication_rules.py) |
+| Liên kết hồ sơ học thuật cá nhân (`ORCID`, `Google Scholar`) | `[PROFILE_URL]` | `contact` / `other` | [PDF redaction](../../src/anonymize/src/redaction/pdf.py) |
 | Tên, chức vụ, số điện thoại hoặc email của người tham chiếu | `[REFERENCE]` | `other` | [Reference rules](../../src/anonymize/src/detectors/reference_rules.py) |
 
 ---
@@ -68,7 +67,7 @@ Tài liệu quy định các trường thông tin cần che (ẩn danh) và các
 | **Thể loại dự án chung** | `Hệ thống Thương mại điện tử`, `Ứng dụng đặt xe`... | Đánh giá mức độ hiểu biết ngành (Domain knowledge) |
 | **Bậc học & Chuyên ngành** | `Cử nhân`, `Kỹ sư`, `Khoa học máy tính`, `Công nghệ thông tin` | Đánh giá nền tảng đào tạo chuyên môn |
 | **Kết quả học tập** | `GPA: 3.5/4.0`, Xếp loại: `Giỏi` | Đánh giá sự nỗ lực và năng lực học thuật |
-| **Nhãn thành tích đã khử nhận dạng** | Loại giải thưởng hoặc trạng thái công bố; có thể kèm một chủ đề nghiên cứu rộng đã xác định bằng quy tắc | Giữ ngữ cảnh chuyên môn không thể tìm ngược theo tiêu đề; gộp trùng và không dùng để tính điểm hay xếp hạng |
+| **Giải thưởng & Công bố khoa học** | Tên giải thưởng, tên bài báo khoa học và năm (nếu có); vẫn che họ tên, email, trường học, tổ chức và liên kết hồ sơ cá nhân đi kèm | Hiển thị tham khảo ở chế độ “Không tính điểm” giúp nhà tuyển dụng đánh giá giá trị chuyên môn (đa số là thành tích nhóm) mà không ảnh hưởng điểm số 6 tiêu chí |
 | **Chứng chỉ quốc tế chuẩn hóa** | `ISTQB Foundation`, `AWS Certified SAA`, `IELTS 7.0` | Bằng chứng năng lực độc lập và uy tín |
 
 ---
@@ -93,8 +92,8 @@ thể dẫn tới ứng viên, nhưng giữ lại bằng chứng chuyên môn d�
 | Học vấn | Giữ degree, major, GPA, năm học; che trường | Ghi degree level, degree, major, GPA, năm học | Không thay năm học bằng tuổi hoặc ngày sinh. |
 | Ngoại ngữ | Giữ | Ghi language, proficiency, chứng chỉ/điểm nếu có | Cần để so với yêu cầu CEFR, IELTS hoặc TOEIC sau này. |
 | Chứng chỉ chuẩn hóa | Giữ | Ghi name, issuer, score, score scale, năm cấp/hết hạn nếu có | Không ghi credential ID/serial number. |
-| Giải thưởng | Che tên giải, đề tài, tổ chức, cuộc thi, hạng, năm và URL; giữ loại rộng khi có dấu hiệu rõ (`cuộc thi lập trình`, `nghiên cứu khoa học`, `học thuật`, `chuyên môn`, `học bổng`), còn lại dùng `Có giải thưởng` | Chỉ lưu nhãn rộng đã kiểm soát (gộp trùng, `year: null`, `score: null`) | Xử lý trước Gemini; hiển thị tham khảo “Không tính điểm”, không suy luận thứ hạng/uy tín và không đưa vào scoring. |
-| Công bố khoa học, bài báo, bằng sáng chế | Che tên bài, tác giả, nơi công bố, DOI, URL và năm; giữ trạng thái và một chủ đề rộng khi từ khóa đủ rõ | Chỉ lưu nhãn rộng đã kiểm soát (gộp trùng, `year: null`, `score: null`) | Không đưa tiêu đề có thể tìm ngược vào PDF/JSON; không nhầm với publish phần mềm/website, không dùng để chấm điểm. |
+| Giải thưởng | Giữ tên giải và năm; vẫn che họ tên, email, tên trường, tổ chức và liên kết cá nhân nếu có | Lưu `name`, `year`, `score`, `evidence_ids` (không chứa thẻ che PII) | Hiển thị tham khảo “Không tính điểm”, không đưa vào công thức 6 tiêu chí; ghi nhận hạn chế tái định danh với giải cá nhân. |
+| Công bố khoa học, bài báo, bằng sáng chế | Giữ tên bài báo và năm; vẫn che họ tên tác giả, email, trường học và liên kết hồ sơ cá nhân (`ORCID`, `Google Scholar`) | Lưu `name`, `year`, `score`, `evidence_ids` (không chứa thẻ che PII) | Hiển thị tham khảo “Không tính điểm”; không nhầm với publish phần mềm/website; ghi nhận hạn chế tái định danh đối với bài báo đơn tác giả. |
 | URL profile cá nhân, GitHub cá nhân, portfolio cá nhân | Che URL | Không ghi URL | Chỉ giữ skill/project evidence đã được trích xuất độc lập từ CV. |
 | Link tài liệu công khai không gắn danh tính | Giữ | Không dùng làm evidence mặc định | Ví dụ documentation của framework; không phải profile ứng viên. |
 | Người tham chiếu | Che hoàn toàn | Không ghi | Bảo vệ PII của người thứ ba. |

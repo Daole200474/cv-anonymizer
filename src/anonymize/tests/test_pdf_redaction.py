@@ -487,7 +487,7 @@ def test_text_pdf_with_company_name_is_redacted(tmp_path: Path):
     assert "Skills: Python, Selenium" in text
 
 
-def test_text_pdf_with_publication_and_award_is_redacted(tmp_path: Path):
+def test_text_pdf_preserves_publication_and_award_while_redacting_direct_pii(tmp_path: Path):
     source = tmp_path / "academic.pdf"
     destination = tmp_path / "safe.pdf"
     document = pymupdf.open()
@@ -506,14 +506,14 @@ def test_text_pdf_with_publication_and_award_is_redacted(tmp_path: Path):
     result = create_anonymized_pdf(source, destination, Policy(), tmp_path)
 
     assert destination.exists()
-    assert result.redacted_regions >= 3
+    assert result.redacted_regions >= 1
     output = pymupdf.open(destination)
     text = "\n".join(p.get_text() for p in output)
     output.close()
-    assert "Privacy-Preserving Neural Networks" not in text
-    assert "Valedictorian of Class 2023" not in text
-    assert "Có nghiên cứu khoa học" in text
-    assert "Có giải thưởng" in text
+    assert "researcher@example.test" not in text
+    assert "[EMAIL]" in text
+    assert "Privacy-Preserving Neural Networks" in text
+    assert "Valedictorian of Class 2023" in text
     assert "First Author" in text
     assert "Skills: Python, PyTorch" in text
 

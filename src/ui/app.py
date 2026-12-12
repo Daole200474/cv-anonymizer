@@ -48,7 +48,6 @@ from .file_storage import FileStorage
 from .submission_restart import RESTART_STAGES, restart_options
 from .job_publication import first_publication_at, publication_badges
 from .job_rounds import RoundConflict, create_round
-from src.common.achievement_labels import normalize_safe_achievement_label
 from .comparison import build_comparison_summary, comparison_links, experience_comparisons, matched_evidence_paths, not_evidenced_requirement_reasons, path_was_used, unmatched_requirement_reasons
 from fastapi import BackgroundTasks, FastAPI, File, Form, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, JSONResponse, Response
@@ -507,47 +506,41 @@ def parse_json(value: str | None, default: object) -> object:
 
 
 def _sanitize_extracted_achievements_for_output(payload: object) -> object:
-    """Return a display/download-safe copy where awards/publications only contain deduplicated safe labels."""
+    """Return a clean copy preserving deduplicated extracted awards and publications."""
     if not isinstance(payload, dict):
         return payload
     cleaned = dict(payload)
-    achievement_only_ev_ids: set[str] = set()
-    kept_ev_ids: set[str] = set()
     for group in ("awards", "publications"):
         raw_items = payload.get(group)
         if not isinstance(raw_items, list):
             continue
-        merged: dict[str, dict[str, object]] = {}
+        merged: dict[tuple[str, object], dict[str, object]] = {}
         for item in raw_items:
             if isinstance(item, dict):
-                raw_name = item.get("name") or item.get("title") or item.get("value")
+                raw_name = str(item.get("name") or item.get("title") or item.get("value") or "").strip()
+                year = item.get("year")
+                score = item.get("score")
                 ev_ids = [str(e).strip() for e in (item.get("evidence_ids") or []) if str(e).strip()]
             else:
-                raw_name = item
+                raw_name = str(item or "").strip()
+                year = None
+                score = None
                 ev_ids = []
-            safe_label = normalize_safe_achievement_label(group, raw_name)
-            if safe_label is None:
-                achievement_only_ev_ids.update(ev_ids)
+            if not raw_name:
                 continue
-            kept_ev_ids.update(ev_ids)
-            if safe_label in merged:
-                existing_ids = list(merged[safe_label]["evidence_ids"])  # type: ignore[arg-type]
-                merged[safe_label]["evidence_ids"] = list(dict.fromkeys([*existing_ids, *ev_ids]))
+            key = (raw_name.casefold(), year)
+            if key in merged:
+                existing_ids = list(merged[key]["evidence_ids"])  # type: ignore[arg-type]
+                merged[key]["evidence_ids"] = list(dict.fromkeys([*existing_ids, *ev_ids]))
             else:
-                merged[safe_label] = {
+                merged[key] = {
                     "id": f"{group}-{len(merged) + 1}",
-                    "name": safe_label,
-                    "year": None,
-                    "score": None,
+                    "name": raw_name,
+                    "year": year,
+                    "score": score,
                     "evidence_ids": list(dict.fromkeys(ev_ids)),
                 }
         cleaned[group] = list(merged.values())
-    if isinstance(payload.get("evidence"), list) and (achievement_only_ev_ids - kept_ev_ids):
-        blocked_ids = achievement_only_ev_ids - kept_ev_ids
-        cleaned["evidence"] = [
-            ev for ev in payload["evidence"]
-            if not (isinstance(ev, dict) and str(ev.get("id") or "").strip() in blocked_ids)
-        ]
     return cleaned
 
 
@@ -634,14 +627,22 @@ def extraction_summary(payload: object, *, matched_paths: set[str] | None = None
     for group in ("awards", "publications"):
         values = payload.get(group)
         seen_labels: set[str] = set()
-        safe_items: list[dict[str, object]] = []
+        items_out: list[dict[str, object]] = []
         for index, item in enumerate(values if isinstance(values, list) else []):
-            raw_label = value_of(item)
-            safe_label = normalize_safe_achievement_label(group, raw_label)
-            if safe_label and safe_label not in seen_labels:
-                seen_labels.add(safe_label)
-                safe_items.append({"label": safe_label, "path": f"{group}[{index}]"})
-        supplementary[group] = safe_items
+            if isinstance(item, dict):
+                label = " · ".join(
+                    part for part in (
+                        value_of(item.get("name") or item.get("title") or item.get("value")),
+                        value_of(item.get("year")),
+                    ) if part
+                )
+            else:
+                label = value_of(item)
+            key = label.casefold()
+            if label and key not in seen_labels:
+                seen_labels.add(key)
+                items_out.append({"label": label, "path": f"{group}[{index}]"})
+        supplementary[group] = items_out
 
     total_years = profile.get("total_years_experience")
     if isinstance(total_years, dict):

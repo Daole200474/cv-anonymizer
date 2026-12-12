@@ -117,37 +117,34 @@ def verify_post_redaction(
             val = str(meta.get(key, "")).strip().lower()
             if val and val not in {"anonymized", "anonymized cv", "cv anonymizer", ""}:
                 for det in detections:
-                    if det.entity_type in {"PERSON_NAME", "PHONE", "EMAIL", "PUBLICATION", "AWARD"}:
+                    if det.entity_type in {"PERSON_NAME", "PHONE", "EMAIL"}:
                         raw_pii = original_source_text[det.start:det.end].strip().lower()
                         if len(raw_pii) >= 4 and raw_pii in val:
                             flags.add("METADATA_PII_LEAKAGE")
         if xml_meta:
             for det in detections:
-                if det.entity_type in {"PERSON_NAME", "PHONE", "EMAIL", "PUBLICATION", "AWARD"}:
+                if det.entity_type in {"PERSON_NAME", "PHONE", "EMAIL"}:
                     for raw_line in original_source_text[det.start:det.end].splitlines():
                         raw_pii = raw_line.strip().lower()
                         if len(raw_pii) >= 4 and raw_pii in xml_meta:
                             flags.add("METADATA_PII_LEAKAGE")
 
-        # 1b. Check surviving PDF annotations and clickable links for leaked PII / DOIs / titles
-        academic_or_doi_uri = re.compile(
-            r"(?:(?:dx\.)?doi\.org/10\.\d{4,9}/|arxiv\.org/|ieeexplore\.ieee\.org/|"
-            r"dl\.acm\.org/doi/|link\.springer\.com/|sciencedirect\.com/science/article/|"
-            r"aclanthology\.org/|openreview\.net/forum|pubmed\.ncbi\.nlm\.nih\.gov/|"
-            r"researchgate\.net/publication/|scholar\.google\.|orcid\.org/|ssrn\.com/abstract)",
+        # 1b. Check surviving PDF annotations and clickable personal profile links
+        personal_profile_uri = re.compile(
+            r"(?:scholar\.google\.|orcid\.org/)",
             re.I,
         )
         for page in doc:
             for link in page.get_links():
                 uri = str(link.get("uri") or "").strip()
-                if uri and academic_or_doi_uri.search(uri):
+                if uri and personal_profile_uri.search(uri):
                     flags.add("RESIDUAL_DIRECT_PII")
             for annot in (page.annots() or []):
                 info = annot.info or {}
                 annot_blob = " ".join(str(info.get(k) or "") for k in ("content", "title", "subject")).strip().lower()
                 if annot_blob:
                     for det in detections:
-                        if det.entity_type in {"PERSON_NAME", "PHONE", "EMAIL", "PUBLICATION", "AWARD"}:
+                        if det.entity_type in {"PERSON_NAME", "PHONE", "EMAIL"}:
                             for raw_line in original_source_text[det.start:det.end].splitlines():
                                 raw_pii = raw_line.strip().lower()
                                 if len(raw_pii) >= 4 and raw_pii in annot_blob:

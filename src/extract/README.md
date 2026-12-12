@@ -50,7 +50,7 @@ The package layout is documented in [src/cv_extraction/README.md](src/cv_extract
 - [schemas/cv.schema.json](schemas/cv.schema.json) — type-only canonical CV field template.
 - [schemas/jd.schema.json](schemas/jd.schema.json) — type-only normalized JD field template.
 - The CV extractor runs once. Scoring reads only the six required matching groups; optional display fields are never required for scoring.
-- Placeholder dạng `[TAG]` từ PDF đã che được dùng để bảo vệ source text, nhưng không được ghi vào canonical CV JSON (`uncertain_fields` chỉ ghi nhận việc loại trừ đó, không sao chép placeholder). Nhãn an toàn của `awards` và `publications` có thể giữ loại giải hoặc chủ đề nghiên cứu rộng, được bảo toàn, gộp trùng và chuẩn hóa `year: null`, `score: null`; mọi tên bài báo/giải thưởng nguyên văn không hợp lệ đều bị loại khỏi JSON chuẩn và `evidence[]`. Hồ sơ cũ tạo trước chính sách này cần xử lý lại từ bước khử nhận dạng.
+- Placeholder dạng `[TAG]` từ PDF đã che được dùng để bảo vệ source text, nhưng không được ghi vào canonical CV JSON (`uncertain_fields` chỉ ghi nhận việc loại trừ đó, không sao chép placeholder). Hai mục `awards` và `publications` giữ lại tên giải thưởng/tiêu đề công bố và năm (nếu có) sau khi đã lọc bỏ các giá trị chứa thẻ placeholder PII, để hiển thị tham khảo `Không tính điểm`. Hồ sơ cũ tạo trước chính sách này có thể xử lý lại từ bước khử nhận dạng để khôi phục nội dung đầy đủ.
 - [models/](models/) — local ignored model cache; never commit it.
 - `.venv/`, `__pycache__/`, `.pytest_cache/`, `.ruff_cache/` — local generated environment/cache; never commit them.
 - Runtime JSON, manifests, and HTML reviews are written to `data/private/`, not this directory.

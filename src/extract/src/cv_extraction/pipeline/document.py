@@ -24,10 +24,6 @@ from ..stages.stage_01_coordinate_extraction.ocr_fallback import (
     get_page_words,
     has_meaningful_cv_text,
 )
-from src.common.achievement_labels import (
-    group_for_safe_achievement_label,
-    normalize_safe_achievement_label,
-)
 
 SECTION_LABELS = {
     "summary": [
@@ -675,25 +671,27 @@ def extract_document(
     if not experience_lines and not sections.get("projects") and not sections.get("experience_projects"):
         experience_lines = [line for line in lines if YEAR_RANGE.search(line) or MONTH_RANGE.search(line) or ROLE_WORDS.search(line)][:40]
     summary = _summary(sections) or _header_summary(sections.get("header", [])) or _fallback_summary(lines, classifier)
-    safe_awards: list[str] = []
-    safe_publications: list[str] = []
-    for line in [*sections.get("awards", []), *sections.get("achievements", []), *lines]:
-        canonical_award = normalize_safe_achievement_label("awards", line)
-        if canonical_award and canonical_award not in safe_awards:
-            safe_awards.append(canonical_award)
-    for line in [*sections.get("publications", []), *lines]:
-        canonical_pub = normalize_safe_achievement_label("publications", line)
-        if canonical_pub and canonical_pub not in safe_publications:
-            safe_publications.append(canonical_pub)
-    for line in lines:
-        matched = group_for_safe_achievement_label(line)
-        if matched is None:
-            continue
-        grp, lbl = matched
-        if grp == "awards" and lbl not in safe_awards:
-            safe_awards.append(lbl)
-        elif grp == "publications" and lbl not in safe_publications:
-            safe_publications.append(lbl)
+    def _achievement_items(raw_lines: list[str]) -> list[dict]:
+        items: list[dict] = []
+        seen: set[str] = set()
+        for raw_line in raw_lines:
+            cleaned = re.sub(r"^[•\-\*\u2022]+\s*", "", str(raw_line or "")).strip()
+            if len(cleaned) <= 3:
+                continue
+            key = cleaned.casefold()
+            if key in seen:
+                continue
+            seen.add(key)
+            years = YEAR_RE.findall(cleaned)
+            items.append({
+                "name": cleaned,
+                "year": int(years[-1]) if years else None,
+                "score": None,
+            })
+        return items
+
+    extracted_awards = _achievement_items([*sections.get("awards", []), *sections.get("achievements", [])])
+    extracted_publications = _achievement_items(list(sections.get("publications", [])))
 
     result = {
         "document_id": canonical_document_id,
@@ -708,8 +706,8 @@ def extract_document(
         ]),
         "education": _education(sections.get("education", []), lines),
         "certifications": [{"name": line, "issuer": "Not specified", "year": (YEAR_RE.findall(line) or ["Not specified"])[-1]} for line in sections.get("certifications", []) if len(line) > 3],
-        "awards": [{"name": lbl, "year": None, "score": None} for lbl in safe_awards],
-        "publications": [{"name": lbl, "year": None, "score": None} for lbl in safe_publications],
+        "awards": extracted_awards,
+        "publications": extracted_publications,
         "activities": [{"organization": line, "role": "Not specified", "period": "Not specified", "description": ""} for line in sections.get("activities", []) if len(line) > 3],
     }
     return result
