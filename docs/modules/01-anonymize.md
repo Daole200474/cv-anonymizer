@@ -49,8 +49,8 @@ Tài liệu quy định các trường thông tin cần che (ẩn danh) và các
 | Link hệ thống nội bộ | `[ORGANIZATION]` | `work_experience` | [Organization rules](../../src/anonymize/src/detectors/organization_rules.py) |
 | Tên đối tác hoặc khách hàng có NDA | `[CLIENT]` | `work_experience` | [Project and client rules](../../src/anonymize/src/detectors/project_rules.py) |
 | Codename dự án nội bộ hoặc sản phẩm độc quyền | `[CODENAME]` | `work_experience` | [Project codename rules](../../src/anonymize/src/detectors/project_rules.py) |
-| Danh hiệu, giải thưởng, học bổng, khen thưởng | Nhãn loại thành tích rộng: `Có giải thưởng`, `Có giải thưởng học thuật`, `Có giải thưởng chuyên môn`, `Có học bổng`; không kèm tên riêng/tổ chức/hạng/năm/URL | `awards` | [Award rules](../../src/anonymize/src/detectors/award_rules.py) |
-| Công bố khoa học, bài báo, bản thảo, bằng sáng chế, DOI và liên kết học thuật | Nhãn trạng thái công bố; nếu có từ khóa rõ thì thêm chủ đề rộng `AI và dữ liệu`, `kỹ thuật phần mềm` hoặc `an toàn thông tin`. Không kèm tên bài/tác giả/nơi công bố/DOI/URL/năm | `publications` | [Publication rules](../../src/anonymize/src/detectors/publication_rules.py) |
+| Danh hiệu, giải thưởng, học bổng, khen thưởng | Nhãn loại thành tích từ tập cố định; có thể phân biệt cuộc thi lập trình, giải nghiên cứu khoa học và học bổng. Không kèm tên riêng/tổ chức/hạng/năm/URL | `awards` | [Award rules](../../src/anonymize/src/detectors/award_rules.py) |
+| Công bố khoa học, bài báo, bản thảo, bằng sáng chế, DOI và liên kết học thuật | Nhãn trạng thái công bố kèm một mô tả chuyên môn cố định khi có từ khóa rõ, ví dụ `xử lý CV và tuyển dụng`, `xử lý tài liệu và OCR`, `mô hình học máy`. Không kèm tên bài/tác giả/nơi công bố/DOI/URL/năm | `publications` | [Publication rules](../../src/anonymize/src/detectors/publication_rules.py) |
 | Tên, chức vụ, số điện thoại hoặc email của người tham chiếu | `[REFERENCE]` | `other` | [Reference rules](../../src/anonymize/src/detectors/reference_rules.py) |
 
 ---
@@ -93,7 +93,7 @@ thể dẫn tới ứng viên, nhưng giữ lại bằng chứng chuyên môn d�
 | Học vấn | Giữ degree, major, GPA, năm học; che trường | Ghi degree level, degree, major, GPA, năm học | Không thay năm học bằng tuổi hoặc ngày sinh. |
 | Ngoại ngữ | Giữ | Ghi language, proficiency, chứng chỉ/điểm nếu có | Cần để so với yêu cầu CEFR, IELTS hoặc TOEIC sau này. |
 | Chứng chỉ chuẩn hóa | Giữ | Ghi name, issuer, score, score scale, năm cấp/hết hạn nếu có | Không ghi credential ID/serial number. |
-| Giải thưởng | Che tên giải, đề tài, tổ chức, cuộc thi, hạng, năm và URL; giữ loại rộng khi có dấu hiệu rõ (`học thuật`, `chuyên môn`, `học bổng`), còn lại dùng `Có giải thưởng` | Chỉ lưu nhãn rộng đã kiểm soát (gộp trùng, `year: null`, `score: null`) | Xử lý trước Gemini; hiển thị tham khảo “Không tính điểm”, không suy luận thứ hạng/uy tín và không đưa vào scoring. |
+| Giải thưởng | Che tên giải, đề tài, tổ chức, cuộc thi, hạng, năm và URL; giữ loại rộng khi có dấu hiệu rõ (`cuộc thi lập trình`, `nghiên cứu khoa học`, `học thuật`, `chuyên môn`, `học bổng`), còn lại dùng `Có giải thưởng` | Chỉ lưu nhãn rộng đã kiểm soát (gộp trùng, `year: null`, `score: null`) | Xử lý trước Gemini; hiển thị tham khảo “Không tính điểm”, không suy luận thứ hạng/uy tín và không đưa vào scoring. |
 | Công bố khoa học, bài báo, bằng sáng chế | Che tên bài, tác giả, nơi công bố, DOI, URL và năm; giữ trạng thái và một chủ đề rộng khi từ khóa đủ rõ | Chỉ lưu nhãn rộng đã kiểm soát (gộp trùng, `year: null`, `score: null`) | Không đưa tiêu đề có thể tìm ngược vào PDF/JSON; không nhầm với publish phần mềm/website, không dùng để chấm điểm. |
 | URL profile cá nhân, GitHub cá nhân, portfolio cá nhân | Che URL | Không ghi URL | Chỉ giữ skill/project evidence đã được trích xuất độc lập từ CV. |
 | Link tài liệu công khai không gắn danh tính | Giữ | Không dùng làm evidence mặc định | Ví dụ documentation của framework; không phải profile ứng viên. |

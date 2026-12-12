@@ -103,8 +103,8 @@ Bảng dưới đây mô tả các field nội dung chính của contract:
 - Việc khử nhận dạng tên bài báo, tác giả, nơi công bố, DOI, URL, tên giải thưởng, đơn vị tổ chức, cuộc thi, hạng và năm được thực hiện **trước** tại module `anonymize`, không gửi tên nguyên văn sang Gemini. Loại giải thưởng hoặc chủ đề nghiên cứu rộng được giữ dưới dạng nhãn cố định.
 - Bước 1 (`stage_01_coordinate_extraction`) nhận diện tiêu đề mục tiếng Việt/Anh cho cả `awards` và `publications` cũng như các dòng nhãn an toàn đứng riêng.
 - Bước 2 (`stage_02_gemini_enrichment`) chỉ trích xuất đúng tập nhãn an toàn đã xuất hiện trong văn bản sau ẩn danh:
-  - `awards`: `Có giải thưởng`, `Có giải thưởng học thuật`, `Có giải thưởng chuyên môn`, `Có học bổng` (mỗi nhãn phân biệt tối đa 1 mục).
-  - `publications`: một trong ba trạng thái `Có công bố khoa học`, `Có bản thảo đang xét duyệt`, `Có nghiên cứu khoa học`, có thể kèm `về AI và dữ liệu`, `về kỹ thuật phần mềm` hoặc `về an toàn thông tin` (mỗi nhãn phân biệt tối đa 1 mục).
+  - `awards`: nhãn loại giải từ tập cố định, ví dụ `Có giải thưởng trong cuộc thi lập trình`, `Có giải thưởng nghiên cứu khoa học`, `Có học bổng` (mỗi nhãn phân biệt tối đa 1 mục).
+  - `publications`: một trong ba trạng thái `Có công bố khoa học`, `Có bản thảo đang xét duyệt`, `Có nghiên cứu khoa học`, có thể kèm mô tả chuyên môn cố định như `về xử lý CV và tuyển dụng`, `về mô hình học máy`, `về kiểm thử phần mềm` (mỗi nhãn phân biệt tối đa 1 mục).
 - Bước 3 (`stage_03_contract_validation`) gộp các nhãn trùng, đặt `year: null` và `score: null`, bảo toàn nhãn an toàn (không loại nhầm như thẻ `[PLACEHOLDER]`), và loại bỏ mọi chuỗi tên gốc chưa khử nhận dạng khỏi JSON chuẩn cũng như `evidence[]` (chỉ ghi nhận cờ loại trừ trong `uncertain_fields` mà không chép lại tên gốc).
 - Tiêu đề mục trống không tạo mục thành tích; không nhầm công bố khoa học với thao tác publish phần mềm, triển khai website hay mô tả công việc. Hai nhóm này không bao giờ tham gia tiêu chí, trọng số, điểm hay xếp hạng.
 

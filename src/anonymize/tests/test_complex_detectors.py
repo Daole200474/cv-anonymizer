@@ -589,9 +589,10 @@ def test_scientific_publications_patents_and_dois_are_redacted():
     assert "2024" not in redacted
     assert "First Author" not in redacted
     assert "Skills: Python, Machine Learning" in redacted
-    assert "Có công bố khoa học về AI và dữ liệu" in redacted
+    assert "Có công bố khoa học về mô hình học máy" in redacted
+    assert "Có nghiên cứu khoa học về xử lý CV và tuyển dụng" in redacted
     assert redacted.count("Có công bố khoa học") == 2
-    assert redacted.count("Có nghiên cứu khoa học") == 1
+    assert redacted.count("Có nghiên cứu khoa học") == 2
 
 
 def test_awards_section_and_unique_honors_keep_only_broad_award_types():
@@ -619,7 +620,7 @@ def test_awards_section_and_unique_honors_keep_only_broad_award_types():
         "2022",
     ):
         assert forbidden not in redacted
-    assert "Có giải thưởng chuyên môn" in redacted
+    assert "Có giải thưởng trong cuộc thi lập trình" in redacted
     assert "Có học bổng" in redacted
     assert redacted.count("Có giải thưởng") == 2
     assert "Skills: Python, PyTorch" in redacted

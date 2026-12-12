@@ -17,6 +17,8 @@ from ..redaction.text import (
     SAFE_AWARD_ACADEMIC,
     SAFE_AWARD_LABEL,
     SAFE_AWARD_PROFESSIONAL,
+    SAFE_AWARD_PROGRAMMING,
+    SAFE_AWARD_RESEARCH,
     SAFE_AWARD_SCHOLARSHIP,
 )
 
@@ -237,9 +239,13 @@ class AwardDetector(EntityDetector):
             folded = _normalize_heading(raw_content)
             if re.search(r"\b(?:scholarship|hoc bong)\b", folded):
                 return SAFE_AWARD_SCHOLARSHIP
-            if re.search(r"\b(?:programming|coding|hackathon|lap trinh|tin hoc|software|cong nghe)\b", folded):
+            if re.search(r"\b(?:programming|coding|hackathon|lap trinh|tin hoc|olympic tin hoc)\b", folded):
+                return SAFE_AWARD_PROGRAMMING
+            if re.search(r"\b(?:research award|research competition|nghien cuu khoa hoc|science fair)\b", folded):
+                return SAFE_AWARD_RESEARCH
+            if re.search(r"\b(?:software|cong nghe|engineering|ky thuat)\b", folded):
                 return SAFE_AWARD_PROFESSIONAL
-            if re.search(r"\b(?:academic excellence|research award|nghien cuu khoa hoc|hoc thuat)\b", folded):
+            if re.search(r"\b(?:academic excellence|hoc thuat)\b", folded):
                 return SAFE_AWARD_ACADEMIC
             return SAFE_AWARD_LABEL
 

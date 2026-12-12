@@ -73,10 +73,13 @@ Extraction rules:
   are not demonstrated skills. Keep the original context and evidence IDs.
 - awards and publications are already de-identified before reaching you. Extract ONLY
   exact safe labels explicitly present in the anonymized CV text. Awards may say
-  "Có giải thưởng", "Có giải thưởng học thuật", "Có giải thưởng chuyên môn", or
-  "Có học bổng". Publications may say "Có công bố khoa học", "Có bản thảo đang xét duyệt",
-  or "Có nghiên cứu khoa học", optionally followed by one of the fixed broad topics
-  "về AI và dữ liệu", "về kỹ thuật phần mềm", "về an toàn thông tin".
+  "Có giải thưởng", "Có giải thưởng học thuật", "Có giải thưởng chuyên môn",
+  "Có giải thưởng trong cuộc thi lập trình", "Có giải thưởng nghiên cứu khoa học",
+  or "Có học bổng". Publications may say "Có công bố khoa học",
+  "Có bản thảo đang xét duyệt", or "Có nghiên cứu khoa học", optionally followed
+  by a fixed professional description already present in the source, such as
+  "về xử lý CV và tuyển dụng", "về xử lý tài liệu và OCR", "về mô hình học máy",
+  or "về kiểm thử phần mềm". Copy an exact allowed label only; never invent one.
   Keep each distinct label at most once; set year=null and score=null. Never copy counts,
   years, scores, exact titles, authors, venues, DOIs, URLs, or infer a narrower topic.
   If a heading is empty

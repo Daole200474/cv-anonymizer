@@ -1080,7 +1080,7 @@ def test_end_to_end_anonymize_to_extract_preserves_safe_labels_without_leaking_t
         "SKILLS<br>"
         "Python, SQL, FastAPI<br>"
         "CÔNG BỐ KHOA HỌC<br>"
-        '- A. Synth. "Secret Conference Study". Published in IEEE Access, 2024.<br>'
+        '- A. Synth. "Deep Learning for Automated Screening". Published in IEEE Access, 2024.<br>'
         "DOI: https://doi.org/10.1109/SYNTH.2024.7777<br>"
         '- A. Synth. "Draft Under Peer Review". Submitted to ICML 2025 (under review).<br>'
         "GIẢI THƯỞNG<br>"
@@ -1101,12 +1101,12 @@ def test_end_to_end_anonymize_to_extract_preserves_safe_labels_without_leaking_t
     canonical = validate_canonical_payload(raw_extracted, source_text=source_text, document_id=doc_id, reader="pymupdf")
 
     assert [item["name"] for item in canonical["awards"]] == [
-        "Có giải thưởng chuyên môn", "Có học bổng",
+        "Có giải thưởng trong cuộc thi lập trình", "Có học bổng",
     ]
     assert [item["name"] for item in canonical["publications"]] == [
-        "Có công bố khoa học",
+        "Có công bố khoa học về mô hình học máy",
         "Có bản thảo đang xét duyệt",
     ]
     dumped = json.dumps(canonical, ensure_ascii=False)
-    for forbidden in ("Secret Conference Study", "IEEE Access", "10.1109/SYNTH.2024.7777", "Draft Under Peer Review", "ICML", "Olympic Tin học", "Alpha"):
+    for forbidden in ("Deep Learning for Automated Screening", "IEEE Access", "10.1109/SYNTH.2024.7777", "Draft Under Peer Review", "ICML", "Olympic Tin học", "Alpha"):
         assert forbidden not in dumped

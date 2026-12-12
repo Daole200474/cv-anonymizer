@@ -51,8 +51,8 @@ def comparison_client(tmp_path, monkeypatch):
 @pytest.mark.parametrize(
     ("group", "safe_labels"),
     [
-        ("awards", ["Có giải thưởng", "Có giải thưởng chuyên môn", "Có học bổng"]),
-        ("publications", ["Có công bố khoa học", "Có công bố khoa học về AI và dữ liệu", "Có bản thảo đang xét duyệt", "Có nghiên cứu khoa học"]),
+        ("awards", ["Có giải thưởng", "Có giải thưởng trong cuộc thi lập trình", "Có học bổng"]),
+        ("publications", ["Có công bố khoa học", "Có công bố khoa học về mô hình học máy", "Có bản thảo đang xét duyệt", "Có nghiên cứu khoa học"]),
     ],
 )
 def test_supplementary_cv_content_is_visible_to_both_audiences(comparison_client, group, safe_labels):

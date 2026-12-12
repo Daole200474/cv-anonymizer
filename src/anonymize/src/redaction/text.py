@@ -39,15 +39,32 @@ INDIRECT = {"PROJECT", "PRECISE_DATE", "EDUCATION_PERIOD", "LOCATION"}
 SAFE_AWARD_LABEL = "Có giải thưởng"
 SAFE_AWARD_ACADEMIC = "Có giải thưởng học thuật"
 SAFE_AWARD_PROFESSIONAL = "Có giải thưởng chuyên môn"
+SAFE_AWARD_PROGRAMMING = "Có giải thưởng trong cuộc thi lập trình"
+SAFE_AWARD_RESEARCH = "Có giải thưởng nghiên cứu khoa học"
 SAFE_AWARD_SCHOLARSHIP = "Có học bổng"
 SAFE_PUBLICATION_PUBLISHED = "Có công bố khoa học"
 SAFE_PUBLICATION_UNDER_REVIEW = "Có bản thảo đang xét duyệt"
 SAFE_PUBLICATION_RESEARCH = "Có nghiên cứu khoa học"
-SAFE_RESEARCH_TOPICS = ("AI và dữ liệu", "kỹ thuật phần mềm", "an toàn thông tin")
+SAFE_RESEARCH_TOPICS = (
+    "xử lý CV và tuyển dụng",
+    "xử lý tài liệu và OCR",
+    "bảo vệ dữ liệu",
+    "mô hình học máy",
+    "phân tích dữ liệu",
+    "kiểm thử phần mềm",
+    "phát triển phần mềm",
+    "an toàn thông tin",
+    "cơ sở dữ liệu",
+    "mạng và hệ thống",
+    "AI và dữ liệu",
+    "kỹ thuật phần mềm",
+)
 SAFE_ACHIEVEMENT_LABELS = frozenset({
     SAFE_AWARD_LABEL,
     SAFE_AWARD_ACADEMIC,
     SAFE_AWARD_PROFESSIONAL,
+    SAFE_AWARD_PROGRAMMING,
+    SAFE_AWARD_RESEARCH,
     SAFE_AWARD_SCHOLARSHIP,
     SAFE_PUBLICATION_PUBLISHED,
     SAFE_PUBLICATION_UNDER_REVIEW,

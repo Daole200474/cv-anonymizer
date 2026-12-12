@@ -375,12 +375,28 @@ class PublicationDetector(EntityDetector):
 
     @staticmethod
     def classify_topic(text: str) -> str | None:
-        """Keep only broad, predefined professional context, never a searchable title."""
+        """Keep one controlled professional description, never a searchable title."""
         folded = _fold_text(text)
+        if re.search(r"\b(?:cv|resume|curriculum vitae|tuyen dung|recruitment|hiring|job matching|candidate screening)\b", folded):
+            return "xử lý CV và tuyển dụng"
+        if re.search(r"\b(?:anonymization|anonymisation|de identification|privacy preserving|data privacy|bao ve du lieu|an danh|khu nhan dang)\b", folded):
+            return "bảo vệ dữ liệu"
+        if re.search(r"\b(?:document layout|document processing|document analysis|ocr|optical character recognition|pdf extraction|bo cuc tai lieu|xu ly tai lieu)\b", folded):
+            return "xử lý tài liệu và OCR"
         if re.search(r"\b(?:cybersecurity|cyber security|information security|an toan thong tin|bao mat|cryptography)\b", folded):
             return "an toàn thông tin"
-        if re.search(r"\b(?:software engineering|software testing|kiem thu phan mem|ky thuat phan mem|software architecture)\b", folded):
-            return "kỹ thuật phần mềm"
+        if re.search(r"\b(?:software testing|test automation|kiem thu phan mem|kiem thu tu dong)\b", folded):
+            return "kiểm thử phần mềm"
+        if re.search(r"\b(?:database|sql query|co so du lieu|data storage)\b", folded):
+            return "cơ sở dữ liệu"
+        if re.search(r"\b(?:networking|computer networks|distributed systems|mang may tinh|he thong phan tan)\b", folded):
+            return "mạng và hệ thống"
+        if re.search(r"\b(?:software engineering|software architecture|software development|ky thuat phan mem|phat trien phan mem)\b", folded):
+            return "phát triển phần mềm"
+        if re.search(r"\b(?:deep learning|machine learning|neural network|large language model|reinforcement learning|hoc may|hoc sau)\b", folded):
+            return "mô hình học máy"
+        if re.search(r"\b(?:data science|data mining|data analytics|synthetic data|khoa hoc du lieu|phan tich du lieu)\b", folded):
+            return "phân tích dữ liệu"
         if re.search(r"\b(?:artificial intelligence|machine learning|deep learning|data science|tri tue nhan tao|khoa hoc du lieu|synthetic data)\b", folded):
             return "AI và dữ liệu"
         return None
