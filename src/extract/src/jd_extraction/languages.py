@@ -38,8 +38,13 @@ def consolidate_languages(payload: dict) -> None:
             continue
         mentions = language_mentions(str(row.get("language") or ""))
         language = mentions[0][0] if mentions else str(row.get("language") or "").strip()
+        level = row.get("language_level")
+        level_key = (
+            (str(level.get("system") or "").casefold(), str(level.get("value") or "").casefold())
+            if isinstance(level, dict) else None
+        )
         key = (language.casefold(), row.get("priority"), row.get("minimum_cefr"),
-               str(row.get("score_type") or "").casefold(), row.get("minimum_score"))
+               str(row.get("score_type") or "").casefold(), row.get("minimum_score"), level_key)
         if key not in groups:
             groups[key] = row
             row["language"] = language

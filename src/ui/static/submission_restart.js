@@ -12,7 +12,16 @@
   let pendingForm = null;
   let submitting = false;
 
-  forms.forEach(form => form.addEventListener('submit', event => {
+  forms.forEach(form => {
+    const stepNode = typeof form.closest === 'function' ? form.closest('.pipeline-step-node.is-clickable') : null;
+    if (stepNode && typeof stepNode.addEventListener === 'function') {
+      stepNode.addEventListener('click', event => {
+        if (event.target && typeof event.target.closest === 'function' && event.target.closest('button, a, input')) return;
+        const btn = form.querySelector('button[type="submit"]');
+        if (btn && !btn.disabled && typeof btn.click === 'function') btn.click();
+      });
+    }
+    form.addEventListener('submit', event => {
     event.preventDefault();
     if (submitting || pendingForm || form.querySelector('button').disabled) return;
     const stage = form.querySelector('[name="start_at"]').value;
@@ -34,7 +43,8 @@
     cancel.textContent = en ? 'Cancel' : 'Hủy';
     pendingForm = form;
     dialog.showModal();
-  }));
+    });
+  });
 
   cancel.addEventListener('click', () => dialog.close());
   dialog.addEventListener('close', () => { pendingForm = null; });

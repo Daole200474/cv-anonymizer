@@ -71,21 +71,13 @@ Extraction rules:
   merely from theoretical AI/ML knowledge, an AI project title, VS Code, an API
   integration or a general chatbot name. Negated use and future learning goals
   are not demonstrated skills. Keep the original context and evidence IDs.
-- awards and publications are already de-identified before reaching you. Extract ONLY
-  exact safe labels explicitly present in the anonymized CV text. Awards may say
-  "Có giải thưởng", "Có giải thưởng học thuật", "Có giải thưởng chuyên môn",
-  "Có giải thưởng trong cuộc thi lập trình", "Có giải thưởng nghiên cứu khoa học",
-  or "Có học bổng". Publications may say "Có công bố khoa học",
-  "Có bản thảo đang xét duyệt", or "Có nghiên cứu khoa học", optionally followed
-  by a fixed professional description already present in the source, such as
-  "về xử lý CV và tuyển dụng", "về xử lý tài liệu và OCR", "về mô hình học máy",
-  or "về kiểm thử phần mềm". Copy an exact allowed label only; never invent one.
-  Keep each distinct label at most once; set year=null and score=null. Never copy counts,
-  years, scores, exact titles, authors, venues, DOIs, URLs, or infer a narrower topic.
-  If a heading is empty
-  or absent, return []. Never treat software/app/website/package publishing or work duties
-  as scientific publications. Do not return summary, domain_knowledge, soft_skills,
-  activities, contact or links.
+- Extract awards and scientific publications explicitly present in the anonymized CV
+  text as structured items ({"id", "name", "year", "score", "evidence_ids"}). Keep the
+  award or publication title and year when explicitly stated; omit redacted PII
+  placeholders ([FULL_NAME], [EMAIL], [PROFILE_URL], etc.) and personal contact links.
+  If a section is empty or absent, return []. Never treat software/app/website/package
+  publishing or work duties as scientific publications. Do not return summary,
+  domain_knowledge, soft_skills, activities, contact or links.
 - Each work experience and project must preserve dates as YYYY or YYYY-MM. For
   Present/current/ongoing set is_current=true and end_date=null. Never use a year as GPA.
 - Education has degree, major, start_year, end_year, GPA and evidence_ids; never
@@ -173,9 +165,6 @@ def _attach_coordinate_evidence(normalized: dict[str, Any], deterministic_eviden
         txt = str(ev.get("text") or "").strip()
         # Strip placeholders from stored evidence text to satisfy zero-placeholder contract
         txt_clean = re.sub(r"\[[A-Z0-9_+ -]+\]", "", txt).strip()
-        sec = str(ev.get("section") or "")
-        if sec in {"awards", "publications"} and normalize_safe_achievement_label(sec, txt_clean) is None:
-            continue
         if eid and txt_clean and eid not in ev_by_id:
             ev_by_id[eid] = {
                 "id": eid,
@@ -280,18 +269,7 @@ def _attach_coordinate_evidence(normalized: dict[str, Any], deterministic_eviden
     for col_key, sec_key in (("certifications", "certifications"), ("awards", "awards"), ("publications", "publications")):
         for item in normalized.get(col_key) or []:
             if not item.get("evidence_ids"):
-                if col_key in {"awards", "publications"}:
-                    target_label = normalize_safe_achievement_label(col_key, item.get("name"))
-                    m_ids = []
-                    if target_label:
-                        for ev in ev_lines:
-                            eid = str(ev.get("id") or "")
-                            if eid in ev_by_id and normalize_safe_achievement_label(col_key, ev_by_id[eid]["text"]) == target_label:
-                                m_ids.append(eid)
-                                if len(m_ids) >= 2:
-                                    break
-                else:
-                    m_ids = match_ids([str(item.get("name") or "")[:36]], sec_key, 2)
+                m_ids = match_ids([str(item.get("name") or "")[:36]], sec_key, 2)
                 if m_ids:
                     item["evidence_ids"] = m_ids
             used_ids.update(item.get("evidence_ids") or [])
@@ -483,7 +461,6 @@ def enrich_payload(payload: dict[str, Any], source_text: str, *, deterministic_e
     merged["extracted_at"] = payload.get("extracted_at")
     normalized = normalize_payload(merged, document_id=str(payload.get("document_id")), anonymized_input=True)
     normalized = recover_ai_tools(normalized, source_text, deterministic_evidence)
-    normalized = _recover_safe_achievements(normalized, source_text, deterministic_evidence)
     normalized = _attach_coordinate_evidence(normalized, deterministic_evidence)
     normalized = preserve_placeholders(normalized, source_text)
     errors = validate_payload(normalized, source_text)

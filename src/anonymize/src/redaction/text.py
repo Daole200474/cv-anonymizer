@@ -31,8 +31,6 @@ SENSITIVE = {
     "CLIENT",
     "PROJECT_CODENAME",
     "ORGANIZATION",
-    "PUBLICATION",
-    "AWARD",
     "SCHOOL",
 }
 INDIRECT = {"PROJECT", "PRECISE_DATE", "EDUCATION_PERIOD", "LOCATION"}
@@ -77,9 +75,8 @@ SAFE_ACHIEVEMENT_LABELS = frozenset({
 ACHIEVEMENT_ENTITY_TYPES = frozenset({"PUBLICATION", "AWARD"})
 
 PRIORITY = (
-    {name: 4 for name in ACHIEVEMENT_ENTITY_TYPES}
-    | {name: 3 for name in DIRECT}
-    | {name: 2 for name in SENSITIVE if name not in DIRECT and name not in ACHIEVEMENT_ENTITY_TYPES}
+    {name: 3 for name in DIRECT}
+    | {name: 2 for name in SENSITIVE if name not in DIRECT}
     | {name: 1 for name in INDIRECT}
 )
 PLACEHOLDERS = {

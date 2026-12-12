@@ -49,24 +49,25 @@ def comparison_client(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize(
-    ("group", "safe_labels"),
+    ("group", "titles"),
     [
-        ("awards", ["Có giải thưởng", "Có giải thưởng trong cuộc thi lập trình", "Có học bổng"]),
-        ("publications", ["Có công bố khoa học", "Có công bố khoa học về mô hình học máy", "Có bản thảo đang xét duyệt", "Có nghiên cứu khoa học"]),
+        ("awards", ["Giải Nhất Olympic Tin học", "Học bổng Xuất sắc"]),
+        ("publications", ["Fair Hiring via CV Anonymization (IEEE Access)", "Hybrid Matching Framework (ICML)"]),
     ],
 )
-def test_supplementary_cv_content_is_visible_to_both_audiences(comparison_client, group, safe_labels):
+def test_supplementary_cv_content_is_visible_to_both_audiences(comparison_client, group, titles):
     client, conn, _ = comparison_client
     payload = {
         group: [
-            {"name": safe_labels[0], "year": 2024, "score": 99, "evidence_ids": ["ev-safe"]},
-            {"name": safe_labels[0], "year": 2023, "score": 88, "evidence_ids": ["ev-safe"]},
-            *({"name": lbl, "year": 2025, "score": 0} for lbl in safe_labels[1:]),
-            {"name": "Synthetic <script>Leaked Title</script>", "year": 2022, "score": 10, "evidence_ids": ["ev-raw"]},
+            {"name": titles[0], "year": 2024, "score": None, "evidence_ids": ["ev-1"]},
+            {"name": titles[0], "year": 2024, "score": None, "evidence_ids": ["ev-1"]},
+            {"name": titles[1], "year": 2025, "score": None, "evidence_ids": ["ev-2"]},
+            {"name": "Synthetic <script>XSS</script> Title", "year": 2022, "score": None, "evidence_ids": ["ev-3"]},
         ],
         "evidence": [
-            {"id": "ev-safe", "page": 1, "text": safe_labels[0], "bbox": None},
-            {"id": "ev-raw", "page": 1, "text": "Synthetic <script>Leaked Title</script>", "bbox": None},
+            {"id": "ev-1", "page": 1, "text": titles[0], "bbox": None},
+            {"id": "ev-2", "page": 1, "text": titles[1], "bbox": None},
+            {"id": "ev-3", "page": 1, "text": "Synthetic Title", "bbox": None},
         ],
     }
     conn.execute("update submissions set extracted_json=?,score_json='{}' where id='shared-view'",
@@ -83,22 +84,19 @@ def test_supplementary_cv_content_is_visible_to_both_audiences(comparison_client
         section = page.text.split(f'data-cv-section="{group}"', 1)[1].split('</div>\n            \n          </div>', 1)[0]
         section = section.split('id="extracted-json-details"', 1)[0]
         assert 'data-evidence-path="' + group + '[0]"' in section
-        for lbl in safe_labels:
-            assert lbl in section
-        assert "Leaked Title" not in page.text
-        assert "2024" not in section and "2023" not in section and "2025" not in section
-        assert "99" not in section and "88" not in section
+        assert f"{titles[0]} · 2024" in section
+        assert f"{titles[1]} · 2025" in section
+        assert "<script>XSS</script>" not in section
+        assert "&lt;script&gt;XSS&lt;/script&gt;" in section
         assert 'data-i18n="jd_not_scored"' in section
         assert 'is-jd-matched' not in section
         assert f'data-cv-section="{other}"' not in page.text
     assert downloaded_json.status_code == 200
-    assert "Leaked Title" not in downloaded_json.text
     dl_data = downloaded_json.json()
-    assert [item["name"] for item in dl_data[group]] == safe_labels
-    assert all(item["year"] is None and item["score"] is None for item in dl_data[group])
+    assert [item["name"] for item in dl_data[group]] == [*titles, "Synthetic <script>XSS</script> Title"]
+    assert [item["year"] for item in dl_data[group]] == [2024, 2025, 2022]
     assert api_detail.status_code == 200
-    assert "Leaked Title" not in api_detail.text
-    assert [item["name"] for item in api_detail.json()["extracted_evidence"][group]] == safe_labels
+    assert [item["name"] for item in api_detail.json()["extracted_evidence"][group]] == [*titles, "Synthetic <script>XSS</script> Title"]
 
 
 def test_empty_supplementary_cv_sections_are_hidden(comparison_client):

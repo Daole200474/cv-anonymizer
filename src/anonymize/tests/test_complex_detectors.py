@@ -25,8 +25,6 @@ def _redact(text: str) -> str:
         + ReferenceDetector().detect(text)
         + ProjectConfidentialityDetector().detect(text)
         + OrganizationDetector().detect(text)
-        + PublicationDetector().detect(text)
-        + AwardDetector().detect(text)
         + EducationDetector().detect(text)
     )
     return redact(text, hits)[0]
@@ -571,58 +569,42 @@ def test_school_acronyms_and_labels_are_redacted_while_degrees_are_preserved():
     assert "[SCHOOL]" in redacted
 
 
-def test_scientific_publications_patents_and_dois_are_redacted():
+def test_scientific_publications_patents_and_dois_are_preserved_while_pii_is_redacted():
     text = (
         "Publications\n"
-        '- Dao Le, Nguyen Van A. "Deep Learning for Automated Screening". IEEE Access, 2024.\n'
+        '- Nguyen Van A. "Deep Learning for Automated Screening". IEEE Access, 2024.\n'
         "- Paper: Empirical Study on Privacy-Preserving Recruitment | Role: First Author\n"
         "- Patent: Automated Document Anonymizer, No: US-2024-9988\n"
-        "Research Article: https://doi.org/10.1109/ACCESS.2024.1234567\n"
+        "Email: researcher@example.test\n"
         "Skills: Python, Machine Learning"
     )
     redacted = _redact(text)
-    assert "Deep Learning for Automated Screening" not in redacted
-    assert "Empirical Study on Privacy-Preserving Recruitment" not in redacted
-    assert "US-2024-9988" not in redacted
-    assert "10.1109/ACCESS.2024.1234567" not in redacted
-    assert "IEEE Access" not in redacted
-    assert "2024" not in redacted
-    assert "First Author" not in redacted
+    assert "Deep Learning for Automated Screening" in redacted
+    assert "Empirical Study on Privacy-Preserving Recruitment" in redacted
+    assert "Automated Document Anonymizer" in redacted
+    assert "IEEE Access, 2024" in redacted
+    assert "researcher@example.test" not in redacted
+    assert "[EMAIL]" in redacted
     assert "Skills: Python, Machine Learning" in redacted
-    assert "Có công bố khoa học về mô hình học máy" in redacted
-    assert "Có nghiên cứu khoa học về xử lý CV và tuyển dụng" in redacted
-    assert redacted.count("Có công bố khoa học") == 2
-    assert redacted.count("Có nghiên cứu khoa học") == 2
 
 
-def test_awards_section_and_unique_honors_keep_only_broad_award_types():
+def test_awards_section_preserves_award_titles_while_redacting_school_and_org():
     text = (
         "Honors & Awards\n"
         "- Giải Nhất - Olympic Tin học Sinh viên Trường Đại học Bách Khoa\n"
         "- First Prize in National AI Hackathon 2023\n"
         "- Top 3 Tech Challenge 2022\n"
         "- Học bổng tài năng Vingroup 2022\n"
-        "Thủ khoa Đại học Bách Khoa năm 2023\n"
         "Skills: Python, PyTorch"
     )
     redacted = _redact(text)
-    for forbidden in (
-        "Giải Nhất",
-        "Olympic Tin học",
-        "Đại học Bách Khoa",
-        "First Prize",
-        "National AI Hackathon",
-        "Top 3 Tech Challenge",
-        "Học bổng tài năng",
-        "Vingroup",
-        "Thủ khoa",
-        "2023",
-        "2022",
-    ):
-        assert forbidden not in redacted
-    assert "Có giải thưởng trong cuộc thi lập trình" in redacted
-    assert "Có học bổng" in redacted
-    assert redacted.count("Có giải thưởng") == 2
+    assert "Giải Nhất" in redacted
+    assert "Olympic Tin học" in redacted
+    assert "First Prize in National AI Hackathon 2023" in redacted
+    assert "Top 3 Tech Challenge 2022" in redacted
+    assert "Học bổng tài năng" in redacted
+    assert "Trường Đại học Bách Khoa" not in redacted
+    assert "[SCHOOL]" in redacted
     assert "Skills: Python, PyTorch" in redacted
 
 
@@ -960,8 +942,7 @@ def test_awards_section_does_not_leak_into_work_experience_bullets():
         "• Create, update, review, and execute test cases to ensure product quality.\n"
     )
     redacted = _redact(text)
-    assert "Best performance QC" not in redacted
-    assert redacted.count("Có giải thưởng") == 1
+    assert "Best performance QC" in redacted
     assert "[ORGANIZATION]" in redacted
     assert "Highland Internal Barista" in redacted
     assert "Main responsibilities:" in redacted

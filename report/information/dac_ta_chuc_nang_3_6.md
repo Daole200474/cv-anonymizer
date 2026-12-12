@@ -379,7 +379,7 @@ Danh mục gồm 14 chức năng của Ứng viên và Nhà tuyển dụng, trì
 | :--- | :--- |
 | 1. Nhà tuyển dụng chọn một hồ sơ theo mã ẩn danh từ danh sách ứng viên (có thể lọc theo trạng thái duyệt, tiến trình hoặc sắp xếp theo thời gian/điểm). | |
 | | 2. Hệ thống kiểm tra quyền sở hữu và đọc dữ liệu hồ sơ, phiên bản JD gắn kèm cùng kết quả chấm đã lưu. |
-| | 3. Hệ thống hiển thị PDF đã che (kèm tùy chọn mở tab mới, tải xuống), biểu đồ năng lực, bảng điểm theo tiêu chí, khung đối chiếu CV–JD (3 trạng thái màu kèm giải thích thiếu hụt), và (nếu có) nhãn an toàn đã gộp trùng của Giải thưởng/Công bố khoa học ở chế độ “Không tính điểm”. |
+| | 3. Hệ thống hiển thị PDF đã che (kèm tùy chọn mở tab mới, tải xuống), biểu đồ năng lực, bảng điểm theo tiêu chí, khung đối chiếu CV–JD (3 trạng thái màu kèm giải thích thiếu hụt), và (nếu có) các mục Giải thưởng và Công bố khoa học ở chế độ “Không tính điểm” để tham khảo. |
 | 4. Nhà tuyển dụng đối chiếu dữ liệu để đánh giá năng lực ứng viên. | |
 | **Luồng sự kiện phụ (Alternative Flows):** | |
 | | 2.1. Hồ sơ không tồn tại hoặc không thuộc quyền sở hữu: hệ thống trả lỗi `404` và kết thúc. |

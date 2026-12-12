@@ -52,6 +52,9 @@ def test_step_buttons_replace_header_action_and_disable_missing_inputs(restart_c
     assert all('aria-label="' in form and 'title="' in form for form in forms)
     assert '<span class="pipeline-step-badge">1</span>' in html
     assert '<span class="pipeline-step-badge">5</span>' in html
+    assert 'data-i18n="cand_pipeline_restart_hint"' in html
+    assert html.count('class="pipeline-step-tooltip"') == 5
+    assert html.count('class="pipeline-step-action-tag"') == 1
     assert '<dialog id="submission-restart-dialog"' in html
     assert 'aria-describedby="restart-confirm-message"' in html
     assert '/static/submission_restart.js?v=' in html
@@ -115,6 +118,8 @@ def test_job_list_step_pills_restart_directly_and_replace_separate_error_buttons
     assert 'review-candidate-button' not in html
     assert 'data-href="/candidates/shared-view"' in html
     assert 'class="candidate-name-link" href="/candidates/shared-view"' in html
+    assert 'class="candidate-open-hint" data-i18n="job_candidate_card_hover_hint"' in html
+    assert 'Bấm vào đây để xem chi tiết ứng viên' in html
     forms = re.findall(r'<form class="pipeline-step-restart candidate-stage-form".*?</form>', html, re.S)
     assert [re.search(r'name="start_at" value="(\w+)"', form)[1] for form in forms] == ["ANONYMIZING", "EXTRACTING", "SCORING"]
     assert all('name="return_to" value="job"' in form for form in forms)
