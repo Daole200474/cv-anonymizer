@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from pathlib import Path
 from .detectors import (
-    AwardDetector,
     ContextDetector,
     EducationDetector,
     HeaderContactDetector,
@@ -11,7 +10,6 @@ from .detectors import (
     HeaderContactFallbackDetector,
     OrganizationDetector,
     ProjectConfidentialityDetector,
-    PublicationDetector,
     ReferenceDetector,
     RegexDetector,
     VietnameseNameDetector,

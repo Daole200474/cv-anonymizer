@@ -24,10 +24,6 @@ from ..stages.stage_01_coordinate_extraction.ocr_fallback import (
     get_page_words,
     has_meaningful_cv_text,
 )
-from src.common.achievement_labels import (
-    group_for_safe_achievement_label,
-    normalize_safe_achievement_label,
-)
 
 SECTION_LABELS = {
     "summary": [

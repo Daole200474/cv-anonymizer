@@ -48,7 +48,6 @@ from .file_storage import FileStorage
 from .submission_restart import RESTART_STAGES, restart_options
 from .job_publication import first_publication_at, publication_badges
 from .job_rounds import RoundConflict, create_round
-from src.common.achievement_labels import normalize_safe_achievement_label
 from .comparison import build_comparison_summary, comparison_links, experience_comparisons, matched_evidence_paths, not_evidenced_requirement_reasons, path_was_used, unmatched_requirement_reasons
 from fastapi import BackgroundTasks, FastAPI, File, Form, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, JSONResponse, Response

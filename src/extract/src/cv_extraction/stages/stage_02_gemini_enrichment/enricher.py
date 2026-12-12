@@ -12,7 +12,6 @@ from typing import Any
 from cv_extraction.contract.schema import TOP_LEVEL, normalize_payload, preserve_placeholders, validate_payload
 from src.common.achievement_labels import (
     group_for_safe_achievement_label,
-    normalize_safe_achievement_label,
 )
 from src.common.key_rotator import get_global_rotator
 from .ai_tools import recover_ai_tools

@@ -12,7 +12,7 @@ from typing import Any
 
 from .jd import validate_jd
 from .evidence_rules import positive_evidence_text, union_experience_years
-from .language_certificates import ielts_language_evidence, language_certificate_evidence
+from .language_certificates import language_certificate_evidence
 from src.common.language_capabilities import language_mentions, language_skills, expanded_skills, SKILL_LABELS, expand_language_requirements
 from .semantic import (
     DEFAULT_SEMANTIC_THRESHOLD,

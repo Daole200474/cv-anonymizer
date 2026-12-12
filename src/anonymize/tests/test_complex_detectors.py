@@ -1,5 +1,4 @@
 from anonymize.detectors import (
-    AwardDetector,
     ContextDetector,
     EducationDetector,
     HeaderContactDetector,
@@ -7,7 +6,6 @@ from anonymize.detectors import (
     HeaderLayoutNameDetector,
     OrganizationDetector,
     ProjectConfidentialityDetector,
-    PublicationDetector,
     ReferenceDetector,
     RegexDetector,
     VietnameseNameDetector,

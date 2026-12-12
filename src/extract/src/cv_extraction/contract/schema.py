@@ -7,10 +7,6 @@ from copy import deepcopy
 from datetime import UTC, datetime
 from typing import Any
 
-from src.common.achievement_labels import (
-    SAFE_ACHIEVEMENT_LABELS_BY_GROUP,
-    normalize_safe_achievement_label,
-)
 from src.common.competency_taxonomy import normalize_cv_competencies
 
 DATE_RE = re.compile(r"^(?:\d{4}|\d{4}-\d{2})$")
