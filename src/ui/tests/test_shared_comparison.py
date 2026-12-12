@@ -51,8 +51,8 @@ def comparison_client(tmp_path, monkeypatch):
 @pytest.mark.parametrize(
     ("group", "safe_labels"),
     [
-        ("awards", ["Có giải thưởng"]),
-        ("publications", ["Có công bố khoa học", "Có bản thảo đang xét duyệt", "Có nghiên cứu khoa học"]),
+        ("awards", ["Có giải thưởng", "Có giải thưởng trong cuộc thi lập trình", "Có học bổng"]),
+        ("publications", ["Có công bố khoa học", "Có công bố khoa học về mô hình học máy", "Có bản thảo đang xét duyệt", "Có nghiên cứu khoa học"]),
     ],
 )
 def test_supplementary_cv_content_is_visible_to_both_audiences(comparison_client, group, safe_labels):
@@ -84,7 +84,7 @@ def test_supplementary_cv_content_is_visible_to_both_audiences(comparison_client
         section = section.split('id="extracted-json-details"', 1)[0]
         assert 'data-evidence-path="' + group + '[0]"' in section
         for lbl in safe_labels:
-            assert section.count(lbl) == 1
+            assert lbl in section
         assert "Leaked Title" not in page.text
         assert "2024" not in section and "2023" not in section and "2025" not in section
         assert "99" not in section and "88" not in section

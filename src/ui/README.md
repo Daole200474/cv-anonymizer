@@ -7,9 +7,9 @@ This module provides the local candidate application and recruiter dashboard for
 Module này cung cấp giao diện candidate và dashboard recruiter local cho việc đăng tuyển và nhận CV.
 
 The extracted profile shows deduplicated, de-identified safe labels for
-non-empty `awards` (“Có giải thưởng”) and `publications` (“Có công bố khoa học”,
-“Có bản thảo đang xét duyệt”, or “Có nghiên cứu khoa học”) for both recruiters
-and candidates. Original titles, authors, venues, DOIs, URLs, years, counts, and
+non-empty `awards` and `publications` for both recruiters and candidates.
+Labels can retain a broad award type or research topic from a fixed list.
+Original titles, authors, venues, DOIs, URLs, years, counts, and
 scores are never displayed. These sections are labeled “Không tính điểm” and do
 not change scoring or ranking. Existing submissions created before this policy
 must be re-processed starting from anonymization (`ANONYMIZING`), not merely
