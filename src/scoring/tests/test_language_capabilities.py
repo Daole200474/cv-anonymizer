@@ -198,3 +198,127 @@ def test_bracketed_bonus_language_stays_preferred_during_source_recovery():
     jd = parsed("Requirements\n[Điểm cộng] Giao tiếp tiếng Anh.", [])
     row = next(r for r in jd["requirements"] if r["criterion"] == "languages")
     assert row["priority"] == "preferred"
+
+
+@pytest.mark.parametrize("certificate", [
+    {"name": "TOEIC 600 point", "year": 2020},
+    {"name": "TOEIC", "score": 600, "year": 2020},
+    {"name": "TOEIC L&R 750"},
+])
+def test_standard_toeic_supports_reading_and_listening_only(certificate):
+    candidate = cv()
+    candidate["skills"]["languages"] = []
+    candidate["certifications"] = [certificate]
+    for req_text in ("English", "English reading", "Đọc hiểu tiếng Anh", "English listening"):
+        result = score_cv(candidate, parsed("Requirements\n" + req_text, []))
+        assert result["requirement_results"][0]["status"] == "matched", req_text
+    for req_text in ("English communication", "English speaking", "English writing"):
+        result = score_cv(candidate, parsed("Requirements\n" + req_text, []))
+        assert result["requirement_results"][0]["status"] != "matched", req_text
+
+
+@pytest.mark.parametrize("certificate", [
+    {"name": "TOEIC", "year": 2020},
+    {"name": "TOEIC 2020"},
+    {"name": "TOEIC preparation course 800"},
+    {"name": "TOEIC mock test 750"},
+])
+def test_unscored_year_or_practice_toeic_does_not_prove_reading_or_score(certificate):
+    candidate = cv()
+    candidate["skills"]["languages"] = []
+    candidate["certifications"] = [certificate]
+    assert score_cv(candidate, parsed("Requirements\nEnglish reading", []))["requirement_results"][0]["status"] != "matched"
+    from test_scoring import jd as jd_fixture
+    contract = jd_fixture()
+    contract["requirements"] = [{
+        "id": "toeic-900", "criterion": "languages", "priority": "required",
+        "language": "English", "score_type": "TOEIC", "minimum_score": 900,
+    }]
+    row = score_cv(candidate, contract)["requirement_results"][0]
+    assert row["status"] == "not_evidenced"
+
+
+def test_toeic_four_skills_and_speaking_writing_variants():
+    candidate = cv()
+    candidate["skills"]["languages"] = []
+    candidate["certifications"] = [{"name": "TOEIC 4 skills 850"}]
+    assert score_cv(candidate, parsed("Requirements\nEnglish communication", []))["requirement_results"][0]["status"] == "matched"
+    candidate["certifications"] = [{"name": "TOEIC Speaking & Writing 320"}]
+    assert score_cv(candidate, parsed("Requirements\nEnglish writing", []))["requirement_results"][0]["status"] == "matched"
+    assert score_cv(candidate, parsed("Requirements\nEnglish reading", []))["requirement_results"][0]["status"] != "matched"
+
+
+@pytest.mark.parametrize("certificate,expected_cefr", [
+    ({"name": "TOEFL iBT 95"}, None),
+    ({"name": "VSTEP B2"}, "b2"),
+    ({"name": "PTE Academic 65"}, None),
+    ({"name": "Cambridge B2 First (FCE)"}, "b2"),
+    ({"name": "APTIS C1"}, "c1"),
+])
+def test_four_skill_english_certificates_match_general_and_functional_skills(certificate, expected_cefr):
+    candidate = cv()
+    candidate["skills"]["languages"] = []
+    candidate["certifications"] = [certificate]
+    for req_text in ("English", "English reading", "English communication", "English writing"):
+        row = score_cv(candidate, parsed("Requirements\n" + req_text, []))["requirement_results"][0]
+        assert row["status"] == "matched", (certificate, req_text)
+    if expected_cefr:
+        from test_scoring import jd as jd_fixture
+        contract = jd_fixture()
+        contract["requirements"] = [{
+            "id": "cefr", "criterion": "languages", "priority": "required",
+            "language": "English", "minimum_cefr": expected_cefr.upper(),
+        }]
+        assert score_cv(candidate, contract)["requirement_results"][0]["status"] == "matched"
+
+
+def test_non_english_certificates_in_certifications_match_language_and_level():
+    candidate = cv()
+    candidate["skills"]["languages"] = []
+    candidate["certifications"] = [
+        {"name": "Japanese Language Proficiency Test N4", "year": 2022},
+        {"name": "TOPIK 4"},
+        {"name": "HSK 5"},
+    ]
+    contract = parsed(
+        "Requirements\nJapanese JLPT N4\nJapanese JLPT N3\nKorean TOPIK 3\nChinese HSK 5",
+        [
+            {"id": "jp-n4", "criterion": "languages", "priority": "required", "language": "Japanese",
+             "language_level": {"system": "JLPT", "value": "N4"}, "source_quote": "Japanese JLPT N4", "source_section": "required"},
+            {"id": "jp-n3", "criterion": "languages", "priority": "required", "language": "Japanese",
+             "language_level": {"system": "JLPT", "value": "N3"}, "source_quote": "Japanese JLPT N3", "source_section": "required"},
+            {"id": "kr-3", "criterion": "languages", "priority": "required", "language": "Korean",
+             "language_level": {"system": "TOPIK", "value": "3"}, "source_quote": "Korean TOPIK 3", "source_section": "required"},
+            {"id": "cn-5", "criterion": "languages", "priority": "required", "language": "Chinese",
+             "language_level": {"system": "HSK", "value": "5"}, "source_quote": "Chinese HSK 5", "source_section": "required"},
+        ],
+    )
+    by_id = {row["id"]: row["status"] for row in score_cv(candidate, contract)["requirement_results"]}
+    assert by_id == {"jp-n4": "matched", "jp-n3": "not_matched", "kr-3": "matched", "cn-5": "matched"}
+    assert score_cv(candidate, parsed("Requirements\nJapanese reading", []))["requirement_results"][0]["status"] == "matched"
+
+
+def test_certificate_written_inside_languages_section_is_parsed():
+    from test_scoring import jd as jd_fixture
+    candidate = cv()
+    candidate["certifications"] = []
+    candidate["skills"]["languages"] = [{"language": "English", "proficiency": "TOEIC 750"}]
+    contract = jd_fixture()
+    contract["requirements"] = [{
+        "id": "toeic-600", "criterion": "languages", "priority": "required",
+        "language": "English", "score_type": "TOEIC", "minimum_score": 600,
+    }]
+    assert score_cv(candidate, contract)["requirement_results"][0]["status"] == "matched"
+    assert score_cv(candidate, parsed("Requirements\nEnglish reading", []))["requirement_results"][0]["status"] == "matched"
+
+
+def test_fluent_proficiency_supports_skills_while_basic_only_matches_general():
+    candidate = cv()
+    candidate["certifications"] = []
+    candidate["skills"]["languages"] = [{"language": "Tiếng Anh", "proficiency": "Thành thạo"}]
+    for req_text in ("English", "English reading", "English communication", "English writing"):
+        assert score_cv(candidate, parsed("Requirements\n" + req_text, []))["requirement_results"][0]["status"] == "matched"
+
+    candidate["skills"]["languages"] = [{"language": "Tiếng Anh", "proficiency": "Cơ bản"}]
+    assert score_cv(candidate, parsed("Requirements\nEnglish", []))["requirement_results"][0]["status"] == "matched"
+    assert score_cv(candidate, parsed("Requirements\nEnglish communication", []))["requirement_results"][0]["status"] != "matched"

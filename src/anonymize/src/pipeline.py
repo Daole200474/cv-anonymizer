@@ -161,8 +161,6 @@ def _analyze_file(path: Path, policy: Policy, allowed_root: Path | None = None, 
         OrganizationDetector(),
     ]
     detections = [item for detector in detectors for item in detector.detect(text, {"languages": languages})]
-    detections.extend(PublicationDetector().detect_ranges(text, text_ranges))
-    detections.extend(AwardDetector().detect_ranges(text, text_ranges))
     detections.extend(HeaderLayoutNameDetector().detect_ranges(text_ranges))
     detections.extend(HeaderLayoutContactDetector().detect_ranges(text_ranges))
     # A label itself must never be converted to [FULL_NAME].

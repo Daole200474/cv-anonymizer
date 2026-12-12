@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title data-i18n="title_candidate_detail">Đánh giá ứng viên · CV Anonymizer</title>
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v=1">
-  <link rel="stylesheet" href="/static/styles.css?v=danger-btn-20261209">
+  <link rel="stylesheet" href="/static/styles.css?v=pipeline-hover-20261211">
   <link rel="stylesheet" href="/static/comparison.css?v=comparison-reset-guide-20261209">
   <style>
     .candidate-page-head {
@@ -92,10 +92,11 @@
     </div>
 
     <!-- TIẾN TRÌNH PIPELINE TOÀN CHIỀU NGANG (FULL WIDTH) -->
-    <section class="card panel" style="margin-bottom:24px" aria-labelledby="pipeline-progress-title">
+    <section class="card panel pipeline-progress-panel" style="margin-bottom:24px" aria-labelledby="pipeline-progress-title">
       <div class="panel-head">
-        <div>
+        <div class="pipeline-panel-heading">
           <h2 id="pipeline-progress-title" data-i18n="cand_pipeline_title">Tiến trình xử lý hồ sơ</h2>
+          <span class="pipeline-guide-hover-hint" role="note" data-i18n="cand_pipeline_restart_hint">Bấm vào bước 2, 3 hoặc 4 để chạy lại tiến trình từ bước đó. Di chuột vào từng bước để xem tác dụng.</span>
         </div>
       </div>
 
@@ -114,36 +115,49 @@
             <span class="pipeline-step-badge">1</span>
             <span class="pipeline-step-title" data-i18n="cand_step1_title">Tiếp nhận</span>
             <span class="pipeline-step-sub" data-i18n="cand_step1_sub">Bước 1</span>
+            <span class="pipeline-step-tooltip" role="tooltip" data-i18n="cand_step1_tooltip">Bước chỉ xem: hệ thống đã tiếp nhận tệp CV, không cần bấm chạy lại.</span>
           </div>
 
           <!-- Bước 2 -->
-          <div class="pipeline-step-node {% if candidate.status == 'ANONYMIZING' %}is-active{% elif candidate.status == 'ANONYMIZATION_FAILED' %}is-failed{% elif candidate.status in ['ANONYMIZED','EXTRACTING','EXTRACTED','SCORING','DONE','EXTRACT_FAILED','SCORING_FAILED','REVIEW_REQUIRED'] %}is-done{% endif %}" data-step="2">
+          <div class="pipeline-step-node {% if candidate.status == 'ANONYMIZING' %}is-active{% elif candidate.status == 'ANONYMIZATION_FAILED' %}is-failed{% elif candidate.status in ['ANONYMIZED','EXTRACTING','EXTRACTED','SCORING','DONE','EXTRACT_FAILED','SCORING_FAILED','REVIEW_REQUIRED'] %}is-done{% endif %}{% if restart_options.ANONYMIZING.enabled %} is-clickable{% endif %}" data-step="2">
             <form class="pipeline-step-restart" method="post" action="/candidates/{{ candidate.id }}/reprocess">
               <input type="hidden" name="start_at" value="ANONYMIZING">
               <button type="submit" class="pipeline-step-badge" aria-label="Chạy lại từ khử nhận dạng đến hoàn tất" title="{{ restart_options.ANONYMIZING.reason or 'Chạy lại từ khử nhận dạng đến hoàn tất' }}"{% if not restart_options.ANONYMIZING.enabled %} disabled{% endif %}>2</button>
             </form>
             <span class="pipeline-step-title" data-i18n="cand_step2_title">Khử nhận dạng</span>
             <span class="pipeline-step-sub" data-i18n="cand_step2_sub">Bước 2</span>
+            {% if restart_options.ANONYMIZING.enabled %}
+            <span class="pipeline-step-action-tag" data-i18n="cand_step_clickable_tag">Bấm chạy lại</span>
+            {% endif %}
+            <span class="pipeline-step-tooltip" role="tooltip"{% if restart_options.ANONYMIZING.enabled %} data-i18n="cand_step2_tooltip"{% endif %}>{{ ('Tạm khóa: ' ~ restart_options.ANONYMIZING.reason) if restart_options.ANONYMIZING.reason else 'Bấm để chạy lại từ Khử nhận dạng: che lại PII trên CV gốc, sau đó tự động trích xuất và so khớp lại.' }}</span>
           </div>
 
           <!-- Bước 3 -->
-          <div class="pipeline-step-node {% if candidate.status in ['ANONYMIZED','EXTRACTING'] %}is-active{% elif candidate.status in ['EXTRACTED','SCORING','DONE','SCORING_FAILED','REVIEW_REQUIRED'] %}is-done{% elif candidate.status == 'EXTRACT_FAILED' %}is-failed{% endif %}" data-step="3">
+          <div class="pipeline-step-node {% if candidate.status in ['ANONYMIZED','EXTRACTING'] %}is-active{% elif candidate.status in ['EXTRACTED','SCORING','DONE','SCORING_FAILED','REVIEW_REQUIRED'] %}is-done{% elif candidate.status == 'EXTRACT_FAILED' %}is-failed{% endif %}{% if restart_options.EXTRACTING.enabled %} is-clickable{% endif %}" data-step="3">
             <form class="pipeline-step-restart" method="post" action="/candidates/{{ candidate.id }}/reprocess">
               <input type="hidden" name="start_at" value="EXTRACTING">
               <button type="submit" class="pipeline-step-badge" aria-label="Chạy lại từ trích xuất đến hoàn tất" title="{{ restart_options.EXTRACTING.reason or 'Chạy lại từ trích xuất đến hoàn tất' }}"{% if not restart_options.EXTRACTING.enabled %} disabled{% endif %}>3</button>
             </form>
             <span class="pipeline-step-title" data-i18n="cand_step3_title">Trích xuất</span>
             <span class="pipeline-step-sub" data-i18n="cand_step3_sub">Bước 3</span>
+            {% if restart_options.EXTRACTING.enabled %}
+            <span class="pipeline-step-action-tag" data-i18n="cand_step_clickable_tag">Bấm chạy lại</span>
+            {% endif %}
+            <span class="pipeline-step-tooltip" role="tooltip"{% if restart_options.EXTRACTING.enabled %} data-i18n="cand_step3_tooltip"{% endif %}>{{ ('Tạm khóa: ' ~ restart_options.EXTRACTING.reason) if restart_options.EXTRACTING.reason else 'Bấm để chạy lại từ Trích xuất: bóc tách lại dữ liệu từ CV đã che PII (gọi Gemini) và so khớp lại.' }}</span>
           </div>
 
           <!-- Bước 4 -->
-          <div class="pipeline-step-node {% if candidate.status in ['EXTRACTED','SCORING'] %}is-active{% elif candidate.status == 'DONE' %}is-done{% elif candidate.status in ['SCORING_FAILED','REVIEW_REQUIRED'] %}is-failed{% endif %}" data-step="4">
+          <div class="pipeline-step-node {% if candidate.status in ['EXTRACTED','SCORING'] %}is-active{% elif candidate.status == 'DONE' %}is-done{% elif candidate.status in ['SCORING_FAILED','REVIEW_REQUIRED'] %}is-failed{% endif %}{% if restart_options.SCORING.enabled %} is-clickable{% endif %}" data-step="4">
             <form class="pipeline-step-restart" method="post" action="/candidates/{{ candidate.id }}/reprocess">
               <input type="hidden" name="start_at" value="SCORING">
               <button type="submit" class="pipeline-step-badge" aria-label="Chạy lại so khớp đến hoàn tất" title="{{ restart_options.SCORING.reason or 'Chạy lại so khớp đến hoàn tất' }}"{% if not restart_options.SCORING.enabled %} disabled{% endif %}>4</button>
             </form>
             <span class="pipeline-step-title" data-i18n="cand_step4_title">So khớp</span>
             <span class="pipeline-step-sub" data-i18n="cand_step4_sub">Bước 4</span>
+            {% if restart_options.SCORING.enabled %}
+            <span class="pipeline-step-action-tag" data-i18n="cand_step_clickable_tag">Bấm chạy lại</span>
+            {% endif %}
+            <span class="pipeline-step-tooltip" role="tooltip"{% if restart_options.SCORING.enabled %} data-i18n="cand_step4_tooltip"{% endif %}>{{ ('Tạm khóa: ' ~ restart_options.SCORING.reason) if restart_options.SCORING.reason else 'Bấm để chạy lại So khớp: tính lại điểm phù hợp cục bộ theo JD hiện tại (không gọi lại Gemini).' }}</span>
           </div>
 
           <!-- Bước 5 -->
@@ -151,6 +165,7 @@
             <span class="pipeline-step-badge">5</span>
             <span class="pipeline-step-title" data-i18n="cand_step5_title">Hoàn tất</span>
             <span class="pipeline-step-sub" data-i18n="cand_step5_sub">Bước 5</span>
+            <span class="pipeline-step-tooltip" role="tooltip" data-i18n="cand_step5_tooltip">Bước chỉ xem: đánh dấu hồ sơ đã xử lý xong và sẵn sàng để đánh giá.</span>
           </div>
         </div>
       </div>
@@ -1148,6 +1163,6 @@
     });
     updateCandidateHeaderTitle();
   </script>
-  <script src="/static/submission_restart.js?v=spin-20261209" defer></script>
+  <script src="/static/submission_restart.js?v=pipeline-hover-20261211" defer></script>
 </body>
 </html>

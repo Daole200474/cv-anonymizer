@@ -614,7 +614,7 @@ def redact_pdf(
             )
         ]
         regions.extend((page_index, rect, None, "PORTRAIT_IMAGE") for page_index, rect, _ in image_regions)
-        # Redact and strip clickable PDF hyperlink annotations (social, contact, DOI/academic, awards)
+        # Redact and strip clickable PDF hyperlink annotations (social, contact, personal profiles)
         import re
         from ..detectors.organization_guard import is_public_domain
         social_uri_re = re.compile(
@@ -625,20 +625,12 @@ def redact_pdf(
             r"drive\.google\.com/(?:file/d|drive/folders)|docs\.google\.com/(?:document|spreadsheets|presentation)/d|"
             r"coursera\.org/(?:share|account/accomplishments/verify|verify)|"
             r"udemy\.com/certificate|verified\.sertifier\.com/[a-z]{2}/verify|"
-            r"university\.atlassian\.com/student/award|figma\.com/(?:file|design|proto))",
-            re.IGNORECASE,
-        )
-        academic_uri_re = re.compile(
-            r"(?:(?:dx\.)?doi\.org/10\.\d{4,9}/|arxiv\.org/(?:abs|pdf)/|"
-            r"ieeexplore\.ieee\.org/|dl\.acm\.org/doi/|link\.springer\.com/|"
-            r"sciencedirect\.com/science/article/|aclanthology\.org/|openreview\.net/forum|"
-            r"pubmed\.ncbi\.nlm\.nih\.gov/|researchgate\.net/publication/|"
-            r"scholar\.google\.[a-z.]+/|orcid\.org/\d{4}-\d{4}-\d{4}-[\dX]{4}|ssrn\.com/abstract)",
+            r"scholar\.google\.[a-z.]+/|orcid\.org/\d{4}-\d{4}-\d{4}-[\dX]{4}|figma\.com/(?:file|design|proto))",
             re.IGNORECASE,
         )
         for page_index, page in enumerate(document):
             # Remove non-redaction PDF annotations (comments, notes, popups, attachments, highlights)
-            # so original titles, authors, awards, or PII cannot survive in annotation metadata.
+            # so original contact details or hidden PII cannot survive in annotation metadata.
             for annot in list(page.annots() or []):
                 annot_type = annot.type[1] if isinstance(annot.type, tuple) and len(annot.type) > 1 else ""
                 if annot_type != "Redact":
@@ -658,9 +650,6 @@ def redact_pdf(
                 elif low_uri.startswith("tel:"):
                     link_label = "[+84_PHONE]"
                     link_entity = "PHONE"
-                elif academic_uri_re.search(uri):
-                    link_label = ""
-                    link_entity = "PUBLICATION"
                 elif social_uri_re.search(uri):
                     link_label = "[PROFILE_URL]"
                 elif (
@@ -678,10 +667,10 @@ def redact_pdf(
                         for r_page, r_rect, _, _ in regions
                     )
                     # Only draw visual redaction over the link box when the visible text looks like a URL,
-                    # email, handle, or short contact token (not a broad project title paragraph).
-                    if not already_covered and (link_entity == "PUBLICATION" or len(clip_txt.split()) <= 4):
+                    # email, handle, or short contact token (not a broad title paragraph).
+                    if not already_covered and len(clip_txt.split()) <= 4:
                         regions.append((page_index, link_rect, link_label, link_entity))
-                    # Always strip the clickable URI annotation so no link can be clicked or hovered.
+                    # Always strip the clickable URI annotation so no personal link can be clicked or hovered.
                     page.delete_link(link)
                 elif low_uri.startswith(("http://", "https://")) and not is_public_domain(uri):
                     page.delete_link(link)
