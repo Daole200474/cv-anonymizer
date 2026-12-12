@@ -590,6 +590,12 @@ def match_detail(
     if canonical_expected != expected:
         exp_queries.append(canonical_expected)
 
+    # Short single-token acronyms (e.g. 'sdlc', 'uat') lack semantic context and cause false positives in Bi-Encoder matching.
+    exp_queries = [q for q in exp_queries if not _is_short_single_token(q)]
+    obs_candidates = [span for span in obs_candidates if not _is_short_single_token(span)]
+    if not exp_queries or not obs_candidates:
+        return False, None, None
+
     for q_txt in exp_queries:
         for span in obs_candidates:
             score = matcher.similarity(q_txt, span)
@@ -638,11 +644,19 @@ def _matched_evidence_item(item: dict[str, Any], tier: str | None, similarity: f
     return out
 
 
+def _is_short_single_token(text: str) -> bool:
+    """Short single-token acronyms (<= 4 chars) lack semantic context for Bi-Encoder matching."""
+    tokens = _token_list(text)
+    return len(tokens) == 1 and len(tokens[0]) <= 4
+
+
 def _needs_semantic_query(query: str) -> bool:
     normed = _norm(query)
     if not normed:
         return False
     canon = _canonical_phrase(normed)
+    if _is_short_single_token(normed) and _is_short_single_token(canon):
+        return False
     return canon not in _DISTINCT_ENTITIES and canon not in _DEGREE_LEVELS
 
 

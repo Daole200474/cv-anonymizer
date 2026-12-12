@@ -289,3 +289,43 @@ def test_scoped_years_count_calendar_time_once(periods, minimum, expected, choic
     contract["requirements"] = [req]
     row = score_cv(candidate, contract, semantic_matcher=NullSemanticMatcher())["requirement_results"][0]
     assert (row["status"] == "matched") is expected
+
+
+class _RecordingSemanticMatcher:
+    available = True
+    backend_name = "test:recording"
+
+    def __init__(self, pairs: dict[tuple[str, str], float]) -> None:
+        self.pairs = pairs
+        self.calls: list[tuple[str, str]] = []
+
+    def warm(self, texts) -> None:
+        return None
+
+    def similarity(self, left: str, right: str) -> float:
+        self.calls.append((left, right))
+        return self.pairs.get((left, right), 0.0)
+
+
+def test_short_acronyms_are_never_sent_to_semantic_tier():
+    matcher = _RecordingSemanticMatcher({
+        ("sdlc", "uat"): 0.95,
+        ("abcd", "pqrs"): 0.95,
+        ("software development life cycle", "user acceptance testing"): 0.22,
+    })
+    assert match_detail("SDLC", "User Acceptance Testing", allow_semantic=True, semantic_matcher=matcher)[0] is False
+    assert ("sdlc", "uat") not in matcher.calls
+    assert match_detail("SDLC", "UAT", allow_semantic=True, semantic_matcher=matcher)[0] is False
+    assert match_detail("ABCD", "PQRS", allow_semantic=True, semantic_matcher=matcher)[0] is False
+    assert ("abcd", "pqrs") not in matcher.calls
+
+
+@pytest.mark.parametrize("requirement,evidence", [
+    ("SDLC", "Software Development Life Cycle"),
+    ("SDLC", "Vòng đời phát triển phần mềm"),
+    ("SDLC", "Quy trình phát triển phần mềm"),
+    ("UAT", "User Acceptance Testing"),
+])
+def test_sdlc_and_uat_aliases_still_match_deterministically(requirement, evidence):
+    assert match_detail(requirement, evidence, allow_semantic=False)[:2] == (True, "exact_or_alias")
+    assert match_detail(evidence, requirement, allow_semantic=False)[:2] == (True, "exact_or_alias")
