@@ -97,7 +97,7 @@ scope of their components, such as query optimization or test coverage.
 Concrete paraphrases remain eligible (for example isolated tests of individual
 functions for unit testing). These checks are necessary conditions, not new
 aliases or sufficient proof; eligible pairs must still pass the configured
-similarity threshold. The default threshold remains 0.50. Tiers 1–4 and existing
+similarity threshold. The default threshold is 0.70. Tiers 1–4 and existing
 saved results are unchanged; rescore to apply the new fallback behavior.
 Any before/after rerun on cases already inspected is a development comparison,
 not independent validation of matching accuracy.
@@ -165,9 +165,11 @@ The UI image installs the same pinned FastEmbed version as this module's
 `semantic` extra (`0.7.4`) and downloads the public MiniLM ONNX model at build
 time. Runtime inference is CPU-only and uses cached weights without downloading
 models or sending CV/JD text to an embedding API. The default cosine threshold is
-`0.50` for manual testing, as requested after the local pilot. This is not an
-independently validated production optimum. Existing entity/qualifier guards
-and explicit JD policy overrides remain in force. Restart the backend and rerun
+`0.70`, selected provisionally from a five-threshold development comparison on
+330 CV–JD pairs using the stricter scope guards and an automated reference
+rubric. This is not an independently validated production optimum. Existing
+entity/qualifier/scope guards and explicit JD policy overrides remain in force.
+Restart the backend and rerun
 scoring to apply it to existing candidates; saved scores are not recalculated
 automatically.
 
