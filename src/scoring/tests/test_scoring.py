@@ -524,6 +524,30 @@ def test_semantic_tier_matches_paraphrased_evidence_and_records_similarity():
     assert disabled["requirement_results"][0]["status"] == "not_evidenced"
 
 
+@pytest.mark.parametrize("similarity,override,expected", [
+    (0.69999, None, False),
+    (0.70, None, True),
+    (0.65, 0.60, True),
+    (0.75, 0.80, False),
+])
+def test_default_semantic_cutoff_and_explicit_jd_overrides(similarity, override, expected):
+    requirement = "Interactive KPI dashboard creation"
+    evidence = "Xây dựng báo cáo biểu đồ theo dõi doanh thu và tỷ lệ giữ chân người dùng"
+    matcher = MappingSemanticMatcher({(requirement, evidence): similarity})
+    payload, scoring_jd = cv(), jd()
+    payload["skills"]["technical_skills"] = []
+    payload["skills"]["tools"] = []
+    payload["projects"] = []
+    payload["work_experience"][0]["responsibilities"] = [{"text": evidence, "evidence_ids": []}]
+    scoring_jd["requirements"] = [
+        {"id": "dashboard", "criterion": "skills", "priority": "required", "name": requirement},
+    ]
+    if override is not None:
+        scoring_jd["scoring_policy"]["semantic_threshold"] = override
+    result = score_cv(payload, scoring_jd, semantic_matcher=matcher)
+    assert (result["requirement_results"][0]["status"] == "matched") is expected
+
+
 def test_hard_entity_guard_blocks_semantic_cross_match_on_named_technologies():
     # Even if an embedding model gave 0.95 cosine between Python and Java sentences,
     # the Hard-Entity Guard must block matching when JD requires Python and CV only names Java.

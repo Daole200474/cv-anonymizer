@@ -87,6 +87,21 @@ Requirement/candidate text is compared in five deterministic tiers:
 4. **Significant token-subset fallback (`token_subset`)**: a multi-word requirement matches when at least two significant tokens all appear in the candidate text without violating technology guards.
 5. **Guarded local multilingual Bi-Encoder (`semantic`)**: when `fastembed` is installed locally (`pip install -e "./src/scoring[semantic]"`), paraphrased and bilingual skill/responsibility descriptions are compared with frozen ONNX `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` embeddings. A **Hard-Entity Guard** (`distinct_entities`) and **Exclusive-Qualifier Guard** prevent specific named technologies or conflicting specialties (for example `"Manual testing"` vs `"Automated performance testing"`) from fuzzy-matching.
 
+Semantic fallback also requires evidence of the requested task and scope, both
+in the complete evidence item and in the specific text span being compared.
+For example data structures alone cannot establish database design, manual
+testing cannot establish unit testing, and using AI in a product cannot establish
+AI-assisted programming. Named methods/protocols such as Gitflow and OpenID
+Connect need explicit canonical evidence. Compound requirements retain the
+scope of their components, such as query optimization or test coverage.
+Concrete paraphrases remain eligible (for example isolated tests of individual
+functions for unit testing). These checks are necessary conditions, not new
+aliases or sufficient proof; eligible pairs must still pass the configured
+similarity threshold. The default threshold is 0.70. Tiers 1–4 and existing
+saved results are unchanged; rescore to apply the new fallback behavior.
+Any before/after rerun on cases already inspected is a development comparison,
+not independent validation of matching accuracy.
+
 `Kiểm thử` and digital/software quality-control labels use the broad QA
 capability. Manual testing satisfies that broad requirement; generic testing
 does not prove manual testing, and automation does not become its synonym.
@@ -150,9 +165,11 @@ The UI image installs the same pinned FastEmbed version as this module's
 `semantic` extra (`0.7.4`) and downloads the public MiniLM ONNX model at build
 time. Runtime inference is CPU-only and uses cached weights without downloading
 models or sending CV/JD text to an embedding API. The default cosine threshold is
-`0.50` for manual testing, as requested after the local pilot. This is not an
-independently validated production optimum. Existing entity/qualifier guards
-and explicit JD policy overrides remain in force. Restart the backend and rerun
+`0.70`, selected provisionally from a five-threshold development comparison on
+330 CV–JD pairs using the stricter scope guards and an automated reference
+rubric. This is not an independently validated production optimum. Existing
+entity/qualifier/scope guards and explicit JD policy overrides remain in force.
+Restart the backend and rerun
 scoring to apply it to existing candidates; saved scores are not recalculated
 automatically.
 

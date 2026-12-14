@@ -329,3 +329,55 @@ def test_short_acronyms_are_never_sent_to_semantic_tier():
 def test_sdlc_and_uat_aliases_still_match_deterministically(requirement, evidence):
     assert match_detail(requirement, evidence, allow_semantic=False)[:2] == (True, "exact_or_alias")
     assert match_detail(evidence, requirement, allow_semantic=False)[:2] == (True, "exact_or_alias")
+
+
+@pytest.mark.parametrize("requirement,evidence", [
+    ("Gitflow", "Tracked defects using Jira and Azure DevOps"),
+    ("OpenID Connect", "OpenAI"),
+    ("Database Design", "Data Structures"),
+    ("Database Migration", "Automated data entry for uploaded files"),
+    ("AI-assisted Coding", "Advanced Algorithms"),
+    ("AI-assisted Coding", "Built an AI recommendation service"),
+    ("Unit Testing", "Manual Testing"),
+    ("Design Patterns", "Designed web application features"),
+    ("Merge Request / Code Review Workflow", "Analyzed operational workflows"),
+    ("Test Code Implementation", "Designed manual test cases"),
+    ("Test Planning", "Executed existing test cases"),
+    ("Test Case Design Techniques", "Manual Testing"),
+    ("RESTful API", "API Testing"),
+    ("Web Operation Principles", "Implemented webhook handlers"),
+    ("Requirement Analysis", "Performed regression testing"),
+    ("Requirement Analysis and Test Coverage", "Analyzed requirements with the team"),
+    ("Database Design and SQL Query Optimization", "Designed relational database schemas"),
+])
+def test_semantic_nearness_cannot_supply_missing_requirement_scope(requirement, evidence):
+    matcher = MappingSemanticMatcher({(requirement, evidence): 0.99})
+    assert not match_detail(requirement, evidence, semantic_matcher=matcher)[0]
+
+
+@pytest.mark.parametrize("requirement,evidence", [
+    ("Database Design", "Created normalized relational schemas and table relationships"),
+    ("Database Migration", "Moved existing SQL records between database schemas"),
+    ("Unit Testing", "Wrote isolated tests for individual functions"),
+    ("Design Patterns", "Applied singleton and observer approaches in application code"),
+    ("AI-assisted Coding", "Used Copilot to draft application code and fix errors"),
+    ("Test Code Implementation", "Programmed testing scripts to exercise application behavior"),
+    ("Test Planning", "Scheduled QA activities and allocated testing resources"),
+    ("Test Case Design", "Authored QA scenarios from business requirements"),
+    ("Test Case Design Techniques", "Derived test scenarios using equivalence classes and edge values"),
+    ("Web Operation Principles", "Traced HTTP requests from browser to server and explained response handling"),
+    ("Requirement Analysis", "Reviewed specifications and clarified ambiguous business rules"),
+])
+def test_semantic_paraphrases_with_concrete_scope_remain_eligible(requirement, evidence):
+    matcher = MappingSemanticMatcher({(requirement, evidence): 0.90})
+    matched, tier, _ = match_detail(requirement, evidence, semantic_matcher=matcher)
+    assert matched
+    assert tier == "semantic"
+
+
+def test_semantic_span_cannot_borrow_scope_from_a_different_clause():
+    matcher = MappingSemanticMatcher({("database design", "designed data structures"): 0.99})
+    assert not match_detail(
+        "Database Design", "Designed data structures; reviewed database logs",
+        semantic_matcher=matcher,
+    )[0]

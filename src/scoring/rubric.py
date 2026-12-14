@@ -237,6 +237,81 @@ def _has_conflicting_qualifiers(expected_tokens: set[str], observed_tokens: set[
     return False
 
 
+# Necessary scope evidence for semantic fallback, not new aliases or sufficient
+# matches. Related topics still need a model score after these checks pass.
+_SEMANTIC_SCOPE_CHECKS = (
+    (r"\bdatabase\b|\bschema\b|\bsql\b|co so du lieu|\bcsdl\b",
+     r"database|schema|\bsql\b|postgres|mysql|relational|\btables?\b|co so du lieu|\bcsdl\b"),
+    (r"(?:database|schema).{0,25}design|design.{0,25}(?:database|schema)",
+     r"design|schema|modeling|modelling|normaliz|relationships|thiet ke"),
+    (r"quer(?:y|ying) optimization|toi uu.{0,20}truy van",
+     r"(?=.*(?:quer|\bsql\b|truy van))(?=.*(?:optim|performance|toi uu))"),
+    (r"\bmigration\b",
+     r"\bmigrat|\bmov(?:e|ed|ing)\b.{0,50}(?:records|data|sql)|di chuyen|chuyen doi"),
+    (r"data structures|\balgorithms?\b",
+     r"data structures|\balgorithms?\b|\barrays?\b|hash|\btrees?\b|sorting|searching|cau truc du lieu|thuat toan"),
+    (r"\bdesign patterns?\b|\bdesign_pattern\b",
+     r"\bpatterns?\b|singleton|observer|factory|strategy|decorator|page object"),
+    (r"\bunit\b",
+     r"\bunit\b|\bisolated\b|individual.{0,30}(?:functions?|methods?|components?)|don vi|rieng le"),
+    (r"\btest\b.{0,20}\bcode\b|\bcode\b.{0,20}\btest\b",
+     r"\bscripts?\b|\bcode\b|programmed|coding|lap trinh|viet ma"),
+    (r"test planning|test plan|ke hoach kiem thu",
+     r"\bplan|strategy|\bscope\b|schedul|timeline|resources|estimat|ke hoach"),
+    (r"test case design|design.{0,15}test cases",
+     r"design|creat|develop|deriv|author|writ|wrote|thiet ke|xay dung|viet"),
+    (r"test.{0,25}techniques?",
+     r"technique|boundary|partition|equivalence|decision table|risk.based|pairwise|state transition|black.box|white.box|experience.based"),
+    (r"requirement analysis|phan tich yeu cau",
+     r"requirements?|specifications?|\bsrs\b|\bbrd\b|user stor|yeu cau"),
+    (r"\bcoverage\b",
+     r"\bcover|traceab|bao phu|truy vet|all requirements|all branches"),
+    (r"code review|(?:merge|pull) request",
+     r"code review|review.{0,15}code|(?:merge|pull) request|kiem tra ma|danh gia ma"),
+    (r"\brest\b.{0,10}\bapi\b",
+     r"\brest\b|\brestful\b|(?=.*\bhttp\b)(?=.*(?:resources?|verbs|stateless))"),
+    (r"web operation principles",
+     r"\bhttp\b|request.response|browser rendering|client.server|\bdns\b|web protocol"),
+    (r"browser differences|cross.browser",
+     r"\bbrowsers?\b|chrome|firefox|safari|edge|trinh duyet"),
+)
+_SEMANTIC_NAMED_METHODS = ("gitflow", "jwt", "oauth2", "openid connect")
+
+
+def _semantic_scope_supported(requirement: str, candidate: str) -> bool:
+    """A similarity score cannot invent a specific method, task or qualifier."""
+    for method in _SEMANTIC_NAMED_METHODS:
+        tokens = _token_list(_canonical_phrase(method))
+        if tokens and _contains_token_sequence(tokens, _token_list(requirement)):
+            if not _contains_token_sequence(tokens, _token_list(candidate)):
+                return False
+
+    def fold(text: str) -> str:
+        return "".join(
+            char for char in unicodedata.normalize("NFKD", text.replace("đ", "d"))
+            if not unicodedata.combining(char)
+        ).casefold()
+
+    expected, observed = fold(requirement), fold(candidate)
+    for required_scope, supporting_scope in _SEMANTIC_SCOPE_CHECKS:
+        if re.search(required_scope, expected) and not re.search(supporting_scope, observed):
+            return False
+    if re.search(r"\bai\b.{0,25}(?:coding|programming)|(?:coding|programming).{0,25}\bai\b", expected):
+        assistant = re.search(r"\bai\b|copilot|chatgpt|cursor|gemini|claude|codex", observed)
+        coding = re.search(r"\bcode\b|coding|programming|ma nguon|viet ma", observed)
+        assistive_use = re.search(r"assist|support|\bused?\b|using|\bwith\b|copilot|ho tro|su dung", observed)
+        if not (assistant and coding and assistive_use):
+            return False
+    if re.search(r"(?:software )?testing process|testing life.?cycle", expected):
+        explicit_process = re.search(r"process|life.?cycle|\bstlc\b|\bstages?\b|quy trinh|vong doi", observed)
+        lifecycle_tasks = all(re.search(pattern, observed) for pattern in (
+            r"plan|design|analy", r"execut|perform", r"report|defect|review",
+        ))
+        if not (explicit_process or lifecycle_tasks):
+            return False
+    return True
+
+
 def _norm(value: Any) -> str:
     return " ".join(unicodedata.normalize("NFKC", str(value or "")).casefold().strip().split())
 
@@ -575,6 +650,8 @@ def match_detail(
         return False, None, None
     if _has_conflicting_qualifiers(wanted | _significant_tokens(expected), found | _significant_tokens(observed)):
         return False, None, None
+    if not _semantic_scope_supported(canonical_expected, canonical_observed):
+        return False, None, None
 
     matcher = semantic_matcher if semantic_matcher is not None else get_default_semantic_matcher()
     if not matcher.available:
@@ -598,6 +675,8 @@ def match_detail(
 
     for q_txt in exp_queries:
         for span in obs_candidates:
+            if not _semantic_scope_supported(_canonical_phrase(q_txt), _canonical_phrase(span)):
+                continue
             score = matcher.similarity(q_txt, span)
             if score is not None and (best_sim is None or score > best_sim):
                 best_sim = score
