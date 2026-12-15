@@ -114,14 +114,14 @@ def test_objective_heading_is_not_mistaken_for_a_name_before_role_text():
 
 
 def test_uppercase_name_rule_does_not_merge_a_name_with_objective_heading():
-    text = "NGO VAN NINH\nOBJECTIVE\nSeeking an AI engineer internship."
+    text = "TRAN QUOC BAO\nOBJECTIVE\nSeeking an AI engineer internship."
     hits = HeaderContactDetector().detect(text)
     assert not any("OBJECTIVE" in text[item.start:item.end] for item in hits if item.entity_type == "PERSON_NAME")
 
 
 def test_medium_size_uppercase_header_name_is_detected_without_masking_objective():
     name = ExtractedBlock(
-        page=1, block_type="text", text="NGO VAN NINH", extraction_method="pdf_text",
+        page=1, block_type="text", text="TRAN QUOC BAO", extraction_method="pdf_text",
         source_region=(64, 36, 177, 55), page_height=842, font_size=15,
     )
     objective = ExtractedBlock(
@@ -418,41 +418,41 @@ def test_balanced_policy_keeps_indirect_education_identifiers():
 
 def test_social_handles_without_url_are_detected_and_redacted():
     text = (
-        "GitHub: dao-le\n"
-        "LinkedIn: in/dao-le\n"
-        "GitLab: daole-tester\n"
-        "Facebook: dao.le.99\n"
-        "Telegram: @daole_tg\n"
-        "Skype: live:daole_skype\n"
-        "Twitter @daole_x"
+        "GitHub: sample-user\n"
+        "LinkedIn: in/sample-user\n"
+        "GitLab: sample-tester\n"
+        "Facebook: sample.user.99\n"
+        "Telegram: @sample_tg\n"
+        "Skype: live:sample_skype\n"
+        "Twitter @sample_x"
     )
     redacted = _redact(text)
-    assert "dao-le" not in redacted
-    assert "in/dao-le" not in redacted
-    assert "daole-tester" not in redacted
-    assert "dao.le.99" not in redacted
-    assert "@daole_tg" not in redacted
-    assert "live:daole_skype" not in redacted
-    assert "@daole_x" not in redacted
+    assert "sample-user" not in redacted
+    assert "in/sample-user" not in redacted
+    assert "sample-tester" not in redacted
+    assert "sample.user.99" not in redacted
+    assert "@sample_tg" not in redacted
+    assert "live:sample_skype" not in redacted
+    assert "@sample_x" not in redacted
     assert redacted.count("[PROFILE_URL]") == 7
 
 
 def test_pipe_separated_social_handles_in_contact_line_are_redacted():
-    text = "Email: candidate@example.test | Phone: 0901 234 567 | GitHub: dao-le | LinkedIn: in/dao-le"
+    text = "Email: candidate@example.test | Phone: 0901 234 567 | GitHub: sample-user | LinkedIn: in/sample-user"
     redacted = _redact(text)
     assert "candidate@example.test" not in redacted
     assert "0901 234 567" not in redacted
-    assert "dao-le" not in redacted
-    assert "in/dao-le" not in redacted
+    assert "sample-user" not in redacted
+    assert "in/sample-user" not in redacted
     assert "[EMAIL]" in redacted and "[+84_PHONE]" in redacted
     assert redacted.count("[PROFILE_URL]") == 2
 
 
 def test_two_line_social_handle_is_redacted():
-    text = "GitHub:\ndao-le\nLinkedIn:\nin/dao-le"
+    text = "GitHub:\nsample-user\nLinkedIn:\nin/sample-user"
     redacted = _redact(text)
-    assert "dao-le" not in redacted
-    assert "in/dao-le" not in redacted
+    assert "sample-user" not in redacted
+    assert "in/sample-user" not in redacted
     assert redacted.count("[PROFILE_URL]") == 2
 
 
@@ -843,16 +843,16 @@ def test_dev_portfolio_url_is_redacted():
 
 def test_company_and_internal_system_domains_are_redacted_as_organization():
     text = (
-        "04/2023 - 11/2023: DTS Group\n"
-        "mis.dts.com.vn (Tester cum BA support)\n"
-        "Company portal: portal.dts.com.vn | Website: https://dts.com.vn\n"
-        "Contact: hr@dts.com.vn\n"
+        "04/2023 - 11/2023: ACME Group\n"
+        "mis.acmevn.com.vn (Tester cum BA support)\n"
+        "Company portal: portal.acmevn.com.vn | Website: https://acmevn.com.vn\n"
+        "Contact: hr@acmevn.com.vn\n"
     )
     redacted = _redact(text)
-    assert "mis.dts.com.vn" not in redacted
-    assert "portal.dts.com.vn" not in redacted
-    assert "https://dts.com.vn" not in redacted
-    assert "hr@dts.com.vn" not in redacted
+    assert "mis.acmevn.com.vn" not in redacted
+    assert "portal.acmevn.com.vn" not in redacted
+    assert "https://acmevn.com.vn" not in redacted
+    assert "hr@acmevn.com.vn" not in redacted
     assert "[ORGANIZATION] (Tester cum BA support)" in redacted
     assert "Company portal: [ORGANIZATION] | Website: [ORGANIZATION]" in redacted
     assert "Contact: [EMAIL]" in redacted
@@ -907,7 +907,7 @@ def test_marital_status_is_redacted():
 def test_date_company_separator_and_multiline_experience_are_redacted():
     text = (
         "KINH NGHIỆM LÀM VIỆC\n"
-        "04/2023 - 11/2023: DTS Group\n"
+        "04/2023 - 11/2023: ACME Group\n"
         "Manual Tester\n"
         "01/2022 - 03/2023: VNG\n"
         "QA Engineer\n"
@@ -916,7 +916,7 @@ def test_date_company_separator_and_multiline_experience_are_redacted():
         "Software Engineer\n"
     )
     redacted = _redact(text)
-    assert "DTS Group" not in redacted
+    assert "ACME Group" not in redacted
     assert "VNG" not in redacted
     assert "FPT Software" not in redacted
     assert "04/2023 - 11/2023: [ORGANIZATION]" in redacted
@@ -928,11 +928,11 @@ def test_awards_section_does_not_leak_into_work_experience_bullets():
     text = (
         "HONORS & AWARDS\n"
         "Best performance QC by Quarter 3, by QC department.\n"
-        "CSTEC VIETNAM\n"
+        "SAMPLE TECH VIETNAM\n"
         "Manual Tester - QC\n"
         "May 2024 - March 2025\n"
-        "• Project: Highland Internal Barista - Internal Mobile application.\n"
-        "• Project description: The Highland Internal Barista is a mobile application\n"
+        "• Project: Retail Internal Barista - Internal Mobile application.\n"
+        "• Project description: The Retail Internal Barista is a mobile application\n"
         "• Team size: 7 members.\n"
         "Main responsibilities:\n"
         "• Work as a Manual Tester for Vietnamese customer Agile ODC-project.\n"
@@ -942,7 +942,7 @@ def test_awards_section_does_not_leak_into_work_experience_bullets():
     redacted = _redact(text)
     assert "Best performance QC" in redacted
     assert "[ORGANIZATION]" in redacted
-    assert "Highland Internal Barista" in redacted
+    assert "Retail Internal Barista" in redacted
     assert "Main responsibilities:" in redacted
     assert "Manual Tester" in redacted
 
@@ -1044,19 +1044,19 @@ def test_vietnam_phone_placeholder_is_plus_84_and_intl_is_phone():
 
 def test_contact_header_with_icon_garbage_gender_and_dob_are_redacted():
     text = (
-        "Lê Tiên Tiến\n"
+        "Lê Minh Tâm\n"
         "MANUAL TESTER/QUALITY CONTROL\n"
         "& Male\n"
-        "f§ Jan 04, 1997\n"
-        "035.548.9780\n"
-        "letientientien1997@gmail.com\n"
-        "9 Gia Lam, Hanoi, Vietnam"
+        "f§ Jan 04, 1998\n"
+        "090.123.4567\n"
+        "candidate.sample@example.test\n"
+        "9 Cau Giay, Hanoi, Vietnam"
     )
     redacted = _redact(text)
     assert "Male" not in redacted
-    assert "Jan 04, 1997" not in redacted
-    assert "Lê Tiên Tiến" not in redacted
-    assert "035.548.9780" not in redacted
+    assert "Jan 04, 1998" not in redacted
+    assert "Lê Minh Tâm" not in redacted
+    assert "090.123.4567" not in redacted
     assert "[GEN]" in redacted
     assert "[DOB]" in redacted
     assert "MANUAL TESTER/QUALITY CONTROL" in redacted
@@ -1064,48 +1064,48 @@ def test_contact_header_with_icon_garbage_gender_and_dob_are_redacted():
 
 def test_split_multiline_vietnamese_name_is_fully_redacted():
     text = (
-        "TRAN HUONG\n"
-        "QUYNH\n"
+        "TRAN MINH\n"
+        "ANH\n"
         "MANUAL TESTER\n"
-        "Email: quynh@example.com"
+        "Email: sample@example.test"
     )
     redacted = _redact(text)
-    assert "TRAN HUONG" not in redacted
-    assert "QUYNH" not in redacted
+    assert "TRAN MINH" not in redacted
+    assert "ANH" not in redacted
     assert "[FULL_NAME]" in redacted
     assert "MANUAL TESTER" in redacted
 
 
 def test_ocr_single_line_header_separates_vietnamese_name_from_job_role():
-    text = "PHAM THI DUNG Quality Control Date of birth: August 3, 2000"
+    text = "PHAM THI LAN Quality Control Date of birth: August 3, 1999"
     redacted = _redact(text)
-    assert "PHAM THI DUNG" not in redacted
+    assert "PHAM THI LAN" not in redacted
     assert "[FULL_NAME]" in redacted
     assert "Quality Control" in redacted
 
 
 def test_ocr_single_line_header_separates_vietnamese_name_from_objective():
-    text = "NGO VAN NINH OBJECTIVE AI ENGINEER INTERN"
+    text = "TRAN QUOC BAO OBJECTIVE AI ENGINEER INTERN"
     redacted = _redact(text)
-    assert "NGO VAN NINH" not in redacted
+    assert "TRAN QUOC BAO" not in redacted
     assert "[FULL_NAME]" in redacted
     assert "OBJECTIVE" in redacted
     assert "AI ENGINEER INTERN" in redacted
 
 
 def test_vietnamese_name_pattern_does_not_mask_street_names_with_english_suffix():
-    text = "Address: Luu Huu Phuoc St., Hanoi, Vietnam\nLe Duc Tho Street, Ward 15"
+    text = "Address: Luu Huu Phuoc St., Hanoi, Vietnam\nNguyen Trai Street, Ward 10"
     hits = VietnameseNameDetector().detect(text)
     assert not any(item.entity_type == "PERSON_NAME" for item in hits)
 
 
 def test_address_with_leading_icons_or_ocr_typo():
-    text = "emailcuadao@gmail.com 4 Ho Chi Minh City, Vietnam\nSkills: Python"
+    text = "candidate.sample@example.test 4 Ho Chi Minh City, Vietnam\nSkills: Python"
     redacted = _redact(text)
     assert "Ho Chi Minh City, Vietnam" not in redacted
     assert "[ADDRESS]" in redacted
 
-    text_typo = "Phone: +84334072027 © to Chiminh city, Vietnam\nSkills: Python"
+    text_typo = "Phone: +84901234567 © to Chiminh city, Vietnam\nSkills: Python"
     redacted_typo = _redact(text_typo)
     assert "to Chiminh city, Vietnam" not in redacted_typo
     assert "[ADDRESS]" in redacted_typo
@@ -1113,12 +1113,12 @@ def test_address_with_leading_icons_or_ocr_typo():
 
 def test_multiline_address_continuation():
     text = (
-        "Dia chi: Le Duc Tho Street, Ward 15, Go Vap\n"
+        "Dia chi: Nguyen Trai Street, Ward 10, Tan Binh\n"
         "District, Ho Chi Minh City, Vietnam\n"
-        "Website: https://github.com/Daole200474"
+        "Website: https://github.com/synthetic-user"
     )
     redacted = _redact(text)
-    assert "Le Duc Tho Street, Ward 15, Go Vap" not in redacted
+    assert "Nguyen Trai Street, Ward 10, Tan Binh" not in redacted
     assert "District, Ho Chi Minh City, Vietnam" not in redacted
     assert redacted.count("[ADDRESS]") >= 1
 
@@ -1138,9 +1138,9 @@ def test_dob_year_and_unaccented_label():
 
 
 def test_social_url_with_ocr_split_trailing_digits():
-    text = "Website www.linkedin.com/in/daole4 72004\nSkills: Python"
+    text = "Website www.linkedin.com/in/sampleuser4 72004\nSkills: Python"
     redacted = _redact(text)
-    assert "daole4" not in redacted
+    assert "sampleuser4" not in redacted
     assert "72004" not in redacted
     assert "[PROFILE_URL]" in redacted
 

@@ -29,7 +29,7 @@ Module này chỉ che thông tin định danh trực tiếp từ PDF và DOCX, s
 Run these commands from the repository root. The virtual environment and package only need to be created and installed once (or again after dependency changes):
 
 ```powershell
-cd C:\Users\DaoLe\Documents\KLTN\cv-anonymizer\src\anonymize
+cd .\src\anonymize
 py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
@@ -42,7 +42,7 @@ python -m pytest
 Open a new PowerShell, move to this directory, activate the existing environment, then choose the command you need:
 
 ```powershell
-cd C:\Users\DaoLe\Documents\KLTN\cv-anonymizer\src\anonymize
+cd .\src\anonymize
 .\.venv\Scripts\Activate.ps1
 ```
 

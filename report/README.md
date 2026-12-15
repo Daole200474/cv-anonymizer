@@ -4,14 +4,9 @@ Thư mục này quản lý toàn bộ báo cáo nghiên cứu, slide thuyết tr
 
 ## Cấu trúc thư mục
 
-- [`Bao_Cao_Khoa_Luan_LTD_NVN_v1.docx`](Bao_Cao_Khoa_Luan_LTD_NVN_v1.docx): Bản báo cáo Word nguồn duy nhất và mới nhất đang sử dụng trên GitHub (đã đồng bộ 14 use case, 22 hình Chương 3, 9 bảng dữ liệu thực tế, mục 3.3, 4.1–4.6, Chương 5, tài liệu tham khảo và nhật ký làm việc).
-- [`bao_cao_khoa_luan_v5.docx`](bao_cao_khoa_luan_v5.docx): Viết lại Chương 2 theo tám nhóm cơ sở lý thuyết, kiểm chứng và đồng bộ tài liệu tham khảo; giữ nguyên v4 để đối chiếu.
-- [`bao_cao_khoa_luan_v4.docx`](bao_cao_khoa_luan_v4.docx): Bản cập nhật từ v3, chuyển chỉ số đánh giá từ Chương 2 sang mục 4.3 và trình bày mục 5.2–5.3 bằng đoạn văn; giữ nguyên v3 để đối chiếu.
-- [`bao_cao_khoa_luan_chinh_thuat_ngu.docx`](bao_cao_khoa_luan_chinh_thuat_ngu.docx): Bản đã bỏ các cụm diễn giải tiếng Anh trong ngoặc không cần thiết; giữ thuật ngữ, chữ viết tắt và tên kỹ thuật cần tra cứu.
-- [`bao_cao_khoa_luan.docx`](bao_cao_khoa_luan.docx): Bản thảo đầy đủ theo khung QuyLong, có mục lục và danh mục hình/bảng tự động. Các mục `[CẦN ĐIỀN]` cần chốt trước khi nộp.
-- [`bao_cao_khoa_luan.md`](bao_cao_khoa_luan.md): Bản nguồn nội dung, gồm năm chương, đặc tả, mô tả dữ liệu và tài liệu tham khảo. Số liệu lấy từ báo cáo tổng hợp hiện có, chưa được chạy lại khi soạn bản thảo.
+- **Báo cáo Word (`.docx`) và bản thảo báo cáo:** Chỉ lưu trữ cục bộ (local-only) và bị loại trừ trong [`.gitignore`](../.gitignore), không đưa lên GitHub.
 - [`information/`](information/project_info.md): Thông tin chi tiết đề tài, tác giả (Lê Thành Đạo, Ngô Văn Ninh), GVHD (ThS. Nguyễn Ngọc Lễ) và chuyên ngành.
-- [`slides/`](slides/): Slide thuyết trình các giai đoạn báo cáo khóa luận.
+- [`slides/`](slides/): Slide thuyết trình các giai đoạn báo cáo khóa luận (file `.pptx` lưu cục bộ).
 - [`papers/`](papers/README.md): Danh mục tài liệu tham khảo và bài báo khoa học chuyên ngành, tổng hợp chi tiết trong workbook [`papers/references.xlsx`](papers/references.xlsx) qua 4 module (`anonymize`, `extract`, `scoring`, `ui`).
 - [`image/`](image/): Logo, hình minh họa và ảnh giao diện dùng trong báo cáo. Hai ảnh tại mục 4.2.6 là [`4_8_ui_tai_khoan_bao_mat.png`](image/4_8_ui_tai_khoan_bao_mat.png) và [`4_9_ui_doi_mat_khau_nhat_ky.png`](image/4_9_ui_doi_mat_khau_nhat_ky.png).
 - [`diagrams/`](diagrams/): Sơ đồ chỉnh sửa được; file tuần tự có thể gồm nhiều trang theo mã use case.
@@ -24,3 +19,13 @@ Thư mục này quản lý toàn bộ báo cáo nghiên cứu, slide thuyết tr
    ```powershell
    .\src\anonymize\.venv\Scripts\python.exe .\src\anonymize\scripts\evaluate_synthetic.py
    ```
+
+## Cập nhật thực nghiệm so khớp ngày 14/12/2026
+
+Báo cáo Word nguồn đã đồng bộ ngưỡng tầng 5 là **0,70** tại tóm tắt, mô tả phương pháp và bảng cấu hình; mục 4.3.4 mô tả đầu vào/đối chiếu, mục 4.7 trình bày chín ngưỡng 0,50–0,90 (bước 0,05) trong Bảng 4.13; cấu hình 5 tầng được chọn tại 0,70 đạt: **Precision 90,77%, Recall 76,22%, F1 micro 82,86%** trên 330 cặp/5.880 lượt yêu cầu từ 30 CV Gold và 11 JD Gold. Đây là khảo sát trên tập hiệu chỉnh, sử dụng bộ tham chiếu dựa trên quy tắc đối chiếu bằng chứng; giới hạn và yêu cầu kiểm chứng độc lập được trình bày tại mục 5.2. Phương pháp và dấu vết local được mô tả tại [thực nghiệm so khớp](../docs/modules/scoring-evaluation.md#10-thực-nghiệm-5-tầng-và-lựa-chọn-ngưỡng-trên-330-cặp).
+
+Mục lục và danh mục bảng là Word fields; cập nhật toàn bộ fields khi mở báo cáo để nhận mục 4.3.4, 4.7 và Bảng 4.13 cùng số trang mới.
+
+## Khảo sát mở rộng ngưỡng tầng 5
+
+Báo cáo đã thay Bảng 4.13 bằng bảng so sánh đủ chín ngưỡng từ 0,50 đến 0,90 (bước 0,05), cập nhật mô tả khảo sát, kết quả, tóm tắt và kết luận. Ngưỡng đạt F1 cao nhất trong lưới này là **0,70**, với Precision **90,77%**, Recall **76,22%**, F1 **82,86%**. Mục lục và thiết lập fields được giữ nguyên; mã nguồn vẫn dùng mặc định 0,70. Xem [khảo sát mở rộng](../docs/modules/scoring-evaluation.md#11-khảo-sát-mở-rộng-ngưỡng-050090).

@@ -17,7 +17,7 @@ Thư mục này chứa tài liệu chi tiết về thiết kế, kiến trúc v�
 
 ## Thực nghiệm
 
-- [Thực nghiệm so khớp CV và JD](scoring-evaluation.md): pilot QA/Tester, gán nhãn yêu cầu, Precision/Recall/F1/MAE và đối chiếu rules với hybrid.
+- [Thực nghiệm so khớp CV và JD](scoring-evaluation.md): quy trình gán nhãn và khảo sát 330 cặp; chọn mặc định 0,70 sau thử chín ngưỡng 0,50–0,90, cấu hình 5 tầng đạt Precision 90,77%, Recall 76,22%, F1 82,86% theo rubric tham chiếu tự động.
 - [Alias có bằng chứng](alias-evidence.md): lựa chọn nguồn ESCO/ISTQB/tài liệu hãng, phân loại quan hệ, 33 cặp kiểm tra và giới hạn kết quả development.
 - [Hiệu chỉnh ngưỡng semantic](semantic-threshold-study.md): sweep MiniLM, chia nhóm development/holdout, tác động của guard và bằng chứng giới hạn ngưỡng áp dụng.
 - [Mở rộng dữ liệu xác nhận ngưỡng](threshold-validation-plan.md): gói local 90 CV/60 JD, chia tách CV/JD, nhãn độc lập và đánh giá bất định.

@@ -165,9 +165,16 @@ The UI image installs the same pinned FastEmbed version as this module's
 `semantic` extra (`0.7.4`) and downloads the public MiniLM ONNX model at build
 time. Runtime inference is CPU-only and uses cached weights without downloading
 models or sending CV/JD text to an embedding API. The default cosine threshold is
-`0.70`, selected provisionally from a five-threshold development comparison on
+`0.70`, selected provisionally from a nine-threshold development comparison on
 330 CV–JD pairs using the stricter scope guards and an automated reference
-rubric. This is not an independently validated production optimum. Existing
+rubric. The tested thresholds span 0.50–0.90 in steps of 0.05, including 0.75, 0.80,
+0.85 and 0.90 in the extension; 0.70 had
+the highest overall micro-F1. The selected five-tier configuration achieved
+90.77% precision, 76.22% recall and 82.86% micro-F1 over 5,880 requirement
+decisions (TP 984, FP 100, FN 307, TN 4,489). See the
+[330-pair experiment](../../docs/modules/scoring-evaluation.md#11-khảo-sát-mở-rộng-ngưỡng-050090)
+for inputs, reference construction, formulas and limitations. This is not an
+independently validated production optimum. Existing
 entity/qualifier/scope guards and explicit JD policy overrides remain in force.
 Restart the backend and rerun
 scoring to apply it to existing candidates; saved scores are not recalculated

@@ -1,5 +1,7 @@
 # Pilot giới hạn Gemini: 15 CV
 
+> **Cập nhật cấu hình 14/12/2026:** Tài liệu dưới đây ghi lại nghiên cứu trước đó; các mốc 0,72 hoặc 0,50 là cấu hình/kết quả tại thời điểm nghiên cứu, không phải mặc định hiện tại. Mã nguồn hiện dùng **0,70**, được chọn theo F1 micro cao nhất sau khảo sát 0,50–0,70 (bước 0,05) trên 330 cặp với rubric tham chiếu tự động. Xem [thực nghiệm mới và giới hạn](scoring-evaluation.md#10-thực-nghiệm-5-tầng-và-lựa-chọn-ngưỡng-trên-330-cặp).
+
 Ngày chạy: **04/12/2026**. Đạo cho phép dùng Gemini cho pilot tối đa 15 CV và cho script nạp riêng `LLM_API_KEYS` từ `.env`. Cấu hình production, alias và ngưỡng mặc định **0,72 không thay đổi**.
 
 ## 1. Đã chạy những gì?

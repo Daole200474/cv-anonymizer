@@ -32,7 +32,6 @@ Project setup and Git workflow / Thiết lập dự án và quy trình Git:
 
 ```powershell
 # Lần đầu: clone repository
-cd C:\Users\DaoLe\Documents\KLTN
 git clone https://github.com/Daole200474/cv-anonymizer.git
 cd cv-anonymizer
 

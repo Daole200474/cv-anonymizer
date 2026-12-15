@@ -25,7 +25,7 @@ It reports precision, recall and F1 by PII type without reading or writing any
 private runtime data:
 
 ```powershell
-cd C:\Users\DaoLe\Documents\KLTN\cv-anonymizer
+cd <repo-root>
 .\src\anonymize\.venv\Scripts\python.exe .\src\anonymize\scripts\evaluate_synthetic.py
 ```
 
