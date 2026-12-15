@@ -62,7 +62,7 @@ The package layout is documented in [src/cv_extraction/README.md](src/cv_extract
 Create a separate environment for extraction. Run once, or repeat only after deleting `.venv` or changing dependencies:
 
 ```powershell
-cd C:\Users\DaoLe\Documents\KLTN\cv-anonymizer\src\extract
+cd .\src\extract
 py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
@@ -85,7 +85,7 @@ python -m pip install "paddleocr>=3,<4" "paddlepaddle>=3,<4"
 ### Every later run / Chạy những lần sau
 
 ```powershell
-cd C:\Users\DaoLe\Documents\KLTN\cv-anonymizer\src\extract
+cd .\src\extract
 .\.venv\Scripts\Activate.ps1
 ```
 
@@ -240,7 +240,7 @@ the parser removes benefits, compensation, contact details, work schedule and
 location from the transient prompt. The original JD files are never changed.
 
 ```powershell
-cd C:\Users\DaoLe\Documents\KLTN\cv-anonymizer
+cd <repo-root>
 python .\src\extract\scripts\normalize_jd_corpus.py `
   --input-dir .\data\private\jd\raw `
   --output-dir .\data\private\jd\normalized\corpus-v1 `
@@ -267,7 +267,7 @@ local-only summary. It calls the configured LLM and therefore consumes API
 quota; it never reads the private JD corpus.
 
 ```powershell
-cd C:\Users\DaoLe\Documents\KLTN\cv-anonymizer
+cd <repo-root>
 python .\src\extract\scripts\evaluate_jd_parser.py --live `
   --output .\data\private\results\evaluation\jd-parser-benchmark-v1.json
 ```
@@ -317,7 +317,7 @@ reviewer's small purposive sample is an estimate, not accuracy on the full corpu
 To create and open an offline visual review for one document, where `<document-id>` matches both the anonymized PDF and extracted JSON:
 
 ```powershell
-cd C:\Users\DaoLe\Documents\KLTN\cv-anonymizer\src\extract
+cd .\src\extract
 .\scripts\run-cv-review.ps1 -DocumentId <document-id>
 ```
 

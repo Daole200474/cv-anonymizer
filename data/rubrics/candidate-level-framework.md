@@ -1,6 +1,6 @@
 # Khung Tham Chiếu Năng Lực Ứng Viên (Candidate Level Framework)
 
-Tài liệu này giải thích chi tiết mục đích, nguyên tắc đánh giá và cấu trúc của file [candidate-level-framework.json](file:///c:/Users/DaoLe/Documents/KLTN/cv-anonymizer/data/rubrics/candidate-level-framework.json) trong hệ thống tuyển dụng công bằng `cv-anonymizer`.
+Tài liệu này giải thích chi tiết mục đích, nguyên tắc đánh giá và cấu trúc của file [candidate-level-framework.json](candidate-level-framework.json) trong hệ thống tuyển dụng công bằng `cv-anonymizer`.
 
 ---
 
@@ -13,7 +13,7 @@ Khi hệ thống phân tích một CV đã ẩn danh, thuật toán đối chi�
 
 ### 1.2. Vị trí trong hệ thống
 File được lưu tại `data/rubrics/candidate-level-framework.json` và được tiêu thụ bởi:
-- Module chấm điểm thuật toán: [src/scoring/rubric.py](file:///c:/Users/DaoLe/Documents/KLTN/cv-anonymizer/src/scoring/rubric.py).
+- Module chấm điểm thuật toán: [src/scoring/rubric.py](../../src/scoring/rubric.py).
 
 ---
 

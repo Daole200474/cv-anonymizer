@@ -62,12 +62,10 @@ ocr_tmp/
 !src/ui/static/*.png
 !src/ui/static/**/*.png
 
-# Keep source-control-safe thesis report materials tracked (exclude copyrighted external paper PDFs and school templates)
+# Keep source-control-safe thesis report materials tracked (exclude Word/Markdown report drafts, copyrighted external paper PDFs, and school templates)
 report/*
 !report/README.md
 !report/.gitkeep
-!report/*.md
-!report/Bao_Cao_Khoa_Luan_LTD_NVN_v1.docx
 !report/diagrams/
 !report/diagrams/*.drawio
 !report/slides/

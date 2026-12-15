@@ -9,7 +9,7 @@ Thư mục này chứa giao diện nội bộ để upload CV, chọn chính sá
 Chạy từ repository root trên Windows PowerShell:
 
 ```powershell
-cd C:\Users\DaoLe\Documents\KLTN\cv-anonymizer\src\anonymize
+cd .\src\anonymize
 py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
@@ -19,7 +19,7 @@ python -m pip install -e ".[dev,ocr,server]"
 ## Chạy các lần sau
 
 ```powershell
-cd C:\Users\DaoLe\Documents\KLTN\cv-anonymizer\src\anonymize
+cd .\src\anonymize
 .\.venv\Scripts\Activate.ps1
 uvicorn cv_privacy_processor.api:app --host 127.0.0.1 --port 8000
 ```

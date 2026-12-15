@@ -83,7 +83,7 @@ def test_name_vietnamese_and_english_varieties():
         "Alex Johnson\n"
         "Sarah Jenkins\n"
         "MICHAEL BROWN\n"
-        "TRAN HUONG QUYNH\n"
+        "TRAN MINH ANH\n"
     )
     vn_dets = VietnameseNameDetector().detect(text)
     en_dets = EnglishNameDetector().detect(text)
@@ -93,7 +93,7 @@ def test_name_vietnamese_and_english_varieties():
     assert "Alex Johnson" in all_names
     assert "Sarah Jenkins" in all_names
     assert "MICHAEL BROWN" in all_names
-    assert "TRAN HUONG QUYNH" in all_names
+    assert "TRAN MINH ANH" in all_names
 
 
 def test_name_two_line_and_next_to_job_title():

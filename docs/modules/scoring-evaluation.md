@@ -1,5 +1,7 @@
 # Thực nghiệm so khớp CV và JD
 
+**Cập nhật 14/12/2026:** Kết quả khảo sát mới nhất trên 330 cặp dùng cấu hình 5 tầng với ngưỡng mặc định **0,70**; xem khảo sát mở rộng chín ngưỡng tại mục 11. Mục 10 ghi lại lượt ban đầu; các mục 1–9 giữ lại quy trình đánh giá bằng nhãn người và pilot trước đó, không phải mô tả nguồn nhãn của lần khảo sát mới.
+
 ## 1. Mục tiêu và phạm vi
 
 Đánh giá module Scoring bằng đáp án do người kiểm tra xác nhận: hệ thống công nhận đúng yêu cầu nào và điểm lệch bao nhiêu so với cùng rubric. Áp dụng [policy scoring](03-scoring.md) và [hướng dẫn chạy](../../src/scoring/README.md).
@@ -182,3 +184,68 @@ Sau khi đã duyệt đủ, đặt file tải về vào thư mục kết quả r
 `src.scoring.evaluation summarize`; đây mới là kết quả dựa trên nhãn đã được
 người kiểm tra xác nhận. Nếu AI thiếu nhãn hoặc gặp lỗi, runner ghi số lượng
 lỗi và không xuất kết luận đủ 30 cặp.
+
+## 10. Thực nghiệm 5 tầng và lựa chọn ngưỡng trên 330 cặp
+
+### Dữ liệu và bộ tham chiếu
+
+Lần chạy ngày 14/12/2026 sử dụng **30 CV JSON Gold** trong `cv-predict/gold_v1` và **11 JD JSON Gold** trong `jd-predict/gold`, ghép toàn bộ thành **330 cặp**, tương ứng **5.880 lượt đánh giá yêu cầu** từ 196 requirement JD. Đây là đầu vào đã hiệu chỉnh để đo riêng module so khớp, không phải kết quả của toàn bộ pipeline tự động. Tập 30 CV này khác quy mô 60 CV của thực nghiệm trích xuất CV trong báo cáo.
+
+Gold trích xuất do người rà soát không đồng nghĩa với gold so khớp. Nhãn tham chiếu so khớp của lần chạy này được tạo bằng **rubric đối chiếu tự động do AI xây dựng**, sử dụng quy tắc bằng chứng, từ điển và điều kiện kinh nghiệm, học vấn, ngoại ngữ. Chưa có người hoặc LLM độc lập xác nhận từng nhãn; các chỉ số dưới đây đo mức đồng thuận với rubric này.
+
+Đầu vào JD được sao chép để kiểm định. Riêng JD-04, yêu cầu ReactJS tối thiểu một năm được chuyển từ nhóm `tools` sang `experience`, đồng thời đặt `domain: React` và giữ `experience_scope: evidence_scoped` cho phù hợp validator. Thời lượng, ưu tiên, trọng số và số requirement được giữ nguyên. Điều chỉnh có thể ảnh hưởng nhóm tổng hợp điểm; tất cả ngưỡng dùng cùng bản sao đã điều chỉnh. Không sửa Gold gốc.
+
+### Cấu hình, cách chạy và lý do chọn 0,70
+
+Chạy hàm production `score_cv` với cả 5 tầng, mô hình ONNX cục bộ `paraphrase-multilingual-MiniLM-L12-v2` và các chốt chặn thực thể, định ngữ, phạm vi nhiệm vụ. Tầng 5 chỉ được xét cho `skills` và `education.major` sau khi bốn tầng luật không tìm được bằng chứng. Ngưỡng cosine không phải xác suất ứng viên đáp ứng JD.
+
+Khảo sát **0,50; 0,55; 0,60; 0,65; 0,70**: khoảng 0,50–0,70, bước 0,05. Mỗi mức chạy đủ 330 cặp với cùng dữ liệu, tham chiếu, model, alias, guards và trọng số; chỉ thay `semantic_threshold` trên bản sao JD trong bộ nhớ. Tổng cộng có 1.650 lượt scoring và 29.400 quyết định yêu cầu. Cosine được dùng với độ chính xác đầy đủ, không suy kết quả từ similarity đã làm tròn.
+
+Tiêu chí lựa chọn là **F1 micro cao nhất trên toàn bộ 330 cặp**; nếu hòa thì chọn Precision cao hơn, sau đó ngưỡng cao hơn. Theo tiêu chí này, **0,70 cho F1 cao nhất trong năm mức đã thử**, nên được chọn làm mặc định trong mã nguồn. Không kết luận đây là ngưỡng tối ưu ngoài khoảng khảo sát hoặc trên dữ liệu mới. Kết quả lưu sẵn cần được chấm lại sau khi triển khai backend tương ứng; cấu hình `scoring_policy.semantic_threshold` riêng của JD vẫn có thể ghi đè mặc định.
+
+### Kết quả cấu hình 5 tầng được chọn
+
+Chỉ trình bày cấu hình được chọn; bảng đầy đủ các ngưỡng được giữ trong hồ sơ thực nghiệm local.
+
+| Cấu hình | Ngưỡng | Cặp CV–JD | Precision (%) | Recall (%) | F1 micro (%) |
+|---|---:|---:|---:|---:|---:|
+| So khớp 5 tầng có chốt chặn | 0,70 | 330 | **90,77** | **76,22** | **82,86** |
+
+Số đếm trên 5.880 lượt yêu cầu: **TP = 984, FP = 100, FN = 307, TN = 4.489**. `matched` là dương tính; `not_matched` và `not_evidenced` được gộp âm tính cho phép đo nhị phân. TP là cả hệ thống và tham chiếu công nhận; FP là chỉ hệ thống công nhận; FN là chỉ tham chiếu công nhận; TN là cả hai không công nhận.
+
+- Precision = 984 / (984 + 100) = **90,77%**.
+- Recall = 984 / (984 + 307) = **76,22%**.
+- F1 = 2 × 984 / (2 × 984 + 100 + 307) = **82,86%**.
+
+Các chỉ số tính bằng cách gộp số đếm trước khi chia (micro), không lấy trung bình phần trăm theo từng CV hoặc JD. Precision/Recall/F1 đánh giá quyết định đáp ứng từng yêu cầu, không phải điểm phù hợp trên thang 100 hoặc tỷ lệ tuyển đúng người.
+
+### Giới hạn và dấu vết kiểm chứng
+
+Đây là **khảo sát development**: dữ liệu đã được dùng phân tích lỗi, sửa chốt chặn và chọn ngưỡng, chưa có tập test độc lập. Rubric tự động có thể thiên về bằng chứng tường minh và quy tắc từ vựng. Vì vậy, 0,70 là lựa chọn có căn cứ trong năm mức đã thử, còn các chỉ số là kết quả thăm dò theo rubric, chưa phải độ chính xác được xác nhận bằng gold so khớp do người chấm. Cần nhãn người độc lập và tập test giữ riêng để đánh giá khả năng khái quát.
+
+Hồ sơ local tại `data/private/results/evaluation/matching-gold-330-threshold-sweep-20261214/`: `manifest.json`, `summary.json`, `results-0.70.json`, `audit.json`, `threshold-comparison.csv` và `sweep330.py`. Audit đối chiếu 29.400 quyết định, xác nhận hash nguồn/tham chiếu giữ nguyên và chọn 0,70 từ F1 chưa làm tròn. Lần khảo sát dùng commit `ddbff7c`; mặc định 0,70 được cập nhật sau đó ở `ede881d`. Dữ liệu, evidence và kết quả chi tiết chỉ lưu local, không commit.
+
+
+## 11. Khảo sát mở rộng ngưỡng 0,50–0,90
+
+Cùng bộ dữ liệu, bộ tham chiếu, model và chốt chặn. Mỗi mức có 330 cặp và 5.880 lượt yêu cầu. Ngưỡng 0,70 chạy lại tái hiện chính xác kết quả trước đó. Đây là khảo sát trên tập hiệu chỉnh, không phải test độc lập.
+
+| Ngưỡng | Precision (%) | Recall (%) | F1 micro (%) | TP | FP | FN | TN |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 0,50 | 80,95 | 79,01 | 79,97 | 1020 | 240 | 271 | 4349 |
+| 0,55 | 85,23 | 78,23 | 81,58 | 1010 | 175 | 281 | 4414 |
+| 0,60 | 88,05 | 77,61 | 82,50 | 1002 | 136 | 289 | 4453 |
+| 0,65 | 88,81 | 76,84 | 82,39 | 992 | 125 | 299 | 4464 |
+| 0,70 | 90,77 | 76,22 | 82,86 | 984 | 100 | 307 | 4489 |
+| 0,75 | 90,99 | 75,06 | 82,26 | 969 | 96 | 322 | 4493 |
+| 0,80 | 91,29 | 74,67 | 82,15 | 964 | 92 | 327 | 4497 |
+| 0,85 | 91,31 | 74,05 | 81,78 | 956 | 91 | 335 | 4498 |
+| 0,90 | 91,25 | 73,51 | 81,42 | 949 | 91 | 342 | 4498 |
+
+F1 cao nhất trong chín ngưỡng: 0,70. Mặc định trong mã nguồn vẫn là 0,70.
+
+Khi tăng từ 0,70 lên 0,80, Precision thay đổi từ 90,77% thành 91,29%, Recall từ 76,22% thành 74,67%, còn F1 từ 82,86% thành 82,15%. Số FP giảm từ 100 xuống 92, trong khi FN tăng từ 307 lên 327. Vì vậy, lựa chọn ngưỡng cần xét đồng thời khả năng hạn chế khớp nhầm và mức bỏ sót, thay vì chỉ dựa vào Precision hoặc giá trị ngưỡng cao hơn.
+
+Bốn mức 0,75; 0,80; 0,85; 0,90 được chạy mới cùng một lượt đối chứng 0,70. Cấu hình so khớp, phiên bản FastEmbed/ONNX/NumPy, hash nguồn và bộ tham chiếu giữ nguyên. Mỗi mức mới gọi hàm production score_cv đủ 330 cặp; 0,70 tái hiện đầy đủ trạng thái yêu cầu và điểm của lần trước. Chỉ thay semantic_threshold trên bản sao JD trong bộ nhớ, không đổi mặc định mã nguồn. Audit kiểm tra tính đơn điệu và kết quả lựa chọn. Lần mở rộng dùng commit ede881d, chỉ khác ddbff7c ở mặc định tham số 0,50 thành 0,70; các phép chạy ghi đè tham số nên không bị ảnh hưởng.
+
+Kết quả chi tiết và script local: data/private/results/evaluation/matching-gold-330-threshold-extended-20261214/. Bộ tham chiếu vẫn là rubric dựa trên quy tắc đã mô tả ở mục 10, không bổ sung nhãn độc lập hoặc sử dụng tập test mới. Mục 10 ghi lại khảo sát ban đầu; phạm vi kết luận hiện tại là chín mức trong mục này.

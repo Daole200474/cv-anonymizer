@@ -1,5 +1,7 @@
 # Lựa chọn và kiểm chứng alias cho so khớp CV–JD
 
+> **Cập nhật cấu hình 14/12/2026:** Tài liệu dưới đây ghi lại nghiên cứu trước đó; các mốc 0,72 hoặc 0,50 là cấu hình/kết quả tại thời điểm nghiên cứu, không phải mặc định hiện tại. Mã nguồn hiện dùng **0,70**, được chọn theo F1 micro cao nhất sau khảo sát 0,50–0,70 (bước 0,05) trên 330 cặp với rubric tham chiếu tự động. Xem [thực nghiệm mới và giới hạn](scoring-evaluation.md#10-thực-nghiệm-5-tầng-và-lựa-chọn-ngưỡng-trên-330-cặp).
+
 Ngày kiểm tra nguồn và thực nghiệm: **04/12/2026**. Phạm vi: thuật ngữ CNTT, ưu tiên QA/Testing. Đây là tài liệu kỹ thuật và thực nghiệm development; chưa phải chứng minh độ chính xác trên thị trường tuyển dụng.
 
 ## 1. Kết luận lựa chọn

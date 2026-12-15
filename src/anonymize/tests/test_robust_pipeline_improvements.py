@@ -19,15 +19,15 @@ def test_levenshtein_distance_helper():
 
 def test_name_linker_email_username_and_aliases():
     text = (
-        "Ứng viên: Lê Thành Đạo\n"
-        "Email: daole@example.com\n"
-        "GitHub: https://github.com/daole\n"
+        "Ứng viên: Lê Minh Tâm\n"
+        "Email: minhtam@example.test\n"
+        "GitHub: https://github.com/minhtam\n"
         "Chúng tôi phát triển hệ thống bảo mật an toàn cao bằng AI và QA.\n"
-        "Người phụ trách: Đạo\n"
+        "Người phụ trách: Tâm\n"
     )
-    email_str = "daole@example.com"
+    email_str = "minhtam@example.test"
     email_start = text.index(email_str)
-    name_str = "Lê Thành Đạo"
+    name_str = "Lê Minh Tâm"
     name_start = text.index(name_str)
 
     detections = [
@@ -36,7 +36,7 @@ def test_name_linker_email_username_and_aliases():
     ]
     propagated = propagate_name_and_contact_aliases(text, detections)
 
-    # 1. Email username "daole" in github url should be detected
+    # 1. Email username "minhtam" in github url should be detected
     found_sources = {d.source for d in propagated}
     assert "email_username_alias" in found_sources
 
@@ -46,8 +46,8 @@ def test_name_linker_email_username_and_aliases():
     assert "AI" not in detected_texts
     assert "QA" not in detected_texts
 
-    # 3. "Đạo" in "Người phụ trách: Đạo" has name context, should be detected
-    assert any(t == "Đạo" for t in detected_texts)
+    # 3. "Tâm" in "Người phụ trách: Tâm" has name context, should be detected
+    assert any(t == "Tâm" for t in detected_texts)
 
 
 def test_header_layout_name_detector_column_aware():

@@ -112,7 +112,7 @@ synchronization does not submit. The save button is only a no-JavaScript fallbac
 This UI has its own local dependencies. From the repository root:
 
 ```powershell
-cd C:\Users\DaoLe\Documents\KLTN\cv-anonymizer
+cd <repo-root>
 py -3.12 -m venv .venv-ui
 .\.venv-ui\Scripts\Activate.ps1
 python -m pip install --upgrade pip
@@ -124,14 +124,14 @@ python -m pip install "fastapi>=0.115,<1" "uvicorn[standard]>=0.30,<1" "jinja2>=
 If `src/anonymize/.venv` is already installed with the `server` extra, use its Python directly. This also works while the extract `.venv` is active:
 
 ```powershell
-cd C:\Users\DaoLe\Documents\KLTN\cv-anonymizer
+cd <repo-root>
 .\src\anonymize\.venv\Scripts\python.exe -m uvicorn src.ui.app:app --reload --host 127.0.0.1 --port 8001
 ```
 
 If you chose the separate `.venv-ui` setup above instead, run:
 
 ```powershell
-cd C:\Users\DaoLe\Documents\KLTN\cv-anonymizer
+cd <repo-root>
 .\.venv-ui\Scripts\Activate.ps1
 python -m uvicorn src.ui.app:app --reload --host 127.0.0.1 --port 8001
 ```

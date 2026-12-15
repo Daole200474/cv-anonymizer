@@ -19,7 +19,7 @@ This is an authenticated viewer for job packages pushed from the company server.
 ### Local first run / Chạy local lần đầu
 
 ```powershell
-cd C:\Users\DaoLe\Documents\KLTN\cv-anonymizer\src\anonymize\ui\viewer
+cd .\src\anonymize\ui\viewer
 py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
@@ -29,7 +29,7 @@ python -m pip install -r requirements.txt
 Set local-only configuration before starting. Do not commit these values:
 
 ```powershell
-$env:VIEWER_DATA_DIR = "C:\Users\DaoLe\Documents\KLTN\cv-anonymizer\data\test-viewer"
+$env:VIEWER_DATA_DIR = "<repo-root>\data\test-viewer"
 $env:VIEWER_USERNAME = "dao"
 $env:VIEWER_PASSWORD_HASH = "<bcrypt-hash>"
 $env:VIEWER_SESSION_SECRET = "<random-long-secret>"
