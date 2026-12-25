@@ -4,7 +4,7 @@
 
 Thư mục này là bản đồ tài liệu của dự án. `requirements/` và `architecture/` là nguồn chính cho định nghĩa hệ thống đã chốt.
 
-Thư mục này chứa tài liệu về yêu cầu, kiến trúc, pipeline, module, nghiên cứu, báo cáo và prompt giao việc.
+Thư mục này chứa tài liệu về yêu cầu, kiến trúc, pipeline, module, nghiên cứu và báo cáo.
 
 ## 2. Thư mục này chứa những gì?
 
@@ -13,7 +13,6 @@ Thư mục này chứa tài liệu về yêu cầu, kiến trúc, pipeline, modu
 - [architecture/04-data-dictionary.md](architecture/04-data-dictionary.md) — shared terminology and data definitions / thuật ngữ và định nghĩa dữ liệu dùng chung.
 - [architecture/adr/](architecture/adr/) — accepted technical decisions / quyết định kỹ thuật đã chốt.
 - [modules/](modules/) — implementation guide for each module / hướng dẫn từng module.
-- [prompts/](prompts/) — reusable prompts for AI implementers / prompt dùng giao việc cho AI.
 - [`report/papers/`](../report/papers/README.md) — literature metadata and module research notes / tài liệu tham khảo.
 
 Literature metadata is organized separately in [`report/papers/`](../report/papers/), with four module folders and one shared `references.xlsx` workbook.
