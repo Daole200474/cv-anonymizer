@@ -5,7 +5,7 @@
 GitHub là nơi lưu code chuẩn. `main` chỉ nhận thay đổi qua Pull Request (PR) sau khi CI pass và được review.
 
 1. Project Manager tạo GitHub Issue, ghi rõ mục tiêu và tiêu chí hoàn thành (acceptance criteria).
-2. Developer hoặc AI tạo branch từ `main`.
+2. Developer tạo branch từ `main`.
 3. Thực hiện đúng một task, bổ sung test khi thay đổi logic.
 4. Chạy test local, đẩy branch và tạo PR vào `main`.
 5. PM review mô tả, diff và trạng thái CI; chỉ merge khi đạt yêu cầu.
@@ -47,5 +47,3 @@ git push
 - PR phải có mô tả, test result và ghi rõ phần nào chưa test được.
 - Không merge PR khi workflow **Tests** thất bại.
 - Nếu thay đổi policy/anonymization, thêm hoặc sửa test regression (test chống lỗi tái diễn).
-
-Xem thêm quy tắc làm việc cho AI tại [AGENTS.md](AGENTS.md).

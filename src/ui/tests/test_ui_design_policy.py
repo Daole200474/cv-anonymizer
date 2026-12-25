@@ -16,7 +16,7 @@ EMOJI = re.compile(r"[\U0001F000-\U0001FAFF]", re.UNICODE)
 
 
 def test_recruiter_ui_has_no_decorative_icons_emojis_or_arrows():
-    """Preserve the clean academic UI policy declared in AGENTS.md."""
+    """Preserve the clean academic UI design policy."""
     violations: list[str] = []
     for path in FRONTEND_FILES:
         content = path.read_text(encoding="utf-8")

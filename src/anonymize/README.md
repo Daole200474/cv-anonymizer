@@ -60,7 +60,7 @@ cv-anonymize anonymize "<ten-file-cv>"
 python -m pytest
 ```
 
-Do not run `py -3.12 -m venv .venv` or reinstall the package on every run. Repeat the setup commands only if `.venv` was deleted or `pyproject.toml` dependencies changed. Detailed server instructions are in [README_SERVER.md](README_SERVER.md); safety rules are in [AGENTS.md](../../AGENTS.md).
+Do not run `py -3.12 -m venv .venv` or reinstall the package on every run. Repeat the setup commands only if `.venv` was deleted or `pyproject.toml` dependencies changed. Detailed server instructions are in [README_SERVER.md](README_SERVER.md).
 
 ## 4. Private data directory rules / Quy tắc thư mục dữ liệu riêng tư
 

@@ -12,7 +12,6 @@ Luồng tổng thể là `CV gốc → anonymize → extract → chấm theo JD 
 
 ## 2. What does this project contain? / Dự án này chứa những gì?
 
-- [AGENTS.md](AGENTS.md) — mandatory instructions for AI agents / hướng dẫn bắt buộc cho AI.
 - [CONTRIBUTING.md](CONTRIBUTING.md) — branch, PR, review workflow / quy trình branch, PR, review.
 - [docs/](docs/README.md) — technical documentation map / bản đồ tài liệu kỹ thuật.
 - [data/](data/README.md) — data locations and safety rules / vị trí và quy tắc dữ liệu.
@@ -88,7 +87,7 @@ Only run the delete commands after confirming the Pull Request is merged. Do not
 
 Chỉ chạy lệnh xóa sau khi xác nhận Pull Request đã merge. Không dùng `git branch -D` trừ khi Đạo cố ý bỏ một branch chưa merge.
 
-After pushing, open a Pull Request to `main`; do not push directly to `main`. For module-specific commands, read the linked README files in section 2. Before committing, read [AGENTS.md](AGENTS.md) and [CONTRIBUTING.md](CONTRIBUTING.md); never add real CVs, mappings, secrets, or `.env` files.
+After pushing, open a Pull Request to `main`; do not push directly to `main`. For module-specific commands, read the linked README files in section 2. Before committing, read [CONTRIBUTING.md](CONTRIBUTING.md); never add real CVs, mappings, secrets, or `.env` files.
 
 ## 4. CI/CD Pipeline
 
@@ -98,4 +97,4 @@ After pushing, open a Pull Request to `main`; do not push directly to `main`. Fo
 - **GitLab Mirror:** Repository trên GitLab (`git.jcore.me`) đóng vai trò là mirror/backup nguồn code; không chạy CI riêng trên GitLab để tránh xung đột và nhầm lẫn pipeline.
 
 
-Sau khi push, mở Pull Request vào `main`; không push trực tiếp vào `main`. Lệnh riêng của từng module nằm trong các README đã link ở mục 2. Trước khi commit, đọc [AGENTS.md](AGENTS.md) và [CONTRIBUTING.md](CONTRIBUTING.md); không thêm CV thật, mapping, secret hoặc file `.env`.
+Sau khi push, mở Pull Request vào `main`; không push trực tiếp vào `main`. Lệnh riêng của từng module nằm trong các README đã link ở mục 2. Trước khi commit, đọc [CONTRIBUTING.md](CONTRIBUTING.md); không thêm CV thật, mapping, secret hoặc file `.env`.
